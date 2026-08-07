@@ -87,6 +87,8 @@ bool TNgine::GLFWWindow::Create(const char* title, uint32 width, uint32 height)
 		height
 	};
 
+	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+
 	mp_Window = glfwCreateWindow(
 		info.Width,
 		info.Height,
@@ -99,9 +101,7 @@ bool TNgine::GLFWWindow::Create(const char* title, uint32 width, uint32 height)
 	{
 		CLOG_ERROR("Failed to create GLFW window");
 		return false;
-	}
-
-	glfwMakeContextCurrent(mp_Window);
+	} 
 
 	glfwSetWindowUserPointer(mp_Window, this);
 
@@ -156,11 +156,7 @@ bool TNgine::GLFWWindow::SetTitle(const char* title)
 bool TNgine::GLFWWindow::SetVSync(bool enabled)
 {
 	if (!mp_Window)
-		return false;
-
-	glfwMakeContextCurrent(mp_Window);
-
-	glfwSwapInterval(enabled ? 1 : 0);
+		return false; 
 
 	m_VSyncEnabled = enabled;
 

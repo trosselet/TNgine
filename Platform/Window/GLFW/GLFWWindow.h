@@ -1,5 +1,5 @@
 #ifndef GLFW_WINDOW_H__INCLUDED
-#define GLFW_WINDOW_H__INCLUDED
+#define GLFW_WINDOW_H__INCLUDED 
 
 #include "../IWindow.h"
 #include "../WindowCreateInfo.h"

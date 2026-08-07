@@ -34,7 +34,19 @@ namespace TNgine
 		void CreateLogicalDevice();
 
 	private:
-		void CreateSurface();
+		void CreateSurface(Window* pWindow);
+
+	private:
+		vk::SurfaceCapabilitiesKHR GetSurfaceCapabilities();
+		std::vector<vk::SurfaceFormatKHR> GetAvailableSurfaceFormats();
+		std::vector<vk::PresentModeKHR> GetAvailableSurfacePresentModes();
+
+		vk::SurfaceFormatKHR ChooseSwapSurfaceFormat(std::vector<vk::SurfaceFormatKHR> const& availableFormats);
+		vk::PresentModeKHR ChooseSwapPresentMode(std::vector<vk::PresentModeKHR> const& availablePresentModes);
+		vk::Extent2D ChooseSwapExtent(vk::SurfaceCapabilitiesKHR const& capabilities, Window* pWindow);
+		uint32 ChooseSwapchainMinImageCount(vk::SurfaceCapabilitiesKHR const& surfaceCapabilities);
+
+		void CreateSwapchain(Window* pWindow);
 
 	private:
 		vk::raii::Context m_Context;
@@ -49,6 +61,14 @@ namespace TNgine
 
 	private:
 		vk::raii::SurfaceKHR m_Surface = nullptr;
+
+	private:
+		vk::Extent2D			m_SwapchainExtent;
+		vk::SurfaceFormatKHR	m_SwapchainFormatKHR;
+		vk::PresentModeKHR		m_SwapchainPresentModeKHR;
+
+		vk::raii::SwapchainKHR  m_Swapchain = nullptr;
+		std::vector<vk::Image>	m_SwapchainImages;
 	};
 }
 

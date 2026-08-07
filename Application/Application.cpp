@@ -52,7 +52,7 @@ namespace TNgine
 		JobSystem::Init(ThreadUtils::GetHardwareThreadCount());
 
 		VulkanInit init;
-		init.Init();
+		init.Init(mp_Window);
 
 	} 
 

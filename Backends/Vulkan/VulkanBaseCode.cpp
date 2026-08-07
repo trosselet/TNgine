@@ -5,6 +5,7 @@
 #include <Platform/Window/WindowFactory.hpp>
 #include <Platform/Window/GLFW/GLFWWindow.h>
 
+#include <limits>
 #include <algorithm>
 #include <ranges>
 #include <iostream>
@@ -23,9 +24,10 @@ void TNgine::VulkanInit::Init(Window* pWindow)
 
 	InitVulkan();
 	SetupDebugMessenger();
+    CreateSurface(pWindow);
     PickPhysicalDevice();
     CreateLogicalDevice();
-    CreateSurface(pWindow);
+    CreateSwapchain(pWindow);
 
 #ifdef VULKAN_DEBUG_INFO
 	std::cout << "|-----------------------------------------------------------------------------------------------------------|" << std::endl;
@@ -277,31 +279,37 @@ void TNgine::VulkanInit::CreateLogicalDevice()
 {
 	std::vector<vk::QueueFamilyProperties> queueFamilies = m_PhysicalDevice.getQueueFamilyProperties();
 
-	auto graphicsQueueFamilyIt = std::ranges::find_if(queueFamilies, [](auto const& qfp)
-		{ 
-            return !!(qfp.queueFlags & vk::QueueFlagBits::eGraphics);
+    uint32 queueIndex = ~0;
+
+    for (uint32 qfpIndex = 0; qfpIndex < static_cast<uint32>(queueFamilies.size()); qfpIndex++)
+    {
+        if ((queueFamilies[qfpIndex].queueFlags & vk::QueueFlagBits::eGraphics) && m_PhysicalDevice.getSurfaceSupportKHR(qfpIndex, m_Surface))
+        {
+            queueIndex = qfpIndex;
+            break;
         }
-    );
+    }
 
-    auto graphicsIndex = static_cast<uint32>(std::distance(queueFamilies.begin(), graphicsQueueFamilyIt));
-
-    float32 queuePriority = 0.5f;
-    vk::DeviceQueueCreateInfo info{ .queueFamilyIndex = graphicsIndex, .queueCount = 1, .pQueuePriorities = &queuePriority };
-
-    vk::StructureChain<
-        vk::PhysicalDeviceFeatures2,
-        vk::PhysicalDeviceVulkan11Features,
-        vk::PhysicalDeviceVulkan13Features,
-        vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT
-    > featureChain = {
-        {},
-        {.shaderDrawParameters = true   },
-        {.dynamicRendering = true       },
-        {.extendedDynamicState = true   }
-    };
+    if (queueIndex == ~0)
+    {
+        TNGINE_ASSERT(false, "Could not find a queue for Graphics and Present");
+    }
+ 
+    vk::StructureChain< vk::PhysicalDeviceFeatures2,
+                        vk::PhysicalDeviceVulkan11Features,
+                        vk::PhysicalDeviceVulkan13Features,
+                        vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>
+        featureChain = {
+                        {},
+                        {.shaderDrawParameters = true   },
+                        {.dynamicRendering = true       },
+                        {.extendedDynamicState = true   }
+        };
 
     std::vector<const char*> requiredDeviceExtension = { vk::KHRSwapchainExtensionName };
 
+    float32 queuePriority = 0.5f;
+    vk::DeviceQueueCreateInfo info{ .queueFamilyIndex = queueIndex, .queueCount = 1, .pQueuePriorities = &queuePriority };
     vk::DeviceCreateInfo createInfo{
         .pNext = &featureChain.get<vk::PhysicalDeviceFeatures2>(),
         .queueCreateInfoCount = 1,
@@ -312,7 +320,7 @@ void TNgine::VulkanInit::CreateLogicalDevice()
 
     m_LogicalDevice = vk::raii::Device{ m_PhysicalDevice, createInfo };
 
-    m_GraphicsQueue = vk::raii::Queue{ m_LogicalDevice, graphicsIndex, 0 }; 
+    m_GraphicsQueue = vk::raii::Queue{ m_LogicalDevice, queueIndex, 0 };
 }
 
 void TNgine::VulkanInit::CreateSurface(Window* pWindow)
@@ -328,4 +336,95 @@ void TNgine::VulkanInit::CreateSurface(Window* pWindow)
     }
 
     m_Surface = vk::raii::SurfaceKHR{ m_Instance, surface };
+}
+
+vk::SurfaceCapabilitiesKHR TNgine::VulkanInit::GetSurfaceCapabilities()
+{
+    return m_PhysicalDevice.getSurfaceCapabilitiesKHR(*m_Surface);
+}
+
+std::vector<vk::SurfaceFormatKHR> TNgine::VulkanInit::GetAvailableSurfaceFormats()
+{
+    return m_PhysicalDevice.getSurfaceFormatsKHR(*m_Surface);
+}
+
+std::vector<vk::PresentModeKHR> TNgine::VulkanInit::GetAvailableSurfacePresentModes()
+{
+    return m_PhysicalDevice.getSurfacePresentModesKHR(*m_Surface);
+}
+
+vk::SurfaceFormatKHR TNgine::VulkanInit::ChooseSwapSurfaceFormat(std::vector<vk::SurfaceFormatKHR> const& availableFormats)
+{
+    const auto formatIT = std::ranges::find_if(
+        availableFormats,
+        [](const auto& format) {return format.format == vk::Format::eB8G8R8A8Srgb && format.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear;});
+
+    return formatIT != availableFormats.end() ? *formatIT : availableFormats[0];
+}
+
+vk::PresentModeKHR TNgine::VulkanInit::ChooseSwapPresentMode(std::vector<vk::PresentModeKHR> const& availablePresentModes)
+{
+    TNGINE_ASSERT(std::ranges::any_of(availablePresentModes, [](auto presentMode) {return presentMode == vk::PresentModeKHR::eFifo;}));
+
+    return std::ranges::any_of(availablePresentModes, [](const vk::PresentModeKHR value) { return vk::PresentModeKHR::eMailbox == value; }) ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eFifo;
+}
+
+vk::Extent2D TNgine::VulkanInit::ChooseSwapExtent(vk::SurfaceCapabilitiesKHR const& capabilities, Window* pWindow)
+{
+    if (capabilities.currentExtent.width != std::numeric_limits<uint32>::max())
+    {
+        return capabilities.currentExtent;
+    }
+
+    int32 width, height;
+    GLFWwindow* native = static_cast<GLFWwindow*>(pWindow->GetNativeWindow());
+    glfwGetFramebufferSize(native, &width, &height);
+
+    return {
+        std::clamp<uint32>(width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width),
+        std::clamp<uint32>(height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height)
+    }; 
+}
+
+uint32 TNgine::VulkanInit::ChooseSwapchainMinImageCount(vk::SurfaceCapabilitiesKHR const& surfaceCapabilities)
+{
+    auto minImageCount = std::max(3u, surfaceCapabilities.minImageCount);
+
+    if ((0 < surfaceCapabilities.maxImageCount) && (surfaceCapabilities.maxImageCount < minImageCount))
+    {
+        minImageCount = surfaceCapabilities.maxImageCount;
+    }
+
+    return minImageCount;
+}
+
+void TNgine::VulkanInit::CreateSwapchain(Window* pWindow)
+{
+    auto surfaceCapabilities = GetSurfaceCapabilities();
+    m_SwapchainExtent = ChooseSwapExtent(surfaceCapabilities, pWindow);
+    uint32 minImageCount = ChooseSwapchainMinImageCount(surfaceCapabilities);
+
+    auto surfaceFormats = GetAvailableSurfaceFormats();
+    m_SwapchainFormatKHR = ChooseSwapSurfaceFormat(surfaceFormats); 
+
+    auto availablePresentModes = GetAvailableSurfacePresentModes();
+
+    vk::SwapchainCreateInfoKHR swapChainCreateInfo
+    {
+        .surface = *m_Surface,
+        .minImageCount = minImageCount,
+        .imageFormat = m_SwapchainFormatKHR.format,
+        .imageColorSpace = m_SwapchainFormatKHR.colorSpace,
+        .imageExtent = m_SwapchainExtent,
+        .imageArrayLayers = 1,
+        .imageUsage = vk::ImageUsageFlagBits::eColorAttachment, // if we want to use post process must be set to eTransferDst
+        .imageSharingMode = vk::SharingMode::eExclusive,
+        .preTransform = surfaceCapabilities.currentTransform,
+        .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
+        .presentMode = ChooseSwapPresentMode(availablePresentModes),
+        .clipped = true
+    };
+
+    m_Swapchain = vk::raii::SwapchainKHR(m_LogicalDevice, swapChainCreateInfo);
+    m_SwapchainImages = m_Swapchain.getImages();
 }
