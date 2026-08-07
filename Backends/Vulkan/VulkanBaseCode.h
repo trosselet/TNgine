@@ -47,6 +47,10 @@ namespace TNgine
 		uint32 ChooseSwapchainMinImageCount(vk::SurfaceCapabilitiesKHR const& surfaceCapabilities);
 
 		void CreateSwapchain(Window* pWindow);
+		void CreateImageViews();
+
+	private:
+		void CreateGraphicsPipeline();
 
 	private:
 		vk::raii::Context m_Context;

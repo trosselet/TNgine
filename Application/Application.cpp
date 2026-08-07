@@ -31,6 +31,7 @@ namespace TNgine
 		FileSystem::VirtualFileSystem::Instance().Mount("Textures://", std::make_shared<FileSystem::DiskFileProvider>("Assets/Textures/"));
 		FileSystem::VirtualFileSystem::Instance().Mount("Models://", std::make_shared<FileSystem::DiskFileProvider>("Assets/Models/"));
 		FileSystem::VirtualFileSystem::Instance().Mount("Audio://", std::make_shared<FileSystem::DiskFileProvider>("Assets/Audio/"));
+		FileSystem::VirtualFileSystem::Instance().Mount("Shaders://", std::make_shared<FileSystem::DiskFileProvider>("Assets/Shaders/"));
 
 		{
 			auto handle = FileSystem::VirtualFileSystem::Instance().Open("Textures://dwall.jpg", FileSystem::FileMode::Read);

@@ -47,6 +47,64 @@ if(ENGINE_ENABLE_D3D12)
 endif()
 
 # =========================================================
+# Shaders
+# =========================================================
+
+find_program(GLSLC
+    NAMES glslc
+    HINTS "$ENV{VULKAN_SDK}/Bin"
+)
+
+if(NOT GLSLC)
+    message(FATAL_ERROR "glslc not found")
+endif()
+
+set(SHADER_SOURCE_DIR "${CMAKE_SOURCE_DIR}/Content/Assets/Shaders")
+set(SHADER_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Shaders")
+
+file(GLOB_RECURSE SHADERS
+    CONFIGURE_DEPENDS
+    "${SHADER_SOURCE_DIR}/*.vert"
+    "${SHADER_SOURCE_DIR}/*.frag"
+    "${SHADER_SOURCE_DIR}/*.comp"
+    "${SHADER_SOURCE_DIR}/*.geom"
+)
+
+set(COMPILED_SHADERS)
+
+foreach(SHADER ${SHADERS})
+
+    file(RELATIVE_PATH REL_PATH ${SHADER_SOURCE_DIR} ${SHADER})
+
+    set(SPV "${SHADER_OUTPUT_DIR}/${REL_PATH}.spv")
+
+    get_filename_component(SPV_DIR ${SPV} DIRECTORY)
+
+    add_custom_command(
+        OUTPUT ${SPV}
+
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${SPV_DIR}
+
+        COMMAND ${GLSLC}
+            ${SHADER}
+            -o ${SPV}
+
+        DEPENDS ${SHADER}
+
+        COMMENT "Compiling shader ${REL_PATH}"
+    )
+
+    list(APPEND COMPILED_SHADERS ${SPV})
+
+endforeach()
+
+add_custom_target(Shaders ALL
+    DEPENDS ${COMPILED_SHADERS}
+)
+
+add_dependencies(Application Shaders)
+
+# =========================================================
 # Assets
 # =========================================================
 
