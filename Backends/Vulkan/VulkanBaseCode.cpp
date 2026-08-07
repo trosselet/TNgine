@@ -28,6 +28,8 @@ void TNgine::VulkanInit::Init(Window* pWindow)
     PickPhysicalDevice();
     CreateLogicalDevice();
     CreateSwapchain(pWindow);
+    CreateImageViews();
+    CreateGraphicsPipeline();
 
 #ifdef VULKAN_DEBUG_INFO
 	std::cout << "|-----------------------------------------------------------------------------------------------------------|" << std::endl;
@@ -427,4 +429,28 @@ void TNgine::VulkanInit::CreateSwapchain(Window* pWindow)
 
     m_Swapchain = vk::raii::SwapchainKHR(m_LogicalDevice, swapChainCreateInfo);
     m_SwapchainImages = m_Swapchain.getImages();
+}
+
+void TNgine::VulkanInit::CreateImageViews()
+{
+    TNGINE_ASSERT(m_SwapchainImageViews.empty(), "Vector Image Views must be empty");
+
+    vk::ImageViewCreateInfo imageViewCreateInfo
+    {
+        .viewType = vk::ImageViewType::e2D,
+        .format = m_SwapchainFormatKHR.format
+    };
+
+    imageViewCreateInfo.components = { vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity, vk::ComponentSwizzle::eIdentity };
+    imageViewCreateInfo.subresourceRange = {.aspectMask = vk::ImageAspectFlagBits::eColor, .levelCount = 1, .layerCount = 1 };
+
+    for (auto& image : m_SwapchainImages)
+    {
+        imageViewCreateInfo.image = image;
+        m_SwapchainImageViews.emplace_back(m_LogicalDevice, imageViewCreateInfo);
+    } 
+}
+
+void TNgine::VulkanInit::CreateGraphicsPipeline()
+{
 }

@@ -69,6 +69,8 @@ namespace TNgine
 
 		vk::raii::SwapchainKHR  m_Swapchain = nullptr;
 		std::vector<vk::Image>	m_SwapchainImages;
+
+		std::vector<vk::raii::ImageView> m_SwapchainImageViews;
 	};
 }
 
