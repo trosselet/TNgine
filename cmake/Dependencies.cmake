@@ -43,7 +43,13 @@ FetchContent_MakeAvailable(entt)
 FetchContent_Declare(
     tinygltf
     GIT_REPOSITORY https://github.com/syoyo/tinygltf.git
-    GIT_TAG release
+    GIT_TAG v2.9.3 
 )
 
-FetchContent_MakeAvailable(tinygltf)
+FetchContent_GetProperties(tinygltf)
+if(NOT tinygltf_POPULATED)
+    FetchContent_Populate(tinygltf)
+endif()
+
+add_library(tinygltf INTERFACE)
+target_include_directories(tinygltf INTERFACE ${tinygltf_SOURCE_DIR})

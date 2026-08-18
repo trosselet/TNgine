@@ -76,25 +76,21 @@ foreach(SHADER ${SHADERS})
 
     file(RELATIVE_PATH REL_PATH ${SHADER_SOURCE_DIR} ${SHADER})
 
-    set(SPV "${SHADER_OUTPUT_DIR}/${REL_PATH}.spv")
+set(SPV "${SHADER}.spv")
 
-    get_filename_component(SPV_DIR ${SPV} DIRECTORY)
+add_custom_command(
+    OUTPUT ${SPV}
 
-    add_custom_command(
-        OUTPUT ${SPV}
+    COMMAND ${GLSLC}
+        ${SHADER}
+        -o ${SPV}
 
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${SPV_DIR}
+    DEPENDS ${SHADER}
 
-        COMMAND ${GLSLC}
-            ${SHADER}
-            -o ${SPV}
+    COMMENT "Compiling shader ${REL_PATH}"
+)
 
-        DEPENDS ${SHADER}
-
-        COMMENT "Compiling shader ${REL_PATH}"
-    )
-
-    list(APPEND COMPILED_SHADERS ${SPV})
+list(APPEND COMPILED_SHADERS ${SPV})
 
 endforeach()
 
@@ -103,6 +99,12 @@ add_custom_target(Shaders ALL
 )
 
 add_dependencies(Application Shaders)
+
+add_custom_command(TARGET Application POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${SHADER_OUTPUT_DIR}
+        $<TARGET_FILE_DIR:Application>/Assets/Shaders
+)
 
 # =========================================================
 # Assets

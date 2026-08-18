@@ -51,6 +51,8 @@ namespace TNgine
 
 	private:
 		void CreateGraphicsPipeline();
+		[[nodiscard]] vk::raii::ShaderModule CreateShaderModule(const std::vector<char>& code) const;
+		std::vector<char> ReadFile(const std::string& filename);
 
 	private:
 		vk::raii::Context m_Context;
@@ -75,6 +77,10 @@ namespace TNgine
 		std::vector<vk::Image>	m_SwapchainImages;
 
 		std::vector<vk::raii::ImageView> m_SwapchainImageViews;
+
+	private:
+		vk::raii::PipelineLayout m_PipelineLayout = nullptr;
+		vk::raii::Pipeline		 m_GraphicsPipeline = nullptr;
 	};
 }
 

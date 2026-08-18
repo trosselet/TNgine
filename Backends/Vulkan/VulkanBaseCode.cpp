@@ -4,6 +4,7 @@
 
 #include <Platform/Window/WindowFactory.hpp>
 #include <Platform/Window/GLFW/GLFWWindow.h>
+#include <Platform/FileSystem/VirtualFileSystem.h>
 
 #include <limits>
 #include <algorithm>
@@ -450,7 +451,98 @@ void TNgine::VulkanInit::CreateImageViews()
         m_SwapchainImageViews.emplace_back(m_LogicalDevice, imageViewCreateInfo);
     } 
 }
+ 
 
 void TNgine::VulkanInit::CreateGraphicsPipeline()
 {
+    auto shaderCodeVert = CreateShaderModule(ReadFile("Shaders://triangle.vert.spv"));
+    auto shaderCodeFrag = CreateShaderModule(ReadFile("Shaders://triangle.frag.spv"));
+     
+
+    vk::PipelineShaderStageCreateInfo vertShaderStageInfo{ .stage = vk::ShaderStageFlagBits::eVertex    , .module = shaderCodeVert,  .pName = "main" };
+    vk::PipelineShaderStageCreateInfo fragShaderStageInfo{ .stage = vk::ShaderStageFlagBits::eFragment  , .module = shaderCodeFrag,  .pName = "main" };
+
+    vk::PipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
+
+    // Fixed functions
+    std::vector<vk::DynamicState> dynamicStates = { vk::DynamicState::eViewport, vk::DynamicState::eScissor }; 
+    vk::PipelineDynamicStateCreateInfo dynamicState{ .dynamicStateCount = static_cast<uint32_t>(dynamicStates.size()), .pDynamicStates = dynamicStates.data() };
+    vk::PipelineViewportStateCreateInfo viewportState{ .viewportCount = 1, .scissorCount = 1 };
+
+    vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
+
+    vk::PipelineInputAssemblyStateCreateInfo inputAssembly{ .topology = vk::PrimitiveTopology::eTriangleList };
+
+    vk::PipelineRasterizationStateCreateInfo rasterizer
+    { 
+        .depthClampEnable = vk::False,
+        .rasterizerDiscardEnable = vk::False,
+        .polygonMode = vk::PolygonMode::eFill,
+        .cullMode = vk::CullModeFlagBits::eBack,
+        .frontFace = vk::FrontFace::eClockwise,
+        .depthBiasEnable = vk::False,
+        .lineWidth = 1.0f 
+    };
+
+    vk::PipelineMultisampleStateCreateInfo multisampling{ .rasterizationSamples = vk::SampleCountFlagBits::e1, .sampleShadingEnable = vk::False };
+
+    vk::PipelineColorBlendAttachmentState colorBlendAttachment
+    {
+        .blendEnable = vk::True,
+        .srcColorBlendFactor = vk::BlendFactor::eSrcAlpha,
+        .dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha,
+        .colorBlendOp = vk::BlendOp::eAdd,
+        .srcAlphaBlendFactor = vk::BlendFactor::eOne,
+        .dstAlphaBlendFactor = vk::BlendFactor::eZero,
+        .alphaBlendOp = vk::BlendOp::eAdd,
+        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA
+    };
+
+    vk::PipelineColorBlendStateCreateInfo colorBlending{ .logicOpEnable = vk::False, .logicOp = vk::LogicOp::eCopy, .attachmentCount = 1, .pAttachments = &colorBlendAttachment };
+    
+    vk::PipelineLayoutCreateInfo pipelineLayoutInfo{ .setLayoutCount = 0, .pushConstantRangeCount = 0 };
+
+    m_PipelineLayout = vk::raii::PipelineLayout(m_LogicalDevice, pipelineLayoutInfo); 
+
+    vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> pipelineCreateInfoChain = 
+    {
+        {   .stageCount                 = 2,
+            .pStages                    = shaderStages,
+            .pVertexInputState          = &vertexInputInfo,
+            .pInputAssemblyState        = &inputAssembly,
+            .pViewportState             = &viewportState,
+            .pRasterizationState        = &rasterizer,
+            .pMultisampleState          = &multisampling,
+            .pColorBlendState           = &colorBlending,
+            .pDynamicState              = &dynamicState,
+            .layout                     = m_PipelineLayout,
+            .renderPass                 = nullptr
+        },
+        {   
+            .colorAttachmentCount       = 1,
+            .pColorAttachmentFormats    = &m_SwapchainFormatKHR.format
+        } 
+    };
+     
+    m_GraphicsPipeline = vk::raii::Pipeline(m_LogicalDevice, nullptr, pipelineCreateInfoChain.get<vk::GraphicsPipelineCreateInfo>());
+}
+
+vk::raii::ShaderModule TNgine::VulkanInit::CreateShaderModule(const std::vector<char>& code) const
+{
+    vk::ShaderModuleCreateInfo createInfo{ .codeSize = code.size() * sizeof(char), .pCode = reinterpret_cast<const uint32_t*>(code.data()) };
+    vk::raii::ShaderModule shaderModule{ m_LogicalDevice, createInfo };
+    return shaderModule;
+}
+
+std::vector<char> TNgine::VulkanInit::ReadFile(const std::string& filename)
+{
+    auto handle = FileSystem::VirtualFileSystem::Instance().Open(filename, FileSystem::FileMode::Read);
+
+    std::vector<char> buffer(handle->Size());
+
+    handle->Read(buffer.data(), handle->Size());
+
+    handle->Close();
+
+    return buffer;
 }
