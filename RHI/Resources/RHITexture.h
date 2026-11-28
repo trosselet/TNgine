@@ -23,7 +23,21 @@ namespace TNgine
 
         TextureUsage Usage = TextureUsage::Sampled;
 
+        // Optional: tightly packed pixels of mip 0 / layer 0, uploaded at creation.
+        const void* InitialData = nullptr;
+
         std::string DebugName;
+    };
+
+    // Sub-rectangle of a texture for uploads. Width/Height 0 = whole mip level.
+    struct TextureRegion
+    {
+        uint32 X = 0;
+        uint32 Y = 0;
+        uint32 Width = 0;
+        uint32 Height = 0;
+        uint32 MipLevel = 0;
+        uint32 ArrayLayer = 0;
     };
 
     class RHITexture : public RHIResource
@@ -39,6 +53,13 @@ namespace TNgine
         uint32 GetHeight() const { return GetDesc().Height; }
 
         RHIFormat GetFormat() const { return GetDesc().Format; }
+
+        // Bindless: every texture created with TextureUsage::Sampled gets a slot in a
+        // global table bound once per frame. Shaders sample it by index (passed via
+        // push constants / buffers), so there are no per-draw descriptor sets:
+        //   SampleTexture(textureIndex, samplerIndex, uv)   // Shaders/Engine/bindless.glsl
+        // Index 0 is a 1x1 white texture. InvalidBindlessIndex when not sampled.
+        virtual uint32 GetBindlessIndex() const = 0;
     };
 }
 

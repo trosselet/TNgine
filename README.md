@@ -70,6 +70,28 @@ Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `-
 
 In development builds the engine reads `Content/Assets` **directly from the repository**, so there is nothing to copy or rebuild. The copy next to the executable, plus the build-time `.spv` files, are the fallback for running elsewhere.
 
+## UI (Dear ImGui)
+
+ImGui is enabled by default (`ApplicationSpecification::EnableImGui`). Any layer can draw UI from `OnUIRender()`:
+
+```cpp
+void OnUIRender() override
+{
+    ImGui::Begin("Inspector");
+    ImGui::SliderFloat("Speed", &m_Speed, 0.0f, 5.0f);
+    ImGui::Image(ImTextureRef(UI::ToImTextureID(m_RenderTarget.get())), ImVec2(320, 180));  // any sampled RHI texture
+    ImGui::End();
+}
+```
+
+* **Renderer built on the RHI.** It does not use `imgui_impl_vulkan`, so the same code will run on future D3D12/OpenGL backends.
+* **Engine platform glue.** It does not use `imgui_impl_glfw`: input comes from the engine's `EventBus`, and cursor and clipboard go through `IWindow`.
+* **Docking** is on, with a transparent central dock space so the scene stays visible. The layout is saved to `imgui.ini`.
+* **Dynamic font atlas.** It uses `ImGuiBackendFlags_RendererHasTextures` and is HiDPI aware.
+* **Input capture.** Use `Application::Get().GetImGuiLayer()->WantsMouse()` / `WantsKeyboard()` to skip gameplay input while the UI uses it.
+
+The renderer, the bindless textures and the input glue are reusable building blocks for a native engine UI system.
+
 ## Writing a game
 
 ```cpp
@@ -116,12 +138,14 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 #include <Engine/EntryPoint.h>
 ```
 
-`Sandbox/SandboxApp.cpp` is a complete example (vertex/index buffers, depth buffer, push constants).
+`Sandbox/SandboxApp.cpp` is a complete example: vertex/index buffers, a depth buffer, push constants, ImGui panels, and an offscreen viewport rendered to a texture.
 
 ## Architecture
 
 ```
- Sandbox / your game ──► Engine ── Application, Layer stack, main loop, EntryPoint
+ Sandbox / your game ──► Engine ── Application, Layer stack, ImGuiLayer, main loop, EntryPoint
+                           │
+                           ├──► UI ────── ImGui renderer (RHI) + platform glue (EventBus / IWindow)
                            │
                            ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload)
                            │
@@ -137,7 +161,8 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * **Runtime backend selection.** Every compiled backend registers itself in `RHIBackendRegistry`. `Backend::Auto` picks the best one for the platform and falls back to the next if device creation fails.
 * **Engine code never sees an API.** Game and renderer code only use `RHI/*.h`. The window gives backends what they need (Vulkan surface, HWND, GL context) through `IWindow`.
 * **Frames in flight.** The CPU records frame N+1 while the GPU renders frame N. Destroyed resources go through a deletion queue, so releasing a `Ref<>` mid-frame is always safe.
-* **Dynamic rendering.** There are no render pass or framebuffer objects. Image layout transitions are tracked and inserted automatically.
+* **Dynamic rendering.** There are no render pass or framebuffer objects. Image layout transitions are tracked and inserted automatically: a sampled render target is readable right after `EndRendering()`.
+* **Bindless resources.** Every sampled texture and sampler gets an index in a global table, bound once per frame. Shaders read them by index (`SampleTexture(tex, smp, uv)` in `Shaders/Engine/bindless.glsl`). All pipelines share one layout with 128 bytes of push constants, so there are no per-draw descriptor sets.
 * **Memory.** Vulkan Memory Allocator is used, with persistently mapped upload buffers and dedicated allocations for render targets.
 * **Persistent pipeline cache.** It is stored in `Cache/pipeline_cache.bin`, so later launches create pipelines faster.
 
@@ -150,7 +175,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 
 ## Roadmap
 
-* `ImGuiLayer` overlay (hooks are ready: `Layer::OnUIRender`, `RHICommandList::GetNativeHandle`, mouse/keyboard/char events)
-* Descriptor / bindless resource binding, sampled textures, uniform buffers
+* Native engine UI system (retained/immediate widgets drawn with the same RHI path as the ImGui renderer)
+* Bindless storage/uniform buffers, texture loading from files (mipmaps, BCn)
 * D3D12 and OpenGL backends
 * Asset pipeline (glTF meshes, textures) and ECS scene (EnTT)

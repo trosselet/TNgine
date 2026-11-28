@@ -15,6 +15,20 @@ namespace TNgine
 		void* Display = nullptr;  // X11 Display* / wl_display* (Linux only)
 	};
 
+	enum class CursorShape
+	{
+		Arrow,
+		TextInput,
+		ResizeAll,
+		ResizeNS,
+		ResizeEW,
+		ResizeNESW,
+		ResizeNWSE,
+		Hand,
+		NotAllowed,
+		Hidden
+	};
+
 	class IWindow
 	{
 	public:
@@ -45,6 +59,15 @@ namespace TNgine
 
 		virtual void*	GetNativeWindow() const = 0;
 		virtual NativeWindowHandles GetNativeHandles() const = 0;
+
+		// --- UI support ---
+
+		virtual void	SetCursorShape(CursorShape shape) = 0;
+		// Returned string stays valid until the next call.
+		virtual const char* GetClipboardText() = 0;
+		virtual void	SetClipboardText(const char* text) = 0;
+		// DPI scale to apply to UI sizes (1.0 on macOS, where the OS scales points itself).
+		virtual float32	GetContentScale() const = 0;
 
 		// --- Graphics API helpers (keep backends independent from the windowing library) ---
 

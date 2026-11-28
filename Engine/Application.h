@@ -14,6 +14,8 @@
 
 namespace TNgine
 {
+	class ImGuiLayer;
+
 	struct ApplicationSpecification
 	{
 		std::string Name = "TNgine Application";
@@ -38,6 +40,9 @@ namespace TNgine
 #else
 		bool EnableHotReload = false;
 #endif
+
+		// Dear ImGui overlay: call ImGui:: from any Layer::OnUIRender().
+		bool EnableImGui = true;
 
 		// Worker threads for the JobSystem (0 = hardware threads - 1).
 		uint32 WorkerThreads = 0;
@@ -93,6 +98,8 @@ namespace TNgine
 		RHIDevice& GetDevice() { return *m_Device; }
 		ShaderLibrary& GetShaderLibrary() { return *m_ShaderLibrary; }
 		EventBus& GetEventBus() { return m_EventBus; }
+		// nullptr when ApplicationSpecification::EnableImGui is false.
+		ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
 		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
 
 		float32 GetTime() const;          // seconds since start
@@ -118,6 +125,7 @@ namespace TNgine
 
 		std::vector<std::unique_ptr<Layer>> m_Layers;
 		uint32 m_OverlayInsertIndex = 0;
+		ImGuiLayer* m_ImGuiLayer = nullptr;
 
 		bool m_Running = false;
 		uint64 m_FileWatcherSubscription = 0;

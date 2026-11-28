@@ -83,7 +83,9 @@ namespace TNgine
         std::vector<RHIFormat> ColorFormats = { RHIFormat::Swapchain };
         RHIFormat DepthFormat = RHIFormat::Unknown;
 
-        // Bytes of push constants (<= RHICapabilities::MaxPushConstantSize, 128 guaranteed).
+        // Bytes of push constants this pipeline uses (<= kPushConstantSize = 128).
+        // Every pipeline shares one layout (bindless tables + 128 bytes of push constants),
+        // so switching pipelines never invalidates bound resources.
         uint32 PushConstantSize = 0;
 
         std::string DebugName;

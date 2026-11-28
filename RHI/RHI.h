@@ -14,6 +14,7 @@
 #include "Resources/RHIBuffer.h"
 #include "Resources/RHITexture.h"
 #include "Resources/RHIShader.h"
+#include "Resources/RHISampler.h"
 #include "Pipeline/RHIPipeline.h"
 #include "Commands/RHICommandList.h"
 

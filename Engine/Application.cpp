@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "ImGuiLayer.h"
 
 #include <chrono>
 #include <cstring>
@@ -153,6 +154,13 @@ bool TNgine::Application::Init()
 	}));
 
 	m_Running = true;
+
+	// ---- UI ----
+	if (m_Specification.EnableImGui)
+	{
+		m_ImGuiLayer = PushOverlay<ImGuiLayer>();
+	}
+
 	return true;
 }
 
@@ -279,19 +287,23 @@ void TNgine::Application::Run()
 		FileSystem::FileWatcher::Instance().Dispatch();
 		m_ShaderLibrary->Update();
 
-		// Built-in developer shortcuts.
-		if (Input::IsKeyDown(Key::F5))
+		// Built-in developer shortcuts (not while typing in a UI text field).
+		const bool uiHasKeyboard = m_ImGuiLayer && m_ImGuiLayer->WantsKeyboard();
+		if (!uiHasKeyboard)
 		{
-			CLOG_INFO("F5: reloading all shaders");
-			m_ShaderLibrary->ReloadAll();
-		}
-		if (Input::IsKeyDown(Key::F10))
-		{
-			m_Window->SetVideoMode(WindowMode::Borderless);
-		}
-		if (Input::IsKeyDown(Key::F11))
-		{
-			m_Window->SetVideoMode(WindowMode::Fullscreen);
+			if (Input::IsKeyDown(Key::F5))
+			{
+				CLOG_INFO("F5: reloading all shaders");
+				m_ShaderLibrary->ReloadAll();
+			}
+			if (Input::IsKeyDown(Key::F10))
+			{
+				m_Window->SetVideoMode(WindowMode::Borderless);
+			}
+			if (Input::IsKeyDown(Key::F11))
+			{
+				m_Window->SetVideoMode(WindowMode::Fullscreen);
+			}
 		}
 
 		for (auto& layer : m_Layers)
@@ -308,9 +320,19 @@ void TNgine::Application::Run()
 				layer->OnRender(cmd);
 			}
 
+			if (m_ImGuiLayer)
+			{
+				m_ImGuiLayer->Begin(dt);
+			}
+
 			for (auto& layer : m_Layers)
 			{
 				layer->OnUIRender();
+			}
+
+			if (m_ImGuiLayer)
+			{
+				m_ImGuiLayer->End(cmd);
 			}
 
 			m_Device->EndFrame();
@@ -382,6 +404,7 @@ void TNgine::Application::Shutdown()
 	}
 	m_Layers.clear();
 	m_OverlayInsertIndex = 0;
+	m_ImGuiLayer = nullptr;
 
 	auto& watcher = FileSystem::FileWatcher::Instance();
 	watcher.Stop();

@@ -148,6 +148,8 @@ VulkanTexture::VulkanTexture(VulkanDevice& device, const TextureDesc& desc)
 	if (HasFlag(desc.Usage, TextureUsage::DepthStencil)) usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 	if (HasFlag(desc.Usage, TextureUsage::TransferSrc))  usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	if (HasFlag(desc.Usage, TextureUsage::TransferDst))  usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	// Sampled textures / initial data are filled through copies.
+	if (desc.InitialData || HasFlag(desc.Usage, TextureUsage::Sampled)) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
 	VkImageCreateInfo imageInfo{};
 	imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -183,6 +185,30 @@ VulkanTexture::VulkanTexture(VulkanDevice& device, const TextureDesc& desc)
 
 	device.SetObjectName(vk::ObjectType::eImage, reinterpret_cast<uint64>(m_Image), desc.DebugName);
 	CreateView();
+
+	if (m_View == VK_NULL_HANDLE)
+	{
+		return;
+	}
+
+	if (HasFlag(desc.Usage, TextureUsage::Sampled))
+	{
+		m_BindlessIndex = device.GetBindless().AllocateTexture(m_View);
+
+		// Sampled textures always rest in SHADER_READ_ONLY so they can be sampled at any time.
+		if (desc.InitialData)
+		{
+			device.UploadTexture(this, desc.InitialData, {});
+		}
+		else
+		{
+			device.TransitionTextureImmediate(*this, vk::ImageLayout::eShaderReadOnlyOptimal);
+		}
+	}
+	else if (desc.InitialData)
+	{
+		device.UploadTexture(this, desc.InitialData, {});
+	}
 }
 
 VulkanTexture::VulkanTexture(VulkanDevice& device, vk::Image image, const TextureDesc& desc)
@@ -227,14 +253,19 @@ VulkanTexture::~VulkanTexture()
 	VkImageView view = m_View;
 	VkImage image = m_Owned ? m_Image : VK_NULL_HANDLE;
 	VmaAllocation allocation = m_Allocation;
+	VulkanDevice* owner = &m_Device;
+	const uint32 bindlessIndex = m_BindlessIndex;
 
 	if (view == VK_NULL_HANDLE && image == VK_NULL_HANDLE)
 	{
 		return;
 	}
 
-	m_Device.DeferDestroy([disp, device, allocator, view, image, allocation]()
+	m_Device.DeferDestroy([disp, device, allocator, view, image, allocation, owner, bindlessIndex]()
 	{
+		// The slot is recycled only once no in-flight frame can sample it.
+		owner->GetBindless().FreeTexture(bindlessIndex);
+
 		if (view != VK_NULL_HANDLE)
 		{
 			disp->vkDestroyImageView(device, view, nullptr);
@@ -243,6 +274,83 @@ VulkanTexture::~VulkanTexture()
 		{
 			vmaDestroyImage(allocator, image, allocation);
 		}
+	});
+}
+
+// ------------------------------------------------------------------------------------------------
+// Sampler
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	VkSamplerAddressMode ToVkAddress(AddressMode mode)
+	{
+		switch (mode)
+		{
+		case AddressMode::Repeat:         return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		case AddressMode::MirroredRepeat: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+		case AddressMode::ClampToEdge:    return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		case AddressMode::ClampToBorder:  return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+		}
+		return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	}
+
+	VkFilter ToVkFilter(Filter filter)
+	{
+		return filter == Filter::Nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+	}
+}
+
+VulkanSampler::VulkanSampler(VulkanDevice& device, const SamplerDesc& desc) : m_Device(device)
+{
+	m_DebugName = desc.DebugName;
+
+	const RHICapabilities& caps = device.GetCapabilities();
+	const bool anisotropy = desc.MaxAnisotropy > 1.0f && caps.SamplerAnisotropy;
+
+	VkSamplerCreateInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+	info.magFilter = ToVkFilter(desc.MagFilter);
+	info.minFilter = ToVkFilter(desc.MinFilter);
+	info.mipmapMode = desc.MipFilter == MipmapMode::Nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+	info.addressModeU = ToVkAddress(desc.AddressU);
+	info.addressModeV = ToVkAddress(desc.AddressV);
+	info.addressModeW = ToVkAddress(desc.AddressW);
+	info.anisotropyEnable = anisotropy ? VK_TRUE : VK_FALSE;
+	info.maxAnisotropy = anisotropy ? std::min(desc.MaxAnisotropy, caps.MaxSamplerAnisotropy) : 1.0f;
+	info.minLod = 0.0f;
+	info.maxLod = VK_LOD_CLAMP_NONE;
+	info.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+
+	const DeviceDispatcher* disp = device.GetDispatcher();
+	if (disp->vkCreateSampler(static_cast<VkDevice>(*device.GetDevice()), &info, nullptr, &m_Sampler) != VK_SUCCESS)
+	{
+		CLOG_ERROR("[Vulkan] failed to create sampler '{}'", desc.DebugName);
+		m_Sampler = VK_NULL_HANDLE;
+		return;
+	}
+
+	device.SetObjectName(vk::ObjectType::eSampler, reinterpret_cast<uint64>(m_Sampler), desc.DebugName);
+	m_BindlessIndex = device.GetBindless().AllocateSampler(m_Sampler);
+}
+
+VulkanSampler::~VulkanSampler()
+{
+	if (m_Sampler == VK_NULL_HANDLE)
+	{
+		return;
+	}
+
+	const DeviceDispatcher* disp = m_Device.GetDispatcher();
+	VkDevice device = static_cast<VkDevice>(*m_Device.GetDevice());
+	VkSampler sampler = m_Sampler;
+	VulkanDevice* owner = &m_Device;
+	const uint32 index = m_BindlessIndex;
+
+	m_Device.DeferDestroy([disp, device, sampler, owner, index]()
+	{
+		owner->GetBindless().FreeSampler(index);
+		disp->vkDestroySampler(device, sampler, nullptr);
 	});
 }
 
@@ -312,25 +420,14 @@ VulkanPipeline::VulkanPipeline(VulkanDevice& device, const GraphicsPipelineDesc&
 		return;
 	}
 
-	const DeviceDispatcher* disp = device.GetDispatcher();
-	const VkDevice vkDevice = static_cast<VkDevice>(*device.GetDevice());
-
-	// --- Layout ---
-	VkPushConstantRange pushRange{};
-	pushRange.stageFlags = VK_SHADER_STAGE_ALL_GRAPHICS;
-	pushRange.offset = 0;
-	pushRange.size = desc.PushConstantSize;
-
-	VkPipelineLayoutCreateInfo layoutInfo{};
-	layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-	layoutInfo.pushConstantRangeCount = desc.PushConstantSize > 0 ? 1 : 0;
-	layoutInfo.pPushConstantRanges = desc.PushConstantSize > 0 ? &pushRange : nullptr;
-
-	if (disp->vkCreatePipelineLayout(vkDevice, &layoutInfo, nullptr, &m_Layout) != VK_SUCCESS)
+	if (desc.PushConstantSize > kPushConstantSize)
 	{
-		CLOG_ERROR("[Vulkan] pipeline '{}': failed to create layout", desc.DebugName);
+		CLOG_ERROR("[Vulkan] pipeline '{}': PushConstantSize {} exceeds {}", desc.DebugName, desc.PushConstantSize, kPushConstantSize);
 		return;
 	}
+
+	const DeviceDispatcher* disp = device.GetDispatcher();
+	const VkDevice vkDevice = static_cast<VkDevice>(*device.GetDevice());
 
 	// --- Stages ---
 	std::vector<vk::PipelineShaderStageCreateInfo> stages;
@@ -456,7 +553,8 @@ VulkanPipeline::VulkanPipeline(VulkanDevice& device, const GraphicsPipelineDesc&
 		.pDepthStencilState = &depthStencil,
 		.pColorBlendState = &colorBlend,
 		.pDynamicState = &dynamicState,
-		.layout = vk::PipelineLayout(m_Layout)
+		// Shared layout: bindless tables + push constants (see VulkanBindless).
+		.layout = device.GetBindless().GetPipelineLayout()
 	};
 
 	const VkPipelineCache cache = static_cast<VkPipelineCache>(device.GetPipelineCache());
@@ -478,16 +576,14 @@ VulkanPipeline::~VulkanPipeline()
 	const DeviceDispatcher* disp = m_Device.GetDispatcher();
 	VkDevice device = static_cast<VkDevice>(*m_Device.GetDevice());
 	VkPipeline pipeline = m_Pipeline;
-	VkPipelineLayout layout = m_Layout;
 
-	if (pipeline == VK_NULL_HANDLE && layout == VK_NULL_HANDLE)
+	if (pipeline == VK_NULL_HANDLE)
 	{
 		return;
 	}
 
-	m_Device.DeferDestroy([disp, device, pipeline, layout]()
+	m_Device.DeferDestroy([disp, device, pipeline]()
 	{
-		if (pipeline != VK_NULL_HANDLE) disp->vkDestroyPipeline(device, pipeline, nullptr);
-		if (layout != VK_NULL_HANDLE)   disp->vkDestroyPipelineLayout(device, layout, nullptr);
+		disp->vkDestroyPipeline(device, pipeline, nullptr);
 	});
 }

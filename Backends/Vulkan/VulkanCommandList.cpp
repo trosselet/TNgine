@@ -50,9 +50,19 @@ void VulkanCommandList::Reset(vk::raii::CommandBuffer* commandBuffer)
 	m_Cmd = commandBuffer;
 	m_BoundPipeline = nullptr;
 	m_InsideRendering = false;
+	m_SampledAttachments.clear();
+
+	// Bound once for the whole frame: every pipeline shares this layout.
+	VulkanBindless& bindless = m_Device.GetBindless();
+	m_Cmd->bindDescriptorSets(vk::PipelineBindPoint::eGraphics, bindless.GetPipelineLayout(), 0, bindless.GetSet(), {});
 }
 
 void VulkanCommandList::TransitionTexture(VulkanTexture& texture, vk::ImageLayout newLayout)
+{
+	RecordTextureTransition(*m_Cmd, texture, newLayout);
+}
+
+void TNgine::Vulkan::RecordTextureTransition(vk::raii::CommandBuffer& cmd, VulkanTexture& texture, vk::ImageLayout newLayout)
 {
 	const vk::ImageLayout oldLayout = texture.GetLayout();
 
@@ -89,7 +99,7 @@ void VulkanCommandList::TransitionTexture(VulkanTexture& texture, vk::ImageLayou
 		}
 	};
 
-	m_Cmd->pipelineBarrier(src.Stage, dst.Stage, {}, {}, {}, barrier);
+	cmd.pipelineBarrier(src.Stage, dst.Stage, {}, {}, {}, barrier);
 	texture.SetLayout(newLayout);
 }
 
@@ -113,6 +123,11 @@ void VulkanCommandList::BeginRendering(const RenderingInfo& info)
 			texture->SetLayout(vk::ImageLayout::eUndefined);
 		}
 		TransitionTexture(*texture, vk::ImageLayout::eColorAttachmentOptimal);
+
+		if (HasFlag(texture->GetDesc().Usage, TextureUsage::Sampled))
+		{
+			m_SampledAttachments.push_back(texture);
+		}
 
 		if (area.Width == 0 || area.Height == 0)
 		{
@@ -143,6 +158,11 @@ void VulkanCommandList::BeginRendering(const RenderingInfo& info)
 			depth->SetLayout(vk::ImageLayout::eUndefined);
 		}
 		TransitionTexture(*depth, vk::ImageLayout::eDepthStencilAttachmentOptimal);
+
+		if (HasFlag(depth->GetDesc().Usage, TextureUsage::Sampled))
+		{
+			m_SampledAttachments.push_back(depth);
+		}
 
 		if (area.Width == 0 || area.Height == 0)
 		{
@@ -202,6 +222,14 @@ void VulkanCommandList::EndRendering()
 	}
 
 	m_InsideRendering = false;
+
+	// Offscreen targets (editor viewport, shadow maps, post-process inputs) become
+	// readable by the next passes without any user-written barrier.
+	for (VulkanTexture* texture : m_SampledAttachments)
+	{
+		TransitionTexture(*texture, vk::ImageLayout::eShaderReadOnlyOptimal);
+	}
+	m_SampledAttachments.clear();
 }
 
 void VulkanCommandList::BindPipeline(RHIPipeline* pipeline)
@@ -234,8 +262,8 @@ void VulkanCommandList::PushConstants(const void* data, uint32 size, uint32 offs
 	TNGINE_ASSERT(offset + size <= m_BoundPipeline->GetPushConstantSize(), "Push constants exceed pipeline PushConstantSize");
 
 	const DeviceDispatcher* disp = m_Device.GetDispatcher();
-	disp->vkCmdPushConstants(static_cast<VkCommandBuffer>(**m_Cmd), static_cast<VkPipelineLayout>(m_BoundPipeline->GetLayout()),
-		VK_SHADER_STAGE_ALL_GRAPHICS, offset, size, data);
+	disp->vkCmdPushConstants(static_cast<VkCommandBuffer>(**m_Cmd), static_cast<VkPipelineLayout>(m_Device.GetBindless().GetPipelineLayout()),
+		VK_SHADER_STAGE_ALL, offset, size, data);
 }
 
 void VulkanCommandList::SetViewport(const Viewport& viewport)
