@@ -59,6 +59,7 @@ VulkanDevice::~VulkanDevice()
 	SavePipelineCache();
 
 	m_BackBuffers.clear();
+	m_WhiteTexture.reset();
 	FlushDeletionQueue(true);
 
 	if (m_Allocator)
@@ -89,9 +90,19 @@ bool VulkanDevice::Initialize(const RHIDeviceDesc& desc)
 		if (!PickPhysicalDevice()) return false;
 		if (!CreateLogicalDevice()) return false;
 		if (!CreateAllocator()) return false;
+		if (!CreateBindless()) return false;
 
 		LoadPipelineCache();
 		CreateFrameResources();
+
+		// Bindless slot 0: 1x1 white texture (safe default for "no texture").
+		const uint32 white = 0xFFFFFFFFu;
+		TextureDesc whiteDesc;
+		whiteDesc.Format = RHIFormat::RGBA8_UNORM;
+		whiteDesc.Usage = TextureUsage::Sampled | TextureUsage::TransferDst;
+		whiteDesc.InitialData = &white;
+		whiteDesc.DebugName = "Default White";
+		m_WhiteTexture = CreateTexture(whiteDesc);
 
 		if (!CreateSwapchain())
 		{
@@ -282,10 +293,20 @@ bool VulkanDevice::PickPhysicalDevice()
 			continue;
 		}
 
-		auto features = device.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeatures>();
+		auto features = device.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeatures, vk::PhysicalDeviceVulkan12Features>();
 		if (!features.get<vk::PhysicalDeviceDynamicRenderingFeatures>().dynamicRendering)
 		{
 			reject("dynamic rendering feature disabled");
+			continue;
+		}
+
+		// Bindless resources (descriptor indexing, core 1.2 but optional features).
+		const auto& v12 = features.get<vk::PhysicalDeviceVulkan12Features>();
+		if (!v12.descriptorIndexing || !v12.runtimeDescriptorArray || !v12.descriptorBindingPartiallyBound ||
+			!v12.descriptorBindingSampledImageUpdateAfterBind || !v12.descriptorBindingUpdateUnusedWhilePending ||
+			!v12.shaderSampledImageArrayNonUniformIndexing)
+		{
+			reject("descriptor indexing (bindless) not supported");
 			continue;
 		}
 
@@ -393,7 +414,7 @@ bool VulkanDevice::CreateLogicalDevice()
 		m_PortabilitySubset = true;
 	}
 
-	vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeatures> featureChain = {
+	vk::StructureChain<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingFeatures, vk::PhysicalDeviceVulkan12Features> featureChain = {
 		vk::PhysicalDeviceFeatures2{
 			.features = vk::PhysicalDeviceFeatures{
 				.multiDrawIndirect = supported.multiDrawIndirect,
@@ -401,7 +422,15 @@ bool VulkanDevice::CreateLogicalDevice()
 				.samplerAnisotropy = supported.samplerAnisotropy,
 			}
 		},
-		vk::PhysicalDeviceDynamicRenderingFeatures{ .dynamicRendering = vk::True }
+		vk::PhysicalDeviceDynamicRenderingFeatures{ .dynamicRendering = vk::True },
+		vk::PhysicalDeviceVulkan12Features{
+			.descriptorIndexing = vk::True,
+			.shaderSampledImageArrayNonUniformIndexing = vk::True,
+			.descriptorBindingSampledImageUpdateAfterBind = vk::True,
+			.descriptorBindingUpdateUnusedWhilePending = vk::True,
+			.descriptorBindingPartiallyBound = vk::True,
+			.runtimeDescriptorArray = vk::True
+		}
 	};
 
 	const float32 priority = 1.0f;
@@ -443,6 +472,32 @@ bool VulkanDevice::CreateAllocator()
 		CLOG_ERROR("[Vulkan] failed to create memory allocator");
 		return false;
 	}
+	return true;
+}
+
+bool VulkanDevice::CreateBindless()
+{
+	auto props = m_PhysicalDevice.getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceVulkan12Properties>();
+	const auto& v12 = props.get<vk::PhysicalDeviceVulkan12Properties>();
+
+	uint32 maxTextures = std::min({ 16384u, v12.maxDescriptorSetUpdateAfterBindSampledImages, v12.maxPerStageDescriptorUpdateAfterBindSampledImages });
+	uint32 maxSamplers = std::min({ 256u, v12.maxDescriptorSetUpdateAfterBindSamplers, v12.maxPerStageDescriptorUpdateAfterBindSamplers });
+
+	// Both tables count against the per-stage resource limit.
+	if (maxTextures + maxSamplers > v12.maxPerStageUpdateAfterBindResources)
+	{
+		maxTextures = v12.maxPerStageUpdateAfterBindResources - maxSamplers;
+	}
+
+	if (!m_Bindless.Initialize(m_Device, maxTextures, maxSamplers))
+	{
+		return false;
+	}
+
+	m_Capabilities.Bindless = true;
+	m_Capabilities.MaxBindlessTextures = maxTextures;
+	m_Capabilities.MaxBindlessSamplers = maxSamplers;
+	m_Capabilities.MaxPushConstantSize = kPushConstantSize;
 	return true;
 }
 
@@ -785,6 +840,81 @@ Ref<RHITexture> VulkanDevice::CreateTexture(const TextureDesc& desc)
 {
 	auto texture = std::make_shared<VulkanTexture>(*this, desc);
 	return texture->IsValid() ? texture : nullptr;
+}
+
+Ref<RHISampler> VulkanDevice::CreateSampler(const SamplerDesc& desc)
+{
+	auto sampler = std::make_shared<VulkanSampler>(*this, desc);
+	return sampler->IsValid() ? sampler : nullptr;
+}
+
+void VulkanDevice::TransitionTextureImmediate(VulkanTexture& texture, vk::ImageLayout layout)
+{
+	ImmediateSubmit([&](vk::raii::CommandBuffer& cmd)
+	{
+		RecordTextureTransition(cmd, texture, layout);
+	});
+}
+
+void VulkanDevice::UploadTexture(RHITexture* texture, const void* data, const TextureRegion& region)
+{
+	auto* vkTexture = static_cast<VulkanTexture*>(texture);
+	if (!vkTexture || !data)
+	{
+		return;
+	}
+
+	const TextureDesc& desc = vkTexture->GetDesc();
+	const uint32 mipWidth = std::max(1u, desc.Width >> region.MipLevel);
+	const uint32 mipHeight = std::max(1u, desc.Height >> region.MipLevel);
+	const uint32 width = region.Width ? region.Width : mipWidth;
+	const uint32 height = region.Height ? region.Height : mipHeight;
+	const uint32 texelSize = GetFormatSize(desc.Format);
+
+	if (texelSize == 0 || IsDepthFormat(desc.Format))
+	{
+		CLOG_ERROR("[Vulkan] UploadTexture: unsupported format for '{}'", desc.DebugName);
+		return;
+	}
+	if (region.X + width > mipWidth || region.Y + height > mipHeight)
+	{
+		CLOG_ERROR("[Vulkan] UploadTexture: region out of bounds for '{}'", desc.DebugName);
+		return;
+	}
+
+	const DeviceSize size = static_cast<DeviceSize>(width) * height * texelSize;
+
+	BufferDesc stagingDesc;
+	stagingDesc.Size = size;
+	stagingDesc.Usage = BufferUsage::TransferSrc;
+	stagingDesc.Memory = MemoryUsage::CPUToGPU;
+	stagingDesc.InitialData = data;
+	stagingDesc.DebugName = desc.DebugName + " (upload)";
+
+	VulkanBuffer staging(*this, stagingDesc);
+	if (!staging.IsValid())
+	{
+		return;
+	}
+
+	const bool sampled = HasFlag(desc.Usage, TextureUsage::Sampled);
+	const vk::ImageLayout finalLayout = sampled ? vk::ImageLayout::eShaderReadOnlyOptimal : vk::ImageLayout::eTransferDstOptimal;
+
+	ImmediateSubmit([&](vk::raii::CommandBuffer& cmd)
+	{
+		RecordTextureTransition(cmd, *vkTexture, vk::ImageLayout::eTransferDstOptimal);
+
+		cmd.copyBufferToImage(staging.GetHandle(), vkTexture->GetImage(), vk::ImageLayout::eTransferDstOptimal, vk::BufferImageCopy{
+			.bufferOffset = 0,
+			.bufferRowLength = 0,
+			.bufferImageHeight = 0,
+			.imageSubresource = { .aspectMask = vk::ImageAspectFlagBits::eColor, .mipLevel = region.MipLevel, .baseArrayLayer = region.ArrayLayer, .layerCount = 1 },
+			.imageOffset = { static_cast<int32>(region.X), static_cast<int32>(region.Y), 0 },
+			.imageExtent = { width, height, 1 }
+		});
+
+		RecordTextureTransition(cmd, *vkTexture, finalLayout);
+	});
 }
 
 Ref<RHIShader> VulkanDevice::CreateShader(const ShaderDesc& desc)

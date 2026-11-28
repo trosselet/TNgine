@@ -9,6 +9,9 @@ namespace TNgine::Vulkan
 	class VulkanTexture;
 	class VulkanPipeline;
 
+	// Records a layout transition with the right stages/access masks and updates the tracked layout.
+	void RecordTextureTransition(vk::raii::CommandBuffer& cmd, VulkanTexture& texture, vk::ImageLayout newLayout);
+
 	class VulkanCommandList final : public RHICommandList
 	{
 	public:
@@ -46,6 +49,8 @@ namespace TNgine::Vulkan
 		vk::raii::CommandBuffer* m_Cmd = nullptr;
 		VulkanPipeline* m_BoundPipeline = nullptr;
 		bool m_InsideRendering = false;
+		// Sampled render targets of the current pass, made shader-readable at EndRendering.
+		std::vector<VulkanTexture*> m_SampledAttachments;
 	};
 }
 

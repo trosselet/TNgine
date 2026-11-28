@@ -8,6 +8,7 @@
 #include "../Resources/RHIBuffer.h"
 #include "../Resources/RHITexture.h"
 #include "../Resources/RHIShader.h"
+#include "../Resources/RHISampler.h"
 #include "../Pipeline/RHIPipeline.h"
 #include "../Commands/RHICommandList.h"
 
@@ -68,9 +69,16 @@ namespace TNgine
 
         virtual Ref<RHITexture> CreateTexture(const TextureDesc& desc) = 0;
 
+        virtual Ref<RHISampler> CreateSampler(const SamplerDesc& desc) = 0;
+
         virtual Ref<RHIShader> CreateShader(const ShaderDesc& desc) = 0;
 
         virtual Ref<RHIPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
+
+        // Copies tightly packed pixels into a texture region (staged + synchronous).
+        // A Sampled texture is left ready for sampling. Do not call it on a texture
+        // that the current frame renders into.
+        virtual void UploadTexture(RHITexture* texture, const void* data, const TextureRegion& region = {}) = 0;
 
         // ---- Frame ----
 

@@ -169,6 +169,29 @@ namespace TNgine
         PerInstance
     };
 
+    enum class Filter
+    {
+        Nearest,
+        Linear
+    };
+
+    enum class MipmapMode
+    {
+        Nearest,
+        Linear
+    };
+
+    enum class AddressMode
+    {
+        Repeat,
+        MirroredRepeat,
+        ClampToEdge,
+        ClampToBorder
+    };
+
+    // Returned by GetBindlessIndex() for resources that are not shader visible.
+    inline constexpr uint32 InvalidBindlessIndex = ~0u;
+
     enum class LoadOp
     {
         Load,

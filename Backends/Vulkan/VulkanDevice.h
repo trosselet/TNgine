@@ -5,6 +5,7 @@
 #include <functional>
 
 #include "VulkanCommon.h"
+#include "VulkanBindless.h"
 #include "VulkanCommandList.h"
 #include "VulkanResources.h"
 
@@ -27,8 +28,10 @@ namespace TNgine::Vulkan
 
 		Ref<RHIBuffer> CreateBuffer(const BufferDesc& desc) override;
 		Ref<RHITexture> CreateTexture(const TextureDesc& desc) override;
+		Ref<RHISampler> CreateSampler(const SamplerDesc& desc) override;
 		Ref<RHIShader> CreateShader(const ShaderDesc& desc) override;
 		Ref<RHIPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
+		void UploadTexture(RHITexture* texture, const void* data, const TextureRegion& region = {}) override;
 
 		bool BeginFrame() override;
 		RHICommandList& GetCommandList() override { return m_CommandList; }
@@ -47,6 +50,8 @@ namespace TNgine::Vulkan
 		const vk::raii::Device& GetDevice() const { return m_Device; }
 		const DeviceDispatcher* GetDispatcher() const { return m_Device.getDispatcher(); }
 		VmaAllocator GetAllocator() const { return m_Allocator; }
+		VulkanBindless& GetBindless() { return m_Bindless; }
+		void TransitionTextureImmediate(VulkanTexture& texture, vk::ImageLayout layout);
 		vk::PipelineCache GetPipelineCache() const { return *m_PipelineCache; }
 		bool UseKHRDynamicRendering() const { return m_UseKHRDynamicRendering; }
 		bool HasDebugUtils() const { return m_DebugUtilsEnabled; }
@@ -66,6 +71,7 @@ namespace TNgine::Vulkan
 		bool PickPhysicalDevice();
 		bool CreateLogicalDevice();
 		bool CreateAllocator();
+		bool CreateBindless();
 		void CreateFrameResources();
 		bool CreateSwapchain();
 		void DestroySwapchainResources();
@@ -104,6 +110,8 @@ namespace TNgine::Vulkan
 		uint32 m_GraphicsQueueFamily = ~0u;
 		vk::raii::PipelineCache m_PipelineCache = nullptr;
 		VmaAllocator m_Allocator = nullptr;
+		VulkanBindless m_Bindless;              // destroyed before m_Device (declared after it)
+		Ref<RHITexture> m_WhiteTexture;         // occupies bindless slot 0
 
 		uint32 m_InstanceApiVersion = VK_API_VERSION_1_2;
 		uint32 m_DeviceApiVersion = VK_API_VERSION_1_2;

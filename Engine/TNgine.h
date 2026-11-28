@@ -13,7 +13,11 @@
 
 #include <Render/Shaders/ShaderLibrary.h>
 
+#include <imgui.h>
+#include <UI/ImGui/ImGuiRenderer.h>
+
 #include "Application.h"
+#include "ImGuiLayer.h"
 #include "Layer.h"
 #include "Timestep.h"
 
