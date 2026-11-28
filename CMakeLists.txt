@@ -2,63 +2,42 @@ cmake_minimum_required(VERSION 3.25)
 
 project(TNgine
     VERSION 0.1.0
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
-
-# =========================================================
-# MSVC Debug 
-# =========================================================
-
-option(ENGINE_ENABLE_ASAN "Enable AddressSanitizer (MSVC)" OFF)
-
-if(ENGINE_ENABLE_ASAN AND MSVC)
- 
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /fsanitize=address /Zi")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /fsanitize=address /Zi")
-
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /INCREMENTAL:NO")
-    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /INCREMENTAL:NO")
-
-    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-
-    message(STATUS "AddressSanitizer enabled (MSVC) — appliqué globalement")
-
-endif()
-
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set_property(GLOBAL PROPERTY USE_FOLDERS ON) 
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
 
 # =========================================================
-# Output directories
+# Output directories (multi-config generators append /<Config>)
 # =========================================================
 
-# For multi-config generators (Visual Studio/Ninja Multi-Config) put outputs in
-# configuration-specific subdirectories so the linker can find them.
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_CFG_INTDIR}/lib)
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_CFG_INTDIR}/bin)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CMAKE_CFG_INTDIR}/bin)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # =========================================================
 # Modules
 # =========================================================
 
-list(APPEND CMAKE_MODULE_PATH
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
-)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 include(Options)
 include(CompilerWarnings)
 include(Dependencies)
-include(ShaderCompilation)
-include(ModuleIncludes) 
+include(TNgineModule)
+include(Shaders)
 
 # =========================================================
-# Subdirectories
+# Engine modules (dependency order)
 # =========================================================
 
 add_subdirectory(Core)
@@ -68,16 +47,27 @@ add_subdirectory(Assets)
 add_subdirectory(Scene)
 add_subdirectory(Render)
 
+# =========================================================
+# Graphics backends (several can be compiled in; chosen at runtime)
+# =========================================================
+
 if(ENGINE_ENABLE_VULKAN)
     add_subdirectory(Backends/Vulkan)
 endif()
 
-if(ENGINE_ENABLE_OPENGL)
-    add_subdirectory(Backends/OpenGL)
-endif()
+foreach(_backend OpenGL D3D12)
+    string(TOUPPER ${_backend} _upper)
+    if(ENGINE_ENABLE_${_upper})
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Backends/${_backend}/CMakeLists.txt")
+            add_subdirectory(Backends/${_backend})
+        else()
+            message(FATAL_ERROR "ENGINE_ENABLE_${_upper}=ON but Backends/${_backend} is not implemented yet (see Backends/README.md)")
+        endif()
+    endif()
+endforeach()
 
-if(ENGINE_ENABLE_D3D12)
-    add_subdirectory(Backends/D3D12)
-endif()
+add_subdirectory(Engine)
 
-add_subdirectory(Application)
+if(ENGINE_BUILD_SANDBOX)
+    add_subdirectory(Sandbox)
+endif()

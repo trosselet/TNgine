@@ -1,77 +1,79 @@
 #ifndef RHI_TYPES_H__INCLUDED
 #define RHI_TYPES_H__INCLUDED
 
-#include <Core/include.h>
+#include <memory>
+#include <Core/PrimitivesTypes.h>
 
 namespace TNgine
 {
-    /*-----HANDLE-----*/
+    // RHI objects are reference counted: a pipeline keeps its shaders alive,
+    // hot reload can swap a resource while the old one is still in flight, and
+    // backends defer the real GPU destruction until the GPU is done with it.
+    template<typename T>
+    using Ref = std::shared_ptr<T>;
 
-    using BufferHandle = uint32;
-    using ShaderHandle = uint32;
-    using SamplerHandle = uint32;
-    using TextureHandle = uint32;
-    using PipelineHandle = uint32;
-    using DescriptorSetHandle = uint32;
+    template<typename T>
+    using Scope = std::unique_ptr<T>;
+
+    template<typename T, typename... Args>
+    Ref<T> MakeRef(Args&&... args) { return std::make_shared<T>(std::forward<Args>(args)...); }
+
+    template<typename T, typename... Args>
+    Scope<T> MakeScope(Args&&... args) { return std::make_unique<T>(std::forward<Args>(args)...); }
 
     /*-----GPU-----*/
 
     using GPUAddress = uint64;
     using DeviceSize = uint64;
 
-    /*-----IDS-----*/
-
-    using FrameIndex = uint32;
-    using QueueIndex = uint32;
-
     /*-----STRUCTS-----*/
 
     struct Viewport
     {
-        float X;
-        float Y;
+        float32 X = 0.0f;
+        float32 Y = 0.0f;
 
-        float Width;
-        float Height;
+        float32 Width = 0.0f;
+        float32 Height = 0.0f;
 
-        float MinDepth = 0.0f;
-        float MaxDepth = 1.0f;
+        float32 MinDepth = 0.0f;
+        float32 MaxDepth = 1.0f;
     };
 
     struct ScissorRect
     {
-        int32 X;
-        int32 Y;
+        int32 X = 0;
+        int32 Y = 0;
 
-        int32 Width;
-        int32 Height;
+        uint32 Width = 0;
+        uint32 Height = 0;
     };
 
     struct ClearColor
     {
-        float R;
-        float G;
-        float B;
-        float A;
+        float32 R = 0.0f;
+        float32 G = 0.0f;
+        float32 B = 0.0f;
+        float32 A = 1.0f;
     };
 
-    struct DepthStencil
+    struct ClearDepthStencil
     {
-        float Depth;
-        uint32 Stencil;
+        float32 Depth = 1.0f;
+        uint32 Stencil = 0;
     };
 
     struct Extent2D
     {
-        uint32 Width;
-        uint32 Height;
+        uint32 Width = 0;
+        uint32 Height = 0;
     };
 
     struct Extent3D
     {
-        uint32 Width;
-        uint32 Height;
-        uint32 Depth;
+        uint32 Width = 0;
+        uint32 Height = 0;
+        uint32 Depth = 1;
     };
 }
 

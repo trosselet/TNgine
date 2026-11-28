@@ -1,110 +1,109 @@
-#include "MacFileWatcher.h"
+#include <Platform/FileSystem/IFileWatcher.h>
 
 #ifdef TNGINE_OS_MAC
 
+#include <CoreServices/CoreServices.h>
+#include <dispatch/dispatch.h>
+#include <unistd.h>
 
-
-TNgine::FileSystem::MacFileWatcher::MacFileWatcher() : m_Stream(nullptr)
+namespace TNgine::FileSystem
 {
-}
+	// FSEvents is natively recursive. Events are delivered on a private serial
+	// dispatch queue (no run loop needed, unlike the previous implementation whose
+	// stream was scheduled on the main thread's run loop and never fired).
+	class MacFileWatcher final : public IFileWatcher
+	{
+	public:
+		~MacFileWatcher() override { Shutdown(); }
 
-TNgine::FileSystem::MacFileWatcher::~MacFileWatcher()
-{
-    if (m_Stream)
-    {
-        FSEventStreamStop(m_Stream);
+		bool Init(const std::vector<Path>& directories, FileChangeCallback emit) override
+		{
+			m_Emit = std::move(emit);
 
-        FSEventStreamInvalidate(m_Stream);
+			CFMutableArrayRef paths = CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
+			for (const Path& dir : directories)
+			{
+				CFStringRef str = CFStringCreateWithCString(nullptr, dir.String().c_str(), kCFStringEncodingUTF8);
+				CFArrayAppendValue(paths, str);
+				CFRelease(str);
+			}
 
-        FSEventStreamRelease(m_Stream);
-    }
-}
+			FSEventStreamContext context{ 0, this, nullptr, nullptr, nullptr };
 
-void TNgine::FileSystem::MacFileWatcher::Watch(const Path& path)
-{
-    CFStringRef pathRef = CFStringCreateWithCString( nullptr, path.String().c_str(), kCFStringEncodingUTF8);
+			m_Stream = FSEventStreamCreate(nullptr, &MacFileWatcher::Callback, &context, paths,
+				kFSEventStreamEventIdSinceNow, 0.05,
+				kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer);
 
-    CFArrayRef paths = CFArrayCreate(nullptr, static_cast<const void**>(&pathRef), 1, nullptr);
+			CFRelease(paths);
 
-    FSEventStreamContext context
-    {
-        0,
-        this,
-        nullptr,
-        nullptr,
-        nullptr
-    };
+			if (!m_Stream)
+			{
+				return false;
+			}
 
-    m_Stream = FSEventStreamCreate(nullptr, &MacFileWatcher::Callback, &context, paths, kFSEventStreamEventIdSinceNow, 0.1, kFSEventStreamCreateFlagFileEvents);
+			m_Queue = dispatch_queue_create("com.tngine.filewatcher", DISPATCH_QUEUE_SERIAL);
+			FSEventStreamSetDispatchQueue(m_Stream, m_Queue);
 
-    if (!m_Stream)
-    {
-        return;
-    }
+			return FSEventStreamStart(m_Stream);
+		}
 
-    FSEventStreamScheduleWithRunLoop(m_Stream, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+		void WaitForChanges(uint32 timeoutMs) override
+		{
+			// Events arrive asynchronously on m_Queue; nothing to pump here.
+			usleep(timeoutMs * 1000);
+		}
 
-    FSEventStreamStart(m_Stream);
+		void Shutdown() override
+		{
+			if (m_Stream)
+			{
+				FSEventStreamStop(m_Stream);
+				FSEventStreamInvalidate(m_Stream);
+				FSEventStreamRelease(m_Stream);
+				m_Stream = nullptr;
+			}
 
-    CFRelease(paths);
-    CFRelease(pathRef); 
-}
+			if (m_Queue)
+			{
+				dispatch_release(m_Queue);
+				m_Queue = nullptr;
+			}
+		}
 
-void TNgine::FileSystem::MacFileWatcher::Unwatch(const Path& path)
-{
-}
+	private:
+		static void Callback(ConstFSEventStreamRef, void* clientInfo, size_t numEvents, void* eventPaths,
+			const FSEventStreamEventFlags eventFlags[], const FSEventStreamEventId[])
+		{
+			auto* watcher = static_cast<MacFileWatcher*>(clientInfo);
+			char** paths = static_cast<char**>(eventPaths);
 
-void TNgine::FileSystem::MacFileWatcher::Poll()
-{
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0, true);
-}
+			for (size_t i = 0; i < numEvents; ++i)
+			{
+				const FSEventStreamEventFlags flags = eventFlags[i];
 
-bool TNgine::FileSystem::MacFileWatcher::PopEvent(FileChangeEvent& event)
-{
-    if (m_Events.empty())
-    {
-        return false;
-    }
+				FileChangeEvent e;
+				e.FilePath = Path(paths[i]);
 
-    event = m_Events.front();
-    m_Events.pop();
+				if (flags & kFSEventStreamEventFlagItemRemoved)       e.Action = FileAction::Removed;
+				else if (flags & kFSEventStreamEventFlagItemRenamed)  e.Action = FileAction::Renamed;
+				else if (flags & kFSEventStreamEventFlagItemModified) e.Action = FileAction::Modified;
+				else if (flags & kFSEventStreamEventFlagItemCreated)  e.Action = FileAction::Added;
+				else                                                  e.Action = FileAction::Modified;
 
-    return true;
-}
+				watcher->m_Emit(e);
+			}
+		}
 
-void TNgine::FileSystem::MacFileWatcher::Callback(ConstFSEventStreamRef streamRef, void* clientCallBackInfo, size_t numEvents, void* eventPaths, const FSEventStreamEventFlags eventFlags[], const FSEventStreamEventId eventIds[])
-{
-    auto* watcher = static_cast<MacFileWatcher*>(clientCallBackInfo);
+	private:
+		FSEventStreamRef m_Stream = nullptr;
+		dispatch_queue_t m_Queue = nullptr;
+		FileChangeCallback m_Emit;
+	};
 
-    char** paths = static_cast<char**>(eventPaths);
-
-    for (size_t i = 0; i < numEvents; ++i)
-    {
-        FileChangeEvent e;
-
-        e.FilePath = Path(paths[i]);
-
-        auto flags = eventFlags[i];
-
-        if (flags & kFSEventStreamEventFlagItemCreated)
-        {
-            e.Action = FileAction::Added;
-        }
-        else if (flags & kFSEventStreamEventFlagItemRemoved)
-        {
-            e.Action = FileAction::Removed;
-        }
-        else if (flags & kFSEventStreamEventFlagItemRenamed)
-        {
-            e.Action = FileAction::Renamed;
-        }
-        else
-        {
-            e.Action = FileAction::Modified;
-        }
-
-        watcher->m_Events.push(e);
-    }
+	std::unique_ptr<IFileWatcher> CreatePlatformFileWatcher()
+	{
+		return std::make_unique<MacFileWatcher>();
+	}
 }
 
 #endif // TNGINE_OS_MAC

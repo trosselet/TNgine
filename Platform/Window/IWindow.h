@@ -1,42 +1,64 @@
 #ifndef WINDOW_INTERFACE_H__INCLUDED
 #define WINDOW_INTERFACE_H__INCLUDED
 
+#include <vector>
 #include <Core/include.h>
+#include "WindowCreateInfo.h"
 
 namespace TNgine
 {
-	enum class WindowMode
+	// OS-level handles a graphics backend may need (D3D12 needs the HWND,
+	// a native Vulkan surface path needs display/window, ...).
+	struct NativeWindowHandles
 	{
-		Windowed,
-		Borderless,
-		Fullscreen
+		void* Window = nullptr;   // HWND / X11 Window / NSWindow* / wl_surface*
+		void* Display = nullptr;  // X11 Display* / wl_display* (Linux only)
 	};
 
 	class IWindow
 	{
 	public:
-
-		IWindow(EventBus& eventBus)
-		{
-		}
-
 		virtual ~IWindow() = default;
 
-		virtual bool	Create(const char* title, uint32 width, uint32 height) = 0;
+		virtual bool	Create(const WindowCreateInfo& info) = 0;
 		virtual bool	Destroy() = 0;
+
+		// Process pending OS events. WaitEvents() blocks until at least one arrives
+		// (used while minimized to avoid burning CPU).
 		virtual void	PollEvents() = 0;
+		virtual void	WaitEvents() = 0;
 
 		virtual bool	Resize(uint32 width, uint32 height) = 0;
 		virtual bool	SetTitle(const char* title) = 0;
-		virtual bool	SetVSync(bool enabled) = 0;
-		virtual bool	SetVideoMode(WindowMode mode) = 0; 
+		virtual bool	SetVideoMode(WindowMode mode) = 0;
 		virtual bool	Maximize() = 0;
 		virtual bool	Minimize() = 0;
-		virtual int32	ShouldClose() = 0;
+		virtual bool	ShouldClose() const = 0;
+		virtual void	RequestClose() = 0;
+
+		virtual uint32	GetWidth() const = 0;
+		virtual uint32	GetHeight() const = 0;
+		// Size in pixels of the drawable surface (HiDPI aware).
+		virtual void	GetFramebufferSize(uint32& width, uint32& height) const = 0;
+		virtual bool	IsMinimized() const = 0;
+		virtual WindowMode GetVideoMode() const = 0;
 
 		virtual void*	GetNativeWindow() const = 0;
+		virtual NativeWindowHandles GetNativeHandles() const = 0;
+
+		// --- Graphics API helpers (keep backends independent from the windowing library) ---
+
+		// Vulkan: instance extensions required to present to this window.
+		virtual std::vector<const char*> GetRequiredVulkanInstanceExtensions() const = 0;
+		// Vulkan: creates a VkSurfaceKHR. `instance` is a VkInstance, `outSurface` a VkSurfaceKHR*.
+		virtual bool	CreateVulkanSurface(void* instance, void* outSurface) const = 0;
+
+		// OpenGL: make context current / swap / function loader.
+		virtual void	MakeContextCurrent() = 0;
+		virtual void	SwapBuffers() = 0;
+		virtual void	SetSwapInterval(int32 interval) = 0;
+		virtual void*	GetGLProcAddressFunc() const = 0;
 	};
 }
-
 
 #endif // !WINDOW_INTERFACE_H__INCLUDED

@@ -1,10 +1,31 @@
 #ifndef RHI_CAPABILITIES_H__INCLUDED
 #define RHI_CAPABILITIES_H__INCLUDED
 
-#include <Core/include.h>
+#include <string>
+#include <Core/PrimitivesTypes.h>
 
 namespace TNgine
 {
+    enum class AdapterType
+    {
+        Unknown,
+        Integrated,
+        Discrete,
+        Virtual,
+        CPU
+    };
+
+    struct RHIAdapterInfo
+    {
+        std::string Name;
+        std::string DriverVersion;
+        std::string APIVersion;
+        AdapterType Type = AdapterType::Unknown;
+        uint32 VendorID = 0;
+        uint32 DeviceID = 0;
+        uint64 DedicatedVideoMemory = 0;
+    };
+
     struct RHICapabilities
     {
         bool RayTracing = false;
@@ -15,9 +36,15 @@ namespace TNgine
 
         bool MultiDrawIndirect = false;
 
-        uint32 MaxTextureSize = 16384;
+        bool WireframeFill = false;
 
-        uint32 MaxSamplerAnisotropy = 16;
+        bool SamplerAnisotropy = false;
+
+        uint32 MaxTextureSize = 4096;
+
+        float MaxSamplerAnisotropy = 1.0f;
+
+        uint32 MaxPushConstantSize = 128;
     };
 }
 

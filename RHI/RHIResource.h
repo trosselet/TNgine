@@ -1,8 +1,8 @@
 #ifndef RHI_RESOURCE_H__INCLUDED
 #define RHI_RESOURCE_H__INCLUDED
 
-#include <Core/include.h>
 #include <string>
+#include <Core/PrimitivesTypes.h>
 
 namespace TNgine
 {
@@ -12,10 +12,9 @@ namespace TNgine
 
 		virtual ~RHIResource() = default;
 
-		void SetDebugName(std::string name)
-		{
-			m_DebugName = name;
-		}
+		RHIResource() = default;
+		RHIResource(const RHIResource&) = delete;
+		RHIResource& operator=(const RHIResource&) = delete;
 
 		const std::string& GetDebugName() const
 		{

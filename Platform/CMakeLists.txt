@@ -1,33 +1,22 @@
-file(GLOB_RECURSE PLATFORM_HEADERS
-    CONFIGURE_DEPENDS
-    *.h
-)
+set(_platform_private_deps glfw)
+set(_platform_private_defines)
 
-file(GLOB_RECURSE PLATFORM_SRCS
-    CONFIGURE_DEPENDS
-    *.cpp
-)
-
-if(PLATFORM_SRCS)
-    add_library(Platform STATIC ${PLATFORM_SRCS} ${PLATFORM_HEADERS})
-    set(PLATFORM_IS_INTERFACE OFF)
-else()
-    add_library(Platform INTERFACE)
-    target_sources(Platform INTERFACE ${PLATFORM_HEADERS})
-    set(PLATFORM_IS_INTERFACE ON)
+if(ENGINE_ENABLE_VULKAN)
+    # Lets the window create Vulkan surfaces without the backend knowing about GLFW.
+    list(APPEND _platform_private_deps Vulkan::Headers)
+    list(APPEND _platform_private_defines TNGINE_HAS_VULKAN_HEADERS)
 endif()
 
-add_library(TNgine::Platform ALIAS Platform)
+tngine_add_module(Platform
+    PUBLIC_DEPS
+        TNgine::Core
+    PRIVATE_DEPS
+        ${_platform_private_deps}
+    PRIVATE_DEFINES
+        ${_platform_private_defines}
+)
 
-if(PLATFORM_IS_INTERFACE)
-    target_include_directories(Platform INTERFACE ${CMAKE_SOURCE_DIR})
-    target_link_libraries(Platform INTERFACE TNgine::Core glfw)
-else()
-    target_include_directories(Platform
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-        INTERFACE ${CMAKE_SOURCE_DIR}
-    )
-    target_link_libraries(Platform PUBLIC TNgine::Core glfw)
+if(APPLE)
+    # FSEvents (file watcher)
+    target_link_libraries(Platform PRIVATE "-framework CoreServices")
 endif()
-
-set_project_warnings(Platform)
