@@ -4,6 +4,11 @@
 #include <thread>
 #include "../PrimitivesTypes.h"
 
+// <windows.h> (pulled in by some toolchains' <thread>) defines Yield() as an empty macro.
+#ifdef Yield
+#undef Yield
+#endif
+
 namespace TNgine
 {
     class Thread
@@ -25,6 +30,12 @@ namespace TNgine
 
         Thread& operator=(Thread&& other) noexcept
         {
+            // Assigning over a running std::thread calls std::terminate().
+            if (m_Thread.joinable())
+            {
+                m_Thread.join();
+            }
+
             m_Thread = std::move(other.m_Thread);
 
             return *this;

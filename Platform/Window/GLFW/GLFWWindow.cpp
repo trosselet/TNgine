@@ -2,114 +2,210 @@
 
 #include "../../Input/Input.h"
 
+#if defined(TNGINE_HAS_VULKAN_HEADERS)
+	#define GLFW_INCLUDE_VULKAN
+#else
+	#define GLFW_INCLUDE_NONE
+#endif
+#include <GLFW/glfw3.h>
+
+#if defined(TNGINE_OS_WINDOWS)
+	#define GLFW_EXPOSE_NATIVE_WIN32
+	#include <GLFW/glfw3native.h>
+#endif
+
+#include <algorithm>
+
 namespace TNgine
 {
-	static bool s_GLFWInitialized = false;
+	// GLFW is a process-wide library: initialise on first window, terminate with the last.
+	static uint32 s_GLFWWindowCount = 0;
+
+	static GLFWWindow* GetThis(GLFWwindow* window)
+	{
+		return static_cast<GLFWWindow*>(glfwGetWindowUserPointer(window));
+	}
 }
 
-void TNgine::GLFWWindow::_ErrorCallback(int error, const char* description)
+void TNgine::GLFWWindow::ErrorCallback(int error, const char* description)
 {
 	CLOG_ERROR("GLFW Error ({0}): {1}", error, description);
 }
 
-void TNgine::GLFWWindow::_KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
+void TNgine::GLFWWindow::KeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/)
 {
-	GLFWWindow* pThis = static_cast<GLFWWindow*>(glfwGetWindowUserPointer(window));
+	GLFWWindow* pThis = GetThis(window);
+
+	switch (action)
+	{
+	case GLFW_PRESS:
+		Input::SetKey(static_cast<Key>(key), true);
+		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, false));
+		break;
+	case GLFW_REPEAT:
+		Input::SetKey(static_cast<Key>(key), true);
+		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, true));
+		break;
+	case GLFW_RELEASE:
+		Input::SetKey(static_cast<Key>(key), false);
+		pThis->m_EventBus.KeyReleased.Push(KeyReleasedEvent(key));
+		break;
+	default:
+		break;
+	}
+}
+
+void TNgine::GLFWWindow::CharCallback(GLFWwindow* window, unsigned int codepoint)
+{
+	GetThis(window)->m_EventBus.KeyTyped.Push(KeyTypedEvent(codepoint));
+}
+
+void TNgine::GLFWWindow::MouseButtonCallback(GLFWwindow* window, int button, int action, int /*mods*/)
+{
+	GLFWWindow* pThis = GetThis(window);
 
 	if (action == GLFW_PRESS)
 	{
-		Input::SetKey((Key)key, true);
-		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, false));
+		Input::SetMouseButton(static_cast<MouseButton>(button), true);
+		pThis->m_EventBus.MouseButtonPressed.Push(MouseButtonPressedEvent(button));
 	}
-
-	if (action == GLFW_REPEAT)
+	else if (action == GLFW_RELEASE)
 	{
-		Input::SetKey((Key)key, true);
-		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, true));
+		Input::SetMouseButton(static_cast<MouseButton>(button), false);
+		pThis->m_EventBus.MouseButtonReleased.Push(MouseButtonReleasedEvent(button));
 	}
-
-	if (action == GLFW_RELEASE)
-	{
-		Input::SetKey((Key)key, false);
-		pThis->m_EventBus.KeyReleased.Push(KeyReleasedEvent(key));
-	}
-
 }
 
-void TNgine::GLFWWindow::_WindowCloseCallback(GLFWwindow* window)
+void TNgine::GLFWWindow::CursorPosCallback(GLFWwindow* window, double x, double y)
 {
-	GLFWWindow* pThis = static_cast<GLFWWindow*>(glfwGetWindowUserPointer(window));
-
-	pThis->m_EventBus.WindowClose.Push(WindowCloseEvent());
+	Input::SetMousePosition(static_cast<float32>(x), static_cast<float32>(y));
+	GetThis(window)->m_EventBus.MouseMoved.Push(MouseMovedEvent(static_cast<float32>(x), static_cast<float32>(y)));
 }
 
-void TNgine::GLFWWindow::_InitializeGLFW()
+void TNgine::GLFWWindow::ScrollCallback(GLFWwindow* window, double x, double y)
 {
-	if (s_GLFWInitialized)
-		return;
-
-#define GLFW_INCLUDE_NONE
-
-	glfwSetErrorCallback(_ErrorCallback);
-
-	if (!glfwInit())
-	{
-		CLOG_ERROR("Failed to initialize GLFW");
-		return;
-	}
-
-	s_GLFWInitialized = true; 
+	Input::AddScroll(static_cast<float32>(y));
+	GetThis(window)->m_EventBus.MouseScrolled.Push(MouseScrolledEvent(static_cast<float32>(x), static_cast<float32>(y)));
 }
 
-TNgine::GLFWWindow::GLFWWindow(EventBus& eventBus) : IWindow(eventBus), m_EventBus(eventBus), mp_Window(nullptr), m_VSyncEnabled(false), m_WindowMode(WindowMode::Windowed)
+void TNgine::GLFWWindow::WindowCloseCallback(GLFWwindow* window)
 {
-	_InitializeGLFW();
+	GetThis(window)->m_EventBus.WindowClose.Push(WindowCloseEvent());
+}
+
+void TNgine::GLFWWindow::WindowSizeCallback(GLFWwindow* window, int width, int height)
+{
+	GLFWWindow* pThis = GetThis(window);
+	pThis->m_Width = static_cast<uint32>(std::max(0, width));
+	pThis->m_Height = static_cast<uint32>(std::max(0, height));
+	pThis->m_EventBus.WindowResize.Push(WindowResizeEvent(pThis->m_Width, pThis->m_Height));
+}
+
+void TNgine::GLFWWindow::FramebufferSizeCallback(GLFWwindow* window, int width, int height)
+{
+	GetThis(window)->m_EventBus.FramebufferResize.Push(
+		FramebufferResizeEvent(static_cast<uint32>(std::max(0, width)), static_cast<uint32>(std::max(0, height))));
+}
+
+void TNgine::GLFWWindow::WindowFocusCallback(GLFWwindow* window, int focused)
+{
+	GetThis(window)->m_EventBus.WindowFocus.Push(WindowFocusEvent(focused == GLFW_TRUE));
+}
+
+TNgine::GLFWWindow::GLFWWindow(EventBus& eventBus) : m_EventBus(eventBus)
+{
 }
 
 TNgine::GLFWWindow::~GLFWWindow()
 {
 	Destroy();
-
-	if (s_GLFWInitialized)
-	{
-		glfwTerminate();
-		s_GLFWInitialized = false;
-	}
 }
 
-
-bool TNgine::GLFWWindow::Create(const char* title, uint32 width, uint32 height)
+bool TNgine::GLFWWindow::Create(const WindowCreateInfo& info)
 {
-	WindowCreateInfo info
+	if (s_GLFWWindowCount == 0)
 	{
-		title,
-		width,
-		height
-	};
+		glfwSetErrorCallback(ErrorCallback);
 
-	glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+#if defined(TNGINE_OS_MAC)
+		// Keep the working directory: by default GLFW chdirs into the bundle's Resources.
+		glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+#endif
+		if (!glfwInit())
+		{
+			CLOG_ERROR("Failed to initialize GLFW");
+			return false;
+		}
+	}
 
-	mp_Window = glfwCreateWindow(
-		info.Width,
-		info.Height,
-		info.Title,
-		nullptr,
-		nullptr
-	);
+	glfwDefaultWindowHints();
+
+	m_ClientAPI = info.ClientAPI;
+
+	if (info.ClientAPI == WindowClientAPI::OpenGL)
+	{
+		glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, info.GLMajor);
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, info.GLMinor);
+		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#if defined(TNGINE_OS_MAC)
+		glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+#endif
+#if defined(TNGINE_DEBUG)
+		glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+#endif
+	}
+	else
+	{
+		glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+	}
+
+	glfwWindowHint(GLFW_RESIZABLE, info.Resizable ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint(GLFW_MAXIMIZED, info.Maximized ? GLFW_TRUE : GLFW_FALSE);
+#if defined(TNGINE_OS_MAC)
+	glfwWindowHint(GLFW_SCALE_FRAMEBUFFER, GLFW_TRUE);
+#endif
+
+	mp_Window = glfwCreateWindow(static_cast<int>(info.Width), static_cast<int>(info.Height), info.Title.c_str(), nullptr, nullptr);
 
 	if (!mp_Window)
 	{
 		CLOG_ERROR("Failed to create GLFW window");
+		if (s_GLFWWindowCount == 0)
+		{
+			glfwTerminate();
+		}
 		return false;
-	} 
+	}
+
+	++s_GLFWWindowCount;
 
 	glfwSetWindowUserPointer(mp_Window, this);
 
-	glfwSetKeyCallback(mp_Window, _KeyCallback);
-	glfwSetWindowCloseCallback(mp_Window, _WindowCloseCallback);
+	glfwSetKeyCallback(mp_Window, KeyCallback);
+	glfwSetCharCallback(mp_Window, CharCallback);
+	glfwSetMouseButtonCallback(mp_Window, MouseButtonCallback);
+	glfwSetCursorPosCallback(mp_Window, CursorPosCallback);
+	glfwSetScrollCallback(mp_Window, ScrollCallback);
+	glfwSetWindowCloseCallback(mp_Window, WindowCloseCallback);
+	glfwSetWindowSizeCallback(mp_Window, WindowSizeCallback);
+	glfwSetFramebufferSizeCallback(mp_Window, FramebufferSizeCallback);
+	glfwSetWindowFocusCallback(mp_Window, WindowFocusCallback);
 
-	m_Width = width;
-	m_Height = height;
+	int w = 0, h = 0;
+	glfwGetWindowSize(mp_Window, &w, &h);
+	m_Width = static_cast<uint32>(w);
+	m_Height = static_cast<uint32>(h);
+
+	if (info.ClientAPI == WindowClientAPI::OpenGL)
+	{
+		glfwMakeContextCurrent(mp_Window);
+	}
+
+	if (info.Mode != WindowMode::Windowed)
+	{
+		SetVideoMode(info.Mode);
+	}
 
 	return true;
 }
@@ -122,6 +218,11 @@ bool TNgine::GLFWWindow::Destroy()
 	glfwDestroyWindow(mp_Window);
 	mp_Window = nullptr;
 
+	if (--s_GLFWWindowCount == 0)
+	{
+		glfwTerminate();
+	}
+
 	return true;
 }
 
@@ -130,16 +231,18 @@ void TNgine::GLFWWindow::PollEvents()
 	glfwPollEvents();
 }
 
+void TNgine::GLFWWindow::WaitEvents()
+{
+	// Timeout so background systems (hot reload, ...) still tick while minimized.
+	glfwWaitEventsTimeout(0.1);
+}
+
 bool TNgine::GLFWWindow::Resize(uint32 width, uint32 height)
 {
 	if (!mp_Window)
 		return false;
 
-	glfwSetWindowSize(mp_Window, width, height);
-
-	m_Width = width;
-	m_Height = height;
-
+	glfwSetWindowSize(mp_Window, static_cast<int>(width), static_cast<int>(height));
 	return true;
 }
 
@@ -149,17 +252,6 @@ bool TNgine::GLFWWindow::SetTitle(const char* title)
 		return false;
 
 	glfwSetWindowTitle(mp_Window, title);
-
-	return true;
-}
-
-bool TNgine::GLFWWindow::SetVSync(bool enabled)
-{
-	if (!mp_Window)
-		return false; 
-
-	m_VSyncEnabled = enabled;
-
 	return true;
 }
 
@@ -168,63 +260,50 @@ bool TNgine::GLFWWindow::SetVideoMode(WindowMode mode)
 	if (!mp_Window)
 		return false;
 
+	// Requesting the current mode toggles back to windowed (F10/F11 behaviour).
 	if (mode == m_WindowMode)
 		mode = WindowMode::Windowed;
 
-	GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+	if (mode == m_WindowMode)
+		return true;
 
+	GLFWmonitor* monitor = glfwGetPrimaryMonitor();
 	if (!monitor)
 		return false;
 
-	const GLFWvidmode* videoMode =
-		glfwGetVideoMode(monitor);
-
+	const GLFWvidmode* videoMode = glfwGetVideoMode(monitor);
 	if (!videoMode)
 		return false;
-	 
+
 	if (m_WindowMode == WindowMode::Windowed)
 	{
 		glfwGetWindowPos(mp_Window, &m_WindowPosX, &m_WindowPosY);
-
-		glfwGetWindowSize( mp_Window, &m_WindowedWidth, &m_WindowedHeight );
+		glfwGetWindowSize(mp_Window, &m_WindowedWidth, &m_WindowedHeight);
 	}
 
 	switch (mode)
 	{
-		case WindowMode::Windowed:
-		{
-			glfwSetWindowAttrib( mp_Window, GLFW_DECORATED, GLFW_TRUE );
+	case WindowMode::Windowed:
+		glfwSetWindowAttrib(mp_Window, GLFW_DECORATED, GLFW_TRUE);
+		glfwSetWindowMonitor(mp_Window, nullptr, m_WindowPosX, m_WindowPosY, m_WindowedWidth, m_WindowedHeight, 0);
+		break;
 
-			glfwSetWindowMonitor( mp_Window, nullptr, m_WindowPosX, m_WindowPosY, m_WindowedWidth, m_WindowedHeight, 0 );
+	case WindowMode::Borderless:
+	{
+		int monitorX = 0, monitorY = 0;
+		glfwGetMonitorPos(monitor, &monitorX, &monitorY);
+		glfwSetWindowAttrib(mp_Window, GLFW_DECORATED, GLFW_FALSE);
+		glfwSetWindowMonitor(mp_Window, nullptr, monitorX, monitorY, videoMode->width, videoMode->height, 0);
+		break;
+	}
 
-			break;
-		}
-
-		case WindowMode::Borderless:
-		{
-			int monitorX, monitorY;
-
-			glfwGetMonitorPos( monitor, &monitorX, &monitorY );
-
-			glfwSetWindowAttrib( mp_Window, GLFW_DECORATED, GLFW_FALSE );
-
-			glfwSetWindowMonitor( mp_Window, nullptr, monitorX, monitorY, videoMode->width, videoMode->height, 0 );
-
-			break;
-		}
-
-		case WindowMode::Fullscreen:
-		{
-			glfwSetWindowAttrib( mp_Window, GLFW_DECORATED, GLFW_TRUE );
-
-			glfwSetWindowMonitor( mp_Window, monitor, 0, 0, videoMode->width, videoMode->height, videoMode->refreshRate );
-
-			break;
-		}
+	case WindowMode::Fullscreen:
+		glfwSetWindowAttrib(mp_Window, GLFW_DECORATED, GLFW_TRUE);
+		glfwSetWindowMonitor(mp_Window, monitor, 0, 0, videoMode->width, videoMode->height, videoMode->refreshRate);
+		break;
 	}
 
 	m_WindowMode = mode;
-
 	return true;
 }
 
@@ -234,7 +313,6 @@ bool TNgine::GLFWWindow::Maximize()
 		return false;
 
 	glfwMaximizeWindow(mp_Window);
-
 	return true;
 }
 
@@ -244,16 +322,37 @@ bool TNgine::GLFWWindow::Minimize()
 		return false;
 
 	glfwIconifyWindow(mp_Window);
-
 	return true;
 }
 
-int32 TNgine::GLFWWindow::ShouldClose()
+bool TNgine::GLFWWindow::ShouldClose() const
+{
+	return !mp_Window || glfwWindowShouldClose(mp_Window) == GLFW_TRUE;
+}
+
+void TNgine::GLFWWindow::RequestClose()
+{
+	if (mp_Window)
+		glfwSetWindowShouldClose(mp_Window, GLFW_TRUE);
+}
+
+void TNgine::GLFWWindow::GetFramebufferSize(uint32& width, uint32& height) const
+{
+	int w = 0, h = 0;
+	if (mp_Window)
+		glfwGetFramebufferSize(mp_Window, &w, &h);
+	width = static_cast<uint32>(std::max(0, w));
+	height = static_cast<uint32>(std::max(0, h));
+}
+
+bool TNgine::GLFWWindow::IsMinimized() const
 {
 	if (!mp_Window)
 		return true;
 
-	return glfwWindowShouldClose(mp_Window);
+	uint32 w = 0, h = 0;
+	GetFramebufferSize(w, h);
+	return glfwGetWindowAttrib(mp_Window, GLFW_ICONIFIED) == GLFW_TRUE || w == 0 || h == 0;
 }
 
 void* TNgine::GLFWWindow::GetNativeWindow() const
@@ -261,6 +360,69 @@ void* TNgine::GLFWWindow::GetNativeWindow() const
 	return mp_Window;
 }
 
+TNgine::NativeWindowHandles TNgine::GLFWWindow::GetNativeHandles() const
+{
+	NativeWindowHandles handles;
+#if defined(TNGINE_OS_WINDOWS)
+	handles.Window = mp_Window ? static_cast<void*>(glfwGetWin32Window(mp_Window)) : nullptr;
+#else
+	handles.Window = mp_Window;
+#endif
+	return handles;
+}
 
+std::vector<const char*> TNgine::GLFWWindow::GetRequiredVulkanInstanceExtensions() const
+{
+	uint32 count = 0;
+	const char** extensions = glfwGetRequiredInstanceExtensions(&count);
 
+	if (!extensions)
+	{
+		return {};
+	}
 
+	return std::vector<const char*>(extensions, extensions + count);
+}
+
+bool TNgine::GLFWWindow::CreateVulkanSurface(void* instance, void* outSurface) const
+{
+#if defined(TNGINE_HAS_VULKAN_HEADERS)
+	if (!mp_Window || !instance || !outSurface)
+		return false;
+
+	VkResult result = glfwCreateWindowSurface(static_cast<VkInstance>(instance), mp_Window, nullptr, static_cast<VkSurfaceKHR*>(outSurface));
+	if (result != VK_SUCCESS)
+	{
+		CLOG_ERROR("glfwCreateWindowSurface failed ({})", static_cast<int>(result));
+		return false;
+	}
+	return true;
+#else
+	(void)instance; (void)outSurface;
+	CLOG_ERROR("Platform was built without Vulkan support");
+	return false;
+#endif
+}
+
+void TNgine::GLFWWindow::MakeContextCurrent()
+{
+	if (mp_Window && m_ClientAPI == WindowClientAPI::OpenGL)
+		glfwMakeContextCurrent(mp_Window);
+}
+
+void TNgine::GLFWWindow::SwapBuffers()
+{
+	if (mp_Window && m_ClientAPI == WindowClientAPI::OpenGL)
+		glfwSwapBuffers(mp_Window);
+}
+
+void TNgine::GLFWWindow::SetSwapInterval(int32 interval)
+{
+	if (m_ClientAPI == WindowClientAPI::OpenGL)
+		glfwSwapInterval(interval);
+}
+
+void* TNgine::GLFWWindow::GetGLProcAddressFunc() const
+{
+	return reinterpret_cast<void*>(&glfwGetProcAddress);
+}

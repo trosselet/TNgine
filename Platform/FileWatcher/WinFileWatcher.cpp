@@ -1,117 +1,192 @@
-#include "WinFileWatcher.h"
+#include <Platform/FileSystem/IFileWatcher.h>
 
 #ifdef TNGINE_OS_WINDOWS
 
+#include <Windows.h>
 
-
-TNgine::FileSystem::WinFileWatcher::WinFileWatcher()
+namespace TNgine::FileSystem
 {
-}
-
-TNgine::FileSystem::WinFileWatcher::~WinFileWatcher()
-{
-	for (auto& watch : m_Watches)
+	// Overlapped ReadDirectoryChangesW: one pending read per directory,
+	// all waited on together with a timeout (never blocks Stop()).
+	class WinFileWatcher final : public IFileWatcher
 	{
-		CloseHandle(watch.DirectoryHandle);
-	}
-}
-
-void TNgine::FileSystem::WinFileWatcher::Watch(const Path& path)
-{
-	HANDLE handle = CreateFileA(path.String().c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-
-	if (handle == INVALID_HANDLE_VALUE)
-	{
-		CLOG_ERROR("Failed to watch directory: {}", path.String());
-		return;
-	}
-
-	WatchedEntry entry;
-
-	entry.DirectoryHandle = handle;
-	entry.Directory = path;
-
-	m_Watches.PushBack(entry);
-}
-
-void TNgine::FileSystem::WinFileWatcher::Unwatch(const Path& path)
-{
-}
-
-void TNgine::FileSystem::WinFileWatcher::Poll()
-{
-	for (auto& watch : m_Watches)
-	{
-		DWORD bytesReturned = 0;
-
-		BOOL success = ReadDirectoryChangesW(watch.DirectoryHandle, watch.Buffer, sizeof(watch.Buffer), TRUE, FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE, &bytesReturned, nullptr, nullptr);
-
-		if (!success)
+	private:
+		struct WatchedEntry
 		{
-			continue;
+			HANDLE DirectoryHandle = INVALID_HANDLE_VALUE;
+			OVERLAPPED Overlapped = {};
+			std::filesystem::path Directory;
+			alignas(DWORD) byte Buffer[64 * 1024];
+			bool Pending = false;
+		};
+
+	public:
+		~WinFileWatcher() override { Shutdown(); }
+
+		bool Init(const std::vector<Path>& directories, FileChangeCallback emit) override
+		{
+			m_Emit = std::move(emit);
+
+			for (const Path& dir : directories)
+			{
+				auto entry = std::make_unique<WatchedEntry>();
+				entry->Directory = std::filesystem::path(dir.String());
+
+				entry->DirectoryHandle = CreateFileW(entry->Directory.wstring().c_str(),
+					FILE_LIST_DIRECTORY,
+					FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+					nullptr,
+					OPEN_EXISTING,
+					FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+					nullptr);
+
+				if (entry->DirectoryHandle == INVALID_HANDLE_VALUE)
+				{
+					CLOG_ERROR("FileWatcher: failed to open directory {}", dir.String());
+					continue;
+				}
+
+				entry->Overlapped.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+				if (!Issue(*entry))
+				{
+					CloseHandle(entry->Overlapped.hEvent);
+					CloseHandle(entry->DirectoryHandle);
+					continue;
+				}
+
+				m_Entries.push_back(std::move(entry));
+			}
+
+			return !m_Entries.empty();
 		}
 
-		FILE_NOTIFY_INFORMATION* info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(watch.Buffer);
-
-		do
+		void WaitForChanges(uint32 timeoutMs) override
 		{
-			std::wstring filename(info->FileName, info->FileNameLength / sizeof(WCHAR));
-
-			FileChangeEvent event;
-
-			event.FilePath = watch.Directory / Path(std::string(filename.begin(), filename.end()));
-
-			switch (info->Action)
+			if (m_Entries.empty())
 			{
-				case FILE_ACTION_ADDED :
-				{
-					event.Action = FileAction::Added;
-					break;
-				}
-				case FILE_ACTION_REMOVED :
-				{
-					event.Action = FileAction::Removed;
-					break;
-				}
-				case FILE_ACTION_MODIFIED :
-				{
-					event.Action = FileAction::Modified;
-					break;
-				}
-				case FILE_ACTION_RENAMED_NEW_NAME :
-				{
-					event.Action = FileAction::Renamed;
-					break;
-				}
-				default:
-					break;
+				Sleep(timeoutMs);
+				return;
 			}
 
-			m_Events.push(event);
-
-			if (info->NextEntryOffset == 0)
+			std::vector<HANDLE> events;
+			events.reserve(m_Entries.size());
+			for (auto& entry : m_Entries)
 			{
-				break;
+				events.push_back(entry->Overlapped.hEvent);
 			}
 
-			info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(reinterpret_cast<byte*>(info) + info->NextEntryOffset);
+			DWORD result = WaitForMultipleObjects(static_cast<DWORD>(events.size()), events.data(), FALSE, timeoutMs);
 
+			if (result == WAIT_TIMEOUT || result == WAIT_FAILED)
+			{
+				return;
+			}
 
-		} while (true);
-	}
-}
+			// Several directories may be signalled: service all of them.
+			for (auto& entry : m_Entries)
+			{
+				if (WaitForSingleObject(entry->Overlapped.hEvent, 0) != WAIT_OBJECT_0)
+				{
+					continue;
+				}
 
-bool TNgine::FileSystem::WinFileWatcher::PopEvent(FileChangeEvent& event)
-{
-	if (m_Events.empty())
+				DWORD bytes = 0;
+				BOOL ok = GetOverlappedResult(entry->DirectoryHandle, &entry->Overlapped, &bytes, FALSE);
+				entry->Pending = false;
+				ResetEvent(entry->Overlapped.hEvent);
+
+				if (ok && bytes > 0)
+				{
+					Parse(*entry);
+				}
+
+				Issue(*entry);
+			}
+		}
+
+		void Shutdown() override
+		{
+			for (auto& entry : m_Entries)
+			{
+				if (entry->Pending)
+				{
+					CancelIoEx(entry->DirectoryHandle, &entry->Overlapped);
+					DWORD bytes = 0;
+					// Wait for the cancellation so the kernel no longer writes into Buffer.
+					GetOverlappedResult(entry->DirectoryHandle, &entry->Overlapped, &bytes, TRUE);
+				}
+
+				CloseHandle(entry->Overlapped.hEvent);
+				CloseHandle(entry->DirectoryHandle);
+			}
+
+			m_Entries.clear();
+		}
+
+	private:
+		bool Issue(WatchedEntry& entry)
+		{
+			BOOL ok = ReadDirectoryChangesW(entry.DirectoryHandle,
+				entry.Buffer,
+				sizeof(entry.Buffer),
+				TRUE,
+				FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+				nullptr,
+				&entry.Overlapped,
+				nullptr);
+
+			entry.Pending = ok == TRUE;
+			return entry.Pending;
+		}
+
+		void Parse(WatchedEntry& entry)
+		{
+			const byte* cursor = entry.Buffer;
+
+			while (true)
+			{
+				const auto* info = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(cursor);
+
+				// Proper UTF-16 path (the old code truncated wide chars to char).
+				std::wstring name(info->FileName, info->FileNameLength / sizeof(WCHAR));
+
+				FileChangeEvent event;
+				event.FilePath = Path((entry.Directory / std::filesystem::path(name)).lexically_normal().generic_string());
+
+				bool emit = true;
+				switch (info->Action)
+				{
+				case FILE_ACTION_ADDED:            event.Action = FileAction::Added; break;
+				case FILE_ACTION_REMOVED:          event.Action = FileAction::Removed; break;
+				case FILE_ACTION_MODIFIED:         event.Action = FileAction::Modified; break;
+				case FILE_ACTION_RENAMED_NEW_NAME: event.Action = FileAction::Renamed; break;
+				default:                           emit = false; break; // RENAMED_OLD_NAME
+				}
+
+				if (emit)
+				{
+					m_Emit(event);
+				}
+
+				if (info->NextEntryOffset == 0)
+				{
+					break;
+				}
+
+				cursor += info->NextEntryOffset;
+			}
+		}
+
+	private:
+		std::vector<std::unique_ptr<WatchedEntry>> m_Entries;
+		FileChangeCallback m_Emit;
+	};
+
+	std::unique_ptr<IFileWatcher> CreatePlatformFileWatcher()
 	{
-		return false;
+		return std::make_unique<WinFileWatcher>();
 	}
-
-	event = m_Events.front();
-	m_Events.pop();
-
-	return true;
 }
 
 #endif // TNGINE_OS_WINDOWS

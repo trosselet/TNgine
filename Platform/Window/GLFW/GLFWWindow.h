@@ -1,59 +1,75 @@
 #ifndef GLFW_WINDOW_H__INCLUDED
-#define GLFW_WINDOW_H__INCLUDED 
+#define GLFW_WINDOW_H__INCLUDED
 
 #include "../IWindow.h"
-#include "../WindowCreateInfo.h"
 
-#include <GLFW/glfw3.h>
+struct GLFWwindow;
 
 namespace TNgine
 {
-	class GLFWWindow : public IWindow
+	class GLFWWindow final : public IWindow
 	{
 	public:
-		GLFWWindow(EventBus& eventBus);
-		~GLFWWindow();
+		explicit GLFWWindow(EventBus& eventBus);
+		~GLFWWindow() override;
 
-		bool	Create(const char* title, uint32 width, uint32 height) override;
+		bool	Create(const WindowCreateInfo& info) override;
 		bool	Destroy() override;
 		void	PollEvents() override;
+		void	WaitEvents() override;
 
 		bool	Resize(uint32 width, uint32 height) override;
 		bool	SetTitle(const char* title) override;
-		bool	SetVSync(bool enabled) override;
 		bool	SetVideoMode(WindowMode mode) override;
 		bool	Maximize() override;
 		bool	Minimize() override;
-		int32	ShouldClose() override;
+		bool	ShouldClose() const override;
+		void	RequestClose() override;
 
-		void* GetNativeWindow() const override;
+		uint32	GetWidth() const override { return m_Width; }
+		uint32	GetHeight() const override { return m_Height; }
+		void	GetFramebufferSize(uint32& width, uint32& height) const override;
+		bool	IsMinimized() const override;
+		WindowMode GetVideoMode() const override { return m_WindowMode; }
+
+		void*	GetNativeWindow() const override;
+		NativeWindowHandles GetNativeHandles() const override;
+
+		std::vector<const char*> GetRequiredVulkanInstanceExtensions() const override;
+		bool	CreateVulkanSurface(void* instance, void* outSurface) const override;
+
+		void	MakeContextCurrent() override;
+		void	SwapBuffers() override;
+		void	SetSwapInterval(int32 interval) override;
+		void*	GetGLProcAddressFunc() const override;
 
 	private:
-		void _InitializeGLFW();
-		static void _ErrorCallback(int error, const char* description);
-
-		static void _KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
-		static void _WindowCloseCallback(GLFWwindow* window);
+		static void ErrorCallback(int error, const char* description);
+		static void KeyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
+		static void CharCallback(GLFWwindow* window, unsigned int codepoint);
+		static void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
+		static void CursorPosCallback(GLFWwindow* window, double x, double y);
+		static void ScrollCallback(GLFWwindow* window, double x, double y);
+		static void WindowCloseCallback(GLFWwindow* window);
+		static void WindowSizeCallback(GLFWwindow* window, int width, int height);
+		static void FramebufferSizeCallback(GLFWwindow* window, int width, int height);
+		static void WindowFocusCallback(GLFWwindow* window, int focused);
 
 	private:
-		GLFWwindow* mp_Window;
-
-		bool m_VSyncEnabled;
-		WindowMode m_WindowMode;
-
-		uint32 m_Width;
-		uint32 m_Height;
-
-		int m_WindowPosX;
-		int m_WindowPosY;
-
-		int m_WindowedWidth;
-		int m_WindowedHeight;
-
-
 		EventBus& m_EventBus;
+		GLFWwindow* mp_Window = nullptr;
+
+		WindowMode m_WindowMode = WindowMode::Windowed;
+		WindowClientAPI m_ClientAPI = WindowClientAPI::None;
+
+		uint32 m_Width = 0;
+		uint32 m_Height = 0;
+
+		int m_WindowPosX = 0;
+		int m_WindowPosY = 0;
+		int m_WindowedWidth = 0;
+		int m_WindowedHeight = 0;
 	};
 }
-
 
 #endif // !GLFW_WINDOW_H__INCLUDED

@@ -1,52 +1,123 @@
 #ifndef RHI_DEVICE_H__INCLUDED
 #define RHI_DEVICE_H__INCLUDED
 
-#include "../Core/RHICapabilities.h"
+#include "RHICapabilities.h"
+#include "../RHITypes.h"
+#include "../RHIEnums.h"
+#include "../RHIFormats.h"
 #include "../Resources/RHIBuffer.h"
 #include "../Resources/RHITexture.h"
-#include "../Resources/RHISampler.h"
 #include "../Resources/RHIShader.h"
 #include "../Pipeline/RHIPipeline.h"
-#include "../Pipeline/RHIRenderPass.h"
 #include "../Commands/RHICommandList.h"
-#include "../Commands/RHICommandQueue.h"
-#include "../Commands/RHICommandAllocator.h"
-#include "../Sync/RHIFence.h"
-#include "../Sync/RHISemaphore.h"
-
-#include "../RHIResource.h"
 
 namespace TNgine
 {
-    class RHIDevice : public RHIResource
+    class IWindow;
+
+    struct RHIDeviceDesc
+    {
+        Backend API = Backend::Auto;
+
+        IWindow* Window = nullptr;
+
+        bool EnableValidation = false;
+
+        bool VSync = true;
+
+        // CPU can record frame N+1 while the GPU renders frame N.
+        uint32 FramesInFlight = 2;
+
+        // Optional file used to persist the driver pipeline cache between runs.
+        std::string PipelineCachePath;
+    };
+
+    // The single entry point of the rendering hardware interface.
+    // Owns the swapchain of its window and the per-frame synchronisation.
+    //
+    //   if (device->BeginFrame()) {
+    //       RHICommandList& cmd = device->GetCommandList();
+    //       cmd.BeginRendering({});          // clears the back buffer
+    //       cmd.BindPipeline(pipeline.get());
+    //       cmd.Draw(3);
+    //       cmd.EndRendering();
+    //       device->EndFrame();              // submit + present
+    //   }
+    class RHIDevice
     {
     public:
 
         virtual ~RHIDevice() = default;
 
-        virtual RHICapabilities GetCapabilities() const = 0;
+        // Creates a device for desc.API (Auto picks the best registered backend).
+        static Scope<RHIDevice> Create(const RHIDeviceDesc& desc);
 
-        virtual std::unique_ptr<RHIBuffer>CreateBuffer(const BufferCreateInfo& createInfo) = 0;
+        // ---- Info ----
 
-        virtual std::unique_ptr<RHITexture>CreateTexture(const TextureCreateInfo& createInfo) = 0;
+        virtual Backend GetBackend() const = 0;
 
-        virtual std::unique_ptr<RHISampler>CreateSampler(const SamplerCreateInfo& createInfo) = 0;
+        virtual ShaderFormat GetShaderFormat() const = 0;
 
-        virtual std::unique_ptr<RHIShader>CreateShader(const ShaderCreateInfo& createInfo) = 0;
+        virtual const RHIAdapterInfo& GetAdapterInfo() const = 0;
 
-        virtual std::unique_ptr<RHIPipeline>CreateGraphicsPipeline(const GraphicsPipelineCreateInfo& createInfo) = 0;
+        virtual const RHICapabilities& GetCapabilities() const = 0;
 
-        virtual std::unique_ptr<RHIRenderPass>CreateRenderPass(const RenderPassCreateInfo& createInfo) = 0;
+        // ---- Resources ----
 
-        virtual std::unique_ptr<RHICommandAllocator> CreateCommandAllocator(QueueType queue) = 0;
+        virtual Ref<RHIBuffer> CreateBuffer(const BufferDesc& desc) = 0;
 
-        virtual std::unique_ptr<RHICommandList> CreateCommandList(RHICommandAllocator*) = 0;
+        virtual Ref<RHITexture> CreateTexture(const TextureDesc& desc) = 0;
 
-        virtual std::unique_ptr<RHICommandQueue> GetQueue(QueueType queue) = 0;
+        virtual Ref<RHIShader> CreateShader(const ShaderDesc& desc) = 0;
 
-        virtual std::unique_ptr<RHIFence> CreateFence() = 0;
+        virtual Ref<RHIPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
 
-        virtual std::unique_ptr<RHISemaphore> CreateSemaphore() = 0;
+        // ---- Frame ----
+
+        // Returns false when nothing should be rendered this frame (minimized, swapchain being rebuilt).
+        virtual bool BeginFrame() = 0;
+
+        virtual RHICommandList& GetCommandList() = 0;
+
+        virtual void EndFrame() = 0;
+
+        virtual RHITexture* GetBackBuffer() = 0;
+
+        virtual RHIFormat GetSwapchainFormat() const = 0;
+
+        virtual Extent2D GetSwapchainExtent() const = 0;
+
+        // Call when the framebuffer size changed (the backend also self-detects).
+        virtual void OnResize(uint32 width, uint32 height) = 0;
+
+        virtual void SetVSync(bool enabled) = 0;
+
+        virtual bool IsVSync() const = 0;
+
+        // Blocks until the GPU is idle (shutdown, heavy reloads).
+        virtual void WaitIdle() = 0;
+
+        virtual uint64 GetFrameIndex() const = 0;
+
+        virtual uint32 GetFramesInFlight() const = 0;
+    };
+
+    // ---- Backend registry ----
+    // Each backend registers a factory; the engine picks one at runtime, so several
+    // APIs can be compiled into the same executable and selected by config/CLI.
+    using RHIDeviceFactory = Scope<RHIDevice>(*)(const RHIDeviceDesc&);
+
+    class RHIBackendRegistry
+    {
+    public:
+        static void Register(Backend backend, RHIDeviceFactory factory);
+
+        static bool IsAvailable(Backend backend);
+
+        // Backends compiled in, in preference order for this platform.
+        static std::vector<Backend> GetAvailableBackends();
+
+        static RHIDeviceFactory GetFactory(Backend backend);
     };
 }
 

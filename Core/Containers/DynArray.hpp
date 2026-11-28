@@ -77,7 +77,7 @@ namespace TNgine
 	};
 
 
-#pragma pack(8) 
+
 	template<typename T>
 	class DynArray
 	{
@@ -606,6 +606,6 @@ namespace TNgine
 		T* mp_data = nullptr;
 	};
 }
-#pragma pack(pop)
+
 
 #endif // !DYN_ARRAY_H__INCLUDED

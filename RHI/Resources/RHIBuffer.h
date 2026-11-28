@@ -7,7 +7,7 @@
 
 namespace TNgine
 {
-    struct BufferCreateInfo
+    struct BufferDesc
     {
         DeviceSize Size = 0;
 
@@ -15,8 +15,7 @@ namespace TNgine
 
         MemoryUsage Memory = MemoryUsage::GPUOnly;
 
-        bool PersistentMap = false;
-
+        // Optional: copied into the buffer at creation (staging upload for GPUOnly).
         const void* InitialData = nullptr;
 
         std::string DebugName;
@@ -31,6 +30,14 @@ namespace TNgine
         virtual DeviceSize GetSize() const = 0;
 
         virtual BufferUsage GetUsage() const = 0;
+
+        virtual MemoryUsage GetMemoryUsage() const = 0;
+
+        // CPU-visible buffers only (CPUToGPU / GPUToCPU): persistently mapped pointer.
+        virtual void* GetMappedData() = 0;
+
+        // Writes into a CPU-visible buffer. For GPUOnly buffers, re-create or use a copy.
+        virtual void Upload(const void* data, DeviceSize size, DeviceSize offset = 0) = 0;
     };
 }
 

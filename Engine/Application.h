@@ -1,0 +1,138 @@
+#ifndef APPLICATION_H__INCLUDED
+#define APPLICATION_H__INCLUDED
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <Core/include.h>
+#include <Platform/Window/IWindow.h>
+#include <RHI/RHI.h>
+#include <Render/Shaders/ShaderLibrary.h>
+
+#include "Layer.h"
+
+namespace TNgine
+{
+	struct ApplicationSpecification
+	{
+		std::string Name = "TNgine Application";
+
+		WindowCreateInfo Window;
+
+		// Auto = best for the platform (D3D12 on Windows when available, else Vulkan, ...).
+		// Overridable on the command line: --vulkan / --d3d12 / --opengl
+		Backend GraphicsAPI = Backend::Auto;
+
+		bool VSync = true;
+
+#if defined(TNGINE_DEBUG)
+		bool EnableValidation = true;
+#else
+		bool EnableValidation = false;
+#endif
+
+		// Watch content directories and recompile shaders when they change.
+#if defined(TNGINE_ENABLE_HOT_RELOAD)
+		bool EnableHotReload = true;
+#else
+		bool EnableHotReload = false;
+#endif
+
+		// Worker threads for the JobSystem (0 = hardware threads - 1).
+		uint32 WorkerThreads = 0;
+
+		std::vector<std::string> CommandLineArgs;
+	};
+
+	// Owns the engine subsystems and runs the main loop.
+	// Derive from it, push layers in the constructor, and implement CreateApplication():
+	//
+	//   class MyGame : public TNgine::Application {
+	//   public:
+	//       MyGame(const ApplicationSpecification& spec) : Application(spec) { PushLayer<GameLayer>(); }
+	//   };
+	//   TNgine::Application* TNgine::CreateApplication(int argc, char** argv) { ... return new MyGame(spec); }
+	class Application
+	{
+	public:
+		explicit Application(const ApplicationSpecification& spec);
+		virtual ~Application();
+
+		Application(const Application&) = delete;
+		Application& operator=(const Application&) = delete;
+
+		void Run();
+		void Close();
+
+		template<typename T, typename... Args>
+		T* PushLayer(Args&&... args)
+		{
+			static_assert(std::is_base_of_v<Layer, T>, "T must derive from Layer");
+			auto layer = std::make_unique<T>(std::forward<Args>(args)...);
+			T* raw = layer.get();
+			PushLayerInternal(std::move(layer), false);
+			return raw;
+		}
+
+		template<typename T, typename... Args>
+		T* PushOverlay(Args&&... args)
+		{
+			static_assert(std::is_base_of_v<Layer, T>, "T must derive from Layer");
+			auto layer = std::make_unique<T>(std::forward<Args>(args)...);
+			T* raw = layer.get();
+			PushLayerInternal(std::move(layer), true);
+			return raw;
+		}
+
+		void PopLayer(Layer* layer);
+
+		static Application& Get() { return *s_Instance; }
+
+		IWindow& GetWindow() { return *m_Window; }
+		RHIDevice& GetDevice() { return *m_Device; }
+		ShaderLibrary& GetShaderLibrary() { return *m_ShaderLibrary; }
+		EventBus& GetEventBus() { return m_EventBus; }
+		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
+
+		float32 GetTime() const;          // seconds since start
+		float32 GetFPS() const { return m_FPS; }
+
+		bool IsValid() const { return m_Device != nullptr; }
+
+	private:
+		bool Init();
+		void Shutdown();
+		void MountContent();
+		void PushLayerInternal(std::unique_ptr<Layer> layer, bool overlay);
+		void OnFramebufferResize(uint32 width, uint32 height);
+		void UpdateTitle(float32 dt);
+
+	private:
+		ApplicationSpecification m_Specification;
+
+		EventBus m_EventBus;
+		std::unique_ptr<IWindow> m_Window;
+		Scope<RHIDevice> m_Device;
+		std::unique_ptr<ShaderLibrary> m_ShaderLibrary;
+
+		std::vector<std::unique_ptr<Layer>> m_Layers;
+		uint32 m_OverlayInsertIndex = 0;
+
+		bool m_Running = false;
+		uint64 m_FileWatcherSubscription = 0;
+		std::vector<uint64> m_EventSubscriptions;
+
+		float64 m_StartTime = 0.0;
+		float32 m_FPS = 0.0f;
+		float32 m_TitleTimer = 0.0f;
+		uint32 m_FrameCounter = 0;
+
+		static Application* s_Instance;
+	};
+
+	// Implemented by the game.
+	Application* CreateApplication(int argc, char** argv);
+}
+
+#endif // APPLICATION_H__INCLUDED

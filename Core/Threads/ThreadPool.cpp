@@ -40,7 +40,12 @@ TNgine::ThreadPool::ThreadPool(uint32 threadCount)
 
 TNgine::ThreadPool::~ThreadPool()
 {
-    m_Running = false;
+    {
+        // Must be set under the lock, otherwise a worker can test the predicate,
+        // miss the notification and sleep forever (lost wake-up).
+        std::lock_guard<std::mutex> lock(m_Mutex.m_Mutex);
+        m_Running = false;
+    }
 
     m_Condition.NotifyAll();
 

@@ -149,3 +149,22 @@ namespace TNgine
 }
 
 #endif // !KEYCODE_H__INCLUDED
+#ifndef MOUSECODE_H__INCLUDED
+#define MOUSECODE_H__INCLUDED
+
+namespace TNgine
+{
+	enum class MouseButton : int
+	{
+		Left = 0,
+		Right = 1,
+		Middle = 2,
+		Button3 = 3,
+		Button4 = 4,
+		Button5 = 5,
+		Button6 = 6,
+		Button7 = 7
+	};
+}
+
+#endif // !MOUSECODE_H__INCLUDED
