@@ -44,8 +44,16 @@ namespace TNgine
 
         float MaxSamplerAnisotropy = 1.0f;
 
+        // Push constants available to every pipeline (all pipelines share one layout).
         uint32 MaxPushConstantSize = 128;
+
+        // Size of the global bindless tables.
+        uint32 MaxBindlessTextures = 0;
+        uint32 MaxBindlessSamplers = 0;
     };
+
+    // Push constant budget guaranteed on every backend.
+    inline constexpr uint32 kPushConstantSize = 128;
 }
 
 #endif // !RHI_CAPABILITIES_H__INCLUDED

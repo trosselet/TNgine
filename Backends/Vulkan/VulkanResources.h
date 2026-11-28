@@ -42,6 +42,7 @@ namespace TNgine::Vulkan
 		~VulkanTexture() override;
 
 		const TextureDesc& GetDesc() const override { return m_Desc; }
+		uint32 GetBindlessIndex() const override { return m_BindlessIndex; }
 
 		vk::Image GetImage() const { return m_Image; }
 		vk::ImageView GetView() const { return m_View; }
@@ -63,6 +64,22 @@ namespace TNgine::Vulkan
 		VmaAllocation m_Allocation = nullptr;
 		bool m_Owned = true;
 		vk::ImageLayout m_Layout = vk::ImageLayout::eUndefined;
+		uint32 m_BindlessIndex = InvalidBindlessIndex;
+	};
+
+	class VulkanSampler final : public RHISampler
+	{
+	public:
+		VulkanSampler(VulkanDevice& device, const SamplerDesc& desc);
+		~VulkanSampler() override;
+
+		uint32 GetBindlessIndex() const override { return m_BindlessIndex; }
+		bool IsValid() const { return m_Sampler != VK_NULL_HANDLE && m_BindlessIndex != InvalidBindlessIndex; }
+
+	private:
+		VulkanDevice& m_Device;
+		VkSampler m_Sampler = VK_NULL_HANDLE;
+		uint32 m_BindlessIndex = InvalidBindlessIndex;
 	};
 
 	class VulkanShader final : public RHIShader
@@ -91,14 +108,12 @@ namespace TNgine::Vulkan
 		~VulkanPipeline() override;
 
 		vk::Pipeline GetHandle() const { return m_Pipeline; }
-		vk::PipelineLayout GetLayout() const { return m_Layout; }
 		uint32 GetPushConstantSize() const { return m_PushConstantSize; }
 		bool IsValid() const { return m_Pipeline != VK_NULL_HANDLE; }
 
 	private:
 		VulkanDevice& m_Device;
 		VkPipeline m_Pipeline = VK_NULL_HANDLE;
-		VkPipelineLayout m_Layout = VK_NULL_HANDLE;
 		uint32 m_PushConstantSize = 0;
 		// Keep the modules alive as long as the pipeline (cheap, simplifies hot reload).
 		Ref<RHIShader> m_VertexShader;

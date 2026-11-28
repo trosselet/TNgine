@@ -215,6 +215,15 @@ bool TNgine::GLFWWindow::Destroy()
 	if (!mp_Window)
 		return false;
 
+	for (void*& cursor : m_Cursors)
+	{
+		if (cursor)
+		{
+			glfwDestroyCursor(static_cast<GLFWcursor*>(cursor));
+			cursor = nullptr;
+		}
+	}
+
 	glfwDestroyWindow(mp_Window);
 	mp_Window = nullptr;
 
@@ -369,6 +378,71 @@ TNgine::NativeWindowHandles TNgine::GLFWWindow::GetNativeHandles() const
 	handles.Window = mp_Window;
 #endif
 	return handles;
+}
+
+void TNgine::GLFWWindow::SetCursorShape(CursorShape shape)
+{
+	if (!mp_Window || shape == m_CursorShape)
+		return;
+
+	m_CursorShape = shape;
+
+	if (shape == CursorShape::Hidden)
+	{
+		glfwSetInputMode(mp_Window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
+		return;
+	}
+
+	glfwSetInputMode(mp_Window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+
+	const int index = static_cast<int>(shape);
+	if (!m_Cursors[index] && shape != CursorShape::Arrow)
+	{
+		int glfwShape = GLFW_ARROW_CURSOR;
+		switch (shape)
+		{
+		case CursorShape::TextInput:  glfwShape = GLFW_IBEAM_CURSOR; break;
+		case CursorShape::ResizeAll:  glfwShape = GLFW_RESIZE_ALL_CURSOR; break;
+		case CursorShape::ResizeNS:   glfwShape = GLFW_VRESIZE_CURSOR; break;
+		case CursorShape::ResizeEW:   glfwShape = GLFW_HRESIZE_CURSOR; break;
+		case CursorShape::ResizeNESW: glfwShape = GLFW_RESIZE_NESW_CURSOR; break;
+		case CursorShape::ResizeNWSE: glfwShape = GLFW_RESIZE_NWSE_CURSOR; break;
+		case CursorShape::Hand:       glfwShape = GLFW_HAND_CURSOR; break;
+		case CursorShape::NotAllowed: glfwShape = GLFW_NOT_ALLOWED_CURSOR; break;
+		default: break;
+		}
+
+		// Some shapes do not exist on every platform: silence the error, fall back to the arrow.
+		GLFWerrorfun previous = glfwSetErrorCallback(nullptr);
+		m_Cursors[index] = glfwCreateStandardCursor(glfwShape);
+		glfwSetErrorCallback(previous);
+	}
+
+	glfwSetCursor(mp_Window, static_cast<GLFWcursor*>(m_Cursors[index]));
+}
+
+const char* TNgine::GLFWWindow::GetClipboardText()
+{
+	const char* text = glfwGetClipboardString(mp_Window);
+	return text ? text : "";
+}
+
+void TNgine::GLFWWindow::SetClipboardText(const char* text)
+{
+	glfwSetClipboardString(mp_Window, text ? text : "");
+}
+
+float32 TNgine::GLFWWindow::GetContentScale() const
+{
+#if defined(TNGINE_OS_MAC)
+	// macOS window coordinates are already in points; Retina is handled by the framebuffer scale.
+	return 1.0f;
+#else
+	float x = 1.0f, y = 1.0f;
+	if (mp_Window)
+		glfwGetWindowContentScale(mp_Window, &x, &y);
+	return x > 0.0f ? x : 1.0f;
+#endif
 }
 
 std::vector<const char*> TNgine::GLFWWindow::GetRequiredVulkanInstanceExtensions() const

@@ -35,6 +35,11 @@ namespace TNgine
 		void*	GetNativeWindow() const override;
 		NativeWindowHandles GetNativeHandles() const override;
 
+		void	SetCursorShape(CursorShape shape) override;
+		const char* GetClipboardText() override;
+		void	SetClipboardText(const char* text) override;
+		float32	GetContentScale() const override;
+
 		std::vector<const char*> GetRequiredVulkanInstanceExtensions() const override;
 		bool	CreateVulkanSurface(void* instance, void* outSurface) const override;
 
@@ -69,6 +74,10 @@ namespace TNgine
 		int m_WindowPosY = 0;
 		int m_WindowedWidth = 0;
 		int m_WindowedHeight = 0;
+
+		// Standard cursors, created lazily (GLFWcursor*).
+		void* m_Cursors[static_cast<int>(CursorShape::Hidden)] = {};
+		CursorShape m_CursorShape = CursorShape::Arrow;
 	};
 }
 

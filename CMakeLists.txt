@@ -46,6 +46,7 @@ add_subdirectory(RHI)
 add_subdirectory(Assets)
 add_subdirectory(Scene)
 add_subdirectory(Render)
+add_subdirectory(UI)
 
 # =========================================================
 # Graphics backends (several can be compiled in; chosen at runtime)

@@ -29,7 +29,8 @@ namespace TNgine
     };
 
     // Dynamic rendering: no render pass / framebuffer objects to manage.
-    // Resource transitions (layouts / barriers) are handled by the backend.
+    // Resource transitions (layouts / barriers) are handled by the backend: a target
+    // created with TextureUsage::Sampled is ready to be sampled after EndRendering().
     struct RenderingInfo
     {
         std::vector<ColorAttachment> Colors = { ColorAttachment{} };
@@ -61,6 +62,7 @@ namespace TNgine
         // Y-up viewport on every backend (Vulkan's is flipped internally).
         virtual void SetViewport(const Viewport& viewport) = 0;
 
+        // Pixels, origin at the top-left of the render target on every backend.
         virtual void SetScissor(const ScissorRect& scissor) = 0;
 
         virtual void Draw(uint32 vertexCount, uint32 instanceCount = 1, uint32 firstVertex = 0, uint32 firstInstance = 0) = 0;

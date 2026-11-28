@@ -31,6 +31,7 @@ tngine_add_module(Engine
         TNgine::Assets
         TNgine::Scene
         TNgine::Render
+        TNgine::UI
     PRIVATE_DEPS
         ${_engine_backends}
     PUBLIC_DEFINES
