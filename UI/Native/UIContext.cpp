@@ -1,0 +1,1156 @@
+#include "UIContext.h"
+
+#include <cstdio>
+
+#include <Core/Utils/Utils.hpp>
+
+using namespace TNgine;
+using namespace TNgine::UI;
+
+namespace
+{
+	constexpr uint64 kFnvOffset = 1469598103934665603ull;
+	constexpr uint64 kFnvPrime = 1099511628211ull;
+
+	uint64 HashBytes(const void* data, size_t size, uint64 seed)
+	{
+		uint64 hash = seed ^ kFnvOffset;
+		const auto* bytes = static_cast<const unsigned char*>(data);
+		for (size_t i = 0; i < size; ++i)
+		{
+			hash ^= bytes[i];
+			hash *= kFnvPrime;
+		}
+		return hash ? hash : 1; // 0 means "no id"
+	}
+
+	float32 MainSize(const Size& size) { return size.Mode == SizeMode::Fixed ? size.Value : 0.0f; }
+}
+
+Context::Context()
+{
+	m_IdStack.push_back(kFnvOffset);
+}
+
+// ------------------------------------------------------------------------------------------------
+// IDs and state
+// ------------------------------------------------------------------------------------------------
+
+std::string_view Context::DisplayText(std::string_view label)
+{
+	// "Play##menu": displays "Play", hashes the whole string (ImGui convention).
+	const size_t pos = label.find("##");
+	return pos == std::string_view::npos ? label : label.substr(0, pos);
+}
+
+WidgetID Context::MakeID(std::string_view label) const
+{
+	return HashBytes(label.data(), label.size(), m_IdStack.back());
+}
+
+void Context::PushID(std::string_view id)
+{
+	m_IdStack.push_back(MakeID(id));
+}
+
+void Context::PushID(int32 id)
+{
+	m_IdStack.push_back(HashBytes(&id, sizeof(id), m_IdStack.back()));
+}
+
+void Context::PopID()
+{
+	if (m_IdStack.size() > 1)
+	{
+		m_IdStack.pop_back();
+	}
+}
+
+Context::WidgetState& Context::State(WidgetID id)
+{
+	WidgetState& state = m_States[id];
+	state.LastFrame = m_Frame;
+	return state;
+}
+
+float32 Context::Animate(float32 current, float32 target) const
+{
+	const float32 t = 1.0f - std::exp(-m_Theme.AnimationSpeed * m_Input.DeltaTime);
+	return current + (target - current) * t;
+}
+
+Interaction Context::Interact(WidgetID id, int32 node)
+{
+	m_Nodes[static_cast<size_t>(node)].Interactive = true;
+
+	const bool down = m_Input.MouseDown[0];
+	const bool pressed = down && !m_PrevMouseDown[0];
+	const bool released = !down && m_PrevMouseDown[0];
+
+	Interaction result;
+	result.Hovered = m_HotId == id && (m_ActiveId == 0 || m_ActiveId == id);
+	result.Pressed = result.Hovered && pressed;
+	result.Held = m_ActiveId == id && down;
+	result.Clicked = m_ActiveId == id && released && m_HotId == id;
+
+	m_LastItemHovered = result.Hovered;
+	return result;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Frame
+// ------------------------------------------------------------------------------------------------
+
+void Context::BeginFrame(const FrameInput& input)
+{
+	const Vec2 previousMouse = m_Input.MousePosition;
+
+	m_Input = input;
+	++m_Frame;
+
+	if (!m_Input.MouseAvailable)
+	{
+		m_Input.MousePosition = { -1e9f, -1e9f };
+		m_Input.MouseDown[0] = m_Input.MouseDown[1] = m_Input.MouseDown[2] = false;
+		m_Input.MouseWheel = 0.0f;
+	}
+
+	m_DragLast = m_Input.MousePosition - previousMouse;
+
+	// Press: the hovered widget becomes active; clicking a window brings it to the front.
+	if (m_Input.MouseDown[0] && !m_PrevMouseDown[0])
+	{
+		m_ActiveId = m_HotId;
+		if (m_HoveredRootId != 0)
+		{
+			State(m_HoveredRootId).Z = m_NextZ++;
+		}
+	}
+
+	if (m_Input.MouseWheel != 0.0f && m_ScrollTarget != 0)
+	{
+		WidgetState& state = State(m_ScrollTarget);
+		state.Scroll = std::clamp(state.Scroll - m_Input.MouseWheel * 48.0f, 0.0f, state.MaxScroll);
+	}
+
+	m_Nodes.clear();
+	m_Roots.clear();
+	m_Stack.clear();
+	m_TextArena.clear();
+	m_IdStack.resize(1);
+
+	// Full-screen root for HUD-style UI (lowest layer).
+	BoxStyle screen;
+	screen.Width = Size::Fixed(m_Input.DisplaySize.X);
+	screen.Height = Size::Fixed(m_Input.DisplaySize.Y);
+	screen.Dir = Direction::Column;
+	m_ScreenRoot = OpenRoot(MakeID("##screen"), screen, 0);
+}
+
+void Context::EndFrame()
+{
+	if (m_Stack.size() != 1)
+	{
+		CLOG_WARN("[UI] unbalanced Begin/End calls ({} open)", m_Stack.size() - 1);
+	}
+	m_Stack.clear();
+
+	for (Root& root : m_Roots)
+	{
+		ResolveLayout(root.Node, m_Input.DisplaySize);
+	}
+
+	std::stable_sort(m_Roots.begin(), m_Roots.end(), [](const Root& a, const Root& b) { return a.Z < b.Z; });
+
+	ResolveHover();
+
+	m_DrawList.Reset(m_Input.Scale, m_Input.DisplaySize * m_Input.Scale);
+	for (const Root& root : m_Roots)
+	{
+		Draw(root.Node);
+	}
+
+	if (!m_Input.MouseDown[0])
+	{
+		m_ActiveId = 0;
+	}
+
+	std::copy(std::begin(m_Input.MouseDown), std::end(m_Input.MouseDown), std::begin(m_PrevMouseDown));
+
+	// Forget widgets that have not been seen for a while.
+	if (m_Frame % 120 == 0)
+	{
+		std::erase_if(m_States, [this](const auto& entry) { return entry.second.LastFrame + 600 < m_Frame; });
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Tree building
+// ------------------------------------------------------------------------------------------------
+
+int32 Context::OpenRoot(WidgetID id, const BoxStyle& style, int32 z)
+{
+	Node node;
+	node.Id = id;
+	node.Style = style;
+	m_Nodes.push_back(node);
+
+	const int32 index = static_cast<int32>(m_Nodes.size() - 1);
+	m_Roots.push_back({ index, z });
+	m_Stack.push_back(index);
+	return index;
+}
+
+int32 Context::OpenNode(WidgetID id, const BoxStyle& style)
+{
+	const int32 index = AddLeaf(id, style);
+	m_Stack.push_back(index);
+	return index;
+}
+
+void Context::CloseNode()
+{
+	if (m_Stack.size() > 1)
+	{
+		m_Stack.pop_back();
+	}
+}
+
+int32 Context::AddLeaf(WidgetID id, const BoxStyle& style)
+{
+	Node node;
+	node.Id = id;
+	node.Style = style;
+	node.Parent = m_Stack.empty() ? -1 : m_Stack.back();
+	m_Nodes.push_back(node);
+
+	const int32 index = static_cast<int32>(m_Nodes.size() - 1);
+
+	if (node.Parent >= 0)
+	{
+		Node& parent = m_Nodes[static_cast<size_t>(node.Parent)];
+		if (parent.LastChild < 0)
+		{
+			parent.FirstChild = index;
+		}
+		else
+		{
+			m_Nodes[static_cast<size_t>(parent.LastChild)].Next = index;
+		}
+		parent.LastChild = index;
+	}
+
+	return index;
+}
+
+int32 Context::AddText(std::string_view text, float32 size, const Color& color, bool wrap)
+{
+	BoxStyle style;
+	style.Width = wrap ? Size::Grow() : Size::Fit();
+
+	const int32 index = AddLeaf(0, style);
+	Node& node = m_Nodes[static_cast<size_t>(index)];
+	node.Content = ContentType::Text;
+	node.TextOffset = static_cast<uint32>(m_TextArena.size());
+	node.TextLength = static_cast<uint32>(text.size());
+	node.FontSize = size;
+	node.TextColor = color;
+	node.Wrap = wrap;
+	m_TextArena.append(text);
+
+	if (m_Font && !wrap)
+	{
+		const Vec2 measured = m_Font->MeasureText(text, size);
+		node.TextW = measured.X;
+		node.TextH = measured.Y;
+	}
+	else if (m_Font)
+	{
+		node.TextH = m_Font->GetLineHeight(size);
+	}
+
+	return index;
+}
+
+void Context::BeginBox(std::string_view id, const BoxStyle& style)
+{
+	OpenNode(id.empty() ? 0 : MakeID(id), style);
+}
+
+void Context::EndBox()
+{
+	CloseNode();
+}
+
+void Context::BeginRow(float32 gap, Align crossAlign)
+{
+	BoxStyle style;
+	style.Dir = Direction::Row;
+	style.Width = Size::Grow();
+	style.Gap = gap < 0.0f ? m_Theme.Spacing : gap;
+	style.CrossAlign = crossAlign;
+	OpenNode(0, style);
+}
+
+void Context::BeginColumn(float32 gap)
+{
+	BoxStyle style;
+	style.Dir = Direction::Column;
+	style.Width = Size::Grow();
+	style.Gap = gap < 0.0f ? m_Theme.Spacing : gap;
+	OpenNode(0, style);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Windows
+// ------------------------------------------------------------------------------------------------
+
+bool Context::BeginWindow(std::string_view title, bool* open, const WindowOptions& options)
+{
+	if (open && !*open)
+	{
+		return false;
+	}
+
+	const WidgetID id = MakeID(title);
+	WidgetState& state = State(id);
+	if (!state.Initialized)
+	{
+		state.Initialized = true;
+		state.WindowPosition = options.Position;
+		state.Z = m_NextZ++;
+	}
+
+	const Theme& t = m_Theme;
+
+	BoxStyle window;
+	window.Dir = Direction::Column;
+	window.Width = Size::Fixed(options.Width);
+	window.Background = t.WindowBg;
+	window.BorderColor = t.WindowBorder;
+	window.BorderWidth = t.BorderWidth;
+	window.Radius = t.WindowRadius;
+	window.DropShadow = t.WindowShadow;
+	window.Offset = state.WindowPosition;
+
+	// Windows are independent roots (drawn above the screen layer, ordered by Z).
+	m_Stack.push_back(m_ScreenRoot); // keep the stack non-empty for nesting checks
+	OpenRoot(id, window, state.Z);
+
+	// ---- Title bar (drag handle) ----
+	BoxStyle bar;
+	bar.Dir = Direction::Row;
+	bar.Width = Size::Grow();
+	bar.Height = Size::Fixed(t.TitleBarHeight);
+	bar.Pad = Padding::XY(t.WindowPadding, 0.0f);
+	bar.CrossAlign = Align::Center;
+	bar.Gap = t.Spacing;
+
+	const WidgetID barId = HashBytes("##titlebar", 10, id);
+	const int32 barNode = OpenNode(barId, bar);
+	const Interaction drag = Interact(barId, barNode);
+
+	if (drag.Held && options.Movable)
+	{
+		state.WindowPosition = state.WindowPosition + m_DragLast;
+		// Keep the title bar reachable.
+		state.WindowPosition.X = std::clamp(state.WindowPosition.X, 40.0f - options.Width, m_Input.DisplaySize.X - 40.0f);
+		state.WindowPosition.Y = std::clamp(state.WindowPosition.Y, 0.0f, std::max(0.0f, m_Input.DisplaySize.Y - t.TitleBarHeight));
+		m_Nodes[m_Roots.back().Node].Style.Offset = state.WindowPosition;
+	}
+
+	AddText(DisplayText(title), t.TitleSize, t.TitleText);
+	Spacer(Size::Grow(), Size::Fixed(1.0f));
+
+	if (open)
+	{
+		const WidgetID closeId = HashBytes("##close", 7, id);
+		WidgetState& closeState = State(closeId);
+
+		BoxStyle close;
+		close.Width = Size::Fixed(24.0f);
+		close.Height = Size::Fixed(24.0f);
+		close.Radius = t.WidgetRadius;
+		close.CrossAlign = Align::Center;
+		close.MainJustify = Justify::Center;
+
+		const int32 closeNode = OpenNode(closeId, close);
+		const Interaction in = Interact(closeId, closeNode);
+		closeState.HoverT = Animate(closeState.HoverT, in.Hovered ? 1.0f : 0.0f);
+		m_Nodes[static_cast<size_t>(closeNode)].Style.Background = t.WidgetHover.WithAlpha(closeState.HoverT);
+		AddText("\xC3\x97", t.FontSize + 3.0f, Color::Lerp(t.TextDim, t.Text, closeState.HoverT)); // ×
+		CloseNode();
+
+		if (in.Clicked)
+		{
+			*open = false;
+		}
+	}
+
+	CloseNode(); // title bar
+
+	BoxStyle separator;
+	separator.Width = Size::Grow();
+	separator.Height = Size::Fixed(1.0f);
+	separator.Background = t.Separator;
+	AddLeaf(0, separator);
+
+	// ---- Content ----
+	BoxStyle content;
+	content.Dir = Direction::Column;
+	content.Width = Size::Grow();
+	content.Pad = Padding::All(t.WindowPadding);
+	content.Gap = t.Spacing;
+	if (options.MaxHeight > 0.0f)
+	{
+		content.Height.Max = options.MaxHeight;
+		content.ScrollY = true;
+	}
+	OpenNode(HashBytes("##content", 9, id), content);
+
+	m_IdStack.push_back(id);
+	return true;
+}
+
+void Context::EndWindow()
+{
+	PopID();
+	CloseNode(); // content
+	CloseNode(); // window root
+	if (!m_Stack.empty())
+	{
+		m_Stack.pop_back(); // screen placeholder pushed by BeginWindow
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Widgets
+// ------------------------------------------------------------------------------------------------
+
+void Context::Text(std::string_view text, float32 size, const Color& color)
+{
+	AddText(text, size, color);
+}
+
+void Context::Label(std::string_view text)
+{
+	AddText(text, m_Theme.FontSize, m_Theme.Text);
+}
+
+void Context::LabelColored(std::string_view text, const Color& color)
+{
+	AddText(text, m_Theme.FontSize, color);
+}
+
+void Context::LabelDim(std::string_view text)
+{
+	AddText(text, m_Theme.FontSize, m_Theme.TextDim);
+}
+
+void Context::Heading(std::string_view text)
+{
+	AddText(text, m_Theme.HeadingSize, m_Theme.Text);
+}
+
+void Context::TextWrapped(std::string_view text)
+{
+	AddText(text, m_Theme.FontSize, m_Theme.Text, true);
+}
+
+bool Context::Button(std::string_view label, const ButtonOptions& options)
+{
+	const Theme& t = m_Theme;
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+
+	BoxStyle style;
+	style.Dir = Direction::Row;
+	style.Width = options.Width;
+	style.Height = Size::Fixed(t.WidgetHeight);
+	style.Pad = Padding::XY(14.0f, 0.0f);
+	style.CrossAlign = Align::Center;
+	style.MainJustify = Justify::Center;
+	style.Radius = t.WidgetRadius;
+
+	const int32 node = OpenNode(id, style);
+	const Interaction in = Interact(id, node);
+	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
+
+	BoxStyle& s = m_Nodes[static_cast<size_t>(node)].Style;
+	if (options.Primary)
+	{
+		s.Background = in.Held ? t.Accent : Color::Lerp(t.Accent, t.AccentHover, state.HoverT);
+	}
+	else
+	{
+		s.Background = in.Held ? t.WidgetActive : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
+		s.BorderColor = t.WidgetBorder;
+		s.BorderWidth = t.BorderWidth;
+	}
+
+	AddText(DisplayText(label), t.FontSize, options.Primary ? t.AccentText : t.Text);
+	CloseNode();
+
+	return in.Clicked;
+}
+
+bool Context::Checkbox(std::string_view label, bool& value)
+{
+	const Theme& t = m_Theme;
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Gap = t.Spacing;
+	row.CrossAlign = Align::Center;
+	row.Height = Size::Fixed(t.WidgetHeight * 0.8f);
+
+	const int32 node = OpenNode(id, row);
+	const Interaction in = Interact(id, node);
+
+	if (in.Clicked)
+	{
+		value = !value;
+	}
+
+	state.HoverT = Animate(state.HoverT, in.Hovered ? 1.0f : 0.0f);
+	state.ValueT = Animate(state.ValueT, value ? 1.0f : 0.0f);
+
+	BoxStyle box;
+	box.Width = Size::Fixed(18.0f);
+	box.Height = Size::Fixed(18.0f);
+	box.Radius = 4.0f;
+	box.CrossAlign = Align::Center;
+	box.MainJustify = Justify::Center;
+	box.Background = Color::Lerp(Color::Lerp(t.Widget, t.WidgetHover, state.HoverT), t.Accent, state.ValueT);
+	box.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, state.ValueT);
+	box.BorderWidth = t.BorderWidth;
+
+	OpenNode(0, box);
+	if (state.ValueT > 0.01f)
+	{
+		if (m_Font && m_Font->HasGlyph(0x2713))
+		{
+			AddText("\xE2\x9C\x93", 13.0f, t.AccentText.WithAlpha(state.ValueT)); // ✓
+		}
+		else
+		{
+			BoxStyle mark;
+			mark.Width = Size::Fixed(8.0f);
+			mark.Height = Size::Fixed(8.0f);
+			mark.Radius = 2.0f;
+			mark.Background = t.AccentText.WithAlpha(state.ValueT);
+			AddLeaf(0, mark);
+		}
+	}
+	CloseNode();
+
+	AddText(DisplayText(label), t.FontSize, t.Text);
+	CloseNode();
+
+	return in.Clicked;
+}
+
+bool Context::Toggle(std::string_view label, bool& value)
+{
+	const Theme& t = m_Theme;
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Gap = t.Spacing + 2.0f;
+	row.CrossAlign = Align::Center;
+	row.Height = Size::Fixed(t.WidgetHeight * 0.8f);
+
+	const int32 node = OpenNode(id, row);
+	const Interaction in = Interact(id, node);
+
+	if (in.Clicked)
+	{
+		value = !value;
+	}
+
+	state.HoverT = Animate(state.HoverT, in.Hovered ? 1.0f : 0.0f);
+	state.ValueT = Animate(state.ValueT, value ? 1.0f : 0.0f);
+	const float32 k = state.ValueT;
+
+	BoxStyle track;
+	track.Width = Size::Fixed(38.0f);
+	track.Height = Size::Fixed(22.0f);
+	track.Radius = 11.0f;
+	track.Background = Color::Lerp(Color::Lerp(t.Widget, t.WidgetHover, state.HoverT), t.Accent, k);
+	track.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, k);
+	track.BorderWidth = t.BorderWidth;
+	OpenNode(0, track);
+
+	BoxStyle knob;
+	knob.Floating = true;
+	knob.Width = Size::Fixed(16.0f);
+	knob.Height = Size::Fixed(16.0f);
+	knob.Radius = 8.0f;
+	knob.Background = t.Knob;
+	knob.Anchor = { k, 0.5f };
+	knob.Pivot = { k, 0.5f };
+	knob.Offset = { 3.0f - 6.0f * k, 0.0f };
+	AddLeaf(0, knob);
+
+	CloseNode(); // track
+
+	AddText(DisplayText(label), t.FontSize, t.Text);
+	CloseNode();
+
+	return in.Clicked;
+}
+
+bool Context::SliderFloat(std::string_view label, float32& value, float32 min, float32 max, const char* format)
+{
+	const Theme& t = m_Theme;
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+
+	BoxStyle column;
+	column.Dir = Direction::Column;
+	column.Width = Size::Grow();
+	column.Gap = 4.0f;
+	OpenNode(0, column);
+
+	// Header: label ... value
+	char valueText[64];
+	std::snprintf(valueText, sizeof(valueText), format, static_cast<double>(value));
+
+	BoxStyle header;
+	header.Dir = Direction::Row;
+	header.Width = Size::Grow();
+	header.CrossAlign = Align::Center;
+	OpenNode(0, header);
+	AddText(DisplayText(label), t.FontSize, t.Text);
+	Spacer(Size::Grow(), Size::Fixed(1.0f));
+	AddText(valueText, t.FontSize, t.TextDim);
+	CloseNode();
+
+	// Track (the whole 20px band is the grab area).
+	BoxStyle area;
+	area.Dir = Direction::Row;
+	area.Width = Size::Grow();
+	area.Height = Size::Fixed(20.0f);
+	area.CrossAlign = Align::Center;
+
+	const int32 areaNode = OpenNode(id, area);
+	const Interaction in = Interact(id, areaNode);
+
+	bool changed = false;
+	if (in.Held && state.Bounds.W > 0.0f && max > min)
+	{
+		const float32 k = Clamp01((m_Input.MousePosition.X - state.Bounds.X) / state.Bounds.W);
+		const float32 newValue = min + k * (max - min);
+		changed = newValue != value;
+		value = newValue;
+	}
+
+	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
+	const float32 k = max > min ? Clamp01((value - min) / (max - min)) : 0.0f;
+
+	BoxStyle bar;
+	bar.Dir = Direction::Row;
+	bar.Width = Size::Grow();
+	bar.Height = Size::Fixed(6.0f);
+	bar.Radius = 3.0f;
+	bar.Background = t.Widget;
+	OpenNode(0, bar);
+
+	BoxStyle fill;
+	fill.Width = Size::Percent(k);
+	fill.Height = Size::Grow();
+	fill.Radius = 3.0f;
+	fill.Background = Color::Lerp(t.Accent, t.AccentHover, state.HoverT);
+	AddLeaf(0, fill);
+	CloseNode(); // bar
+
+	const float32 knobSize = 14.0f + 2.0f * state.HoverT;
+	BoxStyle knob;
+	knob.Floating = true;
+	knob.Width = Size::Fixed(knobSize);
+	knob.Height = Size::Fixed(knobSize);
+	knob.Radius = knobSize * 0.5f;
+	knob.Background = t.Knob;
+	knob.BorderColor = t.Accent;
+	knob.BorderWidth = 2.0f;
+	knob.Anchor = { k, 0.5f };
+	knob.Pivot = { 0.5f, 0.5f };
+	AddLeaf(0, knob);
+
+	CloseNode(); // area
+	CloseNode(); // column
+
+	return changed;
+}
+
+void Context::ProgressBar(float32 fraction, std::string_view overlay)
+{
+	const Theme& t = m_Theme;
+
+	BoxStyle bar;
+	bar.Dir = Direction::Row;
+	bar.Width = Size::Grow();
+	bar.Height = Size::Fixed(t.WidgetHeight * 0.75f);
+	bar.Radius = t.WidgetRadius;
+	bar.Background = t.Widget;
+	bar.ClipChildren = true;
+	OpenNode(0, bar);
+
+	BoxStyle fill;
+	fill.Width = Size::Percent(Clamp01(fraction));
+	fill.Height = Size::Grow();
+	fill.Radius = t.WidgetRadius;
+	fill.Background = t.Accent;
+	AddLeaf(0, fill);
+
+	if (!overlay.empty())
+	{
+		const int32 text = AddText(overlay, t.FontSize - 1.0f, t.Text);
+		BoxStyle& s = m_Nodes[static_cast<size_t>(text)].Style;
+		s.Floating = true;
+		s.Anchor = { 0.5f, 0.5f };
+		s.Pivot = { 0.5f, 0.5f };
+	}
+
+	CloseNode();
+}
+
+void Context::Image(uint32 texture, Vec2 size, float32 radius)
+{
+	BoxStyle style;
+	style.Width = Size::Fixed(size.X);
+	style.Height = Size::Fixed(size.Y);
+
+	const int32 index = AddLeaf(0, style);
+	Node& node = m_Nodes[static_cast<size_t>(index)];
+	node.Content = ContentType::Image;
+	node.Texture = texture;
+	node.ImageRadius = radius;
+}
+
+void Context::Separator()
+{
+	BoxStyle style;
+	style.Width = Size::Grow();
+	style.Height = Size::Fixed(1.0f);
+	style.Background = m_Theme.Separator;
+	AddLeaf(0, style);
+}
+
+void Context::Spacer(Size width, Size height)
+{
+	BoxStyle style;
+	style.Width = width;
+	style.Height = height;
+	AddLeaf(0, style);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Layout
+// ------------------------------------------------------------------------------------------------
+
+void Context::ResolveLayout(int32 root, Vec2 available)
+{
+	(void)available;
+
+	FitSize(root, true);
+	GrowSize(root, true);
+	ComputeTextHeights(root);
+	FitSize(root, false);
+	GrowSize(root, false);
+
+	const Node& node = m_Nodes[static_cast<size_t>(root)];
+	const Rect screen{ 0.0f, 0.0f, m_Input.DisplaySize.X, m_Input.DisplaySize.Y };
+	Position(root, node.Style.Offset.X, node.Style.Offset.Y, screen);
+}
+
+void Context::FitSize(int32 index, bool horizontal)
+{
+	// Children first (post-order).
+	for (int32 c = m_Nodes[static_cast<size_t>(index)].FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		FitSize(c, horizontal);
+	}
+
+	Node& n = m_Nodes[static_cast<size_t>(index)];
+	const Size& size = horizontal ? n.Style.Width : n.Style.Height;
+	const bool mainAxis = (n.Style.Dir == Direction::Row) == horizontal;
+
+	float32 content = 0.0f;
+
+	if (n.Content == ContentType::Text)
+	{
+		content = horizontal ? (n.Wrap ? 0.0f : n.TextW) : n.TextH;
+	}
+
+	int32 flowChildren = 0;
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		const Node& child = m_Nodes[static_cast<size_t>(c)];
+		if (child.Style.Floating)
+		{
+			continue;
+		}
+
+		const float32 childSize = horizontal ? child.W : child.H;
+		content = mainAxis ? content + childSize : std::max(content, childSize);
+		++flowChildren;
+	}
+
+	if (mainAxis && flowChildren > 1)
+	{
+		content += n.Style.Gap * static_cast<float32>(flowChildren - 1);
+	}
+
+	const float32 padding = horizontal ? n.Style.Pad.Horizontal() : n.Style.Pad.Vertical();
+	float32 result = content + padding;
+
+	if (size.Mode == SizeMode::Fixed)
+	{
+		result = MainSize(size);
+	}
+
+	result = std::clamp(result, size.Min, size.Max);
+	(horizontal ? n.W : n.H) = result;
+}
+
+void Context::GrowSize(int32 index, bool horizontal)
+{
+	Node& n = m_Nodes[static_cast<size_t>(index)];
+	const bool mainAxis = (n.Style.Dir == Direction::Row) == horizontal;
+	const float32 inner = std::max(0.0f, (horizontal ? n.W - n.Style.Pad.Horizontal() : n.H - n.Style.Pad.Vertical()));
+
+	auto sizeOf = [horizontal](Node& child) -> float32& { return horizontal ? child.W : child.H; };
+	auto specOf = [horizontal](const Node& child) -> const Size& { return horizontal ? child.Style.Width : child.Style.Height; };
+
+	if (mainAxis)
+	{
+		float32 used = 0.0f;
+		float32 totalWeight = 0.0f;
+		int32 flowChildren = 0;
+
+		for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+		{
+			Node& child = m_Nodes[static_cast<size_t>(c)];
+			const Size& spec = specOf(child);
+
+			if (child.Style.Floating)
+			{
+				if (spec.Mode == SizeMode::Percent) sizeOf(child) = std::clamp(spec.Value * inner, spec.Min, spec.Max);
+				else if (spec.Mode == SizeMode::Grow) sizeOf(child) = std::clamp(inner, spec.Min, spec.Max);
+				continue;
+			}
+
+			if (spec.Mode == SizeMode::Percent)
+			{
+				sizeOf(child) = std::clamp(spec.Value * inner, spec.Min, spec.Max);
+			}
+			if (spec.Mode == SizeMode::Grow)
+			{
+				totalWeight += std::max(spec.Value, 0.0001f);
+			}
+
+			used += sizeOf(child);
+			++flowChildren;
+		}
+
+		if (flowChildren > 1)
+		{
+			used += n.Style.Gap * static_cast<float32>(flowChildren - 1);
+		}
+
+		const float32 remaining = inner - used;
+		if (remaining > 0.0f && totalWeight > 0.0f)
+		{
+			for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+			{
+				Node& child = m_Nodes[static_cast<size_t>(c)];
+				const Size& spec = specOf(child);
+				if (!child.Style.Floating && spec.Mode == SizeMode::Grow)
+				{
+					sizeOf(child) = std::clamp(sizeOf(child) + remaining * std::max(spec.Value, 0.0001f) / totalWeight, spec.Min, spec.Max);
+				}
+			}
+		}
+	}
+	else
+	{
+		for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+		{
+			Node& child = m_Nodes[static_cast<size_t>(c)];
+			const Size& spec = specOf(child);
+
+			const bool stretch = !child.Style.Floating && n.Style.CrossAlign == Align::Stretch && spec.Mode == SizeMode::Fit;
+			if (spec.Mode == SizeMode::Grow || stretch)
+			{
+				sizeOf(child) = std::clamp(inner, spec.Min, spec.Max);
+			}
+			else if (spec.Mode == SizeMode::Percent)
+			{
+				sizeOf(child) = std::clamp(spec.Value * inner, spec.Min, spec.Max);
+			}
+		}
+	}
+
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		GrowSize(c, horizontal);
+	}
+}
+
+void Context::ComputeTextHeights(int32 index)
+{
+	Node& n = m_Nodes[static_cast<size_t>(index)];
+
+	if (n.Content == ContentType::Text && n.Wrap && m_Font)
+	{
+		n.TextH = m_Font->MeasureText(GetText(n), n.FontSize, std::max(1.0f, n.W)).Y;
+	}
+
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		ComputeTextHeights(c);
+	}
+}
+
+void Context::Position(int32 index, float32 x, float32 y, const Rect& clip)
+{
+	Node& n = m_Nodes[static_cast<size_t>(index)];
+	n.X = x;
+	n.Y = y;
+	n.Clip = clip;
+
+	WidgetState* state = nullptr;
+	if (n.Id != 0)
+	{
+		state = &State(n.Id);
+		state->Bounds = { x, y, n.W, n.H };
+		state->VisibleBounds = state->Bounds.Intersect(clip);
+	}
+
+	const BoxStyle& s = n.Style;
+	const float32 innerX = x + s.Pad.Left;
+	const float32 innerY = y + s.Pad.Top;
+	const float32 innerW = std::max(0.0f, n.W - s.Pad.Horizontal());
+	const float32 innerH = std::max(0.0f, n.H - s.Pad.Vertical());
+
+	Rect childClip = clip;
+	if (s.ClipChildren || s.ScrollY)
+	{
+		childClip = clip.Intersect({ x, y, n.W, n.H });
+	}
+
+	const bool row = s.Dir == Direction::Row;
+	const float32 innerMain = row ? innerW : innerH;
+	const float32 innerCross = row ? innerH : innerW;
+
+	float32 totalMain = 0.0f;
+	float32 maxCross = 0.0f;
+	int32 flowChildren = 0;
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		const Node& child = m_Nodes[static_cast<size_t>(c)];
+		if (child.Style.Floating) continue;
+		totalMain += row ? child.W : child.H;
+		maxCross = std::max(maxCross, row ? child.H : child.W);
+		++flowChildren;
+	}
+	if (flowChildren > 1)
+	{
+		totalMain += s.Gap * static_cast<float32>(flowChildren - 1);
+	}
+
+	const float32 freeSpace = innerMain - totalMain;
+	float32 cursor = 0.0f;
+	float32 extraGap = 0.0f;
+
+	if (freeSpace > 0.0f)
+	{
+		switch (s.MainJustify)
+		{
+		case Justify::Center: cursor = freeSpace * 0.5f; break;
+		case Justify::End:    cursor = freeSpace; break;
+		case Justify::SpaceBetween:
+			if (flowChildren > 1) extraGap = freeSpace / static_cast<float32>(flowChildren - 1);
+			break;
+		default: break;
+		}
+	}
+
+	// Scrolling.
+	float32 scroll = 0.0f;
+	if (s.ScrollY && state)
+	{
+		const float32 contentHeight = row ? maxCross : totalMain;
+		state->MaxScroll = std::max(0.0f, contentHeight - innerH);
+		state->Scroll = std::clamp(state->Scroll, 0.0f, state->MaxScroll);
+		scroll = state->Scroll;
+		n.ContentHeight = contentHeight;
+	}
+
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		Node& child = m_Nodes[static_cast<size_t>(c)];
+
+		if (child.Style.Floating)
+		{
+			const float32 px = innerX + child.Style.Anchor.X * innerW - child.Style.Pivot.X * child.W + child.Style.Offset.X;
+			const float32 py = innerY + child.Style.Anchor.Y * innerH - child.Style.Pivot.Y * child.H + child.Style.Offset.Y;
+			Position(c, px, py, childClip);
+			continue;
+		}
+
+		const float32 childMain = row ? child.W : child.H;
+		const float32 childCross = row ? child.H : child.W;
+
+		float32 crossOffset = 0.0f;
+		switch (s.CrossAlign)
+		{
+		case Align::Center: crossOffset = (innerCross - childCross) * 0.5f; break;
+		case Align::End:    crossOffset = innerCross - childCross; break;
+		default: break;
+		}
+
+		if (row)
+		{
+			Position(c, innerX + cursor, innerY + crossOffset - scroll, childClip);
+		}
+		else
+		{
+			Position(c, innerX + crossOffset, innerY + cursor - scroll, childClip);
+		}
+
+		cursor += childMain + s.Gap + extraGap;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Hover + drawing
+// ------------------------------------------------------------------------------------------------
+
+void Context::ResolveHover()
+{
+	m_HotId = 0;
+	m_HoveredRootId = 0;
+	m_ScrollTarget = 0;
+	m_MouseOverUI = false;
+
+	const Vec2 mouse = m_Input.MousePosition;
+
+	// Iterative pre-order walk; later nodes are drawn on top, so they win.
+	std::vector<int32> stack;
+
+	for (const Root& root : m_Roots)
+	{
+		const Node& rootNode = m_Nodes[static_cast<size_t>(root.Node)];
+		const bool isScreen = root.Node == m_ScreenRoot;
+
+		if (!isScreen && Rect{ rootNode.X, rootNode.Y, rootNode.W, rootNode.H }.Contains(mouse))
+		{
+			// A window on top hides everything below it.
+			m_HotId = 0;
+			m_ScrollTarget = 0;
+			m_HoveredRootId = rootNode.Id;
+			m_MouseOverUI = true;
+		}
+
+		stack.clear();
+		stack.push_back(root.Node);
+
+		while (!stack.empty())
+		{
+			const int32 index = stack.back();
+			stack.pop_back();
+			const Node& n = m_Nodes[static_cast<size_t>(index)];
+
+			const Rect visible = Rect{ n.X, n.Y, n.W, n.H }.Intersect(n.Clip);
+			if (visible.Contains(mouse))
+			{
+				if (n.Interactive && n.Id != 0)
+				{
+					m_HotId = n.Id;
+				}
+				if (n.Style.ScrollY && n.Id != 0)
+				{
+					m_ScrollTarget = n.Id;
+				}
+				if (n.Interactive || (n.Style.Background.IsVisible() && index != m_ScreenRoot))
+				{
+					m_MouseOverUI = true;
+				}
+			}
+
+			// Push children in reverse so the first child is processed first.
+			std::vector<int32> children;
+			for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+			{
+				children.push_back(c);
+			}
+			for (auto it = children.rbegin(); it != children.rend(); ++it)
+			{
+				stack.push_back(*it);
+			}
+		}
+	}
+}
+
+void Context::Draw(int32 index)
+{
+	const Node& n = m_Nodes[static_cast<size_t>(index)];
+	const BoxStyle& s = n.Style;
+	const Rect rect{ n.X, n.Y, n.W, n.H };
+
+	const bool visible = rect.Intersect(n.Clip).W > 0.0f && rect.Intersect(n.Clip).H > 0.0f;
+
+	if (visible)
+	{
+		if (s.DropShadow.Tint.IsVisible())
+		{
+			m_DrawList.AddShadow(rect, s.Radius, s.DropShadow);
+		}
+
+		m_DrawList.AddRect(rect, s.Background, s.Radius, s.BorderWidth, s.BorderColor);
+
+		if (n.Content == ContentType::Image)
+		{
+			m_DrawList.AddImage(rect, n.Texture, Color(), n.ImageRadius);
+		}
+		else if (n.Content == ContentType::Text && m_Font)
+		{
+			m_DrawList.AddText(*m_Font, GetText(n), { n.X, n.Y }, n.FontSize, n.TextColor, n.Wrap ? n.W + 0.5f : 0.0f);
+		}
+	}
+
+	const bool clips = s.ClipChildren || s.ScrollY;
+	if (clips)
+	{
+		m_DrawList.PushClip(rect);
+	}
+
+	for (int32 c = n.FirstChild; c >= 0; c = m_Nodes[static_cast<size_t>(c)].Next)
+	{
+		Draw(c);
+	}
+
+	// Scroll bar indicator.
+	if (s.ScrollY && n.Id != 0)
+	{
+		auto it = m_States.find(n.Id);
+		if (it != m_States.end() && it->second.MaxScroll > 0.5f && n.ContentHeight > 0.0f)
+		{
+			const float32 innerH = n.H - s.Pad.Vertical();
+			const float32 thumb = std::max(24.0f, innerH * innerH / n.ContentHeight);
+			const float32 y = n.Y + s.Pad.Top + (it->second.Scroll / it->second.MaxScroll) * (innerH - thumb);
+			m_DrawList.AddRect({ n.X + n.W - 7.0f, y, 4.0f, thumb }, m_Theme.TextDim.WithAlpha(0.5f), 2.0f);
+		}
+	}
+
+	if (clips)
+	{
+		m_DrawList.PopClip();
+	}
+}

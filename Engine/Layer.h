@@ -9,6 +9,11 @@ namespace TNgine
 {
 	class RHICommandList;
 
+	namespace UI
+	{
+		class Context;
+	}
+
 	// A slice of the application (game world, debug overlay, editor UI, ...).
 	// Layers are updated in push order and rendered in push order; overlays always
 	// come after regular layers, which is where a future editor/ImGui layer goes.
@@ -28,7 +33,10 @@ namespace TNgine
 		// Record GPU work into the frame's command list (only called when a frame is rendered).
 		virtual void OnRender(RHICommandList& /*cmd*/) {}
 
-		// Immediate-mode UI hook (Dear ImGui / editor panels), after OnRender.
+		// Engine UI (game menus, HUD, tools): build widgets with `ui`. After OnRender.
+		virtual void OnUI(UI::Context& /*ui*/) {}
+
+		// Dear ImGui debug tools: call ImGui:: functions here. Drawn above the engine UI.
 		virtual void OnUIRender() {}
 
 		// Swapchain size changed (recreate size-dependent targets here).

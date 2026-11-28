@@ -1,6 +1,9 @@
 #include "Application.h"
 #include "ImGuiLayer.h"
 
+#include <UI/Native/UIContext.h>
+#include <UI/Native/UIRenderer.h>
+
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -156,6 +159,22 @@ bool TNgine::Application::Init()
 	m_Running = true;
 
 	// ---- UI ----
+	if (m_Specification.EnableEngineUI)
+	{
+		m_UIFont = std::make_unique<UI::Font>();
+		if (m_UIFont->LoadDefault(*m_Device))
+		{
+			m_UIContext = std::make_unique<UI::Context>();
+			m_UIContext->SetFont(m_UIFont.get());
+			m_UIRenderer = std::make_unique<UI::UIRenderer>(*m_Device, *m_ShaderLibrary);
+		}
+		else
+		{
+			CLOG_WARN("Engine UI disabled: no font available");
+			m_UIFont.reset();
+		}
+	}
+
 	if (m_Specification.EnableImGui)
 	{
 		m_ImGuiLayer = PushOverlay<ImGuiLayer>();
@@ -320,6 +339,8 @@ void TNgine::Application::Run()
 				layer->OnRender(cmd);
 			}
 
+			RenderEngineUI(cmd, dt);
+
 			if (m_ImGuiLayer)
 			{
 				m_ImGuiLayer->Begin(dt);
@@ -341,6 +362,52 @@ void TNgine::Application::Run()
 		Input::Update();
 		UpdateTitle(dt);
 	}
+}
+
+void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
+{
+	if (!m_UIContext)
+	{
+		return;
+	}
+
+	// Layout space = window coordinates / DPI scale, so sizes are DPI independent.
+	const float32 contentScale = std::max(0.5f, m_Window->GetContentScale());
+	uint32 fbWidth = 0, fbHeight = 0;
+	m_Window->GetFramebufferSize(fbWidth, fbHeight);
+	const float32 windowWidth = static_cast<float32>(std::max(1u, m_Window->GetWidth()));
+	const float32 framebufferScale = static_cast<float32>(fbWidth) / windowWidth;
+
+	UI::FrameInput input;
+	input.Scale = contentScale * framebufferScale;
+	input.DisplaySize = { static_cast<float32>(fbWidth) / input.Scale, static_cast<float32>(fbHeight) / input.Scale };
+	input.DeltaTime = dt;
+	input.MousePosition = { Input::GetMouseX() / contentScale, Input::GetMouseY() / contentScale };
+	input.MouseDown[0] = Input::IsMouseButtonPressed(MouseButton::Left);
+	input.MouseDown[1] = Input::IsMouseButtonPressed(MouseButton::Right);
+	input.MouseDown[2] = Input::IsMouseButtonPressed(MouseButton::Middle);
+	input.MouseWheel = Input::GetScrollDelta();
+	// ImGui is drawn on top: it gets the mouse first.
+	input.MouseAvailable = !(m_ImGuiLayer && m_ImGuiLayer->WantsMouse());
+
+	m_UIContext->BeginFrame(input);
+	for (auto& layer : m_Layers)
+	{
+		layer->OnUI(*m_UIContext);
+	}
+	m_UIContext->EndFrame();
+
+	m_UIRenderer->Render(m_UIContext->GetDrawList(), cmd);
+}
+
+bool TNgine::Application::IsUIUsingMouse() const
+{
+	return (m_ImGuiLayer && m_ImGuiLayer->WantsMouse()) || (m_UIContext && m_UIContext->WantsMouse());
+}
+
+bool TNgine::Application::IsUIUsingKeyboard() const
+{
+	return m_ImGuiLayer && m_ImGuiLayer->WantsKeyboard();
 }
 
 void TNgine::Application::Close()
@@ -413,6 +480,10 @@ void TNgine::Application::Shutdown()
 		watcher.Unsubscribe(m_FileWatcherSubscription);
 		m_FileWatcherSubscription = 0;
 	}
+
+	m_UIRenderer.reset();
+	m_UIContext.reset();
+	m_UIFont.reset();
 
 	m_ShaderLibrary.reset();
 	m_Device.reset();

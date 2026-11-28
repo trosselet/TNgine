@@ -70,7 +70,41 @@ Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `-
 
 In development builds the engine reads `Content/Assets` **directly from the repository**, so there is nothing to copy or rebuild. The copy next to the executable, plus the build-time `.spv` files, are the fallback for running elsewhere.
 
-## UI (Dear ImGui)
+## Engine UI (native)
+
+TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`:
+
+```cpp
+void OnUI(UI::Context& ui) override
+{
+    if (ui.BeginWindow("Settings", &m_ShowSettings))
+    {
+        ui.Heading("Audio");
+        ui.SliderFloat("Master volume", m_Volume, 0.0f, 1.0f);
+        ui.Toggle("Mute", m_Muted);
+
+        ui.BeginRow();
+        if (ui.Button("Apply", { .Width = UI::Size::Grow(), .Primary = true })) Apply();
+        ui.Button("Cancel", { .Width = UI::Size::Grow() });
+        ui.EndRow();
+
+        ui.EndWindow();
+    }
+}
+```
+
+* **Hybrid model.** The API is immediate-style (`if (ui.Button(...))`). The calls build a tree of boxes, and `EndFrame()` runs a flex layout over it: fit / fixed / grow / percent sizes, padding, gap, alignment, justify, wrapping text, vertical scrolling, and floating boxes anchored to their parent (HUD corners, popups). Widget state persists by ID between frames (hover animations, window positions, z-order, scroll).
+* **Widgets:**
+  * containers: `BeginWindow` (draggable, closable), `BeginRow` / `BeginColumn` / `BeginBox`
+  * text: `Heading`, `Label`, `Text`, `TextWrapped`
+  * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `ProgressBar`
+  * other: `Image` (any bindless texture), `Separator`, `Spacer`
+* **Themes.** `UI::Theme` holds every colour and size in one place; `Theme::Dark()` and `Theme::Light()` are built in.
+* **Rendering.** It goes through the RHI only and draws one quad per primitive. The fragment shader evaluates rounded rectangles, borders, soft shadows and SDF text analytically, so everything is anti-aliased at any size and DPI. A whole UI is one draw call per clip rectangle. The shaders (`Shaders/Engine/ui.*`) are hot reloadable.
+* **Fonts.** TrueType fonts are baked once into a signed distance field atlas (stb_truetype), with UTF-8, kerning and word wrapping. Put your font in `Content/Assets/Fonts/Default.ttf`; otherwise a system font is used (Segoe UI, DejaVu/Liberation, Helvetica/Arial).
+* **Input.** `Application::IsUIUsingMouse()` tells gameplay code to ignore clicks over the UI. ImGui, drawn on top, gets the mouse first.
+
+## Debug UI (Dear ImGui)
 
 ImGui is enabled by default (`ApplicationSpecification::EnableImGui`). Any layer can draw UI from `OnUIRender()`:
 
@@ -145,7 +179,8 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 ```
  Sandbox / your game ──► Engine ── Application, Layer stack, ImGuiLayer, main loop, EntryPoint
                            │
-                           ├──► UI ────── ImGui renderer (RHI) + platform glue (EventBus / IWindow)
+                           ├──► UI ────── Native: Context (layout, widgets), Font (SDF), DrawList, UIRenderer
+                           │              ImGui: renderer (RHI) + platform glue (EventBus / IWindow)
                            │
                            ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload)
                            │
@@ -175,7 +210,11 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 
 ## Roadmap
 
-* Native engine UI system (retained/immediate widgets drawn with the same RHI path as the ImGui renderer)
+* Engine UI:
+  * text input
+  * keyboard/gamepad navigation
+  * resizable windows and docking
+  * UI loaded from files and a visual editor
 * Bindless storage/uniform buffers, texture loading from files (mipmaps, BCn)
 * D3D12 and OpenGL backends
 * Asset pipeline (glTF meshes, textures) and ECS scene (EnTT)

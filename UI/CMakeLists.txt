@@ -5,4 +5,6 @@ tngine_add_module(UI
         TNgine::RHI
         TNgine::Render
         imgui
+    PRIVATE_DEPS
+        stb
 )
