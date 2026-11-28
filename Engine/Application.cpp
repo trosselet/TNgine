@@ -1,6 +1,9 @@
 #include "Application.h"
 #include "ImGuiLayer.h"
 
+#include <UI/Native/UIContext.h>
+#include <UI/Native/UIRenderer.h>
+
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -156,6 +159,35 @@ bool TNgine::Application::Init()
 	m_Running = true;
 
 	// ---- UI ----
+	if (m_Specification.EnableEngineUI)
+	{
+		m_UIFont = std::make_unique<UI::Font>();
+		if (m_UIFont->LoadDefault(*m_Device))
+		{
+			m_UIContext = std::make_unique<UI::Context>();
+			m_UIContext->SetFont(m_UIFont.get());
+			m_UIRenderer = std::make_unique<UI::UIRenderer>(*m_Device, *m_ShaderLibrary);
+
+			m_UIContext->GetClipboardText = [this]() { return std::string(m_Window->GetClipboardText()); };
+			m_UIContext->SetClipboardText = [this](const std::string& text) { m_Window->SetClipboardText(text.c_str()); };
+
+			// Key presses (with repeats) and typed characters, in order, for text fields.
+			m_EventSubscriptions.push_back(m_EventBus.KeyPressed.Subscribe([this](const KeyPressedEvent& e)
+			{
+				m_PendingUIKeys.push_back(e);
+			}));
+			m_EventSubscriptions.push_back(m_EventBus.KeyTyped.Subscribe([this](const KeyTypedEvent& e)
+			{
+				m_PendingUIChars.push_back(e.Codepoint);
+			}));
+		}
+		else
+		{
+			CLOG_WARN("Engine UI disabled: no font available");
+			m_UIFont.reset();
+		}
+	}
+
 	if (m_Specification.EnableImGui)
 	{
 		m_ImGuiLayer = PushOverlay<ImGuiLayer>();
@@ -288,7 +320,7 @@ void TNgine::Application::Run()
 		m_ShaderLibrary->Update();
 
 		// Built-in developer shortcuts (not while typing in a UI text field).
-		const bool uiHasKeyboard = m_ImGuiLayer && m_ImGuiLayer->WantsKeyboard();
+		const bool uiHasKeyboard = IsUIUsingKeyboard();
 		if (!uiHasKeyboard)
 		{
 			if (Input::IsKeyDown(Key::F5))
@@ -320,6 +352,8 @@ void TNgine::Application::Run()
 				layer->OnRender(cmd);
 			}
 
+			RenderEngineUI(cmd, dt);
+
 			if (m_ImGuiLayer)
 			{
 				m_ImGuiLayer->Begin(dt);
@@ -338,9 +372,104 @@ void TNgine::Application::Run()
 			m_Device->EndFrame();
 		}
 
+		// Keyboard events are per frame, rendered or not.
+		m_PendingUIKeys.clear();
+		m_PendingUIChars.clear();
+
 		Input::Update();
 		UpdateTitle(dt);
 	}
+}
+
+void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
+{
+	if (!m_UIContext)
+	{
+		return;
+	}
+
+	// Layout space = window coordinates / DPI scale, so sizes are DPI independent.
+	const float32 contentScale = std::max(0.5f, m_Window->GetContentScale());
+	uint32 fbWidth = 0, fbHeight = 0;
+	m_Window->GetFramebufferSize(fbWidth, fbHeight);
+	const float32 windowWidth = static_cast<float32>(std::max(1u, m_Window->GetWidth()));
+	const float32 framebufferScale = static_cast<float32>(fbWidth) / windowWidth;
+
+	UI::FrameInput input;
+	input.Scale = contentScale * framebufferScale;
+	input.DisplaySize = { static_cast<float32>(fbWidth) / input.Scale, static_cast<float32>(fbHeight) / input.Scale };
+	input.DeltaTime = dt;
+	input.MousePosition = { Input::GetMouseX() / contentScale, Input::GetMouseY() / contentScale };
+	input.MouseDown[0] = Input::IsMouseButtonPressed(MouseButton::Left);
+	input.MouseDown[1] = Input::IsMouseButtonPressed(MouseButton::Right);
+	input.MouseDown[2] = Input::IsMouseButtonPressed(MouseButton::Middle);
+	input.MouseWheel = Input::GetScrollDelta();
+	// ImGui is drawn on top: it gets the mouse and keyboard first.
+	input.MouseAvailable = !(m_ImGuiLayer && m_ImGuiLayer->WantsMouse());
+	// Only an ImGui text field being edited takes the keyboard away from an engine field
+	// (ImGui also reports WantCaptureKeyboard for window navigation, which must not steal focus).
+	input.KeyboardAvailable = !(m_ImGuiLayer && m_ImGuiLayer->WantsTextInput());
+
+	// Shortcuts use Cmd on macOS, Ctrl elsewhere.
+#if defined(TNGINE_OS_MAC)
+	constexpr uint8 kShortcutModifier = KeyMod_Super;
+#else
+	constexpr uint8 kShortcutModifier = KeyMod_Control;
+#endif
+
+	for (const KeyPressedEvent& event : m_PendingUIKeys)
+	{
+		// Modifiers as they were when the key went down.
+		const bool ctrl = (event.Mods & kShortcutModifier) != 0;
+		const bool shift = (event.Mods & KeyMod_Shift) != 0;
+
+		UI::KeyCode code = UI::KeyCode::None;
+		switch (static_cast<Key>(event.Key))
+		{
+		case Key::Left:      code = UI::KeyCode::Left; break;
+		case Key::Right:     code = UI::KeyCode::Right; break;
+		case Key::Up:        code = UI::KeyCode::Up; break;
+		case Key::Down:      code = UI::KeyCode::Down; break;
+		case Key::Home:      code = UI::KeyCode::Home; break;
+		case Key::End:       code = UI::KeyCode::End; break;
+		case Key::Backspace: code = UI::KeyCode::Backspace; break;
+		case Key::Delete:    code = UI::KeyCode::Delete; break;
+		case Key::Enter:
+		case Key::KPEnter:   code = UI::KeyCode::Enter; break;
+		case Key::Escape:    code = UI::KeyCode::Escape; break;
+		case Key::Tab:       code = UI::KeyCode::Tab; break;
+		case Key::A:         code = UI::KeyCode::A; break;
+		case Key::C:         code = UI::KeyCode::C; break;
+		case Key::V:         code = UI::KeyCode::V; break;
+		case Key::X:         code = UI::KeyCode::X; break;
+		default: break;
+		}
+
+		if (code != UI::KeyCode::None)
+		{
+			input.Keys.push_back({ code, shift, ctrl });
+		}
+	}
+	input.Characters = m_PendingUIChars;
+
+	m_UIContext->BeginFrame(input);
+	for (auto& layer : m_Layers)
+	{
+		layer->OnUI(*m_UIContext);
+	}
+	m_UIContext->EndFrame();
+
+	m_UIRenderer->Render(m_UIContext->GetDrawList(), cmd);
+}
+
+bool TNgine::Application::IsUIUsingMouse() const
+{
+	return (m_ImGuiLayer && m_ImGuiLayer->WantsMouse()) || (m_UIContext && m_UIContext->WantsMouse());
+}
+
+bool TNgine::Application::IsUIUsingKeyboard() const
+{
+	return (m_ImGuiLayer && m_ImGuiLayer->WantsKeyboard()) || (m_UIContext && m_UIContext->WantsKeyboard());
 }
 
 void TNgine::Application::Close()
@@ -413,6 +542,10 @@ void TNgine::Application::Shutdown()
 		watcher.Unsubscribe(m_FileWatcherSubscription);
 		m_FileWatcherSubscription = 0;
 	}
+
+	m_UIRenderer.reset();
+	m_UIContext.reset();
+	m_UIFont.reset();
 
 	m_ShaderLibrary.reset();
 	m_Device.reset();

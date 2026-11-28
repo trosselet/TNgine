@@ -16,6 +16,13 @@ namespace TNgine
 {
 	class ImGuiLayer;
 
+	namespace UI
+	{
+		class Context;
+		class Font;
+		class UIRenderer;
+	}
+
 	struct ApplicationSpecification
 	{
 		std::string Name = "TNgine Application";
@@ -41,7 +48,10 @@ namespace TNgine
 		bool EnableHotReload = false;
 #endif
 
-		// Dear ImGui overlay: call ImGui:: from any Layer::OnUIRender().
+		// Engine UI: build widgets from any Layer::OnUI(UI::Context&).
+		bool EnableEngineUI = true;
+
+		// Dear ImGui overlay (debug tools): call ImGui:: from any Layer::OnUIRender().
 		bool EnableImGui = true;
 
 		// Worker threads for the JobSystem (0 = hardware threads - 1).
@@ -100,6 +110,13 @@ namespace TNgine
 		EventBus& GetEventBus() { return m_EventBus; }
 		// nullptr when ApplicationSpecification::EnableImGui is false.
 		ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
+
+		// nullptr when ApplicationSpecification::EnableEngineUI is false.
+		UI::Context* GetUI() { return m_UIContext.get(); }
+
+		// True when a UI (engine UI or ImGui) uses the mouse / keyboard: skip gameplay input.
+		bool IsUIUsingMouse() const;
+		bool IsUIUsingKeyboard() const;
 		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
 
 		float32 GetTime() const;          // seconds since start
@@ -113,6 +130,7 @@ namespace TNgine
 		void MountContent();
 		void PushLayerInternal(std::unique_ptr<Layer> layer, bool overlay);
 		void OnFramebufferResize(uint32 width, uint32 height);
+		void RenderEngineUI(RHICommandList& cmd, float32 dt);
 		void UpdateTitle(float32 dt);
 
 	private:
@@ -126,6 +144,14 @@ namespace TNgine
 		std::vector<std::unique_ptr<Layer>> m_Layers;
 		uint32 m_OverlayInsertIndex = 0;
 		ImGuiLayer* m_ImGuiLayer = nullptr;
+
+		std::unique_ptr<UI::Font> m_UIFont;
+		std::unique_ptr<UI::Context> m_UIContext;
+		std::unique_ptr<UI::UIRenderer> m_UIRenderer;
+
+		// Keyboard input collected from the event bus for the engine UI (this frame).
+		std::vector<KeyPressedEvent> m_PendingUIKeys;
+		std::vector<uint32> m_PendingUIChars;
 
 		bool m_Running = false;
 		uint64 m_FileWatcherSubscription = 0;

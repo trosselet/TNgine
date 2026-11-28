@@ -15,6 +15,7 @@
 
 #include <imgui.h>
 #include <UI/ImGui/ImGuiRenderer.h>
+#include <UI/Native/UIContext.h>
 
 #include "Application.h"
 #include "ImGuiLayer.h"

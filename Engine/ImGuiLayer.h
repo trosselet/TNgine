@@ -32,6 +32,8 @@ namespace TNgine
 		// True when ImGui uses the input: gameplay should then ignore it.
 		bool WantsMouse() const;
 		bool WantsKeyboard() const;
+		// True only while an ImGui text field is being edited.
+		bool WantsTextInput() const;
 
 		// Full-window dockspace whose centre stays transparent (scene visible behind panels).
 		void SetDockspaceEnabled(bool enabled) { m_Dockspace = enabled; }

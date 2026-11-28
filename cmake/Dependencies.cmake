@@ -63,6 +63,22 @@ add_library(tinygltf INTERFACE)
 target_include_directories(tinygltf SYSTEM INTERFACE ${tinygltf_SOURCE_DIR})
 
 # =========================================================
+# stb (header only): stb_truetype for the engine UI fonts.
+# No release tags upstream: pinned to a commit for reproducible builds.
+# =========================================================
+
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799
+    SOURCE_SUBDIR _no_cmake_
+)
+FetchContent_MakeAvailable(stb)
+
+add_library(stb INTERFACE)
+target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+
+# =========================================================
 # Dear ImGui (docking branch). Only the core: the engine provides
 # its own platform glue and an RHI-based renderer (UI module).
 # =========================================================

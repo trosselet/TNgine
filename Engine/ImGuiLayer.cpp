@@ -87,6 +87,11 @@ bool TNgine::ImGuiLayer::WantsKeyboard() const
 	return ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard;
 }
 
+bool TNgine::ImGuiLayer::WantsTextInput() const
+{
+	return ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
+}
+
 void TNgine::ImGuiLayer::ApplyStyle(float32 scale)
 {
 	ImGui::StyleColorsDark();

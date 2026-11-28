@@ -129,8 +129,8 @@ public:
 			m_Time += dt * m_Speed;
 		}
 
-		ImGuiLayer* ui = Application::Get().GetImGuiLayer();
-		const bool uiHasKeyboard = ui && ui->WantsKeyboard();
+		// Engine UI text fields and ImGui both capture the keyboard while typing.
+		const bool uiHasKeyboard = Application::Get().IsUIUsingKeyboard();
 
 		if (!uiHasKeyboard && Input::IsKeyDown(Key::Escape))
 		{
@@ -141,6 +141,110 @@ public:
 		{
 			RHIDevice& device = Application::Get().GetDevice();
 			device.SetVSync(!device.IsVSync());
+		}
+
+		if (!uiHasKeyboard && Input::IsKeyDown(Key::F2))
+		{
+			m_ShowGameMenu = !m_ShowGameMenu;
+		}
+	}
+
+	// Engine UI (native): HUD + settings window.
+	void OnUI(UI::Context& ui) override
+	{
+		Application& app = Application::Get();
+		RHIDevice& device = app.GetDevice();
+		char text[128];
+
+		// ---- HUD, anchored to the top-right corner ----
+		UI::BoxStyle hud;
+		hud.Floating = true;
+		hud.Anchor = { 1.0f, 0.0f };
+		hud.Pivot = { 1.0f, 0.0f };
+		hud.Offset = { -16.0f, 44.0f };
+		hud.Pad = UI::Padding::XY(14.0f, 10.0f);
+		hud.Gap = 2.0f;
+		hud.Radius = 10.0f;
+		hud.CrossAlign = UI::Align::End;
+		hud.Background = UI::Color::Hex(0x0B0D12, 0.55f);
+
+		// Fixed colours: the HUD sits on the scene, whatever the window theme.
+		ui.BeginBox("hud", hud);
+		std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
+		ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
+		std::snprintf(text, sizeof(text), "%s  |  %s", ToString(device.GetBackend()), device.GetAdapterInfo().Name.c_str());
+		ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
+		ui.EndBox();
+
+		// ---- Settings window ----
+		UI::WindowOptions options;
+		options.Position = { 24.0f, 56.0f };
+		options.Width = 340.0f;
+		options.MaxHeight = 360.0f;   // content scrolls (mouse wheel) beyond this
+
+		if (ui.BeginWindow("Game settings", &m_ShowGameMenu, options))
+		{
+			ui.Heading("TNgine UI");
+			ui.TextWrapped("Native engine UI: flex layout, SDF text and analytic shapes, rendered through the RHI.");
+			ui.Separator();
+
+			ui.Toggle("Pause rotation", m_Paused);
+
+			bool vsync = device.IsVSync();
+			if (ui.Toggle("VSync", vsync))
+			{
+				device.SetVSync(vsync);
+			}
+
+			ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
+			ui.SliderFloat("Rotation speed", m_Speed, 0.0f, 5.0f);
+
+			ui.Separator();
+			ui.InputText("Player name", m_PlayerName, { .Placeholder = "Enter your name", .MaxLength = 24 });
+			ui.InputText("Password", m_Password, { .Placeholder = "Not stored anywhere", .Password = true });
+
+			// Chat: Enter submits the message.
+			ui.InputText("Chat", m_ChatInput, { .Placeholder = "Type a message and press Enter" });
+			if (ui.IsLastItemSubmitted() && !m_ChatInput.empty())
+			{
+				m_ChatLog.push_back((m_PlayerName.empty() ? std::string("Player") : m_PlayerName) + ": " + m_ChatInput);
+				if (m_ChatLog.size() > 5)
+				{
+					m_ChatLog.erase(m_ChatLog.begin());
+				}
+				m_ChatInput.clear();
+				ui.SetKeyboardFocus("Chat"); // keep typing
+			}
+			for (const std::string& line : m_ChatLog)
+			{
+				ui.LabelDim(line);
+			}
+			ui.Separator();
+
+			const float frameMs = app.GetFPS() > 0.0f ? 1000.0f / app.GetFPS() : 0.0f;
+			std::snprintf(text, sizeof(text), "%.2f ms / 16.67 ms", frameMs);
+			ui.LabelDim("Frame budget (60 Hz)");
+			ui.ProgressBar(frameMs / 16.67f, text);
+
+			ui.BeginRow();
+			if (ui.Button("Reload shaders", { .Width = UI::Size::Grow() }))
+			{
+				app.GetShaderLibrary().ReloadAll();
+			}
+			if (ui.Button(m_LightTheme ? "Dark theme" : "Light theme", { .Width = UI::Size::Grow(), .Primary = true }))
+			{
+				m_LightTheme = !m_LightTheme;
+				ui.SetTheme(m_LightTheme ? UI::Theme::Light() : UI::Theme::Dark());
+			}
+			ui.EndRow();
+
+			if (m_Viewport.Color)
+			{
+				ui.LabelDim("Offscreen viewport (bindless texture)");
+				ui.Image(m_Viewport.Color->GetBindlessIndex(), { 312.0f, 176.0f }, 8.0f);
+			}
+
+			ui.EndWindow();
 		}
 	}
 
@@ -262,6 +366,7 @@ private:
 			ImGui::MenuItem("Engine stats", nullptr, &m_ShowStats);
 			ImGui::MenuItem("Shader hot reload", nullptr, &m_ShowReloads);
 			ImGui::MenuItem("Render in viewport panel", nullptr, &m_RenderInViewport);
+			ImGui::MenuItem("Engine UI settings", "F2", &m_ShowGameMenu);
 			ImGui::MenuItem("ImGui demo", nullptr, &m_ShowDemo);
 			ImGui::EndMenu();
 		}
@@ -398,8 +503,15 @@ private:
 	bool m_Paused = false;
 	float m_ClearColor[3] = { 0.05f, 0.06f, 0.09f };
 
-	bool m_ShowStats = true;
-	bool m_ShowReloads = true;
+	bool m_ShowStats = false;     // ImGui debug panels (Windows menu)
+	bool m_ShowReloads = false;
+	bool m_ShowGameMenu = true;   // engine UI window
+	bool m_LightTheme = false;
+
+	std::string m_PlayerName = "Player";
+	std::string m_Password;
+	std::string m_ChatInput;
+	std::vector<std::string> m_ChatLog;
 	bool m_ShowDemo = false;
 	bool m_RenderInViewport = false;
 };
