@@ -29,13 +29,25 @@ namespace TNgine
         EventType Type = EventType::None;
     };
 
+    // Modifier bits carried by key events (state at the moment of the key press:
+    // a quick Ctrl+C can be released before the frame reads the keyboard).
+    enum KeyModifier : uint8
+    {
+        KeyMod_None    = 0,
+        KeyMod_Shift   = 1 << 0,
+        KeyMod_Control = 1 << 1,
+        KeyMod_Alt     = 1 << 2,
+        KeyMod_Super   = 1 << 3
+    };
+
     struct KeyPressedEvent : public Event
     {
         int32 Key = 0;
         bool Repeat = false;
+        uint8 Mods = KeyMod_None;
 
         KeyPressedEvent() { Type = EventType::KeyPressed; }
-        KeyPressedEvent(int32 key, bool repeat) : Key(key), Repeat(repeat) { Type = EventType::KeyPressed; }
+        KeyPressedEvent(int32 key, bool repeat, uint8 mods = KeyMod_None) : Key(key), Repeat(repeat), Mods(mods) { Type = EventType::KeyPressed; }
     };
 
     struct KeyReleasedEvent : public Event

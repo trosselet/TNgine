@@ -32,19 +32,25 @@ void TNgine::GLFWWindow::ErrorCallback(int error, const char* description)
 	CLOG_ERROR("GLFW Error ({0}): {1}", error, description);
 }
 
-void TNgine::GLFWWindow::KeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/)
+void TNgine::GLFWWindow::KeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
 {
 	GLFWWindow* pThis = GetThis(window);
+
+	uint8 modifiers = KeyMod_None;
+	if (mods & GLFW_MOD_SHIFT)   modifiers |= KeyMod_Shift;
+	if (mods & GLFW_MOD_CONTROL) modifiers |= KeyMod_Control;
+	if (mods & GLFW_MOD_ALT)     modifiers |= KeyMod_Alt;
+	if (mods & GLFW_MOD_SUPER)   modifiers |= KeyMod_Super;
 
 	switch (action)
 	{
 	case GLFW_PRESS:
 		Input::SetKey(static_cast<Key>(key), true);
-		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, false));
+		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, false, modifiers));
 		break;
 	case GLFW_REPEAT:
 		Input::SetKey(static_cast<Key>(key), true);
-		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, true));
+		pThis->m_EventBus.KeyPressed.Push(KeyPressedEvent(key, true, modifiers));
 		break;
 	case GLFW_RELEASE:
 		Input::SetKey(static_cast<Key>(key), false);

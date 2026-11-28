@@ -25,6 +25,83 @@ namespace
 	}
 
 	float32 MainSize(const Size& size) { return size.Mode == SizeMode::Fixed ? size.Value : 0.0f; }
+
+	// ---- UTF-8 editing helpers (offsets are byte offsets on code point boundaries) ----
+
+	bool IsContinuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
+
+	size_t NextOffset(const std::string& s, size_t i)
+	{
+		if (i >= s.size()) return s.size();
+		++i;
+		while (i < s.size() && IsContinuation(s[i])) ++i;
+		return i;
+	}
+
+	size_t PrevOffset(const std::string& s, size_t i)
+	{
+		if (i == 0) return 0;
+		--i;
+		while (i > 0 && IsContinuation(s[i])) --i;
+		return i;
+	}
+
+	bool IsWordChar(char c)
+	{
+		return c != ' ' && c != '\t' && c != '.' && c != ',' && c != ';' && c != ':' && c != '/' && c != '\\' && c != '-' && c != '_';
+	}
+
+	// Ctrl+Left: start of the previous word.
+	size_t PrevWord(const std::string& s, size_t i)
+	{
+		while (i > 0 && !IsWordChar(s[PrevOffset(s, i)])) i = PrevOffset(s, i);
+		while (i > 0 && IsWordChar(s[PrevOffset(s, i)])) i = PrevOffset(s, i);
+		return i;
+	}
+
+	// Ctrl+Right: end of the next word.
+	size_t NextWord(const std::string& s, size_t i)
+	{
+		while (i < s.size() && !IsWordChar(s[i])) i = NextOffset(s, i);
+		while (i < s.size() && IsWordChar(s[i])) i = NextOffset(s, i);
+		return i;
+	}
+
+	size_t CountCodepoints(std::string_view s)
+	{
+		size_t count = 0;
+		for (char c : s)
+		{
+			if (!IsContinuation(c)) ++count;
+		}
+		return count;
+	}
+
+	void AppendUtf8(std::string& out, uint32 cp)
+	{
+		if (cp < 0x80)
+		{
+			out += static_cast<char>(cp);
+		}
+		else if (cp < 0x800)
+		{
+			out += static_cast<char>(0xC0 | (cp >> 6));
+			out += static_cast<char>(0x80 | (cp & 0x3F));
+		}
+		else if (cp < 0x10000)
+		{
+			out += static_cast<char>(0xE0 | (cp >> 12));
+			out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+			out += static_cast<char>(0x80 | (cp & 0x3F));
+		}
+		else if (cp < 0x110000)
+		{
+			out += static_cast<char>(0xF0 | (cp >> 18));
+			out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+			out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+			out += static_cast<char>(0x80 | (cp & 0x3F));
+		}
+	}
 }
 
 Context::Context()
@@ -116,10 +193,26 @@ void Context::BeginFrame(const FrameInput& input)
 	}
 
 	m_DragLast = m_Input.MousePosition - previousMouse;
+	m_Time += m_Input.DeltaTime;
+	m_PreviousTextField = 0;
+
+
+	if (!m_Input.KeyboardAvailable)
+	{
+		m_FocusId = 0;
+		m_Input.Keys.clear();
+		m_Input.Characters.clear();
+	}
 
 	// Press: the hovered widget becomes active; clicking a window brings it to the front.
 	if (m_Input.MouseDown[0] && !m_PrevMouseDown[0])
 	{
+		// Clicking anywhere else drops the text focus (the field itself re-takes it).
+		if (m_HotId != m_FocusId)
+		{
+			m_FocusId = 0;
+		}
+
 		m_ActiveId = m_HotId;
 		if (m_HoveredRootId != 0)
 		{
@@ -173,6 +266,22 @@ void Context::EndFrame()
 	if (!m_Input.MouseDown[0])
 	{
 		m_ActiveId = 0;
+	}
+
+	// Tab in the last field: nothing after it, forget the request.
+	if (m_FocusNextAfter != 0 && m_Frame > m_FocusNextFrame)
+	{
+		m_FocusNextAfter = 0;
+	}
+
+	// The focused field was not submitted this frame (window closed, ...): drop the focus.
+	if (m_FocusId != 0)
+	{
+		auto it = m_States.find(m_FocusId);
+		if (it == m_States.end() || it->second.LastFrame != m_Frame)
+		{
+			m_FocusId = 0;
+		}
 	}
 
 	std::copy(std::begin(m_Input.MouseDown), std::end(m_Input.MouseDown), std::begin(m_PrevMouseDown));
@@ -717,6 +826,403 @@ void Context::ProgressBar(float32 fraction, std::string_view overlay)
 	}
 
 	CloseNode();
+}
+
+bool Context::InputText(std::string_view label, std::string& value, const InputTextOptions& options)
+{
+	const Theme& t = m_Theme;
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+	m_LastItemSubmitted = false;
+
+	// Tab pressed in the previous field: this one takes the focus.
+	if (m_FocusNextAfter != 0 && m_PreviousTextField == m_FocusNextAfter)
+	{
+		m_FocusId = id;
+		m_FocusNextAfter = 0;
+		m_Edit = {};
+		m_Edit.Cursor = value.size();
+		m_Edit.Anchor = 0;
+	}
+	m_PreviousTextField = id;
+
+	const std::string_view display = DisplayText(label);
+	const float32 fontSize = t.FontSize;
+	const float32 padX = 10.0f;
+
+	BoxStyle column;
+	column.Dir = Direction::Column;
+	column.Width = options.Width;
+	column.Gap = 4.0f;
+	OpenNode(0, column);
+
+	if (!display.empty())
+	{
+		AddText(display, fontSize, t.Text);
+	}
+
+	BoxStyle field;
+	field.Dir = Direction::Row;
+	field.Width = Size::Grow();
+	field.Height = Size::Fixed(t.WidgetHeight);
+	field.Pad = Padding::XY(padX, 0.0f);
+	field.Radius = t.WidgetRadius;
+	field.ClipChildren = true;
+
+	const int32 fieldNode = OpenNode(id, field);
+	const Interaction in = Interact(id, fieldNode);
+	const bool wasFocused = m_FocusId == id;
+
+	// ---- Text as displayed (password: one bullet per character) ----
+	const bool bulletAvailable = m_Font && m_Font->HasGlyph(0x2022);
+	auto buildShown = [&](const std::string& source) -> std::string
+	{
+		if (!options.Password)
+		{
+			return source;
+		}
+		const size_t count = CountCodepoints(source);
+		std::string shown;
+		for (size_t i = 0; i < count; ++i)
+		{
+			shown += bulletAvailable ? "\xE2\x80\xA2" : "*";
+		}
+		return shown;
+	};
+
+	// Caret positions (UI units) at every code point boundary of `source`.
+	std::vector<size_t> offsets;     // byte offsets in value
+	std::vector<float32> positions;  // x from the text start
+	auto computeCarets = [&]()
+	{
+		offsets.clear();
+		positions.clear();
+		if (!m_Font)
+		{
+			offsets.push_back(0);
+			positions.push_back(0.0f);
+			return;
+		}
+
+		const std::string shown = buildShown(value);
+		const float32 scale = fontSize / Font::kBaseSize;
+		float32 pen = 0.0f;
+		uint32 previous = 0;
+		size_t valueOffset = 0;
+		size_t i = 0;
+
+		offsets.push_back(0);
+		positions.push_back(0.0f);
+
+		while (i < shown.size())
+		{
+			const uint32 cp = Font::DecodeUtf8(shown, i);
+			if (previous) pen += m_Font->GetKerning(previous, cp) * scale;
+			pen += m_Font->GetGlyph(cp).Advance * scale;
+			previous = cp;
+
+			valueOffset = NextOffset(value, valueOffset);
+			offsets.push_back(valueOffset);
+			positions.push_back(pen);
+		}
+	};
+
+	auto indexOf = [&](size_t byteOffset) -> size_t
+	{
+		for (size_t k = 0; k < offsets.size(); ++k)
+		{
+			if (offsets[k] >= byteOffset) return k;
+		}
+		return offsets.size() - 1;
+	};
+
+	auto offsetAtMouse = [&]() -> size_t
+	{
+		const float32 localX = m_Input.MousePosition.X - (state.Bounds.X + padX) + m_Edit.ScrollX;
+		size_t best = 0;
+		float32 bestDistance = 1e9f;
+		for (size_t k = 0; k < positions.size(); ++k)
+		{
+			const float32 distance = std::abs(positions[k] - localX);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = k;
+			}
+		}
+		return offsets[best];
+	};
+
+	computeCarets();
+
+	// ---- Mouse ----
+	if (in.Pressed)
+	{
+		if (!wasFocused)
+		{
+			m_Edit = {};
+		}
+		m_FocusId = id;
+
+		const bool doubleClick = m_LastClickId == id && (m_Time - m_LastClickTime) < 0.35f;
+		m_LastClickId = id;
+		m_LastClickTime = m_Time;
+
+		if (doubleClick)
+		{
+			m_Edit.Anchor = 0;
+			m_Edit.Cursor = value.size();
+		}
+		else
+		{
+			m_Edit.Cursor = offsetAtMouse();
+			m_Edit.Anchor = m_Edit.Cursor;
+		}
+		m_Edit.BlinkTime = 0.0f;
+	}
+	else if (in.Held && m_FocusId == id && (m_Time - m_LastClickTime) >= 0.35f)
+	{
+		// Drag to select.
+		m_Edit.Cursor = offsetAtMouse();
+	}
+
+	const bool focused = m_FocusId == id;
+	bool changed = false;
+
+	// ---- Keyboard ----
+	if (focused)
+	{
+		m_Edit.Cursor = std::min(m_Edit.Cursor, value.size());
+		m_Edit.Anchor = std::min(m_Edit.Anchor, value.size());
+
+		auto hasSelection = [&]() { return m_Edit.Cursor != m_Edit.Anchor; };
+		auto selectionStart = [&]() { return std::min(m_Edit.Cursor, m_Edit.Anchor); };
+		auto selectionEnd = [&]() { return std::max(m_Edit.Cursor, m_Edit.Anchor); };
+
+		auto deleteSelection = [&]()
+		{
+			if (!hasSelection()) return;
+			value.erase(selectionStart(), selectionEnd() - selectionStart());
+			m_Edit.Cursor = m_Edit.Anchor = selectionStart();
+			changed = true;
+		};
+
+		auto insertText = [&](const std::string& text)
+		{
+			deleteSelection();
+			std::string accepted = text;
+			if (options.MaxLength > 0)
+			{
+				const size_t current = CountCodepoints(value);
+				if (current >= options.MaxLength) return;
+				// Trim to the remaining capacity (on code point boundaries).
+				size_t keep = 0, count = 0;
+				while (keep < accepted.size() && count < options.MaxLength - current)
+				{
+					keep = NextOffset(accepted, keep);
+					++count;
+				}
+				accepted.resize(keep);
+			}
+			if (accepted.empty()) return;
+			value.insert(m_Edit.Cursor, accepted);
+			m_Edit.Cursor += accepted.size();
+			m_Edit.Anchor = m_Edit.Cursor;
+			changed = true;
+		};
+
+		auto moveTo = [&](size_t offset, bool extend)
+		{
+			m_Edit.Cursor = offset;
+			if (!extend) m_Edit.Anchor = offset;
+		};
+
+		for (const KeyEvent& key : m_Input.Keys)
+		{
+			m_Edit.BlinkTime = 0.0f;
+
+			switch (key.Key)
+			{
+			case KeyCode::Left:
+				if (hasSelection() && !key.Shift) moveTo(selectionStart(), false);
+				else moveTo(key.Ctrl ? PrevWord(value, m_Edit.Cursor) : PrevOffset(value, m_Edit.Cursor), key.Shift);
+				break;
+			case KeyCode::Right:
+				if (hasSelection() && !key.Shift) moveTo(selectionEnd(), false);
+				else moveTo(key.Ctrl ? NextWord(value, m_Edit.Cursor) : NextOffset(value, m_Edit.Cursor), key.Shift);
+				break;
+			case KeyCode::Home:
+			case KeyCode::Up:
+				moveTo(0, key.Shift);
+				break;
+			case KeyCode::End:
+			case KeyCode::Down:
+				moveTo(value.size(), key.Shift);
+				break;
+			case KeyCode::Backspace:
+				if (hasSelection()) deleteSelection();
+				else if (m_Edit.Cursor > 0)
+				{
+					const size_t from = key.Ctrl ? PrevWord(value, m_Edit.Cursor) : PrevOffset(value, m_Edit.Cursor);
+					value.erase(from, m_Edit.Cursor - from);
+					m_Edit.Cursor = m_Edit.Anchor = from;
+					changed = true;
+				}
+				break;
+			case KeyCode::Delete:
+				if (hasSelection()) deleteSelection();
+				else if (m_Edit.Cursor < value.size())
+				{
+					const size_t to = key.Ctrl ? NextWord(value, m_Edit.Cursor) : NextOffset(value, m_Edit.Cursor);
+					value.erase(m_Edit.Cursor, to - m_Edit.Cursor);
+					changed = true;
+				}
+				break;
+			case KeyCode::A:
+				if (key.Ctrl) { m_Edit.Anchor = 0; m_Edit.Cursor = value.size(); }
+				break;
+			case KeyCode::C:
+			case KeyCode::X:
+				// Never copy a password out of its field.
+				if (key.Ctrl && hasSelection() && !options.Password && SetClipboardText)
+				{
+					SetClipboardText(value.substr(selectionStart(), selectionEnd() - selectionStart()));
+					if (key.Key == KeyCode::X) deleteSelection();
+				}
+				break;
+			case KeyCode::V:
+				if (key.Ctrl && GetClipboardText)
+				{
+					std::string pasted = GetClipboardText();
+					std::erase_if(pasted, [](char c) { return c == '\n' || c == '\r' || c == '\t'; });
+					insertText(pasted);
+				}
+				break;
+			case KeyCode::Enter:
+				m_LastItemSubmitted = true;
+				m_FocusId = 0;
+				break;
+			case KeyCode::Escape:
+				m_FocusId = 0;
+				break;
+			case KeyCode::Tab:
+				m_FocusNextAfter = id;
+				m_FocusNextFrame = m_Frame;
+				m_FocusId = 0;
+				break;
+			default:
+				break;
+			}
+
+			if (m_FocusId != id) break;
+		}
+
+		if (m_FocusId == id)
+		{
+			for (uint32 cp : m_Input.Characters)
+			{
+				if (cp < 32 || cp == 127) continue; // control characters come through Keys
+				std::string utf8;
+				AppendUtf8(utf8, cp);
+				insertText(utf8);
+				m_Edit.BlinkTime = 0.0f;
+			}
+		}
+
+		// Keys are consumed: a field focused later this frame (Tab) must not replay them.
+		m_Input.Keys.clear();
+		m_Input.Characters.clear();
+
+		if (changed)
+		{
+			computeCarets();
+		}
+
+		m_Edit.BlinkTime += m_Input.DeltaTime;
+	}
+
+	// ---- Visuals ----
+	const bool stillFocused = m_FocusId == id;
+	state.HoverT = Animate(state.HoverT, in.Hovered || stillFocused ? 1.0f : 0.0f);
+	state.ValueT = Animate(state.ValueT, stillFocused ? 1.0f : 0.0f);
+
+	BoxStyle& fs = m_Nodes[static_cast<size_t>(fieldNode)].Style;
+	fs.Background = Color::Lerp(t.Widget, t.WidgetHover, state.HoverT * 0.6f);
+	fs.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, state.ValueT);
+	fs.BorderWidth = t.BorderWidth + state.ValueT;
+
+	const float32 innerWidth = std::max(1.0f, state.Bounds.W - 2.0f * padX);
+	const float32 textWidth = positions.back();
+	const float32 lineHeight = m_Font ? m_Font->GetLineHeight(fontSize) : fontSize;
+
+	if (stillFocused)
+	{
+		// Keep the caret visible (horizontal scrolling).
+		const float32 caretX = positions[indexOf(m_Edit.Cursor)];
+		if (caretX - m_Edit.ScrollX > innerWidth - 2.0f) m_Edit.ScrollX = caretX - innerWidth + 2.0f;
+		if (caretX - m_Edit.ScrollX < 0.0f) m_Edit.ScrollX = caretX;
+		m_Edit.ScrollX = std::clamp(m_Edit.ScrollX, 0.0f, std::max(0.0f, textWidth - innerWidth + 2.0f));
+
+		// Selection highlight.
+		if (m_Edit.Cursor != m_Edit.Anchor)
+		{
+			const float32 x0 = positions[indexOf(std::min(m_Edit.Cursor, m_Edit.Anchor))];
+			const float32 x1 = positions[indexOf(std::max(m_Edit.Cursor, m_Edit.Anchor))];
+
+			BoxStyle selection;
+			selection.Floating = true;
+			selection.Width = Size::Fixed(x1 - x0);
+			selection.Height = Size::Fixed(lineHeight);
+			selection.Anchor = { 0.0f, 0.5f };
+			selection.Pivot = { 0.0f, 0.5f };
+			selection.Offset = { x0 - m_Edit.ScrollX, 0.0f };
+			selection.Radius = 3.0f;
+			selection.Background = t.Accent.WithAlpha(0.35f);
+			AddLeaf(0, selection);
+		}
+	}
+
+	const float32 scroll = stillFocused ? m_Edit.ScrollX : 0.0f;
+
+	if (value.empty())
+	{
+		if (!options.Placeholder.empty())
+		{
+			const int32 placeholder = AddText(options.Placeholder, fontSize, t.TextDim);
+			BoxStyle& ps = m_Nodes[static_cast<size_t>(placeholder)].Style;
+			ps.Floating = true;
+			ps.Anchor = { 0.0f, 0.5f };
+			ps.Pivot = { 0.0f, 0.5f };
+		}
+	}
+	else
+	{
+		const int32 text = AddText(buildShown(value), fontSize, t.Text);
+		BoxStyle& ts = m_Nodes[static_cast<size_t>(text)].Style;
+		ts.Floating = true;
+		ts.Anchor = { 0.0f, 0.5f };
+		ts.Pivot = { 0.0f, 0.5f };
+		ts.Offset = { -scroll, 0.0f };
+	}
+
+	// Blinking caret (solid right after any edit / move).
+	if (stillFocused && std::fmod(m_Edit.BlinkTime, 1.06f) < 0.6f)
+	{
+		BoxStyle caret;
+		caret.Floating = true;
+		caret.Width = Size::Fixed(1.5f);
+		caret.Height = Size::Fixed(lineHeight * 0.9f);
+		caret.Anchor = { 0.0f, 0.5f };
+		caret.Pivot = { 0.0f, 0.5f };
+		caret.Offset = { positions[indexOf(m_Edit.Cursor)] - scroll, 0.0f };
+		caret.Background = t.Text;
+		AddLeaf(0, caret);
+	}
+
+	CloseNode(); // field
+	CloseNode(); // column
+
+	return changed;
 }
 
 void Context::Image(uint32 texture, Vec2 size, float32 radius)

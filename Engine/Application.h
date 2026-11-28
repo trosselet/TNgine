@@ -149,6 +149,10 @@ namespace TNgine
 		std::unique_ptr<UI::Context> m_UIContext;
 		std::unique_ptr<UI::UIRenderer> m_UIRenderer;
 
+		// Keyboard input collected from the event bus for the engine UI (this frame).
+		std::vector<KeyPressedEvent> m_PendingUIKeys;
+		std::vector<uint32> m_PendingUIChars;
+
 		bool m_Running = false;
 		uint64 m_FileWatcherSubscription = 0;
 		std::vector<uint64> m_EventSubscriptions;

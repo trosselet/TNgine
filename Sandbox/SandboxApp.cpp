@@ -129,8 +129,8 @@ public:
 			m_Time += dt * m_Speed;
 		}
 
-		ImGuiLayer* ui = Application::Get().GetImGuiLayer();
-		const bool uiHasKeyboard = ui && ui->WantsKeyboard();
+		// Engine UI text fields and ImGui both capture the keyboard while typing.
+		const bool uiHasKeyboard = Application::Get().IsUIUsingKeyboard();
 
 		if (!uiHasKeyboard && Input::IsKeyDown(Key::Escape))
 		{
@@ -180,6 +180,7 @@ public:
 		UI::WindowOptions options;
 		options.Position = { 24.0f, 56.0f };
 		options.Width = 340.0f;
+		options.MaxHeight = 360.0f;   // content scrolls (mouse wheel) beyond this
 
 		if (ui.BeginWindow("Game settings", &m_ShowGameMenu, options))
 		{
@@ -197,6 +198,28 @@ public:
 
 			ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
 			ui.SliderFloat("Rotation speed", m_Speed, 0.0f, 5.0f);
+
+			ui.Separator();
+			ui.InputText("Player name", m_PlayerName, { .Placeholder = "Enter your name", .MaxLength = 24 });
+			ui.InputText("Password", m_Password, { .Placeholder = "Not stored anywhere", .Password = true });
+
+			// Chat: Enter submits the message.
+			ui.InputText("Chat", m_ChatInput, { .Placeholder = "Type a message and press Enter" });
+			if (ui.IsLastItemSubmitted() && !m_ChatInput.empty())
+			{
+				m_ChatLog.push_back((m_PlayerName.empty() ? std::string("Player") : m_PlayerName) + ": " + m_ChatInput);
+				if (m_ChatLog.size() > 5)
+				{
+					m_ChatLog.erase(m_ChatLog.begin());
+				}
+				m_ChatInput.clear();
+				ui.SetKeyboardFocus("Chat"); // keep typing
+			}
+			for (const std::string& line : m_ChatLog)
+			{
+				ui.LabelDim(line);
+			}
+			ui.Separator();
 
 			const float frameMs = app.GetFPS() > 0.0f ? 1000.0f / app.GetFPS() : 0.0f;
 			std::snprintf(text, sizeof(text), "%.2f ms / 16.67 ms", frameMs);
@@ -484,6 +507,11 @@ private:
 	bool m_ShowReloads = false;
 	bool m_ShowGameMenu = true;   // engine UI window
 	bool m_LightTheme = false;
+
+	std::string m_PlayerName = "Player";
+	std::string m_Password;
+	std::string m_ChatInput;
+	std::vector<std::string> m_ChatLog;
 	bool m_ShowDemo = false;
 	bool m_RenderInViewport = false;
 };

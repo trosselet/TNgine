@@ -1,6 +1,7 @@
 #ifndef UI_CONTEXT_H__INCLUDED
 #define UI_CONTEXT_H__INCLUDED
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -15,6 +16,24 @@ namespace TNgine::UI
 {
 	using WidgetID = uint64;
 
+	// Keys the UI reacts to (the platform layer maps its own key codes to these).
+	enum class KeyCode : uint8
+	{
+		None,
+		Left, Right, Up, Down,
+		Home, End,
+		Backspace, Delete,
+		Enter, Escape, Tab,
+		A, C, V, X
+	};
+
+	struct KeyEvent
+	{
+		KeyCode Key = KeyCode::None;
+		bool Shift = false;
+		bool Ctrl = false;   // Cmd on macOS
+	};
+
 	// Input for one frame, in UI units (window coordinates / UI scale).
 	struct FrameInput
 	{
@@ -26,6 +45,19 @@ namespace TNgine::UI
 		bool MouseDown[3] = {};    // left, right, middle
 		float32 MouseWheel = 0.0f;
 		bool MouseAvailable = true; // false when another UI layer (ImGui) owns the mouse
+
+		// Keyboard, in the order it happened this frame (key repeats included).
+		std::vector<KeyEvent> Keys;
+		std::vector<uint32> Characters;   // Unicode code points typed
+		bool KeyboardAvailable = true;    // false when another UI layer owns the keyboard
+	};
+
+	struct InputTextOptions
+	{
+		std::string_view Placeholder;
+		Size Width = Size::Grow();
+		size_t MaxLength = 0;             // in characters, 0 = unlimited
+		bool Password = false;
 	};
 
 	struct WindowOptions
@@ -84,6 +116,13 @@ namespace TNgine::UI
 		// True when the mouse is over the UI (or dragging a widget): gameplay should ignore it.
 		bool WantsMouse() const { return m_MouseOverUI || m_ActiveId != 0; }
 
+		// True while a text field has focus: gameplay / shortcuts should ignore the keyboard.
+		bool WantsKeyboard() const { return m_FocusId != 0; }
+
+		// Clipboard access for copy / paste (set by the platform layer).
+		std::function<std::string()> GetClipboardText;
+		std::function<void(const std::string&)> SetClipboardText;
+
 		// ---- Containers ----
 		void BeginBox(std::string_view id, const BoxStyle& style);
 		void EndBox();
@@ -108,6 +147,10 @@ namespace TNgine::UI
 		bool Toggle(std::string_view label, bool& value);
 		bool SliderFloat(std::string_view label, float32& value, float32 min, float32 max, const char* format = "%.2f");
 		void ProgressBar(float32 fraction, std::string_view overlay = {});
+
+		// Single-line text field. Returns true when `value` changed this frame.
+		// IsLastItemSubmitted() is true on the frame Enter was pressed in it.
+		bool InputText(std::string_view label, std::string& value, const InputTextOptions& options = {});
 		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f);
 		void Separator();
 		void Spacer(Size width, Size height);
@@ -118,6 +161,10 @@ namespace TNgine::UI
 		void PopID();
 
 		bool IsLastItemHovered() const { return m_LastItemHovered; }
+		bool IsLastItemSubmitted() const { return m_LastItemSubmitted; }
+
+		// Gives keyboard focus to a text field by label (e.g. when a menu opens).
+		void SetKeyboardFocus(std::string_view label) { m_FocusId = MakeID(label); m_Edit = {}; }
 
 	private:
 		enum class ContentType : uint8 { None, Text, Image };
@@ -219,7 +266,26 @@ namespace TNgine::UI
 		WidgetID m_ScrollTarget = 0;
 		bool m_MouseOverUI = false;
 		bool m_LastItemHovered = false;
+		bool m_LastItemSubmitted = false;
 		Vec2 m_DragLast;
+
+		// ---- Text editing (one focused field at a time) ----
+		struct EditState
+		{
+			size_t Cursor = 0;        // byte offset
+			size_t Anchor = 0;        // selection anchor (== Cursor: no selection)
+			float32 ScrollX = 0.0f;
+			float32 BlinkTime = 0.0f;
+		};
+
+		WidgetID m_FocusId = 0;
+		EditState m_Edit;
+		WidgetID m_PreviousTextField = 0;   // for Tab navigation
+		WidgetID m_FocusNextAfter = 0;      // Tab pressed in this field: focus the next one
+		uint64 m_FocusNextFrame = 0;
+		WidgetID m_LastClickId = 0;
+		float32 m_LastClickTime = -10.0f;
+		float32 m_Time = 0.0f;
 	};
 }
 
