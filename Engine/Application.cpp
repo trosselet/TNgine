@@ -1,0 +1,400 @@
+#include "Application.h"
+
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+
+#include <Platform/Input/Input.h>
+#include <Platform/Window/WindowFactory.hpp>
+#include <Platform/FileSystem/VirtualFileSystem.h>
+#include <Platform/FileWatcher/FileWatcher.h>
+#include <Platform/OS/PlatformUtils.h>
+
+namespace TNgine
+{
+	// BackendRegistration.cpp: registers every backend compiled into this build.
+	void RegisterBuiltinBackends();
+
+	Application* Application::s_Instance = nullptr;
+
+	namespace
+	{
+		using Clock = std::chrono::steady_clock;
+
+		float64 NowSeconds()
+		{
+			return std::chrono::duration<float64>(Clock::now().time_since_epoch()).count();
+		}
+
+		void ApplyCommandLine(ApplicationSpecification& spec)
+		{
+			for (const std::string& arg : spec.CommandLineArgs)
+			{
+				if (arg == "--vulkan")                          spec.GraphicsAPI = Backend::Vulkan;
+				else if (arg == "--d3d12" || arg == "--dx12")   spec.GraphicsAPI = Backend::DirectX12;
+				else if (arg == "--opengl" || arg == "--gl")    spec.GraphicsAPI = Backend::OpenGL;
+				else if (arg == "--metal")                      spec.GraphicsAPI = Backend::Metal;
+				else if (arg == "--novsync")                    spec.VSync = false;
+				else if (arg == "--validation")                 spec.EnableValidation = true;
+				else if (arg == "--no-validation")              spec.EnableValidation = false;
+				else if (arg == "--no-hot-reload")              spec.EnableHotReload = false;
+			}
+		}
+	}
+}
+
+TNgine::Application::Application(const ApplicationSpecification& spec) : m_Specification(spec)
+{
+	TNGINE_ASSERT(s_Instance == nullptr, "Only one Application can exist");
+	s_Instance = this;
+
+	ApplyCommandLine(m_Specification);
+
+	if (!Init())
+	{
+		CLOG_ERROR("Application initialization failed");
+	}
+}
+
+TNgine::Application::~Application()
+{
+	Shutdown();
+	s_Instance = nullptr;
+}
+
+bool TNgine::Application::Init()
+{
+	const FileSystem::Path exeDir = Platform::GetExecutableDirectory();
+
+	Core::Log::Instance().Create((exeDir / "TNgine.log").String());
+	CLOG_INFO("==== {} ====", m_Specification.Name);
+
+	m_StartTime = NowSeconds();
+
+	uint32 workers = m_Specification.WorkerThreads;
+	if (workers == 0)
+	{
+		workers = std::max(1u, ThreadUtils::GetHardwareThreadCount() - 1);
+	}
+	JobSystem::Init(workers);
+
+	MountContent();
+
+	// ---- Window ----
+	m_Window = WindowFactory::Create(m_EventBus);
+
+	WindowCreateInfo windowInfo = m_Specification.Window;
+	if (windowInfo.Title.empty() || windowInfo.Title == "TNgine")
+	{
+		windowInfo.Title = m_Specification.Name;
+	}
+	windowInfo.ClientAPI = m_Specification.GraphicsAPI == Backend::OpenGL ? WindowClientAPI::OpenGL : WindowClientAPI::None;
+
+	if (!m_Window->Create(windowInfo))
+	{
+		return false;
+	}
+
+	// ---- Rendering device ----
+	RegisterBuiltinBackends();
+
+	RHIDeviceDesc deviceDesc;
+	deviceDesc.API = m_Specification.GraphicsAPI;
+	deviceDesc.Window = m_Window.get();
+	deviceDesc.VSync = m_Specification.VSync;
+	deviceDesc.EnableValidation = m_Specification.EnableValidation;
+	deviceDesc.PipelineCachePath = (exeDir / "Cache" / "pipeline_cache.bin").String();
+
+	m_Device = RHIDevice::Create(deviceDesc);
+	if (!m_Device)
+	{
+		return false;
+	}
+
+	// ---- Shaders + hot reload ----
+	ShaderCompiler::SetCacheDirectory(exeDir / "Cache" / "Shaders");
+
+	m_ShaderLibrary = std::make_unique<ShaderLibrary>(*m_Device);
+	m_ShaderLibrary->SetHotReloadEnabled(m_Specification.EnableHotReload);
+
+	if (m_Specification.EnableHotReload)
+	{
+		auto& watcher = FileSystem::FileWatcher::Instance();
+
+		m_FileWatcherSubscription = watcher.Subscribe([this](const FileSystem::FileChangeEvent& e)
+		{
+			if (e.Action != FileSystem::FileAction::Removed)
+			{
+				m_ShaderLibrary->OnFileChanged(e.FilePath);
+			}
+		});
+
+		for (const FileSystem::Path& root : FileSystem::VirtualFileSystem::Instance().GetMountedDiskRoots())
+		{
+			watcher.Watch(root);
+		}
+		watcher.Start();
+
+		if (!ShaderCompiler::IsAvailable(m_Device->GetShaderFormat()))
+		{
+			CLOG_WARN("Hot reload: no shader compiler found (install the Vulkan SDK / set TNGINE_GLSLC); only precompiled shaders will load");
+		}
+	}
+
+	// ---- Events ----
+	m_EventSubscriptions.push_back(m_EventBus.FramebufferResize.Subscribe([this](const FramebufferResizeEvent& e)
+	{
+		OnFramebufferResize(e.Width, e.Height);
+	}));
+
+	m_EventSubscriptions.push_back(m_EventBus.WindowClose.Subscribe([this](const WindowCloseEvent&)
+	{
+		Close();
+	}));
+
+	m_Running = true;
+	return true;
+}
+
+void TNgine::Application::MountContent()
+{
+	auto& vfs = FileSystem::VirtualFileSystem::Instance();
+
+	const std::filesystem::path exeDir(Platform::GetExecutableDirectory().String());
+	const std::filesystem::path buildAssets = exeDir / "Assets";
+
+	std::filesystem::path sourceAssets;
+#if defined(TNGINE_SOURCE_CONTENT_DIR)
+	// Development builds read straight from the repository: editing a file under
+	// Content/ is picked up live, no rebuild or copy needed.
+	if (m_Specification.EnableHotReload && std::filesystem::is_directory(TNGINE_SOURCE_CONTENT_DIR))
+	{
+		sourceAssets = std::filesystem::path(TNGINE_SOURCE_CONTENT_DIR);
+	}
+#endif
+
+	struct Alias { const char* Root; const char* SubDir; };
+	const Alias aliases[] = {
+		{ "Assets://",   "" },
+		{ "Shaders://",  "Shaders" },
+		{ "Textures://", "Textures" },
+		{ "Models://",   "Models" },
+		{ "Audio://",    "Audio" },
+	};
+
+	for (const Alias& alias : aliases)
+	{
+		// Mounted first = lowest priority.
+		const std::filesystem::path build = alias.SubDir[0] ? buildAssets / alias.SubDir : buildAssets;
+		if (std::filesystem::is_directory(build))
+		{
+			vfs.Mount(alias.Root, std::make_shared<FileSystem::DiskFileProvider>(FileSystem::Path(build.generic_string() + "/")));
+		}
+
+		if (!sourceAssets.empty())
+		{
+			const std::filesystem::path source = alias.SubDir[0] ? sourceAssets / alias.SubDir : sourceAssets;
+			if (std::filesystem::is_directory(source))
+			{
+				vfs.Mount(alias.Root, std::make_shared<FileSystem::DiskFileProvider>(FileSystem::Path(source.generic_string() + "/")));
+			}
+		}
+	}
+
+	if (!sourceAssets.empty())
+	{
+		CLOG_INFO("Content: {} (live, hot reload)", sourceAssets.generic_string());
+	}
+	else
+	{
+		CLOG_INFO("Content: {}", buildAssets.generic_string());
+	}
+}
+
+void TNgine::Application::PushLayerInternal(std::unique_ptr<Layer> layer, bool overlay)
+{
+	Layer* raw = layer.get();
+
+	if (overlay)
+	{
+		m_Layers.push_back(std::move(layer));
+	}
+	else
+	{
+		m_Layers.insert(m_Layers.begin() + m_OverlayInsertIndex, std::move(layer));
+		++m_OverlayInsertIndex;
+	}
+
+	if (IsValid())
+	{
+		raw->OnAttach();
+	}
+}
+
+void TNgine::Application::PopLayer(Layer* layer)
+{
+	auto it = std::find_if(m_Layers.begin(), m_Layers.end(), [layer](const std::unique_ptr<Layer>& l) { return l.get() == layer; });
+	if (it == m_Layers.end())
+	{
+		return;
+	}
+
+	const size_t index = static_cast<size_t>(std::distance(m_Layers.begin(), it));
+	(*it)->OnDetach();
+	m_Layers.erase(it);
+
+	if (index < m_OverlayInsertIndex)
+	{
+		--m_OverlayInsertIndex;
+	}
+}
+
+void TNgine::Application::Run()
+{
+	if (!IsValid())
+	{
+		CLOG_ERROR("Application is not valid, nothing to run (see errors above)");
+		return;
+	}
+
+	auto lastFrame = Clock::now();
+
+	while (m_Running && !m_Window->ShouldClose())
+	{
+		const auto now = Clock::now();
+		// Clamp: a breakpoint or a window drag must not produce a huge simulation step.
+		const float32 dt = std::min(std::chrono::duration<float32>(now - lastFrame).count(), 0.1f);
+		lastFrame = now;
+
+		if (m_Window->IsMinimized())
+		{
+			m_Window->WaitEvents();   // sleep instead of spinning at 100% CPU
+		}
+		else
+		{
+			m_Window->PollEvents();
+		}
+
+		m_EventBus.Dispatch();
+		FileSystem::FileWatcher::Instance().Dispatch();
+		m_ShaderLibrary->Update();
+
+		// Built-in developer shortcuts.
+		if (Input::IsKeyDown(Key::F5))
+		{
+			CLOG_INFO("F5: reloading all shaders");
+			m_ShaderLibrary->ReloadAll();
+		}
+		if (Input::IsKeyDown(Key::F10))
+		{
+			m_Window->SetVideoMode(WindowMode::Borderless);
+		}
+		if (Input::IsKeyDown(Key::F11))
+		{
+			m_Window->SetVideoMode(WindowMode::Fullscreen);
+		}
+
+		for (auto& layer : m_Layers)
+		{
+			layer->OnUpdate(dt);
+		}
+
+		if (m_Device->BeginFrame())
+		{
+			RHICommandList& cmd = m_Device->GetCommandList();
+
+			for (auto& layer : m_Layers)
+			{
+				layer->OnRender(cmd);
+			}
+
+			for (auto& layer : m_Layers)
+			{
+				layer->OnUIRender();
+			}
+
+			m_Device->EndFrame();
+		}
+
+		Input::Update();
+		UpdateTitle(dt);
+	}
+}
+
+void TNgine::Application::Close()
+{
+	m_Running = false;
+}
+
+float32 TNgine::Application::GetTime() const
+{
+	return static_cast<float32>(NowSeconds() - m_StartTime);
+}
+
+void TNgine::Application::OnFramebufferResize(uint32 width, uint32 height)
+{
+	if (width == 0 || height == 0)
+	{
+		return;
+	}
+
+	m_Device->OnResize(width, height);
+
+	for (auto& layer : m_Layers)
+	{
+		layer->OnResize(width, height);
+	}
+}
+
+void TNgine::Application::UpdateTitle(float32 dt)
+{
+	++m_FrameCounter;
+	m_TitleTimer += dt;
+
+	if (m_TitleTimer < 0.5f)
+	{
+		return;
+	}
+
+	m_FPS = static_cast<float32>(m_FrameCounter) / m_TitleTimer;
+	m_FrameCounter = 0;
+	m_TitleTimer = 0.0f;
+
+	const std::string title = m_Specification.Name + " | " + ToString(m_Device->GetBackend()) + " | " + m_Device->GetAdapterInfo().Name
+		+ " | " + std::to_string(static_cast<int>(m_FPS + 0.5f)) + " FPS";
+	m_Window->SetTitle(title.c_str());
+}
+
+void TNgine::Application::Shutdown()
+{
+	if (m_Device)
+	{
+		m_Device->WaitIdle();
+	}
+
+	// GPU resources owned by layers must die before the device.
+	for (auto it = m_Layers.rbegin(); it != m_Layers.rend(); ++it)
+	{
+		if (IsValid())
+		{
+			(*it)->OnDetach();
+		}
+	}
+	m_Layers.clear();
+	m_OverlayInsertIndex = 0;
+
+	auto& watcher = FileSystem::FileWatcher::Instance();
+	watcher.Stop();
+	if (m_FileWatcherSubscription)
+	{
+		watcher.Unsubscribe(m_FileWatcherSubscription);
+		m_FileWatcherSubscription = 0;
+	}
+
+	m_ShaderLibrary.reset();
+	m_Device.reset();
+	m_Window.reset();
+
+	JobSystem::Wait();
+	JobSystem::Shutdown();
+}

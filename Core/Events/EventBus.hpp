@@ -3,7 +3,7 @@
 
 #include "EventQueue.hpp"
 
-#include "Events.h" 
+#include "Events.h"
 
 namespace TNgine
 {
@@ -11,11 +11,19 @@ namespace TNgine
     {
     public:
 
-        EventQueue<KeyPressedEvent> KeyPressed;
+        EventQueue<KeyPressedEvent>  KeyPressed;
         EventQueue<KeyReleasedEvent> KeyReleased;
+        EventQueue<KeyTypedEvent>    KeyTyped;
 
-        EventQueue<WindowCloseEvent> WindowClose;
-        EventQueue<WindowResizeEvent> WindowResize;
+        EventQueue<MouseMovedEvent>          MouseMoved;
+        EventQueue<MouseButtonPressedEvent>  MouseButtonPressed;
+        EventQueue<MouseButtonReleasedEvent> MouseButtonReleased;
+        EventQueue<MouseScrolledEvent>       MouseScrolled;
+
+        EventQueue<WindowCloseEvent>       WindowClose;
+        EventQueue<WindowResizeEvent>      WindowResize;
+        EventQueue<WindowFocusEvent>       WindowFocus;
+        EventQueue<FramebufferResizeEvent> FramebufferResize;
 
     public:
 
@@ -23,9 +31,17 @@ namespace TNgine
         {
             KeyPressed.Dispatch();
             KeyReleased.Dispatch();
+            KeyTyped.Dispatch();
+
+            MouseMoved.Dispatch();
+            MouseButtonPressed.Dispatch();
+            MouseButtonReleased.Dispatch();
+            MouseScrolled.Dispatch();
 
             WindowClose.Dispatch();
             WindowResize.Dispatch();
+            WindowFocus.Dispatch();
+            FramebufferResize.Dispatch();
         }
     };
 }

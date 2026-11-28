@@ -1,7 +1,7 @@
 #ifndef RHI_FORMATS_H__INCLUDED
 #define RHI_FORMATS_H__INCLUDED
 
-#include <Core/include.h>
+#include <Core/PrimitivesTypes.h>
 
 namespace TNgine
 {
@@ -15,16 +15,24 @@ namespace TNgine
         RG8_UNORM,
         RG8_SNORM,
 
-        RGB8_UNORM,
         RGBA8_UNORM,
+        RGBA8_SRGB,
 
         BGRA8_UNORM,
+        BGRA8_SRGB,
 
+        R16_FLOAT,
+        RG16_FLOAT,
         RGBA16_FLOAT,
 
+        R32_FLOAT,
         RG32_FLOAT,
         RGB32_FLOAT,
         RGBA32_FLOAT,
+
+        R32_UINT,
+        RG32_UINT,
+        RGBA32_UINT,
 
         D16_UNORM,
         D24_UNORM_S8_UINT,
@@ -33,8 +41,51 @@ namespace TNgine
         BC1,
         BC3,
         BC5,
-        BC7
+        BC7,
+
+        // Pipeline/attachment placeholder resolved to the device's swapchain format.
+        Swapchain
     };
+
+    inline bool IsDepthFormat(RHIFormat format)
+    {
+        return format == RHIFormat::D16_UNORM || format == RHIFormat::D24_UNORM_S8_UINT || format == RHIFormat::D32_FLOAT;
+    }
+
+    inline bool HasStencil(RHIFormat format)
+    {
+        return format == RHIFormat::D24_UNORM_S8_UINT;
+    }
+
+    // Size in bytes of one element (vertex attribute / uncompressed texel).
+    inline uint32 GetFormatSize(RHIFormat format)
+    {
+        switch (format)
+        {
+        case RHIFormat::R8_UNORM:
+        case RHIFormat::R8_SNORM:       return 1;
+        case RHIFormat::RG8_UNORM:
+        case RHIFormat::RG8_SNORM:
+        case RHIFormat::R16_FLOAT:
+        case RHIFormat::D16_UNORM:      return 2;
+        case RHIFormat::RGBA8_UNORM:
+        case RHIFormat::RGBA8_SRGB:
+        case RHIFormat::BGRA8_UNORM:
+        case RHIFormat::BGRA8_SRGB:
+        case RHIFormat::RG16_FLOAT:
+        case RHIFormat::R32_FLOAT:
+        case RHIFormat::R32_UINT:
+        case RHIFormat::D24_UNORM_S8_UINT:
+        case RHIFormat::D32_FLOAT:      return 4;
+        case RHIFormat::RGBA16_FLOAT:
+        case RHIFormat::RG32_FLOAT:
+        case RHIFormat::RG32_UINT:      return 8;
+        case RHIFormat::RGB32_FLOAT:    return 12;
+        case RHIFormat::RGBA32_FLOAT:
+        case RHIFormat::RGBA32_UINT:    return 16;
+        default:                        return 0;
+        }
+    }
 }
 
 #endif

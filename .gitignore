@@ -401,3 +401,11 @@ FodyWeavers.xsd
 *.sln.iml
 
 out
+# TNgine build output
+build/
+out/
+*.spv
+Cache/
+TNgine.log
+compile_commands.json
+.cache/

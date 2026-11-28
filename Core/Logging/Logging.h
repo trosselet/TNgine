@@ -2,6 +2,8 @@
 #define LOGGING_H__INCLUDED
 
 #include <memory>
+#include <mutex>
+#include <string>
 
 #include <spdlog/spdlog.h>
 
@@ -18,86 +20,63 @@ namespace TNgine::Core
     {
     public:
 
+        // Optional: called by the application to choose the log file.
+        // If never called, the logger is created lazily on first use.
         void Create(const std::string& filename = "TNgine.log");
 
-        template<typename... Args>
-        void Info(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args);
+        void SetLevel(spdlog::level::level_enum level);
 
         template<typename... Args>
-        void Warn(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args);
+        void Trace(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
+        {
+            Get(target)->trace(fmt, std::forward<Args>(args)...);
+        }
 
         template<typename... Args>
-        void Error(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args);
+        void Info(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
+        {
+            Get(target)->info(fmt, std::forward<Args>(args)...);
+        }
+
+        template<typename... Args>
+        void Warn(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
+        {
+            Get(target)->warn(fmt, std::forward<Args>(args)...);
+        }
+
+        template<typename... Args>
+        void Error(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
+        {
+            Get(target)->error(fmt, std::forward<Args>(args)...);
+        }
 
         static Log& Instance();
 
     private:
+
+        spdlog::logger* Get(LogTarget target)
+        {
+            std::call_once(m_InitFlag, [this]() { CreateInternal("TNgine.log"); });
+
+            switch (target)
+            {
+            case LogTarget::FILE_LOG:         return m_FileLogger.get();
+            case LogTarget::CONSOLE_FILE_LOG: return m_ConsoleFileLogger.get();
+            case LogTarget::CONSOLE_LOG:
+            default:                          return m_ConsoleLogger.get();
+            }
+        }
+
+        void CreateInternal(const std::string& filename);
+
+    private:
+
+        std::once_flag m_InitFlag;
 
         std::shared_ptr<spdlog::logger> m_ConsoleLogger;
         std::shared_ptr<spdlog::logger> m_FileLogger;
         std::shared_ptr<spdlog::logger> m_ConsoleFileLogger;
     };
 }
-
-namespace TNgine::Core
-{
-    template<typename... Args>
-    void Log::Info(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
-    {
-        switch (target)
-        {
-        case LogTarget::CONSOLE_LOG:
-            m_ConsoleLogger->info(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::FILE_LOG:
-            m_FileLogger->info(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::CONSOLE_FILE_LOG:
-            m_ConsoleFileLogger->info(fmt, std::forward<Args>(args)...);
-            break;
-        }
-    }
-
-    template<typename... Args>
-    void Log::Warn(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
-    {
-        switch (target)
-        {
-        case LogTarget::CONSOLE_LOG:
-            m_ConsoleLogger->warn(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::FILE_LOG:
-            m_FileLogger->warn(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::CONSOLE_FILE_LOG:
-            m_ConsoleFileLogger->warn(fmt, std::forward<Args>(args)...);
-            break;
-        }
-    }
-
-    template<typename... Args>
-    void Log::Error(LogTarget target, spdlog::format_string_t<Args...> fmt, Args&&... args)
-    {
-        switch (target)
-        {
-        case LogTarget::CONSOLE_LOG:
-            m_ConsoleLogger->error(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::FILE_LOG:
-            m_FileLogger->error(fmt, std::forward<Args>(args)...);
-            break;
-
-        case LogTarget::CONSOLE_FILE_LOG:
-            m_ConsoleFileLogger->error(fmt, std::forward<Args>(args)...);
-            break;
-        }
-    }
-}
-
 
 #endif // !LOGGING_H__INCLUDED

@@ -1,27 +1,37 @@
 include(FetchContent)
 
+set(FETCHCONTENT_QUIET ON)
+find_package(Threads REQUIRED)
+
 # =========================================================
-# GLFW
+# GLFW (window + input, Windows/Linux/macOS)
 # =========================================================
+
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     glfw
     GIT_REPOSITORY https://github.com/glfw/glfw.git
     GIT_TAG 3.4
+    GIT_SHALLOW TRUE
 )
-
 FetchContent_MakeAvailable(glfw)
 
 # =========================================================
 # SPDLOG
 # =========================================================
 
+set(SPDLOG_INSTALL OFF CACHE BOOL "" FORCE)
+
 FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
     GIT_TAG v1.14.1
+    GIT_SHALLOW TRUE
 )
-
 FetchContent_MakeAvailable(spdlog)
 
 # =========================================================
@@ -32,24 +42,72 @@ FetchContent_Declare(
     entt
     GIT_REPOSITORY https://github.com/skypjack/entt.git
     GIT_TAG v3.13.2
+    GIT_SHALLOW TRUE
 )
-
 FetchContent_MakeAvailable(entt)
 
 # =========================================================
-# TINYGLTF
+# TINYGLTF (header only: populate without running its CMake)
 # =========================================================
 
 FetchContent_Declare(
     tinygltf
     GIT_REPOSITORY https://github.com/syoyo/tinygltf.git
-    GIT_TAG v2.9.3 
+    GIT_TAG v2.9.3
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR _no_cmake_
 )
-
-FetchContent_GetProperties(tinygltf)
-if(NOT tinygltf_POPULATED)
-    FetchContent_Populate(tinygltf)
-endif()
+FetchContent_MakeAvailable(tinygltf)
 
 add_library(tinygltf INTERFACE)
-target_include_directories(tinygltf INTERFACE ${tinygltf_SOURCE_DIR})
+target_include_directories(tinygltf SYSTEM INTERFACE ${tinygltf_SOURCE_DIR})
+
+# =========================================================
+# Vulkan headers + Vulkan Memory Allocator
+# =========================================================
+
+if(ENGINE_ENABLE_VULKAN)
+    # Only headers + glslc are needed: the loader is opened at runtime.
+    find_package(Vulkan REQUIRED OPTIONAL_COMPONENTS glslc)
+
+    # VMA: use the copy shipped with the Vulkan SDK when present, else fetch it.
+    find_path(VMA_INCLUDE_DIR
+        NAMES vma/vk_mem_alloc.h
+        HINTS ${Vulkan_INCLUDE_DIRS} "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include"
+        NO_CACHE
+    )
+
+    if(NOT VMA_INCLUDE_DIR)
+        FetchContent_Declare(
+            vma
+            GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+            GIT_TAG v3.1.0
+            GIT_SHALLOW TRUE
+            SOURCE_SUBDIR _no_cmake_
+        )
+        FetchContent_MakeAvailable(vma)
+
+        # The repository layout is include/vk_mem_alloc.h: expose it as <vma/vk_mem_alloc.h>.
+        set(VMA_INCLUDE_DIR ${CMAKE_BINARY_DIR}/_generated/vma_include)
+        file(MAKE_DIRECTORY ${VMA_INCLUDE_DIR}/vma)
+        configure_file(${vma_SOURCE_DIR}/include/vk_mem_alloc.h ${VMA_INCLUDE_DIR}/vma/vk_mem_alloc.h COPYONLY)
+    endif()
+
+    add_library(VulkanMemoryAllocator INTERFACE)
+    target_include_directories(VulkanMemoryAllocator SYSTEM INTERFACE ${VMA_INCLUDE_DIR})
+    target_link_libraries(VulkanMemoryAllocator INTERFACE Vulkan::Headers)
+
+    message(STATUS "Vulkan headers: ${Vulkan_INCLUDE_DIRS}")
+    message(STATUS "glslc: ${Vulkan_GLSLC_EXECUTABLE}")
+    message(STATUS "VMA: ${VMA_INCLUDE_DIR}")
+endif()
+
+# Keep third-party targets out of the way in IDEs.
+foreach(_dep glfw spdlog EnTT update_mappings uninstall)
+    if(TARGET ${_dep})
+        get_target_property(_aliased ${_dep} ALIASED_TARGET)
+        if(NOT _aliased)
+            set_target_properties(${_dep} PROPERTIES FOLDER "ThirdParty")
+        endif()
+    endif()
+endforeach()

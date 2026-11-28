@@ -2,118 +2,70 @@
 # Global Build Options
 # =========================================================
 
-option(ENGINE_BUILD_SHARED "Build engine as shared libraries" OFF)
+option(ENGINE_BUILD_SANDBOX "Build the Sandbox example application" ON)
 option(ENGINE_BUILD_TESTS "Build unit tests" OFF)
-option(ENGINE_BUILD_EDITOR "Build editor application" ON)
 
 # =========================================================
 # Rendering Backends
 # =========================================================
 
-option(ENGINE_ENABLE_VULKAN "Enable Vulkan backend" ON)
+option(ENGINE_ENABLE_VULKAN "Enable Vulkan backend (Windows, Linux, macOS via MoltenVK)" ON)
 option(ENGINE_ENABLE_OPENGL "Enable OpenGL backend" OFF)
-option(ENGINE_ENABLE_D3D12 "Enable Direct3D12 backend" OFF)
+option(ENGINE_ENABLE_D3D12 "Enable Direct3D 12 backend (Windows)" OFF)
+
+if(ENGINE_ENABLE_D3D12 AND NOT WIN32)
+    message(WARNING "Direct3D 12 is only available on Windows: disabling it")
+    set(ENGINE_ENABLE_D3D12 OFF CACHE BOOL "" FORCE)
+endif()
 
 # =========================================================
-# Debug / Validation
+# Features
 # =========================================================
 
-option(ENGINE_ENABLE_VALIDATION "Enable graphics validation layers" ON)
+option(ENGINE_ENABLE_HOT_RELOAD "Watch Content/ and hot reload shaders at runtime" ON)
 option(ENGINE_ENABLE_PROFILING "Enable profiling instrumentation" ON)
-option(ENGINE_ENABLE_ASSERTS "Enable runtime asserts" ON)
 option(ENGINE_ENABLE_LOGGING "Enable logging system" ON)
+option(ENGINE_ENABLE_ASSERTS_IN_RELEASE "Keep asserts in optimized builds" OFF)
 
 # =========================================================
 # Compiler Features
 # =========================================================
 
-option(ENGINE_ENABLE_LTO "Enable link time optimization" OFF)
+option(ENGINE_ENABLE_LTO "Enable link time optimization for optimized configs" OFF)
 option(ENGINE_ENABLE_PCH "Enable precompiled headers" ON)
+option(ENGINE_ENABLE_ASAN "Enable AddressSanitizer" OFF)
+option(ENGINE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 # =========================================================
-# Platform Specific
+# Platform defines (Core/define.h also detects these)
 # =========================================================
 
 if(WIN32)
-
-    add_compile_definitions(
-        ENGINE_PLATFORM_WINDOWS
-        NOMINMAX
-        WIN32_LEAN_AND_MEAN
-    )
-
-elseif(APPLE)
-
-    add_compile_definitions(
-        ENGINE_PLATFORM_MACOS
-    )
-
-elseif(UNIX)
-
-    add_compile_definitions(
-        ENGINE_PLATFORM_LINUX
-    )
-
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
 # =========================================================
-# Build Type Defines
+# Configuration defines (generator expressions: work with
+# multi-config generators like Visual Studio and Xcode)
 # =========================================================
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+add_compile_definitions(
+    $<$<CONFIG:Debug>:TNGINE_DEBUG>
+    $<$<CONFIG:Release>:TNGINE_RELEASE>
+    $<$<CONFIG:RelWithDebInfo>:TNGINE_RELWITHDEBINFO>
+    $<$<CONFIG:Debug>:TNGINE_ENABLE_ASSERTS>
+)
 
-    add_compile_definitions(
-        ENGINE_DEBUG
-    )
-
-elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
-
-    add_compile_definitions(
-        ENGINE_RELEASE
-    )
-
-elseif(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-
-    add_compile_definitions(
-        ENGINE_RELWITHDEBINFO
-    )
-
+if(ENGINE_ENABLE_ASSERTS_IN_RELEASE)
+    add_compile_definitions(TNGINE_ENABLE_ASSERTS)
 endif()
 
-# =========================================================
-# Assertions
-# =========================================================
-
-if(ENGINE_ENABLE_ASSERTS)
-
-    add_compile_definitions(
-        ENGINE_ENABLE_ASSERTS
-    )
-
+if(NOT ENGINE_ENABLE_LOGGING)
+    add_compile_definitions(TNGINE_DISABLE_LOGGING)
 endif()
-
-# =========================================================
-# Logging
-# =========================================================
-
-if(ENGINE_ENABLE_LOGGING)
-
-    add_compile_definitions(
-        ENGINE_ENABLE_LOGGING
-    )
-
-endif()
-
-# =========================================================
-# Profiling
-# =========================================================
 
 if(ENGINE_ENABLE_PROFILING)
-
-    add_compile_definitions(
-        ENGINE_ENABLE_PROFILING
-    )
-
+    add_compile_definitions($<$<NOT:$<CONFIG:Release>>:TNGINE_ENABLE_PROFILING>)
 endif()
 
 # =========================================================
@@ -121,15 +73,29 @@ endif()
 # =========================================================
 
 if(ENGINE_ENABLE_LTO)
-
     include(CheckIPOSupported)
-
-    check_ipo_supported(
-        RESULT supported
-    )
-
-    if(supported)
-        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+    check_ipo_supported(RESULT _ipo_supported OUTPUT _ipo_error)
+    if(_ipo_supported)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+    else()
+        message(WARNING "LTO not supported: ${_ipo_error}")
     endif()
+endif()
 
+# =========================================================
+# AddressSanitizer
+# =========================================================
+
+if(ENGINE_ENABLE_ASAN)
+    if(MSVC)
+        add_compile_options(/fsanitize=address /Zi)
+        add_link_options(/INCREMENTAL:NO)
+        string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+        string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    else()
+        add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address)
+    endif()
+    message(STATUS "AddressSanitizer enabled")
 endif()

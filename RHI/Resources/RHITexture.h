@@ -8,13 +8,16 @@
 
 namespace TNgine
 {
-    struct TextureCreateInfo
+    struct TextureDesc
     {
+        TextureType Type = TextureType::Texture2D;
+
         uint32 Width = 1;
         uint32 Height = 1;
         uint32 Depth = 1;
 
         uint32 MipLevels = 1;
+        uint32 ArrayLayers = 1;
 
         RHIFormat Format = RHIFormat::RGBA8_UNORM;
 
@@ -29,11 +32,13 @@ namespace TNgine
 
         virtual ~RHITexture() = default;
 
-        virtual uint32 GetWidth() const = 0;
+        virtual const TextureDesc& GetDesc() const = 0;
 
-        virtual uint32 GetHeight() const = 0;
+        uint32 GetWidth() const { return GetDesc().Width; }
 
-        virtual RHIFormat GetFormat() const = 0;
+        uint32 GetHeight() const { return GetDesc().Height; }
+
+        RHIFormat GetFormat() const { return GetDesc().Format; }
     };
 }
 
