@@ -66,6 +66,7 @@ namespace TNgine::UI
 		float32 Width = 320.0f;
 		float32 MaxHeight = 0.0f;           // > 0: content scrolls beyond this height
 		bool Movable = true;
+		bool Resizable = true;              // grip in the bottom-right corner (double-click: back to the default size)
 	};
 
 	struct ButtonOptions
@@ -136,6 +137,17 @@ namespace TNgine::UI
 		// Draggable window. Call EndWindow() only when it returns true.
 		bool BeginWindow(std::string_view title, bool* open = nullptr, const WindowOptions& options = {});
 		void EndWindow();
+
+		// Window placement as laid out last frame (false: never shown).
+		bool GetWindowRect(std::string_view title, Rect& out) const;
+
+		// Positions and sizes of every window, as text (one line per window), to keep the layout
+		// between runs: SaveLayout() on exit, LoadLayout() before the first frame. Windows that are
+		// not in the text keep their WindowOptions; unknown lines are ignored.
+		std::string SaveLayout() const;
+		void LoadLayout(std::string_view text);
+		// Every window back to its WindowOptions (position and size).
+		void ResetLayout();
 
 		// ---- Widgets ----
 		void Text(std::string_view text, float32 size, const Color& color);
@@ -215,9 +227,20 @@ namespace TNgine::UI
 			float32 Scroll = 0.0f;
 			float32 MaxScroll = 0.0f;
 			Vec2 WindowPosition;
+			Vec2 WindowSize;             // user size; 0 = from WindowOptions / content
+			bool IsWindow = false;       // kept (layout) even while the window is closed
 			bool Initialized = false;
 			uint64 LastFrame = 0;
 			int32 Z = 0;
+		};
+
+		struct OpenWindow
+		{
+			WidgetID Id = 0;
+			int32 RootNode = -1;
+			int32 ContentNode = -1;
+			float32 DefaultWidth = 0.0f;
+			bool Resizable = true;
 		};
 
 		struct Root
@@ -262,6 +285,7 @@ namespace TNgine::UI
 
 		std::vector<Node> m_Nodes;
 		std::vector<Root> m_Roots;
+		std::vector<OpenWindow> m_WindowStack;   // BeginWindow / EndWindow nesting
 		std::vector<int32> m_Stack;
 		std::vector<WidgetID> m_IdStack;
 		std::string m_TextArena;

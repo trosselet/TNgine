@@ -1,7 +1,10 @@
 #include "EditorLayer.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -59,6 +62,18 @@ void EditorLayer::OnAttach()
 		Play();
 	}
 
+	// Window positions and sizes from the last run.
+	if (UI::Context* ui = app.GetUI())
+	{
+		std::ifstream file(GetLayoutFile());
+		if (file)
+		{
+			std::stringstream text;
+			text << file.rdbuf();
+			ui->LoadLayout(text.str());
+		}
+	}
+
 	m_ReloadListener = app.GetShaderLibrary().AddReloadListener([this](const ShaderReloadEvent& e)
 	{
 		m_ReloadLog.push_front(e);
@@ -68,6 +83,12 @@ void EditorLayer::OnAttach()
 
 void EditorLayer::OnDetach()
 {
+	if (UI::Context* ui = Application::Get().GetUI())
+	{
+		std::ofstream file(GetLayoutFile());
+		if (file) file << ui->SaveLayout();
+	}
+
 	Application::Get().GetShaderLibrary().RemoveReloadListener(m_ReloadListener);
 	m_Scripts.Stop(m_Scene);
 	m_Renderer.reset();
@@ -243,6 +264,17 @@ std::filesystem::path EditorLayer::GetSceneFile() const
 	const size_t root = m_Settings.ScenePath.find("://");
 	const std::string relative = root == std::string::npos ? m_Settings.ScenePath : m_Settings.ScenePath.substr(root + 3);
 	return std::filesystem::path(Platform::GetExecutableDirectory().String()) / "Assets" / "Scenes" / relative;
+}
+
+// One layout per application ("TNgine Sandbox" -> TNgine_Sandbox.layout), next to imgui.ini.
+std::filesystem::path EditorLayer::GetLayoutFile() const
+{
+	std::string name = Application::Get().GetSpecification().Name;
+	for (char& c : name)
+	{
+		if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
+	}
+	return std::filesystem::path(Platform::GetExecutableDirectory().String()) / (name + ".layout");
 }
 
 SceneSerializerContext EditorLayer::GetSerializerContext() const

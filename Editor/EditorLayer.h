@@ -136,6 +136,7 @@ namespace TNgine
 		void DrawStatsPanel();
 		void DrawReloadPanel();
 		void DrawViewportPanel();
+		std::filesystem::path GetLayoutFile() const;
 
 	private:
 		EditorSettings m_Settings;

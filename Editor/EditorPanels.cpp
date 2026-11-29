@@ -503,6 +503,10 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		ui.SetTheme(m_LightTheme ? UI::Theme::Light() : UI::Theme::Dark());
 	}
 	ui.EndRow();
+	if (ui.Button("Reset window layout", { .Width = UI::Size::Grow() }))
+	{
+		ui.ResetLayout();   // drag the corner grip to resize, double-click it for the default size
+	}
 
 	if (m_Settings.DrawSettings)
 	{

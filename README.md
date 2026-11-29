@@ -53,7 +53,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 
 ## Unit tests (development only)
 
-`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, shadow cascades, lights and environment settings, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
+`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, shadow cascades, UI window resizing and layouts, lights and environment settings, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
 
 * **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
 * **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
@@ -285,11 +285,12 @@ void OnUI(UI::Context& ui) override
 
 * **Hybrid model.** The API is immediate-style (`if (ui.Button(...))`). The calls build a tree of boxes, and `EndFrame()` runs a flex layout over it: fit / fixed / grow / percent sizes, padding, gap, alignment, justify, wrapping text, vertical scrolling, and floating boxes anchored to their parent (HUD corners, popups). Widget state persists by ID between frames (hover animations, window positions, z-order, scroll).
 * **Widgets:**
-  * containers: `BeginWindow` (draggable, closable, scrollable), `BeginRow` / `BeginColumn` / `BeginBox`
+  * containers: `BeginWindow` (draggable, closable, scrollable, resizable from the corner grip: double-click it for the default size), `BeginRow` / `BeginColumn` / `BeginBox`
   * ids: `"Label##id"` hides the suffix, and `"Undo (3)###undo"` keeps the id stable while the text changes
   * text: `Heading`, `Label`, `Text`, `TextWrapped`
   * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `DragFloat` / `DragFloat3` (editor number fields: drag to change), `ProgressBar`, `InputText`
   * other: `Image` (any bindless texture), `Separator`, `Spacer`
+* **Window layout.** `SaveLayout()` / `LoadLayout()` turn every window's position and size into text (one line per window) and back; windows are clamped back on screen when the display is smaller. `ResetLayout()` returns them to their `WindowOptions`. The editor keeps one layout per application next to the executable (`TNgine_Sandbox.layout`, `TNgine_Editor.layout`), with a Reset button in its settings.
 * **Text input.** `InputText` is a single-line field.
   * **Editing:** UTF-8, blinking caret, horizontal scrolling, placeholder, password mode, maximum length.
   * **Mouse:** click to place the caret, drag to select, double-click to select all.
@@ -468,7 +469,7 @@ TNgineEditor Level2                              # Scenes://Level2.tscene (a sta
 * Engine UI:
   * multi-line text editing, IME (Asian input methods)
   * keyboard/gamepad navigation
-  * resizable windows and docking
+  * docking (windows snapped to the screen edges and to each other)
   * UI loaded from files and a visual editor
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends

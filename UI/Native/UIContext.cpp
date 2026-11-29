@@ -1,5 +1,6 @@
 #include "UIContext.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include <Core/Utils/Utils.hpp>
@@ -294,7 +295,8 @@ void Context::EndFrame()
 	// Forget widgets that have not been seen for a while.
 	if (m_Frame % 120 == 0)
 	{
-		std::erase_if(m_States, [this](const auto& entry) { return entry.second.LastFrame + 600 < m_Frame; });
+		// Windows stay: their position and size are the layout, even while they are closed.
+		std::erase_if(m_States, [this](const auto& entry) { return !entry.second.IsWindow && entry.second.LastFrame + 600 < m_Frame; });
 	}
 }
 
@@ -428,6 +430,7 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 
 	const WidgetID id = MakeID(title);
 	WidgetState& state = State(id);
+	state.IsWindow = true;
 	if (!state.Initialized)
 	{
 		state.Initialized = true;
@@ -436,10 +439,18 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	}
 
 	const Theme& t = m_Theme;
+	const float32 width = state.WindowSize.X > 0.0f ? state.WindowSize.X : options.Width;
+
+	// The display may have shrunk since the layout was saved: keep the title bar reachable.
+	if (m_Input.DisplaySize.X > 0.0f && m_Input.DisplaySize.Y > 0.0f)
+	{
+		state.WindowPosition.X = std::clamp(state.WindowPosition.X, 40.0f - width, std::max(0.0f, m_Input.DisplaySize.X - 40.0f));
+		state.WindowPosition.Y = std::clamp(state.WindowPosition.Y, 0.0f, std::max(0.0f, m_Input.DisplaySize.Y - t.TitleBarHeight));
+	}
 
 	BoxStyle window;
 	window.Dir = Direction::Column;
-	window.Width = Size::Fixed(options.Width);
+	window.Width = Size::Fixed(width);
 	window.Background = t.WindowBg;
 	window.BorderColor = t.WindowBorder;
 	window.BorderWidth = t.BorderWidth;
@@ -449,7 +460,7 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 
 	// Windows are independent roots (drawn above the screen layer, ordered by Z).
 	m_Stack.push_back(m_ScreenRoot); // keep the stack non-empty for nesting checks
-	OpenRoot(id, window, state.Z);
+	const int32 rootNode = OpenRoot(id, window, state.Z);
 
 	// ---- Title bar (drag handle) ----
 	BoxStyle bar;
@@ -468,7 +479,7 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	{
 		state.WindowPosition = state.WindowPosition + m_DragLast;
 		// Keep the title bar reachable.
-		state.WindowPosition.X = std::clamp(state.WindowPosition.X, 40.0f - options.Width, m_Input.DisplaySize.X - 40.0f);
+		state.WindowPosition.X = std::clamp(state.WindowPosition.X, 40.0f - width, m_Input.DisplaySize.X - 40.0f);
 		state.WindowPosition.Y = std::clamp(state.WindowPosition.Y, 0.0f, std::max(0.0f, m_Input.DisplaySize.Y - t.TitleBarHeight));
 		m_Nodes[m_Roots.back().Node].Style.Offset = state.WindowPosition;
 	}
@@ -515,13 +526,20 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	content.Width = Size::Grow();
 	content.Pad = Padding::All(t.WindowPadding);
 	content.Gap = t.Spacing;
-	if (options.MaxHeight > 0.0f)
+	if (state.WindowSize.Y > 0.0f)
+	{
+		// Resized by the user: fixed height, the content scrolls.
+		content.Height = Size::Fixed(std::max(0.0f, state.WindowSize.Y - t.TitleBarHeight - 1.0f));
+		content.ScrollY = true;
+	}
+	else if (options.MaxHeight > 0.0f)
 	{
 		content.Height.Max = options.MaxHeight;
 		content.ScrollY = true;
 	}
-	OpenNode(HashBytes("##content", 9, id), content);
+	const int32 contentNode = OpenNode(HashBytes("##content", 9, id), content);
 
+	m_WindowStack.push_back({ id, rootNode, contentNode, options.Width, options.Resizable });
 	m_IdStack.push_back(id);
 	return true;
 }
@@ -530,10 +548,140 @@ void Context::EndWindow()
 {
 	PopID();
 	CloseNode(); // content
+
+	// ---- Resize grip (bottom-right corner), over the content ----
+	if (!m_WindowStack.empty())
+	{
+		const OpenWindow window = m_WindowStack.back();
+		m_WindowStack.pop_back();
+
+		if (window.Resizable)
+		{
+			const Theme& t = m_Theme;
+			WidgetState& state = State(window.Id);
+			const WidgetID gripId = HashBytes("##resize", 8, window.Id);
+			WidgetState& gripState = State(gripId);
+
+			BoxStyle grip;
+			grip.Floating = true;
+			grip.Anchor = { 1.0f, 1.0f };
+			grip.Pivot = { 1.0f, 1.0f };
+			grip.Width = Size::Fixed(14.0f);
+			grip.Height = Size::Fixed(14.0f);
+			grip.Radius = t.WindowRadius * 0.5f;
+			const int32 gripNode = AddLeaf(gripId, grip);
+			const Interaction in = Interact(gripId, gripNode);
+			gripState.HoverT = Animate(gripState.HoverT, (in.Hovered || in.Held) ? 1.0f : 0.0f);
+			m_Nodes[static_cast<size_t>(gripNode)].Style.Background = t.Accent.WithAlpha(0.15f + 0.5f * gripState.HoverT);
+
+			// Double-click: back to the size the window asks for.
+			if (in.Pressed)
+			{
+				if (m_Time - gripState.ValueT < 0.35f)
+				{
+					state.WindowSize = {};
+				}
+				gripState.ValueT = static_cast<float32>(m_Time);
+			}
+			else if (in.Held && (m_DragLast.X != 0.0f || m_DragLast.Y != 0.0f))
+			{
+				// Start from the size the window had last frame.
+				Vec2 size = state.WindowSize;
+				if (size.X <= 0.0f) size.X = state.Bounds.W > 0.0f ? state.Bounds.W : window.DefaultWidth;
+				if (size.Y <= 0.0f) size.Y = state.Bounds.H;
+				size = size + m_DragLast;
+
+				const float32 minHeight = t.TitleBarHeight + 48.0f;
+				const float32 maxWidth = std::max(180.0f, m_Input.DisplaySize.X);
+				const float32 maxHeight = std::max(minHeight, m_Input.DisplaySize.Y - state.WindowPosition.Y);
+				size.X = std::clamp(size.X, 180.0f, maxWidth);
+				size.Y = std::clamp(size.Y, minHeight, maxHeight);
+				state.WindowSize = size;
+
+				// Applied this frame already (no one-frame lag behind the cursor).
+				m_Nodes[static_cast<size_t>(window.RootNode)].Style.Width = Size::Fixed(size.X);
+				Node& content = m_Nodes[static_cast<size_t>(window.ContentNode)];
+				content.Style.Height = Size::Fixed(std::max(0.0f, size.Y - t.TitleBarHeight - 1.0f));
+				content.Style.ScrollY = true;
+			}
+		}
+	}
+
 	CloseNode(); // window root
 	if (!m_Stack.empty())
 	{
 		m_Stack.pop_back(); // screen placeholder pushed by BeginWindow
+	}
+}
+
+bool Context::GetWindowRect(std::string_view title, Rect& out) const
+{
+	auto it = m_States.find(HashBytes(title.data(), title.size(), kFnvOffset));
+	if (it == m_States.end() || !it->second.IsWindow || it->second.Bounds.W <= 0.0f)
+	{
+		return false;
+	}
+	out = it->second.Bounds;
+	return true;
+}
+
+std::string Context::SaveLayout() const
+{
+	// "<id> <x> <y> <width> <height>" per window; size 0 = automatic. Sorted: stable files.
+	std::vector<std::pair<WidgetID, const WidgetState*>> windows;
+	for (const auto& [id, state] : m_States)
+	{
+		if (state.IsWindow && state.Initialized) windows.emplace_back(id, &state);
+	}
+	std::sort(windows.begin(), windows.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+
+	std::string text;
+	char line[128];
+	for (const auto& [id, state] : windows)
+	{
+		std::snprintf(line, sizeof(line), "%016llx %.1f %.1f %.1f %.1f\n", static_cast<unsigned long long>(id),
+			state->WindowPosition.X, state->WindowPosition.Y, state->WindowSize.X, state->WindowSize.Y);
+		text += line;
+	}
+	return text;
+}
+
+void Context::ResetLayout()
+{
+	for (auto& [id, state] : m_States)
+	{
+		if (state.IsWindow)
+		{
+			state.Initialized = false;   // BeginWindow takes WindowOptions::Position again
+			state.WindowSize = {};
+		}
+	}
+}
+
+void Context::LoadLayout(std::string_view text)
+{
+	size_t start = 0;
+	while (start < text.size())
+	{
+		size_t end = text.find('\n', start);
+		if (end == std::string_view::npos) end = text.size();
+		const std::string line(text.substr(start, end - start));
+		start = end + 1;
+
+		unsigned long long id = 0;
+		float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+		if (std::sscanf(line.c_str(), "%llx %f %f %f %f", &id, &x, &y, &w, &h) != 5 || id == 0)
+		{
+			continue;
+		}
+
+		WidgetState& state = m_States[static_cast<WidgetID>(id)];
+		state.IsWindow = true;
+		state.Initialized = true;
+		state.WindowPosition = { x, y };
+		state.WindowSize = { std::max(0.0f, w), std::max(0.0f, h) };
+		state.Z = m_NextZ++;
+		state.LastFrame = m_Frame;
 	}
 }
 
