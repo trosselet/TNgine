@@ -259,15 +259,17 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	ui.InputText("Name", m_Selected.GetComponent<TagComponent>().Name, { .MaxLength = 48 });
 
 	// Transform (rotation edited in degrees).
-	ComponentHeader<TransformComponent>(ui, "Transform", false);
-	TransformComponent& t = m_Selected.GetTransform();
-	ui.DragFloat3("Position", &t.Position.x, 0.02f);
-	glm::vec3 degrees = glm::degrees(t.Rotation);
-	if (ui.DragFloat3("Rotation", &degrees.x, 0.5f, "%.1f"))
+	if (ComponentHeader<TransformComponent>(ui, "Transform", false))   // false: folded
 	{
-		t.Rotation = glm::radians(degrees);
+		TransformComponent& t = m_Selected.GetTransform();
+		ui.DragFloat3("Position", &t.Position.x, 0.02f);
+		glm::vec3 degrees = glm::degrees(t.Rotation);
+		if (ui.DragFloat3("Rotation", &degrees.x, 0.5f, "%.1f"))
+		{
+			t.Rotation = glm::radians(degrees);
+		}
+		ui.DragFloat3("Scale", &t.Scale.x, 0.01f);
 	}
-	ui.DragFloat3("Scale", &t.Scale.x, 0.01f);
 
 	if (m_Selected.HasComponent<MeshRendererComponent>() && ComponentHeader<MeshRendererComponent>(ui, "Mesh Renderer"))
 	{
