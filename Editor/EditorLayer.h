@@ -164,6 +164,8 @@ namespace TNgine
 		void DrawSceneWindow(UI::Context& ui);
 		void DrawSceneContents(UI::Context& ui, bool docked);
 		void DrawInspectorContents(UI::Context& ui);
+		void DrawMultiInspector(UI::Context& ui);
+		template<typename T> bool MultiComponentHeader(UI::Context& ui, const char* title, const std::vector<Entity>& selection, bool removable = true);
 
 		// Docked layout (EditorDock.cpp)
 		void DrawDockedLayout(UI::Context& ui);
@@ -266,6 +268,7 @@ namespace TNgine
 
 		// Multi-selection (UUIDs; m_Selected is the primary and is in the set)
 		std::vector<uint64> m_SelectionSet;
+		std::string m_MultiNameBuffer;            // typed name for several entities with different names
 		Entity m_SelectionPrimary;
 
 		// Play modes and views

@@ -55,8 +55,9 @@ namespace
 
 	// Unity-style colour field: a label and a swatch; clicking the swatch opens a picker
 	// (hue / saturation / value and RGB sliders, hex code, presets). rgb: sRGB in [0, 1].
-	void ColorEdit(UI::Context& ui, std::string_view label, float* rgb)
+	bool ColorEdit(UI::Context& ui, std::string_view label, float* rgb, bool mixed = false)
 	{
+		const float before[3] = { rgb[0], rgb[1], rgb[2] };
 		const UI::Theme& t = ui.GetTheme();
 		const std::string popup = std::string("##colour_") + std::string(label);
 
@@ -70,14 +71,22 @@ namespace
 		swatch.Background = UI::Color(rgb[0], rgb[1], rgb[2], 1.0f);
 		swatch.BorderColor = t.WidgetBorder;
 		swatch.BorderWidth = 1.0f;
+		if (mixed)
+		{
+			// The objects have different colours: a neutral swatch with a dash.
+			swatch.Background = t.Widget;
+			swatch.CrossAlign = UI::Align::Center;
+			swatch.MainJustify = UI::Justify::Center;
+		}
 		const UI::Interaction in = ui.BeginButtonBox(std::string("##swatch_") + std::string(label), swatch);
+		if (mixed) ui.Text(ui.MixedText(), 13.0f, t.TextDim);
 		ui.EndBox();
 		ui.EndRow();
 		if (in.Clicked) ui.OpenPopup(popup);
 
 		if (!ui.BeginPopup(popup))
 		{
-			return;
+			return false;
 		}
 		UI::BoxStyle body;
 		body.Dir = UI::Direction::Column;
@@ -141,6 +150,89 @@ namespace
 		ui.EndRow();
 		ui.EndBox();
 		ui.EndPopup();
+		return rgb[0] != before[0] || rgb[1] != before[1] || rgb[2] != before[2];
+	}
+
+	// ---- Multi-object fields: show the first object's value, a dash where the others differ,
+	// and write an edit to all of them. Get returns a reference to the field. ----
+
+	template<typename C, typename Get>
+	bool MultiDrag(UI::Context& ui, const std::vector<C*>& items, std::string_view label, Get get, float speed, float min = 0.0f, float max = 0.0f, const char* format = "%.2f")
+	{
+		float value = get(*items[0]);
+		bool mixed = false;
+		for (C* c : items) mixed |= get(*c) != value;
+		if (mixed) ui.SetNextItemMixed();
+		if (!ui.DragFloat(label, value, speed, min, max, format)) return false;
+		for (C* c : items) get(*c) = value;
+		return true;
+	}
+
+	template<typename C, typename Get>
+	bool MultiSlider(UI::Context& ui, const std::vector<C*>& items, std::string_view label, Get get, float min, float max, const char* format = "%.2f")
+	{
+		float value = get(*items[0]);
+		bool mixed = false;
+		for (C* c : items) mixed |= get(*c) != value;
+		if (mixed) ui.SetNextItemMixed();
+		if (!ui.SliderFloat(label, value, min, max, format)) return false;
+		for (C* c : items) get(*c) = value;
+		return true;
+	}
+
+	template<typename C, typename Get>
+	bool MultiCheckbox(UI::Context& ui, const std::vector<C*>& items, std::string_view label, Get get)
+	{
+		bool value = get(*items[0]);
+		bool mixed = false;
+		for (C* c : items) mixed |= get(*c) != value;
+		if (mixed) ui.SetNextItemMixed();
+		if (!ui.Checkbox(label, value)) return false;
+		for (C* c : items) get(*c) = value;
+		return true;
+	}
+
+	// Three floats (X / Y / Z): a dash per axis that differs; only the dragged axis is written.
+	// scale: shown value = stored value x scale (degrees for rotations).
+	template<typename C, typename Get>
+	bool MultiDrag3(UI::Context& ui, const std::vector<C*>& items, std::string_view label, Get get, float speed, const char* format = "%.2f", float scale = 1.0f)
+	{
+		glm::vec3 value = get(*items[0]) * scale;
+		uint32 mixed = 0;
+		for (C* c : items)
+		{
+			const glm::vec3 other = get(*c) * scale;
+			for (int i = 0; i < 3; ++i) if (std::abs(other[i] - value[i]) > 1e-5f) mixed |= 1u << i;
+		}
+		if (mixed) ui.SetNextItemMixed(mixed);
+		if (!ui.DragFloat3(label, &value.x, speed, format)) return false;
+		const uint32 changed = ui.GetLastChangedMask();
+		for (C* c : items)
+		{
+			glm::vec3& field = get(*c);
+			for (int i = 0; i < 3; ++i) if (changed & (1u << i)) field[i] = value[i] / scale;
+		}
+		return true;
+	}
+
+	template<typename C, typename Get>
+	bool MultiColor(UI::Context& ui, const std::vector<C*>& items, std::string_view label, Get get)
+	{
+		float* first = get(*items[0]);
+		float rgb[3] = { first[0], first[1], first[2] };
+		bool mixed = false;
+		for (C* c : items)
+		{
+			const float* other = get(*c);
+			mixed |= other[0] != rgb[0] || other[1] != rgb[1] || other[2] != rgb[2];
+		}
+		if (!ColorEdit(ui, label, rgb, mixed)) return false;
+		for (C* c : items)
+		{
+			float* field = get(*c);
+			field[0] = rgb[0]; field[1] = rgb[1]; field[2] = rgb[2];
+		}
+		return true;
 	}
 }
 
@@ -382,8 +474,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	}
 	if (m_SelectionSet.size() > 1)
 	{
-		ui.LabelColored(std::to_string(m_SelectionSet.size()) + " entities selected  -  editing " + m_Selected.GetName()
-			+ " (the gizmo, Delete, Duplicate and Copy act on all)", ui.GetTheme().Accent);
+		DrawMultiInspector(ui);
+		return;
 	}
 
 	// Per-entity widget ids: switching selection never carries a text edit over.
@@ -791,3 +883,203 @@ void EditorLayer::DrawViewportPanel()
 	ImGui::PopStyleVar();
 }
 
+
+// ------------------------------------------------------------------------------------------------
+// Several entities: the components they all have, a dash where their values differ,
+// an edit goes to all of them (Unity / Unreal multi-object editing)
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	template<typename C>
+	std::vector<C*> CommonComponents(const std::vector<Entity>& selection)
+	{
+		std::vector<C*> items;
+		for (const Entity& e : selection)
+		{
+			C* c = e.TryGetComponent<C>();
+			if (!c) return {};   // not on all of them: not shown
+			items.push_back(c);
+		}
+		return items;
+	}
+}
+
+template<typename C>
+bool EditorLayer::MultiComponentHeader(UI::Context& ui, const char* title, const std::vector<Entity>& selection, bool removable)
+{
+	const bool collapsed = m_CollapsedComponents.count(title) != 0;
+	ui.Separator();
+	ui.BeginRow();
+	const UI::Font* font = ui.GetFont();
+	const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
+	const char* arrow = triangles ? (collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE") : (collapsed ? ">" : "v");
+	if (ui.Button(std::string(arrow) + "  " + title + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true }))
+	{
+		if (collapsed) m_CollapsedComponents.erase(title);
+		else m_CollapsedComponents.insert(title);
+	}
+	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
+	ui.SetTooltip("Remove it from every selected entity");
+	ui.EndRow();
+	if (remove)
+	{
+		for (Entity e : selection) e.RemoveComponent<C>();
+		return false;
+	}
+	return !collapsed;
+}
+
+void EditorLayer::DrawMultiInspector(UI::Context& ui)
+{
+	const UI::Theme& t = ui.GetTheme();
+	const std::vector<Entity> selection = GetSelection();
+	ui.PushID("multi");
+
+	ui.LabelColored(std::to_string(selection.size()) + " entities selected", t.Accent);
+	ui.LabelDim("Shared components; a dash means the values differ. An edit applies to all.");
+
+	// Name: a dash (placeholder) when they differ; typing renames them all.
+	{
+		const std::string& first = selection[0].GetName();
+		bool same = true;
+		for (const Entity& e : selection) same &= e.GetName() == first;
+		if (!same && m_MultiNameBuffer.empty() && !ui.WantsKeyboard()) m_MultiNameBuffer.clear();
+		std::string& buffer = same ? selection[0].GetComponent<TagComponent>().Name : m_MultiNameBuffer;
+		if (ui.InputText("Name", buffer, { .Placeholder = same ? std::string_view() : std::string_view(ui.MixedText()), .MaxLength = 48 }))
+		{
+			for (const Entity& e : selection) e.GetComponent<TagComponent>().Name = buffer;
+		}
+	}
+
+	// Transform (every entity has one).
+	if (MultiComponentHeader<TransformComponent>(ui, "Transform", selection, false))
+	{
+		const auto items = CommonComponents<TransformComponent>(selection);
+		MultiDrag3(ui, items, "Position", [](TransformComponent& c) -> glm::vec3& { return c.Position; }, 0.02f);
+		MultiDrag3(ui, items, "Rotation", [](TransformComponent& c) -> glm::vec3& { return c.Rotation; }, 0.5f, "%.1f", glm::degrees(1.0f));
+		MultiDrag3(ui, items, "Scale", [](TransformComponent& c) -> glm::vec3& { return c.Scale; }, 0.01f);
+	}
+
+	if (auto items = CommonComponents<MeshRendererComponent>(selection); !items.empty() && MultiComponentHeader<MeshRendererComponent>(ui, "Mesh Renderer", selection))
+	{
+		ui.PushID("mesh");
+		// Mesh: lit when they all use it; a click gives it to all.
+		MeshLibrary& meshes = m_Assets->GetMeshes();
+		ui.BeginRow();
+		for (const std::string& name : meshes.GetNames())
+		{
+			if (name.find('#') != std::string::npos) continue;
+			const Ref<Mesh> mesh = meshes.Get(name);
+			bool all = true;
+			for (auto* c : items) all &= c->MeshAsset == mesh;
+			if (ui.Button(name, { .Width = UI::Size::Grow(), .Primary = all, .Height = 24.0f }))
+			{
+				for (auto* c : items) c->MeshAsset = mesh;
+			}
+		}
+		ui.EndRow();
+		MultiColor(ui, items, "Colour", [](MeshRendererComponent& c) { return &c.Color.r; });
+		MultiSlider(ui, items, "Metallic", [](MeshRendererComponent& c) -> float& { return c.Metallic; }, 0.0f, 1.0f);
+		MultiSlider(ui, items, "Roughness", [](MeshRendererComponent& c) -> float& { return c.Roughness; }, 0.0f, 1.0f);
+		MultiColor(ui, items, "Emissive", [](MeshRendererComponent& c) { return &c.Emissive.r; });
+		MultiDrag(ui, items, "Emissive strength", [](MeshRendererComponent& c) -> float& { return c.EmissiveStrength; }, 0.05f, 0.0f, 100.0f);
+
+		// Base colour texture for all (the other maps: one entity at a time).
+		TextureLibrary& textures = m_Assets->GetTextures();
+		ui.LabelDim("Base colour texture");
+		ui.BeginRow();
+		bool none = true;
+		for (auto* c : items) none &= !c->Texture;
+		if (ui.Button("None###multi_tex_none", { .Width = UI::Size::Grow(), .Primary = none, .Height = 24.0f }))
+		{
+			for (auto* c : items) c->Texture = nullptr;
+		}
+		int inRow = 1;
+		for (const std::string& name : textures.GetNames())
+		{
+			if (AssetManager::IsLinearName(name)) continue;
+			if (inRow++ == 3) { ui.EndRow(); ui.BeginRow(); inRow = 2; }
+			const Ref<RHITexture> texture = textures.Get(name);
+			bool all = true;
+			for (auto* c : items) all &= c->Texture == texture;
+			const size_t slash = name.find_last_of("/#");
+			if (ui.Button((slash == std::string::npos ? name : name.substr(slash + 1)) + "###multi_tex_" + name, { .Width = UI::Size::Grow(), .Primary = all, .Height = 24.0f }))
+			{
+				for (auto* c : items) c->Texture = texture;
+			}
+		}
+		ui.EndRow();
+		ui.PopID();
+	}
+
+	if (auto items = CommonComponents<CameraComponent>(selection); !items.empty() && MultiComponentHeader<CameraComponent>(ui, "Camera", selection))
+	{
+		ui.PushID("camera");
+		MultiDrag(ui, items, "Near", [](CameraComponent& c) -> float& { return c.Near; }, 0.002f, 0.01f, 10.0f, "%.3f");
+		MultiDrag(ui, items, "Far", [](CameraComponent& c) -> float& { return c.Far; }, 1.0f, 1.0f, 5000.0f, "%.0f");
+		MultiCheckbox(ui, items, "Primary", [](CameraComponent& c) -> bool& { return c.Primary; });
+		ui.PopID();
+	}
+
+	if (auto items = CommonComponents<DirectionalLightComponent>(selection); !items.empty() && MultiComponentHeader<DirectionalLightComponent>(ui, "Directional Light", selection))
+	{
+		ui.PushID("light");
+		MultiColor(ui, items, "Colour", [](DirectionalLightComponent& c) { return &c.Color.r; });
+		MultiDrag(ui, items, "Intensity", [](DirectionalLightComponent& c) -> float& { return c.Intensity; }, 0.01f, 0.0f, 20.0f);
+		MultiSlider(ui, items, "Ambient", [](DirectionalLightComponent& c) -> float& { return c.Ambient; }, 0.0f, 1.0f);
+		MultiCheckbox(ui, items, "Cast shadows", [](DirectionalLightComponent& c) -> bool& { return c.CastShadows; });
+		MultiDrag(ui, items, "Shadow distance", [](DirectionalLightComponent& c) -> float& { return c.ShadowDistance; }, 0.5f, 1.0f, 500.0f, "%.0f");
+		ui.PopID();
+	}
+
+	if (auto items = CommonComponents<PointLightComponent>(selection); !items.empty() && MultiComponentHeader<PointLightComponent>(ui, "Point Light", selection))
+	{
+		ui.PushID("point");
+		MultiColor(ui, items, "Colour", [](PointLightComponent& c) { return &c.Color.r; });
+		MultiDrag(ui, items, "Intensity", [](PointLightComponent& c) -> float& { return c.Intensity; }, 0.05f, 0.0f, 200.0f);
+		MultiDrag(ui, items, "Range", [](PointLightComponent& c) -> float& { return c.Range; }, 0.05f, 0.1f, 200.0f);
+		ui.PopID();
+	}
+
+	if (auto items = CommonComponents<SpotLightComponent>(selection); !items.empty() && MultiComponentHeader<SpotLightComponent>(ui, "Spot Light", selection))
+	{
+		ui.PushID("spot");
+		MultiColor(ui, items, "Colour", [](SpotLightComponent& c) { return &c.Color.r; });
+		MultiDrag(ui, items, "Intensity", [](SpotLightComponent& c) -> float& { return c.Intensity; }, 0.05f, 0.0f, 200.0f);
+		MultiDrag(ui, items, "Range", [](SpotLightComponent& c) -> float& { return c.Range; }, 0.05f, 0.1f, 200.0f);
+		ui.PopID();
+	}
+
+	if (auto items = CommonComponents<ScriptComponent>(selection); !items.empty() && MultiComponentHeader<ScriptComponent>(ui, "Script", selection, !IsPlaying()))
+	{
+		ui.PushID("script");
+		const std::string& first = items[0]->ClassName;
+		bool same = true;
+		for (auto* c : items) same &= c->ClassName == first;
+		ui.LabelDim(same ? first + "  (script)" : std::string(ui.MixedText()) + "  (different scripts)");
+		ui.PopID();
+	}
+
+	// Components on only some of them are not shown: say so.
+	size_t partial = 0;
+	auto countPartial = [&](auto* tag)
+	{
+		using C = std::remove_pointer_t<decltype(tag)>;
+		size_t with = 0;
+		for (const Entity& e : selection) with += e.HasComponent<C>() ? 1 : 0;
+		if (with > 0 && with < selection.size()) ++partial;
+	};
+	countPartial(static_cast<MeshRendererComponent*>(nullptr));
+	countPartial(static_cast<CameraComponent*>(nullptr));
+	countPartial(static_cast<DirectionalLightComponent*>(nullptr));
+	countPartial(static_cast<PointLightComponent*>(nullptr));
+	countPartial(static_cast<SpotLightComponent*>(nullptr));
+	countPartial(static_cast<ScriptComponent*>(nullptr));
+	if (partial > 0)
+	{
+		ui.Separator();
+		ui.LabelDim(std::to_string(partial) + " component type(s) only on some of them: select fewer to edit those");
+	}
+	ui.PopID();
+}

@@ -218,6 +218,7 @@ void Context::BeginFrame(const FrameInput& input)
 	m_DragLast = m_Input.MousePosition - previousMouse;
 	m_Cursor = CursorKind::Arrow;
 	m_Tooltip.clear();
+	m_NextMixedMask = 0;
 	m_Time += m_Input.DeltaTime;
 	m_PreviousTextField = 0;
 
@@ -1134,14 +1135,17 @@ bool Context::Checkbox(std::string_view label, bool& value)
 
 	const int32 node = OpenNode(id, row);
 	const Interaction in = Interact(id, node);
+	const bool mixed = (m_NextMixedMask & 1u) != 0;
+	m_NextMixedMask = 0;
 
 	if (in.Clicked)
 	{
-		value = !value;
+		value = mixed ? true : !value;   // mixed: a click turns them all on (like Unity)
 	}
+	m_LastChangedMask = in.Clicked ? 1u : 0u;
 
 	state.HoverT = Animate(state.HoverT, in.Hovered ? 1.0f : 0.0f);
-	state.ValueT = Animate(state.ValueT, value ? 1.0f : 0.0f);
+	state.ValueT = Animate(state.ValueT, value && !mixed ? 1.0f : 0.0f);
 
 	BoxStyle box;
 	box.Width = Size::Fixed(18.0f);
@@ -1154,7 +1158,16 @@ bool Context::Checkbox(std::string_view label, bool& value)
 	box.BorderWidth = t.BorderWidth;
 
 	OpenNode(0, box);
-	if (state.ValueT > 0.01f)
+	if (mixed && !in.Clicked)
+	{
+		// A dash in the box: some objects have it on, some off.
+		BoxStyle dash;
+		dash.Width = Size::Fixed(9.0f);
+		dash.Height = Size::Fixed(2.0f);
+		dash.Background = t.Text;
+		AddLeaf(0, dash);
+	}
+	else if (state.ValueT > 0.01f)
 	{
 		if (m_Font && m_Font->HasGlyph(0x2713))
 		{
@@ -1244,7 +1257,12 @@ void Context::DragLabel(std::string_view label)
 	CloseNode();
 }
 
-bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis)
+const char* Context::MixedText() const
+{
+	return m_Font && m_Font->HasGlyph(0x2014) ? "\xE2\x80\x94" : "--";   // em dash
+}
+
+bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis, bool mixed)
 {
 	const Theme& t = m_Theme;
 	WidgetState& state = State(id);
@@ -1279,7 +1297,8 @@ bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min,
 
 	char text[64];
 	std::snprintf(text, sizeof(text), format, static_cast<double>(value));
-	AddText(text, t.FontSize - 1.0f, t.Text);
+	// Mixed: a dash until it is dragged (then every object gets the new value).
+	AddText(mixed && !changed && !in.Held ? MixedText() : text, t.FontSize - 1.0f, mixed && !in.Held ? t.TextDim : t.Text);
 
 	CloseNode();
 	return changed;
@@ -1294,7 +1313,10 @@ bool Context::DragFloat(std::string_view label, float32& value, float32 speed, f
 	row.CrossAlign = Align::Center;
 	OpenNode(0, row);
 	DragLabel(label);
-	const bool changed = DragField(MakeID(label), value, speed, min, max, format, nullptr);
+	const bool mixed = (m_NextMixedMask & 1u) != 0;
+	m_NextMixedMask = 0;
+	const bool changed = DragField(MakeID(label), value, speed, min, max, format, nullptr, mixed);
+	m_LastChangedMask = changed ? 1u : 0u;
 	CloseNode();
 	return changed;
 }
@@ -1312,15 +1334,21 @@ bool Context::DragFloat3(std::string_view label, float32 values[3], float32 spee
 	DragLabel(label);
 
 	const WidgetID base = MakeID(label);
-	bool changed = false;
+	const uint32 mixed = m_NextMixedMask;
+	m_NextMixedMask = 0;
+	uint32 changedMask = 0;
 	for (int i = 0; i < 3; ++i)
 	{
 		// Derived ids: one per axis, stable across frames.
-		changed |= DragField(base * 31u + static_cast<WidgetID>(i + 1), values[i], speed, 0.0f, 0.0f, format, &axes[i]);
+		if (DragField(base * 31u + static_cast<WidgetID>(i + 1), values[i], speed, 0.0f, 0.0f, format, &axes[i], (mixed >> i) & 1u))
+		{
+			changedMask |= 1u << i;
+		}
 	}
+	m_LastChangedMask = changedMask;
 
 	CloseNode();
-	return changed;
+	return changedMask != 0;
 }
 
 bool Context::SliderFloat(std::string_view label, float32& value, float32 min, float32 max, const char* format)
@@ -1328,6 +1356,8 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 	const Theme& t = m_Theme;
 	const WidgetID id = MakeID(label);
 	WidgetState& state = State(id);
+	const bool mixed = (m_NextMixedMask & 1u) != 0;
+	m_NextMixedMask = 0;
 
 	BoxStyle column;
 	column.Dir = Direction::Column;
@@ -1335,9 +1365,10 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 	column.Gap = 4.0f;
 	OpenNode(0, column);
 
-	// Header: label ... value
+	// Header: label ... value (a dash when the objects disagree)
 	char valueText[64];
 	std::snprintf(valueText, sizeof(valueText), format, static_cast<double>(value));
+	if (mixed && !(state.LastFrame == m_Frame && m_ActiveId == id)) std::snprintf(valueText, sizeof(valueText), "%s", MixedText());
 
 	BoxStyle header;
 	header.Dir = Direction::Row;
@@ -1370,6 +1401,8 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 
 	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
 	const float32 k = max > min ? Clamp01((value - min) / (max - min)) : 0.0f;
+	m_LastChangedMask = changed ? 1u : 0u;
+	const float32 knobAlpha = mixed && !in.Held ? 0.35f : 1.0f;   // mixed: a faint knob
 
 	BoxStyle bar;
 	bar.Dir = Direction::Row;
@@ -1393,8 +1426,8 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 	knob.Width = Size::Fixed(knobSize);
 	knob.Height = Size::Fixed(knobSize);
 	knob.Radius = knobSize * 0.5f;
-	knob.Background = t.Knob;
-	knob.BorderColor = t.Accent;
+	knob.Background = t.Knob.WithAlpha(knobAlpha);
+	knob.BorderColor = t.Accent.WithAlpha(knobAlpha);
 	knob.BorderWidth = 2.0f;
 	knob.Anchor = { k, 0.5f };
 	knob.Pivot = { 0.5f, 0.5f };

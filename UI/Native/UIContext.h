@@ -224,6 +224,15 @@ namespace TNgine::UI
 
 		bool IsLastItemHovered() const { return m_LastItemHovered; }
 
+		// Multi-object editing (Unity's "-" for values that differ): the next field shows a dash
+		// instead of its value. mask: bit i for axis i of DragFloat3, bit 0 for single fields.
+		// Changing a mixed field starts from the value passed in.
+		void SetNextItemMixed(uint32 mask = 1u) { m_NextMixedMask = mask; }
+		// Which parts of the last field changed this frame (DragFloat3: bit per axis; others: 1).
+		uint32 GetLastChangedMask() const { return m_LastChangedMask; }
+		// The dash shown for mixed values.
+		const char* MixedText() const;
+
 		// After a widget: shown next to the mouse once it has rested on the widget for a moment.
 		void SetTooltip(std::string_view text);
 		// Eases a value towards 0 or 1 over a few frames (hover / selection animations), kept by key.
@@ -331,7 +340,7 @@ namespace TNgine::UI
 		// IDs / state
 		WidgetID MakeID(std::string_view label) const;
 		static std::string_view DisplayText(std::string_view label);
-		bool DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis);
+		bool DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis, bool mixed = false);
 		void DragLabel(std::string_view label);
 		WidgetState& State(WidgetID id);
 		Interaction Interact(WidgetID id, int32 node);
@@ -370,6 +379,8 @@ namespace TNgine::UI
 		WidgetID m_HoverTrackId = 0;    // tooltip delay
 		float32 m_HoverStart = 0.0f;
 		std::string m_Tooltip;
+		uint32 m_NextMixedMask = 0;
+		uint32 m_LastChangedMask = 0;
 		bool m_LastItemRightClicked = false;
 		bool m_LastItemDoubleClicked = false;
 		WidgetID m_ItemClickId = 0;     // double-click detection (widgets)

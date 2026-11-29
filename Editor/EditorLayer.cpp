@@ -148,6 +148,12 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!typing && ctrl && Input::IsLetterDown('d')) DuplicateSelected();
 	if (!typing && ctrl && Input::IsLetterDown('c')) CopySelected();
 	if (!typing && ctrl && Input::IsLetterDown('v')) PasteEntities();
+	if (!typing && ctrl && !gameKeys && Input::IsLetterDown('a') && m_FocusPanel != Panel::Browser && !m_VisibleEntities.empty())
+	{
+		// Select all (the entities the hierarchy shows).
+		m_SelectionSet = m_VisibleEntities;
+		m_Selected = m_SelectionPrimary = m_Scene.FindEntityByUUID(m_VisibleEntities.front());
+	}
 	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) FocusSelected();
 	if (!typing && !gameKeys && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
 
