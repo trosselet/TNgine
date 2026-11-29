@@ -142,6 +142,7 @@ SceneSerializer::Load(scene, snapshot, context);          // Stop: back to the e
 
 * While stopped or paused, `ScriptEngine::UpdateModule(scene)` keeps live coding working (watch, build, swap) without running any script.
 * `EditorCamera` (`Engine/EditorCamera.h`) is a free orbit camera for edit mode (right mouse: orbit, middle mouse: pan, wheel: zoom), passed to `SceneRenderSettings::OverrideCamera`.
+* `SceneSerializer::Duplicate(scene, entity, context)` deep-copies an entity and its children (every registered component, new UUIDs) under the same parent.
 
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
@@ -202,7 +203,7 @@ void OnUI(UI::Context& ui) override
 * **Widgets:**
   * containers: `BeginWindow` (draggable, closable, scrollable), `BeginRow` / `BeginColumn` / `BeginBox`
   * text: `Heading`, `Label`, `Text`, `TextWrapped`
-  * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `ProgressBar`, `InputText`
+  * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `DragFloat` / `DragFloat3` (editor number fields: drag to change), `ProgressBar`, `InputText`
   * other: `Image` (any bindless texture), `Separator`, `Spacer`
 * **Text input.** `InputText` is a single-line field.
   * **Editing:** UTF-8, blinking caret, horizontal scrolling, placeholder, password mode, maximum length.
@@ -292,6 +293,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * an engine UI HUD and a hierarchy / inspector window;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
+* scene editing: New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component;
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture

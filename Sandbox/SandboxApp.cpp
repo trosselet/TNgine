@@ -15,6 +15,7 @@
 #include <Platform/OS/PlatformUtils.h>
 
 #include <deque>
+#include <algorithm>
 #include <filesystem>
 
 #include <glm/gtc/constants.hpp>
@@ -81,6 +82,8 @@ public:
 		if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
 		if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
 		if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
+		if (!typing && ctrl && Input::IsKeyDown(Key::D)) DuplicateSelected();
+		if (!typing && Input::IsKeyDown(Key::Delete)) DeleteSelected();
 
 		if (IsPlaying() && !m_Paused)
 		{
@@ -90,6 +93,7 @@ public:
 		{
 			// Scripts don't run, but live coding keeps compiling and swapping the module.
 			m_Scripts.UpdateModule(m_Scene);
+			m_Scene.FlushDestroyed();   // deletions from the editor
 			if (!IsPlaying())
 			{
 				m_EditorCamera.Update(app.IsUIUsingMouse());
@@ -142,6 +146,7 @@ public:
 	{
 		DrawHud(ui);
 		DrawSceneWindow(ui);
+		DrawInspectorWindow(ui);
 		DrawSettingsWindow(ui);
 	}
 
@@ -453,6 +458,12 @@ private:
 			ui.LabelDim(std::to_string(crates) + " crate(s) falling");
 		}
 
+		ui.BeginRow();
+		if (ui.Button("New", { .Width = UI::Size::Grow() })) CreateEntity();
+		if (ui.Button("Duplicate", { .Width = UI::Size::Grow() })) DuplicateSelected();
+		if (ui.Button("Delete", { .Width = UI::Size::Grow() })) DeleteSelected();
+		ui.EndRow();
+
 		ui.Separator();
 
 		ui.BeginRow();
@@ -465,25 +476,6 @@ private:
 			ui.LabelDim(m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 		}
 
-		ui.Separator();
-
-		if (m_Selected)
-		{
-			TransformComponent& t = m_Selected.GetTransform();
-			ui.Heading(m_Selected.GetName());
-			if (auto* script = m_Selected.TryGetComponent<ScriptComponent>())
-			{
-				ui.LabelDim("Script: " + script->ClassName + "  (Sandbox/Scripts)");
-			}
-			ui.SliderFloat("Position X", t.Position.x, -10.0f, 10.0f);
-			ui.SliderFloat("Position Y", t.Position.y, 0.0f, 10.0f);
-			ui.SliderFloat("Position Z", t.Position.z, -10.0f, 10.0f);
-			ui.SliderFloat("Rotation Y", t.Rotation.y, -glm::pi<float>(), glm::pi<float>());
-		}
-		else
-		{
-			ui.LabelDim("Select an entity");
-		}
 
 		// Script errors (cleared on fix + reload).
 		const auto& errors = m_Scripts.GetErrors();
@@ -504,12 +496,186 @@ private:
 		ui.EndWindow();
 	}
 
+	// ------------------------------------------------------------------------------------------------
+	// Editing: entities and components (allowed while playing too; Stop discards those changes)
+	// ------------------------------------------------------------------------------------------------
+	void CreateEntity()
+	{
+		Entity e = m_Scene.CreateEntity("Entity");
+		e.GetTransform().Position = IsPlaying() ? glm::vec3(0.0f, 1.0f, 0.0f) : m_EditorCamera.Target;
+		auto& renderer = e.AddComponent<MeshRendererComponent>();
+		renderer.MeshAsset = m_Meshes.Get("cube");
+		m_Selected = e;
+	}
+
+	void DuplicateSelected()
+	{
+		if (!m_Selected) return;
+		if (Entity copy = SceneSerializer::Duplicate(m_Scene, m_Selected, GetSerializerContext()))
+		{
+			copy.GetComponent<TagComponent>().Name += " Copy";
+			copy.GetTransform().Position.x += 1.0f;   // side by side, not hidden inside the original
+			m_Selected = copy;
+		}
+	}
+
+	void DeleteSelected()
+	{
+		if (!m_Selected) return;
+		m_Scene.DestroyEntity(m_Selected);   // with its children, at the end of the frame
+		m_Selected = {};
+	}
+
+	static void ColorSliders(UI::Context& ui, float* rgb)
+	{
+		ui.SliderFloat("Red", rgb[0], 0.0f, 1.0f);
+		ui.SliderFloat("Green", rgb[1], 0.0f, 1.0f);
+		ui.SliderFloat("Blue", rgb[2], 0.0f, 1.0f);
+	}
+
+	// Component section header with a remove button. Returns false once removed.
+	template<typename T>
+	bool ComponentHeader(UI::Context& ui, const char* title, bool removable = true)
+	{
+		ui.Separator();
+		ui.BeginRow();
+		ui.Label(title);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
+		ui.EndRow();
+		if (remove)
+		{
+			m_Selected.RemoveComponent<T>();
+			return false;
+		}
+		return true;
+	}
+
+	void DrawInspectorWindow(UI::Context& ui)
+	{
+		UI::WindowOptions options;
+		options.Position = { 296.0f, 50.0f };
+		options.Width = 320.0f;
+		options.MaxHeight = 560.0f;
+
+		if (!ui.BeginWindow("Inspector", nullptr, options))
+		{
+			return;
+		}
+
+		if (!m_Selected)
+		{
+			ui.LabelDim("Select an entity in the Scene window");
+			ui.EndWindow();
+			return;
+		}
+
+		// Per-entity widget ids: switching selection never carries a text edit over.
+		ui.PushID(static_cast<int32>(entt::to_integral(m_Selected.GetHandle())));
+
+		ui.InputText("Name", m_Selected.GetComponent<TagComponent>().Name, { .MaxLength = 48 });
+
+		// Transform (rotation edited in degrees).
+		ComponentHeader<TransformComponent>(ui, "Transform", false);
+		TransformComponent& t = m_Selected.GetTransform();
+		ui.DragFloat3("Position", &t.Position.x, 0.02f);
+		glm::vec3 degrees = glm::degrees(t.Rotation);
+		if (ui.DragFloat3("Rotation", &degrees.x, 0.5f, "%.1f"))
+		{
+			t.Rotation = glm::radians(degrees);
+		}
+		ui.DragFloat3("Scale", &t.Scale.x, 0.01f);
+
+		if (m_Selected.HasComponent<MeshRendererComponent>() && ComponentHeader<MeshRendererComponent>(ui, "Mesh Renderer"))
+		{
+			ui.PushID("mesh");
+			auto& renderer = m_Selected.GetComponent<MeshRendererComponent>();
+			const std::string current = m_Meshes.FindName(renderer.MeshAsset);
+			std::vector<std::string> names = m_Meshes.GetNames();
+			std::sort(names.begin(), names.end());
+			ui.BeginRow();
+			for (const std::string& name : names)
+			{
+				if (ui.Button(name, { .Width = UI::Size::Grow(), .Primary = name == current, .Height = 24.0f }))
+				{
+					renderer.MeshAsset = m_Meshes.Get(name);
+				}
+			}
+			ui.EndRow();
+			ColorSliders(ui, &renderer.Color.r);
+			ui.PopID();
+		}
+
+		if (m_Selected.HasComponent<CameraComponent>() && ComponentHeader<CameraComponent>(ui, "Camera"))
+		{
+			ui.PushID("camera");
+			auto& camera = m_Selected.GetComponent<CameraComponent>();
+			float fov = glm::degrees(camera.FovY);
+			if (ui.DragFloat("Field of view", fov, 0.2f, 10.0f, 120.0f, "%.1f")) camera.FovY = glm::radians(fov);
+			ui.DragFloat("Near", camera.Near, 0.002f, 0.01f, 10.0f, "%.3f");
+			ui.DragFloat("Far", camera.Far, 1.0f, 1.0f, 5000.0f, "%.0f");
+			ui.Checkbox("Primary", camera.Primary);
+			ui.PopID();
+		}
+
+		if (m_Selected.HasComponent<DirectionalLightComponent>() && ComponentHeader<DirectionalLightComponent>(ui, "Directional Light"))
+		{
+			ui.PushID("light");
+			auto& light = m_Selected.GetComponent<DirectionalLightComponent>();
+			ColorSliders(ui, &light.Color.r);
+			ui.DragFloat("Intensity", light.Intensity, 0.01f, 0.0f, 20.0f);
+			ui.SliderFloat("Ambient", light.Ambient, 0.0f, 1.0f);
+			ui.PopID();
+		}
+
+		// Scripts are attached / renamed in edit mode only: running instances are tied to their class.
+		if (m_Selected.HasComponent<ScriptComponent>() && ComponentHeader<ScriptComponent>(ui, "Script", !IsPlaying()))
+		{
+			ui.PushID("script");
+			auto& script = m_Selected.GetComponent<ScriptComponent>();
+			if (IsPlaying())
+			{
+				ui.LabelDim(script.ClassName + "  (Sandbox/Scripts)");
+			}
+			else
+			{
+				ui.InputText("Class", script.ClassName, { .Placeholder = "e.g. Rotator" });
+			}
+			ui.PopID();
+		}
+
+		// Add the components the entity doesn't have yet.
+		ui.Separator();
+		ui.LabelDim("Add component");
+		ui.BeginRow();
+		if (!m_Selected.HasComponent<MeshRendererComponent>() && ui.Button("Mesh", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<MeshRendererComponent>().MeshAsset = m_Meshes.Get("cube");
+		}
+		if (!m_Selected.HasComponent<CameraComponent>() && ui.Button("Camera", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<CameraComponent>().Primary = false;   // don't steal the view
+		}
+		if (!m_Selected.HasComponent<DirectionalLightComponent>() && ui.Button("Light", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<DirectionalLightComponent>();
+		}
+		if (!IsPlaying() && !m_Selected.HasComponent<ScriptComponent>() && ui.Button("Script", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<ScriptComponent>("Rotator");
+		}
+		ui.EndRow();
+
+		ui.PopID();
+		ui.EndWindow();
+	}
+
 	void DrawSettingsWindow(UI::Context& ui)
 	{
 		RHIDevice& device = Application::Get().GetDevice();
 
 		UI::WindowOptions options;
-		options.Position = { 300.0f, 50.0f };
+		options.Position = { 630.0f, 50.0f };
 		options.Width = 300.0f;
 		options.MaxHeight = 360.0f;
 

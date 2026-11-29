@@ -227,53 +227,139 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 	root["name"] = scene.GetName();
 
 	Json entities = Json::array();
-
-	// Depth first from the roots: parents always come before their children.
-	std::function<void(Entity)> write = [&](Entity entity)
+	for (Entity entity : scene.GetRootEntities())
 	{
-		Json e;
-		e["id"] = std::to_string(entity.GetUUID());
-		e["name"] = entity.GetName();
-		if (Entity parent = entity.GetParent())
-		{
-			e["parent"] = std::to_string(parent.GetUUID());
-		}
-
-		Json components = Json::object();
-		for (const ComponentHandler& handler : Handlers())
-		{
-			if (!handler.Has(entity)) continue;
-
-			Json data = Json::object();
-			handler.Save(entity, data);
-
-			// Asset references need the context (mesh library).
-			if (handler.Name == "MeshRenderer")
-			{
-				const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
-				const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
-				if (!name.empty()) data["mesh"] = name;
-				else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
-			}
-
-			components[handler.Name] = std::move(data);
-		}
-		e["components"] = std::move(components);
-		entities.push_back(std::move(e));
-
-		for (entt::entity child : entity.GetChildren())
-		{
-			write(scene.Wrap(child));
-		}
-	};
-
-	for (Entity root : scene.GetRootEntities())
-	{
-		write(root);
+		WriteEntityTree(scene, entity, context, entities);
 	}
 
 	root["entities"] = std::move(entities);
 	return root;
+}
+
+void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSerializerContext& context, Json& out)
+{
+	// Depth first: parents always come before their children.
+	Json e;
+	e["id"] = std::to_string(entity.GetUUID());
+	e["name"] = entity.GetName();
+	if (Entity parent = entity.GetParent())
+	{
+		e["parent"] = std::to_string(parent.GetUUID());
+	}
+
+	Json components = Json::object();
+	for (const ComponentHandler& handler : Handlers())
+	{
+		if (!handler.Has(entity)) continue;
+
+		Json data = Json::object();
+		handler.Save(entity, data);
+
+		// Asset references need the context (mesh library).
+		if (handler.Name == "MeshRenderer")
+		{
+			const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
+			const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
+			if (!name.empty()) data["mesh"] = name;
+			else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
+		}
+
+		components[handler.Name] = std::move(data);
+	}
+	e["components"] = std::move(components);
+	out.push_back(std::move(e));
+
+	// Copy: a handler may not touch the hierarchy, but stay safe.
+	const std::vector<entt::entity> children = entity.GetChildren();
+	for (entt::entity child : children)
+	{
+		WriteEntityTree(scene, scene.Wrap(child), context, out);
+	}
+}
+
+std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& entities, const SceneSerializerContext& context, bool keepIds)
+{
+	std::vector<Entity> created;
+	std::unordered_map<uint64, Entity> byId;                    // id in the data -> new entity
+	std::vector<std::pair<Entity, uint64>> parentLinks;
+
+	for (const Json& e : entities)
+	{
+		Entity entity = scene.CreateEntity(e.value("name", std::string("Entity")));
+		created.push_back(entity);
+
+		if (const uint64 id = e.contains("id") ? ParseId(e["id"]) : 0)
+		{
+			if (keepIds) entity.GetComponent<IDComponent>().ID = Core::UUID(id);
+			byId[id] = entity;
+		}
+		if (e.contains("parent"))
+		{
+			parentLinks.emplace_back(entity, ParseId(e["parent"]));
+		}
+
+		const Json components = e.value("components", Json::object());
+		for (auto it = components.begin(); it != components.end(); ++it)
+		{
+			auto handler = std::find_if(Handlers().begin(), Handlers().end(), [&](const ComponentHandler& h) { return h.Name == it.key(); });
+			if (handler == Handlers().end())
+			{
+				CLOG_WARN("[Scene] '{}': unknown component '{}' skipped", entity.GetName(), it.key());
+				continue;
+			}
+			handler->Load(entity, it.value(), context);
+		}
+	}
+
+	// Hierarchy last: transforms in the data are already local to the parent.
+	// A parent outside the set (duplicating a child) is linked by the caller.
+	for (auto& [child, parentId] : parentLinks)
+	{
+		auto parent = byId.find(parentId);
+		if (parent == byId.end())
+		{
+			if (keepIds) CLOG_WARN("[Scene] '{}': parent {} not found", child.GetName(), parentId);
+			continue;
+		}
+		child.GetComponent<RelationshipComponent>().Parent = parent->second.GetHandle();
+		parent->second.GetComponent<RelationshipComponent>().Children.push_back(child.GetHandle());
+	}
+
+	return created;
+}
+
+Entity SceneSerializer::Duplicate(Scene& scene, Entity entity, const SceneSerializerContext& context)
+{
+	if (!entity.IsValid())
+	{
+		return {};
+	}
+
+	Json entities = Json::array();
+	WriteEntityTree(scene, entity, context, entities);
+
+	try
+	{
+		std::vector<Entity> created = CreateEntities(scene, entities, context, false);
+		if (created.empty())
+		{
+			return {};
+		}
+
+		// Same parent as the original, so the same local transform lands at the same place.
+		Entity copy = created.front();
+		if (Entity parent = entity.GetParent())
+		{
+			copy.GetComponent<RelationshipComponent>().Parent = parent.GetHandle();
+			parent.GetComponent<RelationshipComponent>().Children.push_back(copy.GetHandle());
+		}
+		return copy;
+	}
+	catch (const std::exception& e)
+	{
+		CLOG_ERROR("[Scene] cannot duplicate '{}': {}", entity.GetName(), e.what());
+		return {};
+	}
 }
 
 bool SceneSerializer::SaveToFile(Scene& scene, const std::filesystem::path& path, const SceneSerializerContext& context, std::string* error)
@@ -337,49 +423,7 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		scene.Clear();
 		scene.SetName(data.value("name", std::string("Untitled")));
 
-		std::unordered_map<uint64, Entity> byId;
-		std::vector<std::pair<Entity, uint64>> parentLinks;
-
-		for (const Json& e : data.value("entities", Json::array()))
-		{
-			Entity entity = scene.CreateEntity(e.value("name", std::string("Entity")));
-
-			if (const uint64 id = e.contains("id") ? ParseId(e["id"]) : 0)
-			{
-				entity.GetComponent<IDComponent>().ID = Core::UUID(id);
-				byId[id] = entity;
-			}
-			if (e.contains("parent"))
-			{
-				parentLinks.emplace_back(entity, ParseId(e["parent"]));
-			}
-
-			const Json components = e.value("components", Json::object());
-			for (auto it = components.begin(); it != components.end(); ++it)
-			{
-				auto handler = std::find_if(Handlers().begin(), Handlers().end(), [&](const ComponentHandler& h) { return h.Name == it.key(); });
-				if (handler == Handlers().end())
-				{
-					CLOG_WARN("[Scene] '{}': unknown component '{}' skipped", entity.GetName(), it.key());
-					continue;
-				}
-				handler->Load(entity, it.value(), context);
-			}
-		}
-
-		// Hierarchy last: transforms in the file are already local to the parent.
-		for (auto& [child, parentId] : parentLinks)
-		{
-			auto parent = byId.find(parentId);
-			if (parent == byId.end())
-			{
-				CLOG_WARN("[Scene] '{}': parent {} not found", child.GetName(), parentId);
-				continue;
-			}
-			child.GetComponent<RelationshipComponent>().Parent = parent->second.GetHandle();
-			parent->second.GetComponent<RelationshipComponent>().Children.push_back(child.GetHandle());
-		}
-
+		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;
 	}
 	catch (const std::exception& e)

@@ -148,6 +148,11 @@ namespace TNgine::UI
 		bool Checkbox(std::string_view label, bool& value);
 		bool Toggle(std::string_view label, bool& value);
 		bool SliderFloat(std::string_view label, float32& value, float32 min, float32 max, const char* format = "%.2f");
+		// Editor-style number field: drag horizontally to change the value (speed per UI unit).
+		// min >= max: unbounded.
+		bool DragFloat(std::string_view label, float32& value, float32 speed = 0.01f, float32 min = 0.0f, float32 max = 0.0f, const char* format = "%.2f");
+		// Three fields (X / Y / Z, colour-coded) on one row: positions, rotations, scales.
+		bool DragFloat3(std::string_view label, float32 values[3], float32 speed = 0.01f, const char* format = "%.2f");
 		void ProgressBar(float32 fraction, std::string_view overlay = {});
 
 		// Single-line text field. Returns true when `value` changed this frame.
@@ -232,6 +237,8 @@ namespace TNgine::UI
 		// IDs / state
 		WidgetID MakeID(std::string_view label) const;
 		static std::string_view DisplayText(std::string_view label);
+		bool DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis);
+		void DragLabel(std::string_view label);
 		WidgetState& State(WidgetID id);
 		Interaction Interact(WidgetID id, int32 node);
 		float32 Animate(float32 current, float32 target) const;

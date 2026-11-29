@@ -713,6 +713,98 @@ bool Context::Toggle(std::string_view label, bool& value)
 	return in.Clicked;
 }
 
+void Context::DragLabel(std::string_view label)
+{
+	// Fixed label column so stacked fields line up (inspector layout).
+	BoxStyle box;
+	box.Width = Size::Fixed(78.0f);
+	box.Height = Size::Fixed(m_Theme.WidgetHeight - 4.0f);
+	box.CrossAlign = Align::Start;
+	box.MainJustify = Justify::Center;
+	box.ClipChildren = true;
+	OpenNode(0, box);
+	AddText(DisplayText(label), m_Theme.FontSize - 1.0f, m_Theme.TextDim);
+	CloseNode();
+}
+
+bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis)
+{
+	const Theme& t = m_Theme;
+	WidgetState& state = State(id);
+
+	BoxStyle field;
+	field.Dir = Direction::Row;
+	field.Width = Size::Grow();
+	field.Height = Size::Fixed(t.WidgetHeight - 4.0f);
+	field.CrossAlign = Align::Center;
+	field.MainJustify = Justify::Center;
+	field.Radius = t.WidgetRadius - 1.0f;
+	field.ClipChildren = true;
+
+	const int32 node = OpenNode(id, field);
+	const Interaction in = Interact(id, node);
+
+	bool changed = false;
+	if (in.Held && m_DragLast.X != 0.0f)
+	{
+		float32 newValue = value + m_DragLast.X * speed;
+		if (max > min) newValue = std::clamp(newValue, min, max);
+		changed = newValue != value;
+		value = newValue;
+	}
+
+	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
+	BoxStyle& s = m_Nodes[static_cast<size_t>(node)].Style;
+	s.Background = in.Held ? t.WidgetActive : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
+	s.BorderColor = axis ? *axis : t.WidgetBorder;
+	s.BorderWidth = axis ? 1.5f : t.BorderWidth;
+
+	char text[64];
+	std::snprintf(text, sizeof(text), format, static_cast<double>(value));
+	AddText(text, t.FontSize - 1.0f, t.Text);
+
+	CloseNode();
+	return changed;
+}
+
+bool Context::DragFloat(std::string_view label, float32& value, float32 speed, float32 min, float32 max, const char* format)
+{
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Width = Size::Grow();
+	row.Gap = 6.0f;
+	row.CrossAlign = Align::Center;
+	OpenNode(0, row);
+	DragLabel(label);
+	const bool changed = DragField(MakeID(label), value, speed, min, max, format, nullptr);
+	CloseNode();
+	return changed;
+}
+
+bool Context::DragFloat3(std::string_view label, float32 values[3], float32 speed, const char* format)
+{
+	static const Color axes[3] = { Color::Hex(0xE5535B), Color::Hex(0x6CC24A), Color::Hex(0x4C8DFF) };
+
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Width = Size::Grow();
+	row.Gap = 4.0f;
+	row.CrossAlign = Align::Center;
+	OpenNode(0, row);
+	DragLabel(label);
+
+	const WidgetID base = MakeID(label);
+	bool changed = false;
+	for (int i = 0; i < 3; ++i)
+	{
+		// Derived ids: one per axis, stable across frames.
+		changed |= DragField(base * 31u + static_cast<WidgetID>(i + 1), values[i], speed, 0.0f, 0.0f, format, &axes[i]);
+	}
+
+	CloseNode();
+	return changed;
+}
+
 bool Context::SliderFloat(std::string_view label, float32& value, float32 min, float32 max, const char* format)
 {
 	const Theme& t = m_Theme;

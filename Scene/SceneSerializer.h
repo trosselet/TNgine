@@ -65,6 +65,10 @@ namespace TNgine
 
 		static std::vector<std::string> GetRegisteredComponents();
 
+		// Deep copy of an entity and its children (new UUIDs), placed under the same parent.
+		// Copies every registered component; returns the copy of `entity`.
+		static Entity Duplicate(Scene& scene, Entity entity, const SceneSerializerContext& context);
+
 	private:
 		struct ComponentHandler
 		{
@@ -73,6 +77,10 @@ namespace TNgine
 			std::function<void(Entity, Json&)> Save;
 			std::function<void(Entity, const Json&, const SceneSerializerContext&)> Load;
 		};
+
+		static void WriteEntityTree(Scene& scene, Entity entity, const SceneSerializerContext& context, Json& out);
+		// keepIds: restore UUIDs from the data (load) or keep the fresh ones (duplicate).
+		static std::vector<Entity> CreateEntities(Scene& scene, const Json& entities, const SceneSerializerContext& context, bool keepIds);
 
 		static void Register(ComponentHandler handler);
 		static std::vector<ComponentHandler>& Handlers();
