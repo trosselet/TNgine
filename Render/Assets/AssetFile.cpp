@@ -1,5 +1,7 @@
 #include "AssetFile.h"
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 
@@ -93,4 +95,46 @@ std::string TNgine::AssetJoin(const std::string& directory, const std::string& r
 		result += parts[i];
 	}
 	return result;
+}
+
+std::vector<std::string> TNgine::ListAssetFiles(const std::string& directory, const std::function<bool(std::string_view)>& accept)
+{
+	std::filesystem::path disk;
+	std::string prefix = directory;
+	if (IsVirtual(directory))
+	{
+		const auto resolved = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(directory));
+		if (!resolved) return {};
+		disk = ToPath(resolved->String());
+	}
+	else
+	{
+		disk = ToPath(directory);
+	}
+	if (!prefix.empty() && !IsSeparator(prefix.back()) && prefix.substr(prefix.size() >= 3 ? prefix.size() - 3 : 0) != "://") prefix += '/';
+
+	std::vector<std::string> files;
+	std::error_code ec;
+	if (!std::filesystem::is_directory(disk, ec)) return files;
+	for (auto it = std::filesystem::recursive_directory_iterator(disk, std::filesystem::directory_options::skip_permission_denied, ec);
+		it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+	{
+		if (ec) break;
+		if (!it->is_regular_file(ec)) continue;
+		const std::u8string relative = std::filesystem::relative(it->path(), disk, ec).generic_u8string();
+		const std::string path = prefix + std::string(relative.begin(), relative.end());
+		if (!accept || accept(path)) files.push_back(path);
+	}
+	std::sort(files.begin(), files.end());
+	return files;
+}
+
+std::string TNgine::AssetExtension(std::string_view path)
+{
+	const size_t slash = path.find_last_of("/\\");
+	const size_t dot = path.rfind('.');
+	if (dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash)) return {};
+	std::string extension(path.substr(dot));
+	std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+	return extension;
 }

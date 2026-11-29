@@ -13,6 +13,11 @@ using namespace TNgine;
 
 EditorLayer::EditorLayer(EditorSettings settings) : Layer("Editor"), m_Settings(std::move(settings))
 {
+	m_ShowAssets = m_Settings.ShowAssets;
+	const std::string& path = m_Settings.ScenePath;
+	const size_t slash = path.find_last_of("/\\");
+	m_ScenePathInput = slash == std::string::npos ? path : path.substr(slash + 1);
+	if (const size_t dot = m_ScenePathInput.rfind('.'); dot != std::string::npos && dot > 0) m_ScenePathInput.resize(dot);
 }
 
 EditorLayer::~EditorLayer() = default;
@@ -80,7 +85,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
 	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
 	if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
-	if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
+	if (!typing && ctrl && Input::IsKeyDown(Key::L) && ConfirmDiscard("load")) LoadScene();
 	if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
 	if (!typing && ctrl && Input::IsKeyDown(Key::Z)) shift ? Redo() : Undo();
 	if (!typing && ctrl && Input::IsKeyDown(Key::Y)) Redo();
@@ -184,6 +189,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 	DrawSceneWindow(ui);
 	DrawInspectorWindow(ui);
 	DrawSettingsWindow(ui);
+	DrawAssetsWindow(ui);
 }
 
 void EditorLayer::OnUIRender()
@@ -335,6 +341,10 @@ void EditorLayer::ResetScene()
 	if (m_Settings.BuildDefaultScene)
 	{
 		m_Settings.BuildDefaultScene(*this);
+	}
+	else
+	{
+		BuildStarterScene();
 	}
 	m_SceneStatus = "Default scene";
 }

@@ -34,8 +34,10 @@ namespace TNgine
 		ScriptModuleDesc Scripts;                             // Name empty: no script module
 		bool PlayOnStart = false;                             // a game: start in play mode
 		std::string PlayHint;                                 // HUD line while playing (controls)
+		bool ShowAssets = false;                              // Assets window open at start
 
 		// Fills an empty scene: first run (no saved file) and the Reset button.
+		// Not set: a starter scene (sun, camera, ground).
 		std::function<void(EditorLayer&)> BuildDefaultScene;
 		// Extra engine UI drawn every frame (game HUD, windows).
 		std::function<void(EditorLayer&, UI::Context&)> DrawGameUI;
@@ -85,6 +87,12 @@ namespace TNgine
 		bool LoadScene();
 		void ResetScene();
 
+		// Scene files: "Scenes://Level.tscene" (or a disk path).
+		const std::string& GetScenePath() const { return m_Settings.ScenePath; }
+		bool OpenScene(const std::string& path);         // keeps the current scene when it fails
+		void NewScene(const std::string& path);          // starter scene, saved on the next Ctrl+S
+		bool SaveSceneAs(const std::string& path);
+
 		// Helpers for building scenes.
 		Entity CreateMeshEntity(const std::string& name, const std::string& mesh, const glm::vec3& position, const glm::vec4& color, Entity parent = {});
 		Entity ImportModel(const std::string& path, const glm::vec3& position);   // glTF; invalid entity on failure
@@ -94,6 +102,8 @@ namespace TNgine
 		std::filesystem::path GetSceneFile() const;
 		SceneSerializerContext GetSerializerContext() const;
 		void DiscardPlay();
+		void BuildStarterScene();
+		bool ConfirmDiscard(const std::string& action);
 		void ResetHistory();
 		void CaptureHistoryWhenIdle(float dt);
 		void ApplyHistory(bool redo);
@@ -118,6 +128,7 @@ namespace TNgine
 		void DrawSceneWindow(UI::Context& ui);
 		void DrawInspectorWindow(UI::Context& ui);
 		void DrawSettingsWindow(UI::Context& ui);
+		void DrawAssetsWindow(UI::Context& ui);
 		template<typename T> bool ComponentHeader(UI::Context& ui, const char* title, bool removable = true);
 
 		// ImGui debug tools
@@ -140,6 +151,14 @@ namespace TNgine
 		std::string m_TexturePath = "Textures://dwall.jpg";
 		size_t m_TextureSlot = 0;                 // inspector: index in kMaterialTextureSlots
 		std::string m_SceneStatus;                // last save / load result, shown in the Scene window
+		std::string m_PendingDiscard;             // action waiting for a second click (unsaved changes)
+
+		// Assets window
+		bool m_ShowAssets = false;
+		int m_AssetTab = 0;                       // scenes, models, textures
+		std::vector<std::string> m_AssetList;
+		bool m_AssetListValid = false;
+		std::string m_ScenePathInput;             // new / save as
 
 		bool m_Playing = false;
 		bool m_Paused = false;

@@ -3,6 +3,7 @@
 # =========================================================
 
 option(ENGINE_BUILD_SANDBOX "Build the Sandbox example application" ON)
+option(ENGINE_BUILD_EDITOR "Build the standalone editor (TNgineEditor)" ON)
 # Unit tests are a development tool: built only when TNgine is the top-level project (not when a
 # game pulls it in with add_subdirectory / FetchContent) and when the Tests/ folder is present
 # (it is left out of source archives, see .gitattributes). Never installed or shipped.

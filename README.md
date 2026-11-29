@@ -44,6 +44,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 | `ENGINE_ENABLE_D3D12` / `ENGINE_ENABLE_OPENGL` | OFF | Reserved for future backends (see `Backends/README.md`) |
 | `ENGINE_ENABLE_HOT_RELOAD` | ON | Read `Content/` from the repository and hot reload shaders |
 | `ENGINE_BUILD_SANDBOX` | ON | Example application |
+| `ENGINE_BUILD_EDITOR` | ON | Standalone editor (`TNgineEditor`) |
 | `ENGINE_ENABLE_LTO` | OFF | Link-time optimisation (Release) |
 | `ENGINE_ENABLE_ASAN` | OFF | AddressSanitizer (MSVC, GCC, Clang) |
 | `ENGINE_WARNINGS_AS_ERRORS` | OFF | |
@@ -395,7 +396,16 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Edit mode:** free camera (RMB orbit, MMB pan, wheel zoom), click to select (shape outline), W / E / R gizmos (Ctrl snaps), grid and symbols for cameras and lights, hierarchy (runtime-spawned duplicates are summarised), inspector for every built-in component, glTF import, undo / redo, unsaved-changes marker.
 * **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
 * **Panels:** Scene (hierarchy, entity commands, import, undo, save / load / reset, Environment: exposure, tone mapping, bloom), Inspector, Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
-* `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()` give games and tools access to everything the editor holds.
+* **Assets window:** lists `Scenes://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a model to place it at the camera target, a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
+* `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
+
+**Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:
+
+```
+TNgineEditor [scene] [--scripts <module>]
+TNgineEditor Sandbox --scripts SandboxScripts    # the Sandbox scene, its scripts running in play mode
+TNgineEditor Level2                              # Scenes://Level2.tscene (a starter scene if it does not exist)
+```
 
 `Sandbox/SandboxApp.cpp` (about 170 lines: its default scene, its script module and a chat demo in the settings) is a complete example:
 * an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
@@ -465,5 +475,5 @@ PushLayer<EditorLayer>(std::move(settings));
 * glTF: skinning, animations, alpha blending / masking
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
-* Editor: standalone editor executable with a project browser, docking panels, several open scenes
+* Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics, audio

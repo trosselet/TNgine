@@ -171,6 +171,26 @@ TEST_SUITE("Assets")
 		CHECK(AssetJoin("", "wood.png") == "wood.png");
 	}
 
+	TEST_CASE("Asset listing and extensions")
+	{
+		TempDirectory dir;
+		std::filesystem::create_directories(dir.Path / "sub");
+		for (const char* name : { "a.gltf", "sub/b.GLB", "notes.txt", "sub/c.png" })
+		{
+			WriteFile(dir.Path / name, "x", 1);
+		}
+		const std::string root = dir.Path.generic_string();
+
+		const std::vector<std::string> models = ListAssetFiles(root, [](std::string_view path) { return AssetManager::IsModelFile(path); });
+		CHECK(models == std::vector<std::string>{ root + "/a.gltf", root + "/sub/b.GLB" });
+		CHECK(ListAssetFiles(root).size() == 4);
+		CHECK(ListAssetFiles(root + "/missing").empty());
+
+		CHECK(AssetExtension("Models://Table/Table.GLTF") == ".gltf");
+		CHECK(AssetExtension("Models://a.b/file") == "");
+		CHECK(AssetExtension("noext") == "");
+	}
+
 	TEST_CASE("Image decode (PNG) and failure")
 	{
 		const Image source = Checker();

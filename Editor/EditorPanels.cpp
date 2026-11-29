@@ -120,6 +120,12 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 
 	ui.Separator();
 
+	ui.BeginRow();
+	ui.LabelDim((m_Dirty ? "* " : "") + m_Settings.ScenePath);
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	if (ui.Button(m_ShowAssets ? "Hide assets" : "Assets", { .Height = 22.0f })) m_ShowAssets = !m_ShowAssets;
+	ui.EndRow();
+
 	ui.LabelDim("Hierarchy");
 	// Many root entities with the same name (spawned at runtime: bullets, crates...) are
 	// summarised instead of listed one by one.
@@ -167,8 +173,8 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 
 	ui.BeginRow();
 	if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() })) SaveScene();
-	if (ui.Button("Load", { .Width = UI::Size::Grow() })) LoadScene();
-	if (ui.Button("Reset", { .Width = UI::Size::Grow() })) ResetScene();
+	if (ui.Button("Load", { .Width = UI::Size::Grow() }) && ConfirmDiscard("load")) LoadScene();
+	if (ui.Button("Reset", { .Width = UI::Size::Grow() }) && ConfirmDiscard("reset")) ResetScene();
 	ui.EndRow();
 	if (!m_SceneStatus.empty())
 	{
@@ -461,7 +467,7 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 	RHIDevice& device = Application::Get().GetDevice();
 
 	UI::WindowOptions options;
-	options.Position = { 630.0f, 50.0f };
+	options.Position = { 934.0f, 50.0f };   // right of the assets window
 	options.Width = 300.0f;
 	options.MaxHeight = 360.0f;
 

@@ -79,6 +79,10 @@ if(ENGINE_BUILD_SANDBOX)
     add_subdirectory(Sandbox)
 endif()
 
+if(ENGINE_BUILD_EDITOR)
+    add_subdirectory(EditorApp)
+endif()
+
 # =========================================================
 # Unit tests (development only: see cmake/Options.cmake)
 # =========================================================

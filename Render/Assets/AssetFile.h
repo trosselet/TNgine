@@ -1,7 +1,9 @@
 #ifndef ASSET_FILE_H__INCLUDED
 #define ASSET_FILE_H__INCLUDED
 
+#include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <Core/PrimitivesTypes.h>
@@ -17,6 +19,14 @@ namespace TNgine
 	std::string AssetDirectory(const std::string& path);
 	// Joins a relative reference (glTF uri) to a directory; keeps it as is when it is absolute.
 	std::string AssetJoin(const std::string& directory, const std::string& relative);
+
+	// Every file under a directory (recursively) whose path `accept`s, sorted, as paths in the
+	// same form: "Models://" -> "Models://Table/table.gltf"; a disk directory -> disk paths.
+	// A virtual directory is listed from its newest disk mount (the repository in dev builds).
+	std::vector<std::string> ListAssetFiles(const std::string& directory, const std::function<bool(std::string_view)>& accept = {});
+
+	// Lower-case extension with the dot: "Models://a/B.GLB" -> ".glb" ("" when there is none).
+	std::string AssetExtension(std::string_view path);
 }
 
 #endif // !ASSET_FILE_H__INCLUDED
