@@ -1,0 +1,119 @@
+#ifndef SCENE_H__INCLUDED
+#define SCENE_H__INCLUDED
+
+#include <functional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <entt/entt.hpp>
+
+#include "Entity.h"
+
+namespace TNgine
+{
+	// A world of entities (EnTT registry) with names, transforms and a hierarchy.
+	// Systems (rendering, scripting, physics, ...) read it through views:
+	//   for (auto [handle, transform, mesh] : scene.View<TransformComponent, MeshRendererComponent>().each()) { ... }
+	class Scene
+	{
+	public:
+		Scene() = default;
+		~Scene();
+
+		Scene(const Scene&) = delete;
+		Scene& operator=(const Scene&) = delete;
+
+		// Every entity gets ID, Tag, Transform and Relationship components.
+		Entity CreateEntity(const std::string& name = "Entity", Entity parent = {});
+
+		// Destroys the entity and its children at the end of the frame (safe during iteration).
+		void DestroyEntity(Entity entity);
+		void FlushDestroyed();
+
+		Entity FindEntityByName(std::string_view name);
+		Entity FindEntityByUUID(uint64 uuid);
+		Entity GetPrimaryCamera();
+
+		Entity Wrap(entt::entity handle) { return Entity(handle, this); }
+
+		// Hierarchy
+		void SetParent(Entity child, Entity parent);   // parent may be invalid (detach); keeps the world position
+		glm::mat4 GetWorldMatrix(Entity entity) const;
+		glm::vec3 GetWorldPosition(Entity entity) const { return glm::vec3(GetWorldMatrix(entity)[3]); }
+		std::vector<Entity> GetRootEntities();
+
+		template<typename... Components>
+		auto View() { return m_Registry.view<Components...>(); }
+
+		entt::registry& GetRegistry() { return m_Registry; }
+		const entt::registry& GetRegistry() const { return m_Registry; }
+
+		size_t GetEntityCount() const { return m_Registry.view<IDComponent>().size(); }
+
+		float GetTime() const { return m_Time; }
+		void AdvanceTime(float dt) { m_Time += dt; }
+
+		// Systems holding per-entity runtime state (scripting, physics, ...) register here
+		// to release it while the scene is still intact, before its registry is cleared.
+		void AddShutdownListener(const void* owner, std::function<void()> callback) { m_ShutdownListeners.push_back({ owner, std::move(callback) }); }
+		void RemoveShutdownListener(const void* owner) { std::erase_if(m_ShutdownListeners, [owner](const auto& l) { return l.first == owner; }); }
+
+	private:
+		void DestroyImmediate(entt::entity entity);
+
+	private:
+		std::vector<std::pair<const void*, std::function<void()>>> m_ShutdownListeners;
+		entt::registry m_Registry;
+		std::vector<entt::entity> m_PendingDestroy;
+		float m_Time = 0.0f;
+	};
+
+	// ---- Entity template implementations ----
+
+	inline entt::registry& Entity::Registry() const { return m_Scene->GetRegistry(); }
+
+	template<typename T, typename... Args>
+	T& Entity::AddComponent(Args&&... args)
+	{
+		return Registry().emplace<T>(m_Handle, std::forward<Args>(args)...);
+	}
+
+	template<typename T, typename... Args>
+	T& Entity::SetComponent(Args&&... args)
+	{
+		return Registry().emplace_or_replace<T>(m_Handle, std::forward<Args>(args)...);
+	}
+
+	template<typename T>
+	T& Entity::GetComponent() const
+	{
+		return Registry().get<T>(m_Handle);
+	}
+
+	template<typename T>
+	T* Entity::TryGetComponent() const
+	{
+		return IsValid() ? Registry().try_get<T>(m_Handle) : nullptr;
+	}
+
+	template<typename T>
+	bool Entity::HasComponent() const
+	{
+		return IsValid() && Registry().all_of<T>(m_Handle);
+	}
+
+	template<typename T>
+	void Entity::RemoveComponent()
+	{
+		Registry().remove<T>(m_Handle);
+	}
+
+	inline bool Entity::IsValid() const
+	{
+		return m_Scene && m_Handle != entt::null && m_Scene->GetRegistry().valid(m_Handle);
+	}
+}
+
+#endif // !SCENE_H__INCLUDED

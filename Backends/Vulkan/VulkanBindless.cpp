@@ -7,6 +7,7 @@ namespace
 {
 	constexpr uint32 kTextureBinding = 0;
 	constexpr uint32 kSamplerBinding = 1;
+	constexpr uint32 kBufferBinding = 2;
 }
 
 uint32 VulkanBindless::SlotAllocator::Allocate()
@@ -26,15 +27,17 @@ uint32 VulkanBindless::SlotAllocator::Allocate()
 	return Next++;
 }
 
-bool VulkanBindless::Initialize(const vk::raii::Device& device, uint32 maxTextures, uint32 maxSamplers)
+bool VulkanBindless::Initialize(const vk::raii::Device& device, uint32 maxTextures, uint32 maxSamplers, uint32 maxBuffers)
 {
 	m_Device = &device;
 	m_MaxTextures = maxTextures;
 	m_MaxSamplers = maxSamplers;
+	m_MaxBuffers = maxBuffers;
 	m_Textures.Capacity = maxTextures;
 	m_Samplers.Capacity = maxSamplers;
+	m_Buffers.Capacity = maxBuffers;
 
-	const std::array<vk::DescriptorSetLayoutBinding, 2> bindings = {
+	const std::array<vk::DescriptorSetLayoutBinding, 3> bindings = {
 		vk::DescriptorSetLayoutBinding{
 			.binding = kTextureBinding,
 			.descriptorType = vk::DescriptorType::eSampledImage,
@@ -46,6 +49,12 @@ bool VulkanBindless::Initialize(const vk::raii::Device& device, uint32 maxTextur
 			.descriptorType = vk::DescriptorType::eSampler,
 			.descriptorCount = maxSamplers,
 			.stageFlags = vk::ShaderStageFlagBits::eAll
+		},
+		vk::DescriptorSetLayoutBinding{
+			.binding = kBufferBinding,
+			.descriptorType = vk::DescriptorType::eStorageBuffer,
+			.descriptorCount = maxBuffers,
+			.stageFlags = vk::ShaderStageFlagBits::eAll
 		}
 	};
 
@@ -54,7 +63,7 @@ bool VulkanBindless::Initialize(const vk::raii::Device& device, uint32 maxTextur
 		vk::DescriptorBindingFlagBits::eUpdateAfterBind |
 		vk::DescriptorBindingFlagBits::eUpdateUnusedWhilePending;
 
-	const std::array<vk::DescriptorBindingFlags, 2> flags = { bindingFlags, bindingFlags };
+	const std::array<vk::DescriptorBindingFlags, 3> flags = { bindingFlags, bindingFlags, bindingFlags };
 
 	const vk::DescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{
 		.bindingCount = static_cast<uint32>(flags.size()),
@@ -68,9 +77,10 @@ bool VulkanBindless::Initialize(const vk::raii::Device& device, uint32 maxTextur
 		.pBindings = bindings.data()
 	});
 
-	const std::array<vk::DescriptorPoolSize, 2> poolSizes = {
+	const std::array<vk::DescriptorPoolSize, 3> poolSizes = {
 		vk::DescriptorPoolSize{ .type = vk::DescriptorType::eSampledImage, .descriptorCount = maxTextures },
-		vk::DescriptorPoolSize{ .type = vk::DescriptorType::eSampler, .descriptorCount = maxSamplers }
+		vk::DescriptorPoolSize{ .type = vk::DescriptorType::eSampler, .descriptorCount = maxSamplers },
+		vk::DescriptorPoolSize{ .type = vk::DescriptorType::eStorageBuffer, .descriptorCount = maxBuffers }
 	};
 
 	m_Pool = vk::raii::DescriptorPool(device, vk::DescriptorPoolCreateInfo{
@@ -159,6 +169,37 @@ uint32 VulkanBindless::AllocateSampler(vk::Sampler sampler)
 	}, {});
 
 	return index;
+}
+
+uint32 VulkanBindless::AllocateBuffer(vk::Buffer buffer)
+{
+	const uint32 index = m_Buffers.Allocate();
+	if (index == InvalidBindlessIndex)
+	{
+		CLOG_ERROR("[Vulkan] bindless buffer table full ({} slots)", m_MaxBuffers);
+		return index;
+	}
+
+	const vk::DescriptorBufferInfo bufferInfo{ .buffer = buffer, .offset = 0, .range = VK_WHOLE_SIZE };
+
+	m_Device->updateDescriptorSets(vk::WriteDescriptorSet{
+		.dstSet = m_Set,
+		.dstBinding = kBufferBinding,
+		.dstArrayElement = index,
+		.descriptorCount = 1,
+		.descriptorType = vk::DescriptorType::eStorageBuffer,
+		.pBufferInfo = &bufferInfo
+	}, {});
+
+	return index;
+}
+
+void VulkanBindless::FreeBuffer(uint32 index)
+{
+	if (index != InvalidBindlessIndex)
+	{
+		m_Buffers.Free(index);
+	}
 }
 
 void VulkanBindless::FreeTexture(uint32 index)

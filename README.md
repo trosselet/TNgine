@@ -70,6 +70,54 @@ Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `-
 
 In development builds the engine reads `Content/Assets` **directly from the repository**, so there is nothing to copy or rebuild. The copy next to the executable, plus the build-time `.spv` files, are the fallback for running elsewhere.
 
+## Scenes (ECS) and Lua scripting
+
+A `Scene` is a world of entities built on [EnTT](https://github.com/skypjack/entt). Entities are IDs; data lives in components; systems iterate over views.
+
+```cpp
+Scene scene;
+Entity player = scene.CreateEntity("Player");                  // ID, Tag, Transform, Relationship
+player.GetTransform().Position = { 0.0f, 0.5f, 0.0f };
+player.AddComponent<MeshRendererComponent>().MeshAsset = MeshFactory::CreateCube(device);
+player.AddComponent<ScriptComponent>("Scripts://player.lua");
+
+Entity sword = scene.CreateEntity("Sword", player);           // child: follows the player
+
+for (auto [handle, transform, mesh] : scene.View<TransformComponent, MeshRendererComponent>().each()) { /* ... */ }
+```
+
+* **Components:**
+  * every entity: `IDComponent` (UUID), `TagComponent`, `TransformComponent`, `RelationshipComponent` (parent/children)
+  * optional: `CameraComponent`, `MeshRendererComponent`, `DirectionalLightComponent`, `ScriptComponent`
+  * your own: any struct can be a component.
+* **Hierarchy.** Children inherit their parent's world transform. Re-parenting keeps the world position; destroying a parent destroys its children (deferred to the end of the frame, so it is safe from scripts).
+* **`SceneRenderer`** draws every mesh entity from the primary camera with directional lighting.
+  * Per-frame data (camera, light) and per-object data (matrices, colour, texture) go into bindless storage buffers, and each draw pushes only three indices.
+  * It renders to the back buffer or to any texture (an editor viewport).
+  * Its shaders are `Shaders/Engine/mesh.*`, hot reloadable.
+* **Primitives.** `MeshFactory::CreateCube / CreateSphere / CreatePlane`.
+
+**Lua scripting** (Lua 5.4 + sol2): a `ScriptComponent` points to a `.lua` file defining `OnCreate(self)`, `OnUpdate(self, dt)`, `OnDestroy(self)`:
+
+```lua
+-- Scripts://rotator.lua
+speed = 0.8
+
+function OnUpdate(self, dt)
+    self.transform.rotation.y = self.transform.rotation.y + speed * dt
+end
+```
+
+```cpp
+ScriptEngine scripts;           // declare before the Scene it runs
+scripts.Update(scene, dt);      // every frame
+```
+
+* **Hot reload.** Save a `.lua` file while the game runs and it is reloaded on every entity using it.
+  * An edited constant applies immediately; state changed at runtime (velocities, counters) is kept.
+  * A Lua error is logged with file and line, shown in the Sandbox's Scene window, and only pauses that script.
+* **The API** covers entities, transforms, hierarchy, `Vec3` maths, `Scene.find/create/spawn`, input, time and logging. The full reference is in [`Content/Assets/Scripts/README.md`](Content/Assets/Scripts/README.md).
+
 ## Engine UI (native)
 
 TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`:
@@ -182,7 +230,10 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 #include <Engine/EntryPoint.h>
 ```
 
-`Sandbox/SandboxApp.cpp` is a complete example: vertex/index buffers, a depth buffer, push constants, ImGui panels, and an offscreen viewport rendered to a texture.
+`Sandbox/SandboxApp.cpp` is a complete example:
+* an ECS scene driven by Lua scripts (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
+* an engine UI HUD and a hierarchy / inspector window;
+* ImGui debug panels and an offscreen viewport.
 
 ## Architecture
 
@@ -192,7 +243,11 @@ Application* TNgine::CreateApplication(int argc, char** argv)
                            ├──► UI ────── Native: Context (layout, widgets), Font (SDF), DrawList, UIRenderer
                            │              ImGui: renderer (RHI) + platform glue (EventBus / IWindow)
                            │
-                           ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload)
+                           ├──► Scripting ─ ScriptEngine (Lua 5.4 + sol2, hot reload)
+                           │
+                           ├──► Scene ─── Scene / Entity / components (EnTT), SceneRenderer
+                           │
+                           ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload), Mesh
                            │
                            ├──► RHI ───── abstract device / buffers / textures / shaders /
                            │      ▲       pipelines / command lists + backend registry
@@ -207,7 +262,9 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * **Engine code never sees an API.** Game and renderer code only use `RHI/*.h`. The window gives backends what they need (Vulkan surface, HWND, GL context) through `IWindow`.
 * **Frames in flight.** The CPU records frame N+1 while the GPU renders frame N. Destroyed resources go through a deletion queue, so releasing a `Ref<>` mid-frame is always safe.
 * **Dynamic rendering.** There are no render pass or framebuffer objects. Image layout transitions are tracked and inserted automatically: a sampled render target is readable right after `EndRendering()`.
-* **Bindless resources.** Every sampled texture and sampler gets an index in a global table, bound once per frame. Shaders read them by index (`SampleTexture(tex, smp, uv)` in `Shaders/Engine/bindless.glsl`). All pipelines share one layout with 128 bytes of push constants, so there are no per-draw descriptor sets.
+* **Bindless resources.** Every sampled texture, sampler and storage buffer gets an index in a global table, bound once per frame.
+  * Shaders read them by index: `SampleTexture(tex, smp, uv)` and `TNG_BUFFER_ARRAY(Type, name)` in `Shaders/Engine/bindless.glsl`.
+  * All pipelines share one layout with 128 bytes of push constants, so there are no per-draw descriptor sets.
 * **Memory.** Vulkan Memory Allocator is used, with persistently mapped upload buffers and dedicated allocations for render targets.
 * **Persistent pipeline cache.** It is stored in `Cache/pipeline_cache.bin`, so later launches create pipelines faster.
 
@@ -227,4 +284,6 @@ Application* TNgine::CreateApplication(int argc, char** argv)
   * UI loaded from files and a visual editor
 * Bindless storage/uniform buffers, texture loading from files (mipmaps, BCn)
 * D3D12 and OpenGL backends
-* Asset pipeline (glTF meshes, textures) and ECS scene (EnTT)
+* Asset pipeline (glTF meshes, textures from files) and scene serialization (save / load)
+* Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
+* Physics, audio

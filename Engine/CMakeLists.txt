@@ -32,6 +32,7 @@ tngine_add_module(Engine
         TNgine::Scene
         TNgine::Render
         TNgine::UI
+        TNgine::Scripting
     PRIVATE_DEPS
         ${_engine_backends}
     PUBLIC_DEFINES

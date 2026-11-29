@@ -1,6 +1,8 @@
 tngine_add_module(Scene
     PUBLIC_DEPS
         TNgine::Core
-        TNgine::Assets
+        TNgine::Render
+        TNgine::RHI
         EnTT::EnTT
+        glm_headers
 )

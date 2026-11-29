@@ -304,7 +304,7 @@ bool VulkanDevice::PickPhysicalDevice()
 		const auto& v12 = features.get<vk::PhysicalDeviceVulkan12Features>();
 		if (!v12.descriptorIndexing || !v12.runtimeDescriptorArray || !v12.descriptorBindingPartiallyBound ||
 			!v12.descriptorBindingSampledImageUpdateAfterBind || !v12.descriptorBindingUpdateUnusedWhilePending ||
-			!v12.shaderSampledImageArrayNonUniformIndexing)
+			!v12.shaderSampledImageArrayNonUniformIndexing || !v12.descriptorBindingStorageBufferUpdateAfterBind)
 		{
 			reject("descriptor indexing (bindless) not supported");
 			continue;
@@ -399,6 +399,8 @@ bool VulkanDevice::CreateLogicalDevice()
 {
 	const auto available = m_PhysicalDevice.enumerateDeviceExtensionProperties();
 	const vk::PhysicalDeviceFeatures supported = m_PhysicalDevice.getFeatures();
+	const auto supported12 = m_PhysicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features>()
+		.get<vk::PhysicalDeviceVulkan12Features>();
 
 	std::vector<const char*> extensions = { vk::KHRSwapchainExtensionName };
 
@@ -426,7 +428,9 @@ bool VulkanDevice::CreateLogicalDevice()
 		vk::PhysicalDeviceVulkan12Features{
 			.descriptorIndexing = vk::True,
 			.shaderSampledImageArrayNonUniformIndexing = vk::True,
+			.shaderStorageBufferArrayNonUniformIndexing = supported12.shaderStorageBufferArrayNonUniformIndexing,
 			.descriptorBindingSampledImageUpdateAfterBind = vk::True,
+			.descriptorBindingStorageBufferUpdateAfterBind = vk::True,
 			.descriptorBindingUpdateUnusedWhilePending = vk::True,
 			.descriptorBindingPartiallyBound = vk::True,
 			.runtimeDescriptorArray = vk::True
@@ -482,14 +486,15 @@ bool VulkanDevice::CreateBindless()
 
 	uint32 maxTextures = std::min({ 16384u, v12.maxDescriptorSetUpdateAfterBindSampledImages, v12.maxPerStageDescriptorUpdateAfterBindSampledImages });
 	uint32 maxSamplers = std::min({ 256u, v12.maxDescriptorSetUpdateAfterBindSamplers, v12.maxPerStageDescriptorUpdateAfterBindSamplers });
+	uint32 maxBuffers = std::min({ 4096u, v12.maxDescriptorSetUpdateAfterBindStorageBuffers, v12.maxPerStageDescriptorUpdateAfterBindStorageBuffers });
 
-	// Both tables count against the per-stage resource limit.
-	if (maxTextures + maxSamplers > v12.maxPerStageUpdateAfterBindResources)
+	// All tables count against the per-stage resource limit.
+	if (maxTextures + maxSamplers + maxBuffers > v12.maxPerStageUpdateAfterBindResources)
 	{
-		maxTextures = v12.maxPerStageUpdateAfterBindResources - maxSamplers;
+		maxTextures = v12.maxPerStageUpdateAfterBindResources - maxSamplers - maxBuffers;
 	}
 
-	if (!m_Bindless.Initialize(m_Device, maxTextures, maxSamplers))
+	if (!m_Bindless.Initialize(m_Device, maxTextures, maxSamplers, maxBuffers))
 	{
 		return false;
 	}
@@ -497,6 +502,7 @@ bool VulkanDevice::CreateBindless()
 	m_Capabilities.Bindless = true;
 	m_Capabilities.MaxBindlessTextures = maxTextures;
 	m_Capabilities.MaxBindlessSamplers = maxSamplers;
+	m_Capabilities.MaxBindlessBuffers = maxBuffers;
 	m_Capabilities.MaxPushConstantSize = kPushConstantSize;
 	return true;
 }

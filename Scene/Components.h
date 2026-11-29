@@ -1,0 +1,93 @@
+#ifndef SCENE_COMPONENTS_H__INCLUDED
+#define SCENE_COMPONENTS_H__INCLUDED
+
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
+
+#include <Core/UUID/UUID.h>
+#include <Render/Mesh/Mesh.h>
+
+namespace TNgine
+{
+	// Every entity has these three (added by Scene::CreateEntity).
+
+	struct IDComponent
+	{
+		Core::UUID ID;   // stable across save/load (serialization, editor references)
+	};
+
+	struct TagComponent
+	{
+		std::string Name;
+	};
+
+	struct TransformComponent
+	{
+		// Stable addresses (EnTT): scripts and tools may keep a reference to a transform
+		// while other entities are created or destroyed.
+		static constexpr auto in_place_delete = true;
+
+		glm::vec3 Position = { 0.0f, 0.0f, 0.0f };
+		glm::vec3 Rotation = { 0.0f, 0.0f, 0.0f };   // Euler angles in radians (X, Y, Z)
+		glm::vec3 Scale = { 1.0f, 1.0f, 1.0f };
+
+		glm::quat GetRotationQuat() const { return glm::quat(Rotation); }
+
+		// Local matrix (relative to the parent): T * R * S.
+		glm::mat4 GetLocalMatrix() const
+		{
+			return glm::translate(glm::mat4(1.0f), Position) * glm::toMat4(GetRotationQuat()) * glm::scale(glm::mat4(1.0f), Scale);
+		}
+
+		// Local axes (right-handed, -Z forward).
+		glm::vec3 Forward() const { return GetRotationQuat() * glm::vec3(0.0f, 0.0f, -1.0f); }
+		glm::vec3 Right() const { return GetRotationQuat() * glm::vec3(1.0f, 0.0f, 0.0f); }
+		glm::vec3 Up() const { return GetRotationQuat() * glm::vec3(0.0f, 1.0f, 0.0f); }
+	};
+
+	// Parent / children links. Children inherit their parent's world transform.
+	struct RelationshipComponent
+	{
+		entt::entity Parent = entt::null;
+		std::vector<entt::entity> Children;
+	};
+
+	// Optional components.
+
+	struct CameraComponent
+	{
+		float FovY = glm::radians(60.0f);
+		float Near = 0.1f;
+		float Far = 500.0f;
+		bool Primary = true;   // the scene renders from the first primary camera
+	};
+
+	struct MeshRendererComponent
+	{
+		Ref<Mesh> MeshAsset;
+		glm::vec4 Color = { 1.0f, 1.0f, 1.0f, 1.0f };   // sRGB
+		Ref<RHITexture> Texture;                         // optional albedo (bindless)
+	};
+
+	// Shines along the entity's forward axis (-Z rotated by its transform).
+	struct DirectionalLightComponent
+	{
+		glm::vec3 Color = { 1.0f, 0.97f, 0.92f };
+		float Intensity = 1.0f;
+		float Ambient = 0.18f;
+	};
+
+	// Lua script attached to the entity (run by the ScriptEngine).
+	struct ScriptComponent
+	{
+		std::string Path;   // e.g. "Scripts://rotator.lua"
+	};
+}
+
+#endif // !SCENE_COMPONENTS_H__INCLUDED

@@ -50,6 +50,7 @@ namespace TNgine
         // Size of the global bindless tables.
         uint32 MaxBindlessTextures = 0;
         uint32 MaxBindlessSamplers = 0;
+        uint32 MaxBindlessBuffers = 0;
     };
 
     // Push constant budget guaranteed on every backend.

@@ -1,0 +1,144 @@
+#include "Mesh.h"
+
+#include <cmath>
+#include <cstddef>
+
+#include <glm/gtc/constants.hpp>
+
+using namespace TNgine;
+
+Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
+	: m_IndexCount(static_cast<uint32>(indices.size())), m_Name(name)
+{
+	BufferDesc vb;
+	vb.Size = vertices.size() * sizeof(MeshVertex);
+	vb.Usage = BufferUsage::Vertex;
+	vb.Memory = MemoryUsage::GPUOnly;
+	vb.InitialData = vertices.data();
+	vb.DebugName = name + " VB";
+	m_VertexBuffer = device.CreateBuffer(vb);
+
+	BufferDesc ib;
+	ib.Size = indices.size() * sizeof(uint32);
+	ib.Usage = BufferUsage::Index;
+	ib.Memory = MemoryUsage::GPUOnly;
+	ib.InitialData = indices.data();
+	ib.DebugName = name + " IB";
+	m_IndexBuffer = device.CreateBuffer(ib);
+}
+
+VertexLayout Mesh::GetVertexLayout()
+{
+	VertexLayout layout;
+	layout.Buffers.push_back({ 0, static_cast<uint32>(sizeof(MeshVertex)), VertexInputRate::PerVertex });
+	layout.Attributes = {
+		{ 0, 0, RHIFormat::RGB32_FLOAT, static_cast<uint32>(offsetof(MeshVertex, Position)) },
+		{ 1, 0, RHIFormat::RGB32_FLOAT, static_cast<uint32>(offsetof(MeshVertex, Normal)) },
+		{ 2, 0, RHIFormat::RG32_FLOAT,  static_cast<uint32>(offsetof(MeshVertex, UV)) },
+	};
+	return layout;
+}
+
+Ref<Mesh> MeshFactory::CreateCube(RHIDevice& device, float size)
+{
+	const float h = size * 0.5f;
+
+	struct Face { glm::vec3 Normal, U, V; };
+	// U x V = Normal, so (0,0) (1,0) (1,1) (0,1) is counter-clockwise seen from outside.
+	const Face faces[6] = {
+		{ {  0,  0,  1 }, {  1, 0,  0 }, { 0, 1,  0 } },
+		{ {  0,  0, -1 }, { -1, 0,  0 }, { 0, 1,  0 } },
+		{ {  1,  0,  0 }, {  0, 0, -1 }, { 0, 1,  0 } },
+		{ { -1,  0,  0 }, {  0, 0,  1 }, { 0, 1,  0 } },
+		{ {  0,  1,  0 }, {  1, 0,  0 }, { 0, 0, -1 } },
+		{ {  0, -1,  0 }, {  1, 0,  0 }, { 0, 0,  1 } },
+	};
+
+	std::vector<MeshVertex> vertices;
+	std::vector<uint32> indices;
+
+	for (const Face& f : faces)
+	{
+		const uint32 base = static_cast<uint32>(vertices.size());
+		const glm::vec3 c = f.Normal * h;
+		vertices.push_back({ c - f.U * h - f.V * h, f.Normal, { 0, 1 } });
+		vertices.push_back({ c + f.U * h - f.V * h, f.Normal, { 1, 1 } });
+		vertices.push_back({ c + f.U * h + f.V * h, f.Normal, { 1, 0 } });
+		vertices.push_back({ c - f.U * h + f.V * h, f.Normal, { 0, 0 } });
+		indices.insert(indices.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
+	}
+
+	return std::make_shared<Mesh>(device, vertices, indices, "Cube");
+}
+
+Ref<Mesh> MeshFactory::CreatePlane(RHIDevice& device, float size, uint32 subdivisions)
+{
+	subdivisions = std::max(1u, subdivisions);
+	const float h = size * 0.5f;
+
+	std::vector<MeshVertex> vertices;
+	std::vector<uint32> indices;
+
+	for (uint32 z = 0; z <= subdivisions; ++z)
+	{
+		for (uint32 x = 0; x <= subdivisions; ++x)
+		{
+			const float u = static_cast<float>(x) / subdivisions;
+			const float v = static_cast<float>(z) / subdivisions;
+			vertices.push_back({ { -h + u * size, 0.0f, -h + v * size }, { 0, 1, 0 }, { u * subdivisions, v * subdivisions } });
+		}
+	}
+
+	const uint32 row = subdivisions + 1;
+	for (uint32 z = 0; z < subdivisions; ++z)
+	{
+		for (uint32 x = 0; x < subdivisions; ++x)
+		{
+			const uint32 i0 = z * row + x;
+			const uint32 i1 = i0 + 1;
+			const uint32 i2 = i0 + row;
+			const uint32 i3 = i2 + 1;
+			// Counter-clockwise seen from above (+Y).
+			indices.insert(indices.end(), { i0, i2, i3, i0, i3, i1 });
+		}
+	}
+
+	return std::make_shared<Mesh>(device, vertices, indices, "Plane");
+}
+
+Ref<Mesh> MeshFactory::CreateSphere(RHIDevice& device, float radius, uint32 segments, uint32 rings)
+{
+	segments = std::max(3u, segments);
+	rings = std::max(2u, rings);
+
+	std::vector<MeshVertex> vertices;
+	std::vector<uint32> indices;
+
+	for (uint32 r = 0; r <= rings; ++r)
+	{
+		const float v = static_cast<float>(r) / rings;
+		const float phi = v * glm::pi<float>();             // 0 at the north pole
+		for (uint32 s = 0; s <= segments; ++s)
+		{
+			const float u = static_cast<float>(s) / segments;
+			const float theta = u * glm::two_pi<float>();
+			const glm::vec3 n{ std::sin(phi) * std::cos(theta), std::cos(phi), -std::sin(phi) * std::sin(theta) };
+			vertices.push_back({ n * radius, n, { u, v } });
+		}
+	}
+
+	const uint32 row = segments + 1;
+	for (uint32 r = 0; r < rings; ++r)
+	{
+		for (uint32 s = 0; s < segments; ++s)
+		{
+			const uint32 i0 = r * row + s;
+			const uint32 i1 = i0 + 1;
+			const uint32 i2 = i0 + row;
+			const uint32 i3 = i2 + 1;
+			indices.insert(indices.end(), { i0, i2, i1, i1, i2, i3 });
+		}
+	}
+
+	return std::make_shared<Mesh>(device, vertices, indices, "Sphere");
+}

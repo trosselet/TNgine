@@ -220,6 +220,8 @@ void TNgine::Application::MountContent()
 		{ "Textures://", "Textures" },
 		{ "Models://",   "Models" },
 		{ "Audio://",    "Audio" },
+		{ "Fonts://",    "Fonts" },
+		{ "Scripts://",  "Scripts" },
 	};
 
 	for (const Alias& alias : aliases)
@@ -469,7 +471,9 @@ bool TNgine::Application::IsUIUsingMouse() const
 
 bool TNgine::Application::IsUIUsingKeyboard() const
 {
-	return (m_ImGuiLayer && m_ImGuiLayer->WantsKeyboard()) || (m_UIContext && m_UIContext->WantsKeyboard());
+	// Only text editing takes the keyboard from gameplay: ImGui's WantCaptureKeyboard is
+	// also true whenever one of its windows has navigation focus, which would block games.
+	return (m_ImGuiLayer && m_ImGuiLayer->WantsTextInput()) || (m_UIContext && m_UIContext->WantsKeyboard());
 }
 
 void TNgine::Application::Close()

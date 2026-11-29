@@ -13,6 +13,14 @@
 layout(set = 0, binding = 0) uniform texture2D tngTextures[];
 layout(set = 0, binding = 1) uniform sampler tngSamplers[];
 
+// Storage buffers: declare a typed view of the buffer table, then index it:
+//   struct ObjectData { mat4 model; };
+//   TNG_BUFFER_ARRAY(ObjectData, tngObjects);
+//   ObjectData o = tngObjects[bufferIndex].items[i];
+// (several declarations may alias binding 2, one per element type).
+#define TNG_BUFFER_ARRAY(Type, Name) \
+    layout(set = 0, binding = 2, std430) readonly buffer Name##_Block { Type items[]; } Name[]
+
 vec4 SampleTexture(uint textureIndex, uint samplerIndex, vec2 uv)
 {
     return texture(sampler2D(tngTextures[nonuniformEXT(textureIndex)], tngSamplers[nonuniformEXT(samplerIndex)]), uv);

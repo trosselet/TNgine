@@ -11,6 +11,7 @@ tngine_add_module(Render
         TNgine::Platform
         TNgine::Assets
         TNgine::RHI
+        glm_headers
     PRIVATE_DEFINES
         ${_render_private_defines}
 )

@@ -1,0 +1,216 @@
+#include "Scene.h"
+
+#include <algorithm>
+
+#include <glm/gtx/matrix_decompose.hpp>
+
+using namespace TNgine;
+
+Scene::~Scene()
+{
+	// Let systems tear down their runtime state while every entity still exists.
+	auto listeners = std::move(m_ShutdownListeners);
+	for (auto& [owner, callback] : listeners)
+	{
+		callback();
+	}
+
+	m_Registry.clear();
+}
+
+Entity Scene::CreateEntity(const std::string& name, Entity parent)
+{
+	Entity entity(m_Registry.create(), this);
+	entity.AddComponent<IDComponent>();
+	entity.AddComponent<TagComponent>(name);
+	entity.AddComponent<TransformComponent>();
+	entity.AddComponent<RelationshipComponent>();
+
+	if (parent.IsValid())
+	{
+		entity.GetComponent<RelationshipComponent>().Parent = parent.GetHandle();
+		parent.GetComponent<RelationshipComponent>().Children.push_back(entity.GetHandle());
+	}
+
+	return entity;
+}
+
+void Scene::DestroyEntity(Entity entity)
+{
+	if (entity.IsValid() && std::find(m_PendingDestroy.begin(), m_PendingDestroy.end(), entity.GetHandle()) == m_PendingDestroy.end())
+	{
+		m_PendingDestroy.push_back(entity.GetHandle());
+	}
+}
+
+void Scene::FlushDestroyed()
+{
+	// Destroying may queue nothing new, but copy anyway in case a destructor reacts.
+	std::vector<entt::entity> pending;
+	pending.swap(m_PendingDestroy);
+
+	for (entt::entity handle : pending)
+	{
+		if (m_Registry.valid(handle))
+		{
+			DestroyImmediate(handle);
+		}
+	}
+}
+
+void Scene::DestroyImmediate(entt::entity handle)
+{
+	RelationshipComponent& relation = m_Registry.get<RelationshipComponent>(handle);
+
+	// Children first (copy: the vector shrinks as they detach).
+	const std::vector<entt::entity> children = relation.Children;
+	for (entt::entity child : children)
+	{
+		if (m_Registry.valid(child))
+		{
+			DestroyImmediate(child);
+		}
+	}
+
+	if (relation.Parent != entt::null && m_Registry.valid(relation.Parent))
+	{
+		auto& siblings = m_Registry.get<RelationshipComponent>(relation.Parent).Children;
+		std::erase(siblings, handle);
+	}
+
+	m_Registry.destroy(handle);
+}
+
+Entity Scene::FindEntityByName(std::string_view name)
+{
+	for (auto [handle, tag] : m_Registry.view<TagComponent>().each())
+	{
+		if (tag.Name == name)
+		{
+			return Entity(handle, this);
+		}
+	}
+	return {};
+}
+
+Entity Scene::FindEntityByUUID(uint64 uuid)
+{
+	for (auto [handle, id] : m_Registry.view<IDComponent>().each())
+	{
+		if (id.ID.GetID() == uuid)
+		{
+			return Entity(handle, this);
+		}
+	}
+	return {};
+}
+
+Entity Scene::GetPrimaryCamera()
+{
+	for (auto [handle, camera] : m_Registry.view<CameraComponent>().each())
+	{
+		if (camera.Primary)
+		{
+			return Entity(handle, this);
+		}
+	}
+	return {};
+}
+
+glm::mat4 Scene::GetWorldMatrix(Entity entity) const
+{
+	if (!entity.IsValid())
+	{
+		return glm::mat4(1.0f);
+	}
+
+	glm::mat4 world = m_Registry.get<TransformComponent>(entity.GetHandle()).GetLocalMatrix();
+	entt::entity parent = m_Registry.get<RelationshipComponent>(entity.GetHandle()).Parent;
+
+	while (parent != entt::null && m_Registry.valid(parent))
+	{
+		world = m_Registry.get<TransformComponent>(parent).GetLocalMatrix() * world;
+		parent = m_Registry.get<RelationshipComponent>(parent).Parent;
+	}
+
+	return world;
+}
+
+void Scene::SetParent(Entity child, Entity parent)
+{
+	if (!child.IsValid() || child == parent)
+	{
+		return;
+	}
+
+	// Refuse cycles (parenting to one of its own descendants).
+	for (Entity p = parent; p.IsValid(); p = p.GetParent())
+	{
+		if (p == child)
+		{
+			return;
+		}
+	}
+
+	const glm::mat4 world = GetWorldMatrix(child);
+
+	RelationshipComponent& relation = child.GetComponent<RelationshipComponent>();
+	if (relation.Parent != entt::null && m_Registry.valid(relation.Parent))
+	{
+		std::erase(m_Registry.get<RelationshipComponent>(relation.Parent).Children, child.GetHandle());
+	}
+
+	relation.Parent = parent.IsValid() ? parent.GetHandle() : entt::null;
+
+	glm::mat4 local = world;
+	if (parent.IsValid())
+	{
+		parent.GetComponent<RelationshipComponent>().Children.push_back(child.GetHandle());
+		local = glm::inverse(GetWorldMatrix(parent)) * world;
+	}
+
+	// Keep the world placement: rewrite the local transform.
+	glm::vec3 scale, translation, skew;
+	glm::vec4 perspective;
+	glm::quat rotation;
+	if (glm::decompose(local, scale, rotation, translation, skew, perspective))
+	{
+		TransformComponent& transform = child.GetTransform();
+		transform.Position = translation;
+		transform.Rotation = glm::eulerAngles(rotation);
+		transform.Scale = scale;
+	}
+}
+
+std::vector<Entity> Scene::GetRootEntities()
+{
+	std::vector<Entity> roots;
+	for (auto [handle, relation] : m_Registry.view<RelationshipComponent>().each())
+	{
+		if (relation.Parent == entt::null)
+		{
+			roots.emplace_back(handle, this);
+		}
+	}
+	// Stable, creation-ordered listing for UIs.
+	std::sort(roots.begin(), roots.end(), [](const Entity& a, const Entity& b) { return a.GetHandle() < b.GetHandle(); });
+	return roots;
+}
+
+// ---- Entity (non-template) ----
+
+Entity Entity::GetParent() const
+{
+	if (!IsValid())
+	{
+		return {};
+	}
+
+	const entt::entity parent = GetComponent<RelationshipComponent>().Parent;
+	return parent != entt::null ? Entity(parent, m_Scene) : Entity();
+}
+
+void Entity::SetParent(Entity parent)
+{
+	m_Scene->SetParent(*this, parent);
+}

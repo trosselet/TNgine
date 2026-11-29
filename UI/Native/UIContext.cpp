@@ -575,10 +575,10 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 	BoxStyle style;
 	style.Dir = Direction::Row;
 	style.Width = options.Width;
-	style.Height = Size::Fixed(t.WidgetHeight);
-	style.Pad = Padding::XY(14.0f, 0.0f);
+	style.Height = Size::Fixed(options.Height > 0.0f ? options.Height : t.WidgetHeight);
+	style.Pad = Padding::XY(options.AlignLeft ? 10.0f : 14.0f, 0.0f);
 	style.CrossAlign = Align::Center;
-	style.MainJustify = Justify::Center;
+	style.MainJustify = options.AlignLeft ? Justify::Start : Justify::Center;
 	style.Radius = t.WidgetRadius;
 
 	const int32 node = OpenNode(id, style);

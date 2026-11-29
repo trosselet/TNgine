@@ -70,6 +70,11 @@ VulkanBuffer::VulkanBuffer(VulkanDevice& device, const BufferDesc& desc)
 	m_Mapped = resultInfo.pMappedData;
 	device.SetObjectName(vk::ObjectType::eBuffer, reinterpret_cast<uint64>(m_Buffer), desc.DebugName);
 
+	if (HasFlag(desc.Usage, BufferUsage::Storage))
+	{
+		m_BindlessIndex = device.GetBindless().AllocateBuffer(m_Buffer);
+	}
+
 	if (desc.InitialData)
 	{
 		if (m_Mapped)
@@ -110,9 +115,12 @@ VulkanBuffer::~VulkanBuffer()
 	VmaAllocator allocator = m_Device.GetAllocator();
 	VkBuffer buffer = m_Buffer;
 	VmaAllocation allocation = m_Allocation;
+	VulkanDevice* owner = &m_Device;
+	const uint32 bindlessIndex = m_BindlessIndex;
 
-	m_Device.DeferDestroy([allocator, buffer, allocation]()
+	m_Device.DeferDestroy([allocator, buffer, allocation, owner, bindlessIndex]()
 	{
+		owner->GetBindless().FreeBuffer(bindlessIndex);
 		vmaDestroyBuffer(allocator, buffer, allocation);
 	});
 }

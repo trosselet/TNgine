@@ -18,6 +18,7 @@ namespace TNgine::Vulkan
 		MemoryUsage GetMemoryUsage() const override { return m_Memory; }
 		void* GetMappedData() override { return m_Mapped; }
 		void Upload(const void* data, DeviceSize size, DeviceSize offset = 0) override;
+		uint32 GetBindlessIndex() const override { return m_BindlessIndex; }
 
 		vk::Buffer GetHandle() const { return m_Buffer; }
 		bool IsValid() const { return m_Buffer != VK_NULL_HANDLE; }
@@ -30,6 +31,7 @@ namespace TNgine::Vulkan
 		DeviceSize m_Size = 0;
 		BufferUsage m_Usage = BufferUsage::None;
 		MemoryUsage m_Memory = MemoryUsage::GPUOnly;
+		uint32 m_BindlessIndex = InvalidBindlessIndex;
 	};
 
 	class VulkanTexture final : public RHITexture

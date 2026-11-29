@@ -72,6 +72,8 @@ namespace TNgine::UI
 	{
 		Size Width = Size::Fit();
 		bool Primary = false;               // accent coloured
+		float32 Height = 0.0f;              // 0 = Theme::WidgetHeight
+		bool AlignLeft = false;             // list rows, menus
 	};
 
 	struct Interaction
