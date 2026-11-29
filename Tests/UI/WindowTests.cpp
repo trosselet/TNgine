@@ -120,4 +120,59 @@ TEST_SUITE("UI windows")
 		small.Frame(options);
 		CHECK(small.Rect().X <= 200.0f - 40.0f);
 	}
+
+	TEST_CASE("Moved windows snap to the screen edges and to other windows")
+	{
+		UI::Context ui;
+		UI::FrameInput input;
+		input.DisplaySize = { 1280.0f, 720.0f };
+		UI::WindowOptions left, right;
+		left.Position = { 100.0f, 100.0f };
+		left.Width = 300.0f;
+		right.Position = { 700.0f, 300.0f };
+		right.Width = 250.0f;
+
+		auto frame = [&]()
+		{
+			ui.BeginFrame(input);
+			if (ui.BeginWindow("Left", nullptr, left)) { ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(120.0f)); ui.EndWindow(); }
+			if (ui.BeginWindow("Right", nullptr, right)) { ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(80.0f)); ui.EndWindow(); }
+			ui.EndFrame();
+		};
+		auto rect = [&](const char* title) { UI::Rect r; REQUIRE(ui.GetWindowRect(title, r)); return r; };
+		auto drag = [&](UI::Vec2 from, std::initializer_list<UI::Vec2> moves)
+		{
+			input.MousePosition = from;
+			frame();
+			input.MouseDown[0] = true;
+			frame();
+			for (UI::Vec2 move : moves) { input.MousePosition = input.MousePosition + move; frame(); }
+			input.MouseDown[0] = false;
+			frame();
+		};
+		frame();
+		frame();
+
+		const float gap = UI::Theme().WindowSnapGap;
+		const UI::Rect a = rect("Left");
+
+		// Drag "Right" by its title bar so its left edge lands 5 units past "Left"'s right edge + gap:
+		// it snaps side by side, and its top aligns with "Left"'s top (4 units away).
+		UI::Rect b = rect("Right");
+		const UI::Vec2 grab = { b.X + 30.0f, b.Y + 10.0f };
+		const UI::Vec2 target = { a.X + a.W + gap + 5.0f, a.Y + 4.0f };
+		drag(grab, { { (target.X - b.X) * 0.5f, (target.Y - b.Y) * 0.5f }, { (target.X - b.X) * 0.5f, (target.Y - b.Y) * 0.5f } });
+		b = rect("Right");
+		CHECK(Near(b.X, a.X + a.W + gap, 0.01f));
+		CHECK(Near(b.Y, a.Y, 0.01f));
+
+		// Further than the threshold: it follows the mouse again, and small steps add up.
+		drag({ b.X + 30.0f, b.Y + 10.0f }, { { 4.0f, 0.0f }, { 4.0f, 0.0f }, { 4.0f, 0.0f }, { 4.0f, 0.0f }, { 4.0f, 0.0f } });
+		CHECK(Near(rect("Right").X, a.X + a.W + gap + 20.0f, 0.01f));
+
+		// The screen's left edge (keeping the gap).
+		const UI::Rect l = rect("Left");
+		drag({ l.X + 30.0f, l.Y + 10.0f }, { { -(l.X - 3.0f), 0.0f } });
+		CHECK(Near(rect("Left").X, gap, 0.01f));
+	}
 }

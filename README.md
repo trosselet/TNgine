@@ -285,7 +285,7 @@ void OnUI(UI::Context& ui) override
 
 * **Hybrid model.** The API is immediate-style (`if (ui.Button(...))`). The calls build a tree of boxes, and `EndFrame()` runs a flex layout over it: fit / fixed / grow / percent sizes, padding, gap, alignment, justify, wrapping text, vertical scrolling, and floating boxes anchored to their parent (HUD corners, popups). Widget state persists by ID between frames (hover animations, window positions, z-order, scroll).
 * **Widgets:**
-  * containers: `BeginWindow` (draggable, closable, scrollable, resizable from the corner grip: double-click it for the default size), `BeginRow` / `BeginColumn` / `BeginBox`
+  * containers: `BeginWindow` (draggable, closable, scrollable, resizable from the corner grip: double-click it for the default size; moved and resized edges snap to the screen edges and to other windows, side by side or aligned: `Theme::WindowSnap`, 0 turns it off), `BeginRow` / `BeginColumn` / `BeginBox`
   * ids: `"Label##id"` hides the suffix, and `"Undo (3)###undo"` keeps the id stable while the text changes
   * text: `Heading`, `Label`, `Text`, `TextWrapped`
   * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `DragFloat` / `DragFloat3` (editor number fields: drag to change), `ProgressBar`, `InputText`
@@ -469,7 +469,7 @@ TNgineEditor Level2                              # Scenes://Level2.tscene (a sta
 * Engine UI:
   * multi-line text editing, IME (Asian input methods)
   * keyboard/gamepad navigation
-  * docking (windows snapped to the screen edges and to each other)
+  * docking (windows attached to each other: moving or resizing one moves its neighbours, tabs)
   * UI loaded from files and a visual editor
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends

@@ -1,6 +1,7 @@
 #include "UIContext.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include <Core/Utils/Utils.hpp>
@@ -475,12 +476,39 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	const int32 barNode = OpenNode(barId, bar);
 	const Interaction drag = Interact(barId, barNode);
 
+	if (drag.Pressed)
+	{
+		state.DragRaw = state.WindowPosition;
+	}
 	if (drag.Held && options.Movable)
 	{
-		state.WindowPosition = state.WindowPosition + m_DragLast;
+		// The unsnapped position follows the mouse exactly; the window shows it snapped,
+		// so leaving a snap only takes moving the mouse past the threshold.
+		state.DragRaw = state.DragRaw + m_DragLast;
+		Vec2 position = state.DragRaw;
+
+		if (t.WindowSnap > 0.0f && state.Bounds.W > 0.0f)
+		{
+			std::vector<float32> starts, ends;
+			const Vec2 size = { state.Bounds.W, state.Bounds.H };
+			for (int axis = 0; axis < 2; ++axis)
+			{
+				const bool vertical = axis == 1;
+				CollectSnapEdges(id, vertical, starts, ends);
+				float32& start = vertical ? position.Y : position.X;
+				const float32 extent = vertical ? size.Y : size.X;
+				const float32 byStart = SnapEdge(start, starts) - start;
+				const float32 byEnd = SnapEdge(start + extent, ends) - (start + extent);
+				// The smaller correction wins (both edges may be near something).
+				if (byStart != 0.0f && (byEnd == 0.0f || std::abs(byStart) <= std::abs(byEnd))) start += byStart;
+				else start += byEnd;
+			}
+		}
+
 		// Keep the title bar reachable.
-		state.WindowPosition.X = std::clamp(state.WindowPosition.X, 40.0f - width, m_Input.DisplaySize.X - 40.0f);
-		state.WindowPosition.Y = std::clamp(state.WindowPosition.Y, 0.0f, std::max(0.0f, m_Input.DisplaySize.Y - t.TitleBarHeight));
+		position.X = std::clamp(position.X, 40.0f - width, m_Input.DisplaySize.X - 40.0f);
+		position.Y = std::clamp(position.Y, 0.0f, std::max(0.0f, m_Input.DisplaySize.Y - t.TitleBarHeight));
+		state.WindowPosition = position;
 		m_Nodes[m_Roots.back().Node].Style.Offset = state.WindowPosition;
 	}
 
@@ -582,14 +610,26 @@ void Context::EndWindow()
 					state.WindowSize = {};
 				}
 				gripState.ValueT = static_cast<float32>(m_Time);
+
+				// Start from the size the window had last frame.
+				state.DragRaw = state.WindowSize;
+				if (state.DragRaw.X <= 0.0f) state.DragRaw.X = state.Bounds.W > 0.0f ? state.Bounds.W : window.DefaultWidth;
+				if (state.DragRaw.Y <= 0.0f) state.DragRaw.Y = state.Bounds.H;
 			}
 			else if (in.Held && (m_DragLast.X != 0.0f || m_DragLast.Y != 0.0f))
 			{
-				// Start from the size the window had last frame.
-				Vec2 size = state.WindowSize;
-				if (size.X <= 0.0f) size.X = state.Bounds.W > 0.0f ? state.Bounds.W : window.DefaultWidth;
-				if (size.Y <= 0.0f) size.Y = state.Bounds.H;
-				size = size + m_DragLast;
+				state.DragRaw = state.DragRaw + m_DragLast;
+				Vec2 size = state.DragRaw;
+
+				// The right and bottom edges snap like a moved window's.
+				if (t.WindowSnap > 0.0f)
+				{
+					std::vector<float32> starts, ends;
+					CollectSnapEdges(window.Id, false, starts, ends);
+					size.X = SnapEdge(state.WindowPosition.X + size.X, ends) - state.WindowPosition.X;
+					CollectSnapEdges(window.Id, true, starts, ends);
+					size.Y = SnapEdge(state.WindowPosition.Y + size.Y, ends) - state.WindowPosition.Y;
+				}
 
 				const float32 minHeight = t.TitleBarHeight + 48.0f;
 				const float32 maxWidth = std::max(180.0f, m_Input.DisplaySize.X);
@@ -612,6 +652,43 @@ void Context::EndWindow()
 	{
 		m_Stack.pop_back(); // screen placeholder pushed by BeginWindow
 	}
+}
+
+void Context::CollectSnapEdges(WidgetID self, bool vertical, std::vector<float32>& starts, std::vector<float32>& ends) const
+{
+	// starts: where a window's left / top edge may go; ends: where its right / bottom edge may go.
+	const float32 gap = m_Theme.WindowSnapGap;
+	const float32 display = vertical ? m_Input.DisplaySize.Y : m_Input.DisplaySize.X;
+	starts.assign({ gap });
+	ends.assign({ display - gap });
+
+	for (const auto& [id, state] : m_States)
+	{
+		// Other windows that were on screen last frame.
+		if (id == self || !state.IsWindow || state.LastFrame + 1 < m_Frame || state.Bounds.W <= 0.0f) continue;
+		const float32 lo = vertical ? state.Bounds.Y : state.Bounds.X;
+		const float32 hi = lo + (vertical ? state.Bounds.H : state.Bounds.W);
+		starts.push_back(hi + gap);   // side by side, after it
+		starts.push_back(lo);         // aligned with it
+		ends.push_back(lo - gap);     // side by side, before it
+		ends.push_back(hi);           // aligned with it
+	}
+}
+
+float32 Context::SnapEdge(float32 edge, const std::vector<float32>& targets) const
+{
+	float32 best = edge;
+	float32 bestDistance = m_Theme.WindowSnap;
+	for (float32 target : targets)
+	{
+		const float32 distance = std::abs(target - edge);
+		if (distance < bestDistance)
+		{
+			bestDistance = distance;
+			best = target;
+		}
+	}
+	return best;
 }
 
 bool Context::GetWindowRect(std::string_view title, Rect& out) const

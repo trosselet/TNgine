@@ -228,6 +228,7 @@ namespace TNgine::UI
 			float32 MaxScroll = 0.0f;
 			Vec2 WindowPosition;
 			Vec2 WindowSize;             // user size; 0 = from WindowOptions / content
+			Vec2 DragRaw;                // move / resize in progress, before snapping
 			bool IsWindow = false;       // kept (layout) even while the window is closed
 			bool Initialized = false;
 			uint64 LastFrame = 0;
@@ -248,6 +249,10 @@ namespace TNgine::UI
 			int32 Node = -1;
 			int32 Z = 0;
 		};
+
+		// Window snapping: candidate edges (screen and other visible windows) for one axis.
+		void CollectSnapEdges(WidgetID self, bool vertical, std::vector<float32>& starts, std::vector<float32>& ends) const;
+		float32 SnapEdge(float32 edge, const std::vector<float32>& targets) const;
 
 		// Tree building
 		int32 OpenRoot(WidgetID id, const BoxStyle& style, int32 z);

@@ -37,6 +37,11 @@ namespace TNgine::UI
 		float32 TitleBarHeight = 38.0f;
 		float32 BorderWidth = 1.0f;
 
+		// Window edges snap to the screen edges and to other windows closer than this
+		// (0: off); WindowSnapGap is the space kept between snapped windows and screen edges.
+		float32 WindowSnap = 10.0f;
+		float32 WindowSnapGap = 8.0f;
+
 		Shadow WindowShadow = { Color(0.0f, 0.0f, 0.0f, 0.45f), { 0.0f, 8.0f }, 24.0f };
 
 		// Seconds-based easing speed for hover/press animations.
