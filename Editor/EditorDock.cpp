@@ -197,6 +197,20 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	DrawViewportOverlay(ui);
 	DrawHud(ui, true);
 	DrawToasts(ui);
+	if (m_MarqueeActive)
+	{
+		const glm::vec2 lo = glm::min(m_MarqueeStart, m_MarqueeEnd), hi = glm::max(m_MarqueeStart, m_MarqueeEnd);
+		UI::BoxStyle box;
+		box.Floating = true;
+		box.Offset = { lo.x, lo.y };
+		box.Width = UI::Size::Fixed(std::max(1.0f, hi.x - lo.x));
+		box.Height = UI::Size::Fixed(std::max(1.0f, hi.y - lo.y));
+		box.Background = t.Accent.WithAlpha(0.12f);
+		box.BorderColor = t.Accent.WithAlpha(0.9f);
+		box.BorderWidth = 1.0f;
+		ui.BeginBox("##marquee", box);
+		ui.EndBox();
+	}
 	if (IsPlaying() && !ShowsSceneView() && !m_GameFocus)
 	{
 		// Unfocused game: say how to give it the input.

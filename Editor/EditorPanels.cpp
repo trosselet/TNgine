@@ -424,6 +424,85 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 
 
 // Component section header with a remove button. Returns false once removed.
+namespace
+{
+	template<typename T> const char* SerialName()
+	{
+		if constexpr (std::is_same_v<T, TransformComponent>) return "Transform";
+		else if constexpr (std::is_same_v<T, MeshRendererComponent>) return "MeshRenderer";
+		else if constexpr (std::is_same_v<T, CameraComponent>) return "Camera";
+		else if constexpr (std::is_same_v<T, DirectionalLightComponent>) return "DirectionalLight";
+		else if constexpr (std::is_same_v<T, PointLightComponent>) return "PointLight";
+		else if constexpr (std::is_same_v<T, SpotLightComponent>) return "SpotLight";
+		else if constexpr (std::is_same_v<T, ScriptComponent>) return "Script";
+		else return "";
+	}
+
+	// Back to the component's defaults; the mesh of a renderer and a script's class stay
+	// (they are what the component is for).
+	template<typename T> void ResetComponent(Entity entity)
+	{
+		T& component = entity.GetComponent<T>();
+		if constexpr (std::is_same_v<T, MeshRendererComponent>)
+		{
+			const Ref<Mesh> mesh = component.MeshAsset;
+			component = T{};
+			component.MeshAsset = mesh;
+		}
+		else if constexpr (std::is_same_v<T, ScriptComponent>)
+		{
+			// nothing to reset but the class
+		}
+		else
+		{
+			component = T{};
+		}
+	}
+}
+
+template<typename T>
+void EditorLayer::OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable)
+{
+	m_ContextComponent = SerialName<T>();
+	m_ContextComponentTitle = title;
+	m_ContextComponentRemovable = removable && !std::is_same_v<T, TransformComponent>;
+	m_ContextComponentReset = [](Entity e) { if (e.HasComponent<T>()) ResetComponent<T>(e); };
+	m_ContextComponentRemove = [](Entity e) { if constexpr (!std::is_same_v<T, TransformComponent>) { if (e.HasComponent<T>()) e.RemoveComponent<T>(); } };
+	ui.OpenPopup("##component_menu");
+}
+
+void EditorLayer::DrawComponentMenu(UI::Context& ui)
+{
+	if (!ui.BeginPopup("##component_menu"))
+	{
+		return;
+	}
+	const std::vector<Entity> selection = GetSelection();
+	const std::string many = selection.size() > 1 ? " (" + std::to_string(selection.size()) + " entities)" : "";
+	ui.Text(m_ContextComponentTitle, 13.0f, ui.GetTheme().TextDim);
+	if (ui.MenuItem("Copy values", {}, !selection.empty()))
+	{
+		m_ComponentClipboardName = m_ContextComponent;
+		SceneSerializer::SaveComponent(m_Selected, m_ContextComponent, GetSerializerContext(), m_ComponentClipboard);
+		m_SceneStatus = "Copied " + m_ContextComponentTitle + " values";
+	}
+	const bool canPaste = m_ComponentClipboardName == m_ContextComponent && !m_ComponentClipboard.is_null();
+	if (ui.MenuItem("Paste values" + many, {}, canPaste))
+	{
+		for (Entity e : selection) SceneSerializer::LoadComponent(e, m_ContextComponent, m_ComponentClipboard, GetSerializerContext());
+		m_SceneStatus = "Pasted " + m_ContextComponentTitle + " values";
+	}
+	if (ui.MenuItem("Reset" + many))
+	{
+		for (Entity e : selection) if (m_ContextComponentReset) m_ContextComponentReset(e);
+	}
+	if (m_ContextComponentRemovable && ui.MenuItem("Remove" + many))
+	{
+		for (Entity e : selection) if (m_ContextComponentRemove) m_ContextComponentRemove(e);
+	}
+	ui.EndPopup();
+}
+
 template<typename T>
 bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool removable)
 {
@@ -439,6 +518,8 @@ bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool remov
 		if (collapsed) m_CollapsedComponents.erase(title);
 		else m_CollapsedComponents.insert(title);
 	}
+	if (ui.IsLastItemRightClicked()) OnComponentHeaderRightClick<T>(ui, title, removable);
+	ui.SetTooltip("Click to fold - right-click: copy / paste values, reset");
 	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
 	ui.EndRow();
 	if (remove)
@@ -694,6 +775,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	}
 	ui.EndRow();
 
+	DrawComponentMenu(ui);
+
 	ui.PopID();
 }
 
@@ -919,6 +1002,7 @@ bool EditorLayer::MultiComponentHeader(UI::Context& ui, const char* title, const
 		if (collapsed) m_CollapsedComponents.erase(title);
 		else m_CollapsedComponents.insert(title);
 	}
+	if (ui.IsLastItemRightClicked()) OnComponentHeaderRightClick<C>(ui, title, removable);
 	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
 	ui.SetTooltip("Remove it from every selected entity");
 	ui.EndRow();
@@ -1081,5 +1165,6 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		ui.Separator();
 		ui.TextWrapped(std::to_string(partial) + " component type(s) only on some of them: select fewer to edit those.");
 	}
+	DrawComponentMenu(ui);
 	ui.PopID();
 }

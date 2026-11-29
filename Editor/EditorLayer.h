@@ -150,6 +150,8 @@ namespace TNgine
 		void SyncSelection();                         // m_Selected set elsewhere: it becomes the only one
 		void ClickSelect(Entity entity, bool ctrl, bool shift);
 		void ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after);   // gizmo on several
+		void UpdateMarquee(bool pressedInView);       // box selection in the viewport
+		glm::vec2 MouseInViewport() const;            // UI units, relative to the viewport panel
 		void DuplicateSelected();
 		void DeleteSelected();
 
@@ -165,6 +167,8 @@ namespace TNgine
 		void DrawSceneContents(UI::Context& ui, bool docked);
 		void DrawInspectorContents(UI::Context& ui);
 		void DrawMultiInspector(UI::Context& ui);
+		void DrawComponentMenu(UI::Context& ui);
+		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);
 		template<typename T> bool MultiComponentHeader(UI::Context& ui, const char* title, const std::vector<Entity>& selection, bool removable = true);
 
 		// Docked layout (EditorDock.cpp)
@@ -273,7 +277,22 @@ namespace TNgine
 		// Multi-selection (UUIDs; m_Selected is the primary and is in the set)
 		std::vector<uint64> m_SelectionSet;
 		std::string m_MultiNameBuffer;            // typed name for several entities with different names
+
+		// Component values clipboard (header right-click: copy / paste / reset)
+		std::string m_ComponentClipboardName;     // serializer name ("MeshRenderer"...)
+		SceneSerializer::Json m_ComponentClipboard;
+		std::string m_ContextComponent;           // right-clicked header (serializer name)
+		std::string m_ContextComponentTitle;
+		bool m_ContextComponentRemovable = true;
+		std::function<void(Entity)> m_ContextComponentReset;
+		std::function<void(Entity)> m_ContextComponentRemove;
 		Entity m_SelectionPrimary;
+
+		// Box selection: drag from empty space in the scene view
+		bool m_MarqueeArmed = false;              // pressed in the view, not on the gizmo
+		bool m_MarqueeActive = false;             // moved far enough: a box, not a click
+		glm::vec2 m_MarqueeStart = glm::vec2(0.0f);
+		glm::vec2 m_MarqueeEnd = glm::vec2(0.0f);
 
 		// Play modes and views
 		enum class ViewMode { Scene, Game };

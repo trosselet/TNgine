@@ -67,6 +67,12 @@ namespace TNgine
 
 		static std::vector<std::string> GetRegisteredComponents();
 
+		// One component as JSON, by its registered name ("Transform", "MeshRenderer"...): copy /
+		// paste of component values in editors. False when the entity does not have it.
+		static bool SaveComponent(Entity entity, const std::string& name, const SceneSerializerContext& context, Json& out);
+		// Writes one component (added when missing) from JSON saved by SaveComponent.
+		static bool LoadComponent(Entity entity, const std::string& name, const Json& data, const SceneSerializerContext& context);
+
 		// Deep copy of an entity and its children (new UUIDs), placed under the same parent.
 		// Copies every registered component; returns the copy of `entity`.
 		static Entity Duplicate(Scene& scene, Entity entity, const SceneSerializerContext& context);
@@ -83,6 +89,7 @@ namespace TNgine
 		};
 
 		static void WriteEntityTree(Scene& scene, Entity entity, const SceneSerializerContext& context, Json& out);
+		static void WriteComponent(const ComponentHandler& handler, Entity entity, const SceneSerializerContext& context, Json& data);
 		// keepIds: restore UUIDs from the data (load) or keep the fresh ones (duplicate).
 		static std::vector<Entity> CreateEntities(Scene& scene, const Json& entities, const SceneSerializerContext& context, bool keepIds);
 

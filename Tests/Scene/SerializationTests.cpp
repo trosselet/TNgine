@@ -350,4 +350,37 @@ TEST_SUITE("SceneHistory")
 
 		CHECK(SceneHistory::Describe(lit, renamed).rfind("Delete Lamp", 0) == 0);
 	}
+
+	TEST_CASE("One component: save / load by name (copy / paste values)")
+	{
+		const MeshLibrary meshes = Tests::MakeLibrary();
+		SceneSerializerContext context;
+		context.Meshes = &meshes;
+		Scene scene;
+		Entity a = scene.CreateEntity("A");
+		auto& renderer = a.AddComponent<MeshRendererComponent>();
+		renderer.MeshAsset = meshes.Get("sphere");
+		renderer.Color = { 0.1f, 0.2f, 0.3f, 1.0f };
+		renderer.Roughness = 0.25f;
+		a.GetTransform().Position = { 4.0f, 5.0f, 6.0f };
+
+		Json copied;
+		REQUIRE(SceneSerializer::SaveComponent(a, "MeshRenderer", context, copied));
+		CHECK(copied["mesh"] == "sphere");   // asset references included
+
+		Entity b = scene.CreateEntity("B");
+		REQUIRE(SceneSerializer::LoadComponent(b, "MeshRenderer", copied, context));   // added
+		CHECK(b.GetComponent<MeshRendererComponent>().MeshAsset == meshes.Get("sphere"));
+		CHECK(Near(b.GetComponent<MeshRendererComponent>().Roughness, 0.25f));
+
+		Json transform;
+		REQUIRE(SceneSerializer::SaveComponent(a, "Transform", context, transform));
+		REQUIRE(SceneSerializer::LoadComponent(b, "Transform", transform, context));
+		CHECK(Near(b.GetTransform().Position, { 4.0f, 5.0f, 6.0f }));
+
+		Json none;
+		CHECK_FALSE(SceneSerializer::SaveComponent(b, "Camera", context, none));      // not on it
+		CHECK_FALSE(SceneSerializer::SaveComponent(a, "NoSuchThing", context, none));
+		CHECK_FALSE(SceneSerializer::LoadComponent(b, "NoSuchThing", Json::object(), context));
+	}
 }

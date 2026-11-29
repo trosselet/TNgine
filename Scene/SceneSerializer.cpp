@@ -314,6 +314,61 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 	return root;
 }
 
+void SceneSerializer::WriteComponent(const ComponentHandler& handler, Entity entity, const SceneSerializerContext& context, Json& data)
+{
+	handler.Save(entity, data);
+
+	// Asset references need the context (mesh library).
+	if (handler.Name == "MeshRenderer")
+	{
+		const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
+		const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
+		if (!name.empty()) data["mesh"] = name;
+		else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
+
+		const auto& renderer = entity.GetComponent<MeshRendererComponent>();
+		for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
+		{
+			const Ref<RHITexture>& texture = renderer.*slot.Member;
+			const std::string textureName = (texture && context.Textures) ? context.Textures->FindName(texture) : std::string();
+			if (!textureName.empty()) data[slot.Key] = textureName;
+			else if (texture) CLOG_WARN("[Scene] '{}': texture not in the library, it will not be saved", entity.GetName());
+		}
+	}
+}
+
+bool SceneSerializer::SaveComponent(Entity entity, const std::string& name, const SceneSerializerContext& context, Json& out)
+{
+	for (const ComponentHandler& handler : Handlers())
+	{
+		if (handler.Name != name) continue;
+		if (!entity.IsValid() || !handler.Has(entity)) return false;
+		out = Json::object();
+		WriteComponent(handler, entity, context, out);
+		return true;
+	}
+	return false;
+}
+
+bool SceneSerializer::LoadComponent(Entity entity, const std::string& name, const Json& data, const SceneSerializerContext& context)
+{
+	for (const ComponentHandler& handler : Handlers())
+	{
+		if (handler.Name != name || !entity.IsValid()) continue;
+		try
+		{
+			handler.Load(entity, data, context);
+			return true;
+		}
+		catch (const std::exception& e)
+		{
+			CLOG_ERROR("[Scene] cannot paste '{}': {}", name, e.what());
+			return false;
+		}
+	}
+	return false;
+}
+
 void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSerializerContext& context, Json& out)
 {
 	// Depth first: parents always come before their children.
@@ -331,25 +386,7 @@ void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSe
 		if (!handler.Has(entity)) continue;
 
 		Json data = Json::object();
-		handler.Save(entity, data);
-
-		// Asset references need the context (mesh library).
-		if (handler.Name == "MeshRenderer")
-		{
-			const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
-			const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
-			if (!name.empty()) data["mesh"] = name;
-			else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
-
-			const auto& renderer = entity.GetComponent<MeshRendererComponent>();
-			for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
-			{
-				const Ref<RHITexture>& texture = renderer.*slot.Member;
-				const std::string textureName = (texture && context.Textures) ? context.Textures->FindName(texture) : std::string();
-				if (!textureName.empty()) data[slot.Key] = textureName;
-				else if (texture) CLOG_WARN("[Scene] '{}': texture not in the library, it will not be saved", entity.GetName());
-			}
-		}
+		WriteComponent(handler, entity, context, data);
 
 		components[handler.Name] = std::move(data);
 	}

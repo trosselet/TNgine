@@ -218,6 +218,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
 	const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);   // Alt + left: orbit
+	const bool pressedInView = !gizmoUsed && !alt && m_Docked && ShowsSceneView() && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left);
+	UpdateMarquee(pressedInView);
 	if (!gizmoUsed && !alt && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
 		Ray ray;
@@ -949,4 +951,100 @@ void EditorLayer::ApplyGroupTransform(const glm::mat4& before, const glm::mat4& 
 			t.Scale = scale;
 		}
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Box selection: press in empty space and drag; what is inside the box gets selected
+// (Ctrl adds to the selection). A click without moving stays a normal click.
+// ------------------------------------------------------------------------------------------------
+
+glm::vec2 EditorLayer::MouseInViewport() const
+{
+	const float scale = std::max(0.5f, Application::Get().GetWindow().GetContentScale());
+	return { Input::GetMouseX() / scale - m_ViewportRect.X, Input::GetMouseY() / scale - m_ViewportRect.Y };
+}
+
+void EditorLayer::UpdateMarquee(bool pressedInView)
+{
+	if (pressedInView)
+	{
+		// Only from empty space: pressing on an object is a click on it.
+		Ray ray;
+		if (GetMouseRay(ray) && PickEntity(m_Scene, ray).Hit) return;
+		m_MarqueeArmed = true;
+		m_MarqueeActive = false;
+		m_MarqueeStart = m_MarqueeEnd = MouseInViewport();
+		return;
+	}
+	if (!m_MarqueeArmed)
+	{
+		return;
+	}
+
+	m_MarqueeEnd = glm::clamp(MouseInViewport(), glm::vec2(0.0f), glm::vec2(m_ViewportRect.W, m_ViewportRect.H));
+	if (!m_MarqueeActive && glm::length(m_MarqueeEnd - m_MarqueeStart) > 6.0f)
+	{
+		m_MarqueeActive = true;
+	}
+	if (Input::IsMouseButtonPressed(MouseButton::Left))
+	{
+		return;   // still dragging
+	}
+
+	// Released: select what the box covers.
+	m_MarqueeArmed = false;
+	if (!m_MarqueeActive)
+	{
+		return;
+	}
+	m_MarqueeActive = false;
+
+	const glm::vec2 lo = glm::min(m_MarqueeStart, m_MarqueeEnd), hi = glm::max(m_MarqueeStart, m_MarqueeEnd);
+	const glm::vec2 size(m_ViewportRect.W, m_ViewportRect.H);
+	if (size.x <= 0.0f || size.y <= 0.0f) return;
+	glm::mat4 view, projection;
+	GetViewCamera(size.x / size.y, view, projection);
+	const glm::mat4 viewProjection = projection * view;
+
+	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+	std::vector<uint64> picked = ctrl ? m_SelectionSet : std::vector<uint64>{};
+	Entity first;
+	for (auto [handle, tag] : m_Scene.View<TagComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		// Things you can see: meshes (their centre), lights and cameras (their position).
+		glm::vec3 point;
+		if (auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+		{
+			const glm::vec3 center = (renderer->MeshAsset->GetBoundsMin() + renderer->MeshAsset->GetBoundsMax()) * 0.5f;
+			point = glm::vec3(m_Scene.GetWorldMatrix(entity) * glm::vec4(center, 1.0f));
+		}
+		else if (entity.HasComponent<CameraComponent>() || entity.HasComponent<DirectionalLightComponent>() || entity.HasComponent<PointLightComponent>() || entity.HasComponent<SpotLightComponent>())
+		{
+			point = m_Scene.GetWorldPosition(entity);
+		}
+		else
+		{
+			continue;
+		}
+		const glm::vec4 clip = viewProjection * glm::vec4(point, 1.0f);
+		if (clip.w <= 0.0f) continue;   // behind the camera
+		const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+		const glm::vec2 screen((ndc.x * 0.5f + 0.5f) * size.x, (0.5f - ndc.y * 0.5f) * size.y);   // NDC is Y-up
+		if (screen.x < lo.x || screen.x > hi.x || screen.y < lo.y || screen.y > hi.y) continue;
+
+		const uint64 uuid = entity.GetUUID();
+		if (std::find(picked.begin(), picked.end(), uuid) == picked.end()) picked.push_back(uuid);
+		if (!first) first = entity;
+	}
+
+	if (picked.empty())
+	{
+		if (!ctrl) { m_Selected = m_SelectionPrimary = {}; m_SelectionSet.clear(); }
+		return;
+	}
+	m_SelectionSet = picked;
+	m_Selected = m_SelectionPrimary = first ? first : m_Scene.FindEntityByUUID(picked.front());
+	m_InspectAsset = false;
+	m_SceneStatus = "Selected " + std::to_string(picked.size()) + (picked.size() == 1 ? " entity" : " entities");
 }
