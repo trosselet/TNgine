@@ -14,6 +14,8 @@
 #include <Scene/ScenePicking.h>
 #include <Scene/SceneHistory.h>
 #include <Scene/TransformGizmo.h>
+#include <Scene/ModelInstance.h>
+#include <Render/Assets/AssetManager.h>
 #include <Scripting/ScriptEngine.h>
 #include <Platform/OS/PlatformUtils.h>
 
@@ -35,14 +37,15 @@ public:
 		Application& app = Application::Get();
 		RHIDevice& device = app.GetDevice();
 
-		m_Meshes.RegisterPrimitives(device);
+		m_Assets = std::make_unique<AssetManager>(&device);
+		m_Assets->GetMeshes().RegisterPrimitives(device);
 
 		m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
 
 		ScriptHostCallbacks host;
 		host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
 		host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
-		host.GetMesh = [this](std::string_view name) { return m_Meshes.Get(name); };
+		host.GetMesh = [this](std::string_view name) { return m_Assets->GetMeshes().Get(name); };
 		m_Scripts.SetCallbacks(host);
 		m_Scripts.LoadModule(GetScriptModuleDesc());
 
@@ -225,7 +228,7 @@ private:
 		Entity e = m_Scene.CreateEntity(name, parent);
 		e.GetTransform().Position = position;
 		auto& renderer = e.AddComponent<MeshRendererComponent>();
-		renderer.MeshAsset = m_Meshes.Get(mesh);
+		renderer.MeshAsset = m_Assets->GetMeshes().Get(mesh);
 		renderer.Color = color;
 		return e;
 	}
@@ -248,7 +251,8 @@ private:
 	SceneSerializerContext GetSerializerContext() const
 	{
 		SceneSerializerContext context;
-		context.Meshes = &m_Meshes;
+		context.Meshes = &m_Assets->GetMeshes();
+		context.Textures = &m_Assets->GetTextures();
 		return context;
 	}
 
@@ -429,6 +433,12 @@ private:
 		Entity player = SpawnMesh("Player", "cube", { 3.0f, 0.5f, 1.5f }, { 0.35f, 0.85f, 0.45f, 1.0f });
 		player.AddComponent<ScriptComponent>("Player");
 
+		// Imported glTF model: a hierarchy of plain entities (Content/Assets/Models/Table).
+		if (Entity table = ImportModel(kSampleModel, { -2.5f, 0.0f, 2.5f }))
+		{
+			table.GetTransform().Rotation.y = glm::radians(20.0f);
+		}
+
 		Entity spawner = m_Scene.CreateEntity("Spawner");
 		spawner.AddComponent<ScriptComponent>("Spawner");
 
@@ -571,6 +581,15 @@ private:
 		if (ui.Button("Delete", { .Width = UI::Size::Grow() })) DeleteSelected();
 		ui.EndRow();
 
+		// glTF / GLB import (paths: Models://, Assets:// or a disk path).
+		ui.BeginRow();
+		ui.InputText("###import", m_ImportPath, { .Placeholder = "Models://file.gltf" });
+		if (ui.Button("Import", { .Height = 26.0f }))
+		{
+			ImportModel(m_ImportPath, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
+		}
+		ui.EndRow();
+
 		ui.Separator();
 
 		if (!IsPlaying())
@@ -707,8 +726,25 @@ private:
 		Entity e = m_Scene.CreateEntity("Entity");
 		e.GetTransform().Position = IsPlaying() ? glm::vec3(0.0f, 1.0f, 0.0f) : m_EditorCamera.Target;
 		auto& renderer = e.AddComponent<MeshRendererComponent>();
-		renderer.MeshAsset = m_Meshes.Get("cube");
+		renderer.MeshAsset = m_Assets->GetMeshes().Get("cube");
 		m_Selected = e;
+	}
+
+	static constexpr const char* kSampleModel = "Models://Table/table.gltf";
+
+	// Places a glTF model in the scene; returns its root entity (invalid when it fails to load).
+	Entity ImportModel(const std::string& path, const glm::vec3& position)
+	{
+		Ref<Model> model = m_Assets->LoadModel(path);
+		if (!model)
+		{
+			m_SceneStatus = "Cannot import " + path + " (see the log)";
+			return {};
+		}
+		Entity root = InstantiateModel(m_Scene, *model);
+		root.GetTransform().Position = position;
+		m_Selected = root;
+		return root;
 	}
 
 	void DuplicateSelected()
@@ -793,19 +829,48 @@ private:
 		{
 			ui.PushID("mesh");
 			auto& renderer = m_Selected.GetComponent<MeshRendererComponent>();
-			const std::string current = m_Meshes.FindName(renderer.MeshAsset);
-			std::vector<std::string> names = m_Meshes.GetNames();
-			std::sort(names.begin(), names.end());
+			MeshLibrary& meshes = m_Assets->GetMeshes();
+			const std::string current = meshes.FindName(renderer.MeshAsset);
 			ui.BeginRow();
-			for (const std::string& name : names)
+			for (const std::string& name : meshes.GetNames())
 			{
+				if (name.find('#') != std::string::npos) continue;   // model parts: listed below when used
 				if (ui.Button(name, { .Width = UI::Size::Grow(), .Primary = name == current, .Height = 24.0f }))
 				{
-					renderer.MeshAsset = m_Meshes.Get(name);
+					renderer.MeshAsset = meshes.Get(name);
 				}
 			}
 			ui.EndRow();
+			if (current.find('#') != std::string::npos) ui.LabelDim(current);
 			ColorSliders(ui, &renderer.Color.r);
+
+			// Texture: any loaded one, or load a file by path.
+			TextureLibrary& textures = m_Assets->GetTextures();
+			const std::string currentTexture = textures.FindName(renderer.Texture);
+			ui.LabelDim("Texture");
+			ui.BeginRow();
+			if (ui.Button("None###tex_none", { .Width = UI::Size::Grow(), .Primary = !renderer.Texture, .Height = 24.0f }))
+			{
+				renderer.Texture = nullptr;
+			}
+			for (const std::string& name : textures.GetNames())
+			{
+				const size_t slash = name.find_last_of("/#");
+				const std::string label = (slash == std::string::npos ? name : name.substr(slash + 1)) + "###tex_" + name;
+				if (ui.Button(label, { .Width = UI::Size::Grow(), .Primary = name == currentTexture, .Height = 24.0f }))
+				{
+					renderer.Texture = textures.Get(name);
+				}
+			}
+			ui.EndRow();
+			ui.BeginRow();
+			ui.InputText("###texpath", m_TexturePath, { .Placeholder = "Textures://file.png" });
+			if (ui.Button("Load", { .Height = 26.0f }))
+			{
+				if (Ref<RHITexture> texture = m_Assets->LoadTexture(m_TexturePath)) renderer.Texture = texture;
+				else m_SceneStatus = "Cannot load " + m_TexturePath + " (see the log)";
+			}
+			ui.EndRow();
 			ui.PopID();
 		}
 
@@ -853,7 +918,7 @@ private:
 		ui.BeginRow();
 		if (!m_Selected.HasComponent<MeshRendererComponent>() && ui.Button("Mesh", { .Width = UI::Size::Grow(), .Height = 24.0f }))
 		{
-			m_Selected.AddComponent<MeshRendererComponent>().MeshAsset = m_Meshes.Get("cube");
+			m_Selected.AddComponent<MeshRendererComponent>().MeshAsset = m_Assets->GetMeshes().Get("cube");
 		}
 		if (!m_Selected.HasComponent<CameraComponent>() && ui.Button("Camera", { .Width = UI::Size::Grow(), .Height = 24.0f }))
 		{
@@ -1063,7 +1128,9 @@ private:
 	ScriptEngine m_Scripts;
 	Scene m_Scene;
 	std::unique_ptr<SceneRenderer> m_Renderer;
-	MeshLibrary m_Meshes;
+	std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)
+	std::string m_ImportPath = "Models://Table/table.gltf";
+	std::string m_TexturePath = "Textures://dwall.jpg";
 
 	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
 

@@ -29,6 +29,7 @@ target_link_libraries(TNgineTests PRIVATE
     TNgine::Platform
     TNgine::Render
     TNgine::Scene
+    stb
     tngine_doctest
 )
 target_include_directories(TNgineTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

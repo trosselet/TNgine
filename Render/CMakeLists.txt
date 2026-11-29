@@ -12,6 +12,10 @@ tngine_add_module(Render
         TNgine::Assets
         TNgine::RHI
         glm_headers
+    PRIVATE_DEPS
+        stb
+        tinygltf
+        nlohmann_json_headers
     PRIVATE_DEFINES
         ${_render_private_defines}
 )

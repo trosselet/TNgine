@@ -4,7 +4,7 @@
   "name": "Sandbox",
   "entities": [
     {
-      "id": "12666726860226254960",
+      "id": "16489936790977225932",
       "name": "Sun",
       "components": {
         "Transform": {
@@ -20,7 +20,7 @@
       }
     },
     {
-      "id": "10749688464910215944",
+      "id": "9305782432528342028",
       "name": "Camera",
       "components": {
         "Transform": {
@@ -40,7 +40,7 @@
       }
     },
     {
-      "id": "17392852791645444552",
+      "id": "16150981542093644025",
       "name": "Ground",
       "components": {
         "Transform": {
@@ -55,7 +55,7 @@
       }
     },
     {
-      "id": "155988919591763960",
+      "id": "7123452672679867780",
       "name": "Spinner",
       "components": {
         "Transform": {
@@ -73,9 +73,9 @@
       }
     },
     {
-      "id": "17056476689314940048",
+      "id": "14041367711508492312",
       "name": "Moon",
-      "parent": "155988919591763960",
+      "parent": "7123452672679867780",
       "components": {
         "Transform": {
           "position": [1.1, 0.0, 0.0],
@@ -89,7 +89,7 @@
       }
     },
     {
-      "id": "16018488595143803846",
+      "id": "10741716416723793110",
       "name": "Bouncer",
       "components": {
         "Transform": {
@@ -107,7 +107,7 @@
       }
     },
     {
-      "id": "13809402204496001872",
+      "id": "4565128847467221582",
       "name": "Player",
       "components": {
         "Transform": {
@@ -125,7 +125,115 @@
       }
     },
     {
-      "id": "10268837968482992927",
+      "id": "16574247544232740584",
+      "name": "table",
+      "components": {
+        "Transform": {
+          "position": [-2.5, 0.0, 2.5],
+          "rotation": [0.0, 20.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "id": "10719634336525353707",
+      "name": "Table",
+      "parent": "16574247544232740584",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        }
+      }
+    },
+    {
+      "id": "11226303800020085984",
+      "name": "Top",
+      "parent": "10719634336525353707",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.74, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.4, 0.08, 0.8]
+        },
+        "MeshRenderer": {
+          "color": [1.0, 1.0, 1.0, 1.0],
+          "mesh": "Models://Table/table.gltf#0.0",
+          "texture": "Models://Table/wood.png"
+        }
+      }
+    },
+    {
+      "id": "12430378108436478573",
+      "name": "Leg 1",
+      "parent": "10719634336525353707",
+      "components": {
+        "Transform": {
+          "position": [-0.62, 0.35, -0.32],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.08, 0.7, 0.08]
+        },
+        "MeshRenderer": {
+          "color": [0.62621, 0.5371, 0.48453, 1.0],
+          "mesh": "Models://Table/table.gltf#1.0",
+          "texture": "Models://Table/wood.png"
+        }
+      }
+    },
+    {
+      "id": "6477554961925357355",
+      "name": "Leg 2",
+      "parent": "10719634336525353707",
+      "components": {
+        "Transform": {
+          "position": [0.62, 0.35, -0.32],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.08, 0.7, 0.08]
+        },
+        "MeshRenderer": {
+          "color": [0.62621, 0.5371, 0.48453, 1.0],
+          "mesh": "Models://Table/table.gltf#1.0",
+          "texture": "Models://Table/wood.png"
+        }
+      }
+    },
+    {
+      "id": "16575189938905870142",
+      "name": "Leg 3",
+      "parent": "10719634336525353707",
+      "components": {
+        "Transform": {
+          "position": [-0.62, 0.35, 0.32],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.08, 0.7, 0.08]
+        },
+        "MeshRenderer": {
+          "color": [0.62621, 0.5371, 0.48453, 1.0],
+          "mesh": "Models://Table/table.gltf#1.0",
+          "texture": "Models://Table/wood.png"
+        }
+      }
+    },
+    {
+      "id": "16777835423333664665",
+      "name": "Leg 4",
+      "parent": "10719634336525353707",
+      "components": {
+        "Transform": {
+          "position": [0.62, 0.35, 0.32],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.08, 0.7, 0.08]
+        },
+        "MeshRenderer": {
+          "color": [0.62621, 0.5371, 0.48453, 1.0],
+          "mesh": "Models://Table/table.gltf#1.0",
+          "texture": "Models://Table/wood.png"
+        }
+      }
+    },
+    {
+      "id": "13565915403083766107",
       "name": "Spawner",
       "components": {
         "Transform": {

@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <Render/Mesh/MeshLibrary.h>
+#include <Render/Texture/TextureLibrary.h>
 
 #include "Scene.h"
 
@@ -18,6 +19,7 @@ namespace TNgine
 	struct SceneSerializerContext
 	{
 		const MeshLibrary* Meshes = nullptr;
+		const TextureLibrary* Textures = nullptr;   // optional: MeshRenderer textures
 	};
 
 	// Saves / loads scenes as JSON (.tscene):

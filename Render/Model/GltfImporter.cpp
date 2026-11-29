@@ -1,0 +1,376 @@
+#include "GltfImporter.h"
+
+#include <cstring>
+#include <functional>
+
+#include <glm/gtc/type_ptr.hpp>
+#include <glm/gtx/matrix_decompose.hpp>
+
+#include <Render/Assets/AssetFile.h>
+
+// tinygltf: our nlohmann/json, no stb (images are decoded by ImageLoader), no writer.
+#include <nlohmann/json.hpp>
+#if defined(_MSC_VER)
+#pragma warning(push, 0)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#endif
+#define TINYGLTF_IMPLEMENTATION
+#define TINYGLTF_NO_INCLUDE_JSON
+#define TINYGLTF_NO_STB_IMAGE
+#define TINYGLTF_NO_STB_IMAGE_WRITE
+#define TINYGLTF_NO_EXTERNAL_IMAGE_WRITE
+#include <tiny_gltf.h>
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+using namespace TNgine;
+
+namespace
+{
+	// Reads an accessor as floats (components per element), converting normalized integers.
+	bool ReadFloats(const tinygltf::Model& model, int accessorIndex, int components, std::vector<float>& out)
+	{
+		if (accessorIndex < 0 || accessorIndex >= int(model.accessors.size())) return false;
+		const tinygltf::Accessor& accessor = model.accessors[size_t(accessorIndex)];
+		if (tinygltf::GetNumComponentsInType(uint32_t(accessor.type)) != components) return false;
+
+		out.assign(accessor.count * size_t(components), 0.0f);
+		if (accessor.bufferView < 0)
+		{
+			return true;   // no data: all zeros (sparse-only accessors are not supported)
+		}
+
+		const tinygltf::BufferView& view = model.bufferViews[size_t(accessor.bufferView)];
+		const tinygltf::Buffer& buffer = model.buffers[size_t(view.buffer)];
+		const int componentSize = tinygltf::GetComponentSizeInBytes(uint32_t(accessor.componentType));
+		if (componentSize <= 0) return false;
+		const size_t elementSize = size_t(componentSize) * size_t(components);
+		const size_t stride = view.byteStride ? view.byteStride : elementSize;
+		const size_t start = view.byteOffset + accessor.byteOffset;
+		if (accessor.count > 0 && start + stride * (accessor.count - 1) + elementSize > buffer.data.size()) return false;
+
+		for (size_t i = 0; i < accessor.count; ++i)
+		{
+			const unsigned char* element = buffer.data.data() + start + stride * i;
+			for (int c = 0; c < components; ++c)
+			{
+				const unsigned char* p = element + size_t(c) * size_t(componentSize);
+				float value = 0.0f;
+				switch (accessor.componentType)
+				{
+				case TINYGLTF_COMPONENT_TYPE_FLOAT:          std::memcpy(&value, p, 4); break;
+				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:  value = accessor.normalized ? *p / 255.0f : float(*p); break;
+				case TINYGLTF_COMPONENT_TYPE_BYTE:           { int8_t v; std::memcpy(&v, p, 1); value = accessor.normalized ? std::max(v / 127.0f, -1.0f) : float(v); break; }
+				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: { uint16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? v / 65535.0f : float(v); break; }
+				case TINYGLTF_COMPONENT_TYPE_SHORT:          { int16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? std::max(v / 32767.0f, -1.0f) : float(v); break; }
+				default: return false;
+				}
+				out[i * size_t(components) + size_t(c)] = value;
+			}
+		}
+		return true;
+	}
+
+	bool ReadIndices(const tinygltf::Model& model, int accessorIndex, std::vector<uint32>& out)
+	{
+		if (accessorIndex < 0 || accessorIndex >= int(model.accessors.size())) return false;
+		const tinygltf::Accessor& accessor = model.accessors[size_t(accessorIndex)];
+		if (accessor.type != TINYGLTF_TYPE_SCALAR || accessor.bufferView < 0) return false;
+
+		const tinygltf::BufferView& view = model.bufferViews[size_t(accessor.bufferView)];
+		const tinygltf::Buffer& buffer = model.buffers[size_t(view.buffer)];
+		const int size = tinygltf::GetComponentSizeInBytes(uint32_t(accessor.componentType));
+		if (size != 1 && size != 2 && size != 4) return false;
+		const size_t stride = view.byteStride ? view.byteStride : size_t(size);
+		const size_t start = view.byteOffset + accessor.byteOffset;
+		if (accessor.count > 0 && start + stride * (accessor.count - 1) + size_t(size) > buffer.data.size()) return false;
+
+		out.resize(accessor.count);
+		for (size_t i = 0; i < accessor.count; ++i)
+		{
+			const unsigned char* p = buffer.data.data() + start + stride * i;
+			if (size == 1) out[i] = *p;
+			else if (size == 2) { uint16_t v; std::memcpy(&v, p, 2); out[i] = v; }
+			else std::memcpy(&out[i], p, 4);
+		}
+		return true;
+	}
+
+	void ComputeNormals(std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices)
+	{
+		for (MeshVertex& v : vertices) v.Normal = glm::vec3(0.0f);
+		for (size_t i = 0; i + 2 < indices.size(); i += 3)
+		{
+			MeshVertex& a = vertices[indices[i]];
+			MeshVertex& b = vertices[indices[i + 1]];
+			MeshVertex& c = vertices[indices[i + 2]];
+			const glm::vec3 n = glm::cross(b.Position - a.Position, c.Position - a.Position);   // area weighted
+			a.Normal += n; b.Normal += n; c.Normal += n;
+		}
+		for (MeshVertex& v : vertices)
+		{
+			const float length = glm::length(v.Normal);
+			v.Normal = length > 1e-12f ? v.Normal / length : glm::vec3(0.0f, 1.0f, 0.0f);
+		}
+	}
+
+	bool ConvertPrimitive(const tinygltf::Model& model, const tinygltf::Primitive& primitive, ModelPrimitive& out, std::string& warnings)
+	{
+		if (primitive.mode != TINYGLTF_MODE_TRIANGLES && primitive.mode != -1)
+		{
+			warnings += "primitive mode " + std::to_string(primitive.mode) + " skipped (triangles only)\n";
+			return false;
+		}
+
+		auto attribute = [&](const char* name) { auto it = primitive.attributes.find(name); return it != primitive.attributes.end() ? it->second : -1; };
+
+		std::vector<float> positions, normals, uvs;
+		if (!ReadFloats(model, attribute("POSITION"), 3, positions) || positions.empty())
+		{
+			warnings += "primitive without readable POSITION skipped\n";
+			return false;
+		}
+		const size_t count = positions.size() / 3;
+		const bool hasNormals = ReadFloats(model, attribute("NORMAL"), 3, normals) && normals.size() == count * 3;
+		const bool hasUVs = ReadFloats(model, attribute("TEXCOORD_0"), 2, uvs) && uvs.size() == count * 2;
+
+		std::vector<MeshVertex>& vertices = out.Geometry.Vertices;
+		vertices.resize(count);
+		for (size_t i = 0; i < count; ++i)
+		{
+			vertices[i].Position = glm::make_vec3(&positions[i * 3]);
+			vertices[i].Normal = hasNormals ? glm::make_vec3(&normals[i * 3]) : glm::vec3(0.0f);
+			vertices[i].UV = hasUVs ? glm::make_vec2(&uvs[i * 2]) : glm::vec2(0.0f);
+		}
+
+		std::vector<uint32>& indices = out.Geometry.Indices;
+		if (primitive.indices >= 0)
+		{
+			if (!ReadIndices(model, primitive.indices, indices))
+			{
+				warnings += "primitive with unreadable indices skipped\n";
+				return false;
+			}
+			for (uint32 index : indices)
+			{
+				if (index >= count)
+				{
+					warnings += "primitive with out of range indices skipped\n";
+					return false;
+				}
+			}
+		}
+		else
+		{
+			indices.resize(count);
+			for (size_t i = 0; i < count; ++i) indices[i] = uint32(i);
+		}
+		indices.resize(indices.size() - indices.size() % 3);
+
+		if (!hasNormals) ComputeNormals(vertices, indices);
+		out.Material = primitive.material;
+		return !indices.empty();
+	}
+
+	void ReadNodeTransform(const tinygltf::Node& node, ModelNode& out)
+	{
+		if (node.matrix.size() == 16)
+		{
+			glm::mat4 m(1.0f);
+			for (int i = 0; i < 16; ++i) glm::value_ptr(m)[i] = float(node.matrix[size_t(i)]);   // column major, like glm
+			glm::vec3 skew;
+			glm::vec4 perspective;
+			glm::decompose(m, out.Scale, out.Rotation, out.Position, skew, perspective);
+			return;
+		}
+		if (node.translation.size() == 3) out.Position = { float(node.translation[0]), float(node.translation[1]), float(node.translation[2]) };
+		if (node.rotation.size() == 4) out.Rotation = glm::quat(float(node.rotation[3]), float(node.rotation[0]), float(node.rotation[1]), float(node.rotation[2]));   // glTF: x, y, z, w
+		if (node.scale.size() == 3) out.Scale = { float(node.scale[0]), float(node.scale[1]), float(node.scale[2]) };
+	}
+
+	std::string UriDecode(const std::string& uri)
+	{
+		std::string result;
+		for (size_t i = 0; i < uri.size(); ++i)
+		{
+			if (uri[i] == '%' && i + 2 < uri.size())
+			{
+				result += char(std::stoi(uri.substr(i + 1, 2), nullptr, 16));
+				i += 2;
+			}
+			else
+			{
+				result += uri[i];
+			}
+		}
+		return result;
+	}
+}
+
+bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* error, std::string* warnings)
+{
+	out = {};
+	auto fail = [&](const std::string& message) { if (error) *error = "'" + path + "': " + message; return false; };
+
+	std::vector<byte> file;
+	if (!ReadAssetFile(path, file))
+	{
+		return fail("cannot read the file");
+	}
+
+	tinygltf::TinyGLTF loader;
+
+	// Every file goes through the engine (VFS or disk), so "Models://" paths work for buffers too.
+	tinygltf::FsCallbacks fs{};
+	fs.FileExists = [](const std::string& p, void*) { return AssetFileExists(p); };
+	fs.ExpandFilePath = [](const std::string& p, void*) { return p; };
+	fs.ReadWholeFile = [](std::vector<unsigned char>* bytes, std::string* err, const std::string& p, void*)
+	{
+		if (ReadAssetFile(p, *bytes)) return true;
+		if (err) *err += "cannot read '" + p + "'\n";
+		return false;
+	};
+	fs.WriteWholeFile = [](std::string* err, const std::string&, const std::vector<unsigned char>&, void*) { if (err) *err += "writing is not supported\n"; return false; };
+	fs.GetFileSizeInBytes = [](size_t* size, std::string* err, const std::string& p, void*)
+	{
+		std::vector<byte> bytes;
+		if (!ReadAssetFile(p, bytes)) { if (err) *err += "cannot read '" + p + "'\n"; return false; }
+		*size = bytes.size();
+		return true;
+	};
+	fs.user_data = nullptr;
+	loader.SetFsCallbacks(fs);
+
+	loader.SetImageLoader([](tinygltf::Image* image, const int, std::string* err, std::string*, int, int, const unsigned char* bytes, int size, void*)
+	{
+		Image decoded;
+		std::string message;
+		if (!ImageLoader::Decode(bytes, size_t(size), decoded, &message))
+		{
+			if (err) *err += "image '" + image->name + image->uri.substr(0, 64) + "': " + message + "\n";
+			return false;
+		}
+		image->width = int(decoded.Width);
+		image->height = int(decoded.Height);
+		image->component = 4;
+		image->bits = 8;
+		image->pixel_type = TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE;
+		image->image = std::move(decoded.Pixels);
+		return true;
+	}, nullptr);
+
+	tinygltf::Model model;
+	std::string err, warn;
+	const std::string directory = AssetDirectory(path);
+	const bool binary = file.size() >= 4 && std::memcmp(file.data(), "glTF", 4) == 0;
+	const bool ok = binary
+		? loader.LoadBinaryFromMemory(&model, &err, &warn, file.data(), unsigned(file.size()), directory)
+		: loader.LoadASCIIFromString(&model, &err, &warn, reinterpret_cast<const char*>(file.data()), unsigned(file.size()), directory);
+
+	std::string notes = warn;
+	if (!ok)
+	{
+		return fail(err.empty() ? "invalid glTF" : err);
+	}
+
+	// ---- Images ----
+	for (size_t i = 0; i < model.images.size(); ++i)
+	{
+		const tinygltf::Image& source = model.images[i];
+		ModelImage image;
+		if (source.width > 0 && source.height > 0 && source.image.size() == size_t(source.width) * size_t(source.height) * 4)
+		{
+			image.Pixels.Width = uint32(source.width);
+			image.Pixels.Height = uint32(source.height);
+			image.Pixels.Pixels = source.image;
+		}
+		if (!source.uri.empty() && source.uri.rfind("data:", 0) != 0)
+		{
+			image.SourcePath = AssetJoin(directory, UriDecode(source.uri));
+		}
+		out.Images.push_back(std::move(image));
+	}
+
+	// ---- Materials ----
+	for (const tinygltf::Material& source : model.materials)
+	{
+		ModelMaterial material;
+		material.Name = source.name;
+		const auto& factor = source.pbrMetallicRoughness.baseColorFactor;
+		if (factor.size() == 4) material.BaseColor = { float(factor[0]), float(factor[1]), float(factor[2]), float(factor[3]) };
+
+		const int texture = source.pbrMetallicRoughness.baseColorTexture.index;
+		if (texture >= 0 && texture < int(model.textures.size()))
+		{
+			const int image = model.textures[size_t(texture)].source;
+			if (image >= 0 && image < int(out.Images.size()) && out.Images[size_t(image)].Pixels.IsValid())
+			{
+				material.BaseColorImage = image;
+			}
+		}
+		out.Materials.push_back(std::move(material));
+	}
+
+	// ---- Meshes ----
+	for (const tinygltf::Mesh& source : model.meshes)
+	{
+		ModelMesh mesh;
+		mesh.Name = source.name;
+		for (const tinygltf::Primitive& primitive : source.primitives)
+		{
+			ModelPrimitive converted;
+			if (ConvertPrimitive(model, primitive, converted, notes))
+			{
+				if (converted.Material >= int(out.Materials.size())) converted.Material = -1;
+				mesh.Primitives.push_back(std::move(converted));
+			}
+		}
+		out.Meshes.push_back(std::move(mesh));
+	}
+
+	// ---- Nodes of the default scene (parents first) ----
+	std::vector<int> roots;
+	const int sceneIndex = model.defaultScene >= 0 ? model.defaultScene : 0;
+	if (sceneIndex < int(model.scenes.size()))
+	{
+		roots = model.scenes[size_t(sceneIndex)].nodes;
+	}
+	else
+	{
+		// No scene: every node that is nobody's child is a root.
+		std::vector<bool> isChild(model.nodes.size(), false);
+		for (const tinygltf::Node& node : model.nodes)
+			for (int child : node.children) if (child >= 0 && child < int(isChild.size())) isChild[size_t(child)] = true;
+		for (size_t i = 0; i < model.nodes.size(); ++i) if (!isChild[i]) roots.push_back(int(i));
+	}
+
+	std::vector<bool> visited(model.nodes.size(), false);
+	std::function<void(int, int)> visit = [&](int nodeIndex, int parent)
+	{
+		if (nodeIndex < 0 || nodeIndex >= int(model.nodes.size()) || visited[size_t(nodeIndex)]) return;   // also guards cycles
+		visited[size_t(nodeIndex)] = true;
+
+		const tinygltf::Node& source = model.nodes[size_t(nodeIndex)];
+		ModelNode node;
+		node.Name = source.name.empty() ? "Node " + std::to_string(nodeIndex) : source.name;
+		node.Parent = parent;
+		node.Mesh = source.mesh >= 0 && source.mesh < int(out.Meshes.size()) ? source.mesh : -1;
+		ReadNodeTransform(source, node);
+		if (source.skin >= 0) notes += "skin on '" + node.Name + "' ignored\n";
+
+		const int index = int(out.Nodes.size());
+		out.Nodes.push_back(std::move(node));
+		for (int child : source.children) visit(child, index);
+	};
+	for (int root : roots) visit(root, -1);
+
+	if (!model.animations.empty()) notes += std::to_string(model.animations.size()) + " animation(s) ignored\n";
+	if (warnings) *warnings = notes;
+	return true;
+}

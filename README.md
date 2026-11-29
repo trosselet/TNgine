@@ -52,7 +52,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 
 ## Unit tests (development only)
 
-`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, mesh processing. They run without a GPU or a window.
+`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, mesh processing, image decoding and mipmaps, glTF import (text and binary) and asset loading on demand. They run without a GPU or a window.
 
 * **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
 * **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
@@ -169,9 +169,32 @@ renderer.DrawLine(a, b, color);
 
 * `SetLinesOverlay(true)` sends the following lines to an overlay drawn without depth test (gizmos).
 * `DrawEntityShape(scene, entity, color, aspect)` draws an entity by what it is: mesh outline (`MeshUtils::ComputeOutlineEdges`: borders and creases, no face diagonals), camera frustum, light symbol. `DrawMeshOutline`, `DrawCameraFrustum`, `DrawDirectionalLight` and `DrawCircle` are available on their own.
-**Transform gizmo.** `TransformGizmo` moves (world axes), rotates (rings) or scales (local axes) an entity with the mouse. Handles keep a constant size on screen, snapping is optional, and parented entities get local values back.```cppbool used = gizmo.Update(scene, selected, mouseRay, cameraPosition, mouseHeld);   // true: the gizmo owns the clickgizmo.Draw(renderer, scene, selected, cameraPosition);```
 * Meshes keep their local bounds (`Mesh::GetBoundsMin / GetBoundsMax`).
 * Debug lines are depth tested and alpha blended. They need no vertex buffer: the vertices sit in a bindless buffer read with `gl_VertexIndex` (`Shaders/Engine/lines.*`, hot reloadable).
+
+**Transform gizmo.** `TransformGizmo` moves (world axes), rotates (rings) or scales (local axes) an entity with the mouse. Handles keep a constant size on screen, snapping is optional, and parented entities get local values back.
+
+```cpp
+bool used = gizmo.Update(scene, selected, mouseRay, cameraPosition, mouseHeld);   // true: the gizmo owns the click
+gizmo.Draw(renderer, scene, selected, cameraPosition);
+```
+
+**Assets: textures and glTF models.** `AssetManager` (`Render/Assets`) owns the mesh and texture libraries and fills them from files:
+
+```cpp
+AssetManager assets(&device);                                    // nullptr: CPU only (tools, tests)
+assets.GetMeshes().RegisterPrimitives(device);                   // "cube", "sphere", "plane"
+Ref<RHITexture> bricks = assets.LoadTexture("Textures://bricks.png");
+Ref<Model> table = assets.LoadModel("Models://Table/table.gltf"); // .gltf or .glb
+Entity root = InstantiateModel(scene, *table);                   // Scene/ModelInstance.h
+
+SceneSerializerContext context{ &assets.GetMeshes(), &assets.GetTextures() };
+```
+
+* **Names, not pointers.** Assets are referred to by name in scene files: a texture by its path, a model mesh as `<model>#<mesh>.<primitive>`, an embedded image as `<model>#image<i>`. Asking a library for a name that is not loaded loads it, so a scene that uses a model loads the model by itself.
+* **Textures.** PNG, JPEG, TGA, BMP, PSD, GIF and HDR, decoded by stb_image (`ImageLoader`). Colour textures are sRGB, and the full mip chain is generated on the CPU, averaged in linear light.
+* **glTF 2.0** (`GltfImporter`, tinygltf): node hierarchy and transforms, triangle meshes (positions, normals, UVs, any index type; missing normals are computed) and the base colour factor and texture. Buffers and images are read through the VFS, so `Models://` paths work for them too. Skins, morph targets, animations and the other material channels are not imported yet.
+* **Instances are plain entities.** One entity per node, with a `MeshRenderer` for its mesh (one child entity per primitive when a mesh has several materials). Edit, duplicate, save and undo them like any other entity.
 
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
@@ -324,6 +347,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
+* a textured table imported from glTF (`Content/Assets/Models/Table`), an Import field for any `.gltf` / `.glb`, and a texture picker in the inspector (any loaded texture, or load one by path);
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
@@ -337,9 +361,11 @@ Application* TNgine::CreateApplication(int argc, char** argv)
                            ├──► Scripting ─ ScriptEngine: loads / rebuilds / hot reloads C++ script modules
                            │    ScriptAPI ─ Script base class + IScriptHost (header only, for modules)
                            │
-                           ├──► Scene ─── Scene / Entity / components (EnTT), SceneRenderer
+                           ├──► Scene ─── Scene / Entity / components (EnTT), SceneRenderer, serializer,
+                           │              undo history, picking, gizmo, model instances
                            │
-                           ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload), Mesh
+                           ├──► Render ── ShaderCompiler (glslc), ShaderLibrary (hot reload), Mesh,
+                           │              AssetManager: textures (stb_image, mipmaps), glTF models
                            │
                            ├──► RHI ───── abstract device / buffers / textures / shaders /
                            │      ▲       pipelines / command lists + backend registry
@@ -374,8 +400,8 @@ Application* TNgine::CreateApplication(int argc, char** argv)
   * keyboard/gamepad navigation
   * resizable windows and docking
   * UI loaded from files and a visual editor
-* Bindless storage/uniform buffers, texture loading from files (mipmaps, BCn)
+* Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
-* Asset pipeline (glTF meshes, textures from files)
+* glTF: PBR materials (normal, metallic / roughness), skinning and animations
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

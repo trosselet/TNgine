@@ -163,6 +163,15 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 						CLOG_WARN("[Scene] '{}': unknown mesh '{}'", e.GetName(), mesh);
 					}
 				}
+				const std::string texture = j.value("texture", std::string());
+				if (!texture.empty())
+				{
+					m.Texture = context.Textures ? context.Textures->Get(texture) : nullptr;
+					if (!m.Texture && context.Textures)
+					{
+						CLOG_WARN("[Scene] '{}': unknown texture '{}'", e.GetName(), texture);
+					}
+				}
 			} });
 
 		add({ "DirectionalLight",
@@ -262,6 +271,11 @@ void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSe
 			const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
 			if (!name.empty()) data["mesh"] = name;
 			else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
+
+			const auto& texture = entity.GetComponent<MeshRendererComponent>().Texture;
+			const std::string textureName = (texture && context.Textures) ? context.Textures->FindName(texture) : std::string();
+			if (!textureName.empty()) data["texture"] = textureName;
+			else if (texture) CLOG_WARN("[Scene] '{}': texture not in the library, it will not be saved", entity.GetName());
 		}
 
 		components[handler.Name] = std::move(data);
