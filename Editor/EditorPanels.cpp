@@ -531,7 +531,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 
 			// Each slot takes a texture dragged from the content browser.
 			const std::string dropId = std::string("##slotdrop_") + slot.Key;
-			const bool dropHover = ui.IsDropHovered(dropId, "asset") && AssetManager::IsImageFile(ui.GetDragPayload()->Data);
+			const bool dropHover = ui.IsDropHovered(dropId, "asset") && AssetManager::IsImageFile(ui.GetDragPayload()->Data.substr(0, ui.GetDragPayload()->Data.find('\n')));
 			UI::BoxStyle dropBox;
 			dropBox.Width = UI::Size::Grow();
 			dropBox.Radius = ui.GetTheme().WidgetRadius;
@@ -546,7 +546,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.EndBox();
 
 			UI::DragPayload dropped;
-			if (ui.AcceptDrop(dropId, "asset", &dropped) && AssetManager::IsImageFile(dropped.Data))
+			if (ui.AcceptDrop(dropId, "asset", &dropped) && AssetManager::IsImageFile(dropped.Data = dropped.Data.substr(0, dropped.Data.find('\n'))))
 			{
 				if (Ref<RHITexture> texture = m_Assets->LoadTexture(slot.SRGB ? dropped.Data : AssetManager::LinearName(dropped.Data)))
 				{
@@ -937,7 +937,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 	ui.PushID("multi");
 
 	ui.LabelColored(std::to_string(selection.size()) + " entities selected", t.Accent);
-	ui.LabelDim("Shared components; a dash means the values differ. An edit applies to all.");
+	ui.TextWrapped("Shared components; a dash means the values differ. An edit applies to all.");
 
 	// Name: a dash (placeholder) when they differ; typing renames them all.
 	{
@@ -1079,7 +1079,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 	if (partial > 0)
 	{
 		ui.Separator();
-		ui.LabelDim(std::to_string(partial) + " component type(s) only on some of them: select fewer to edit those");
+		ui.TextWrapped(std::to_string(partial) + " component type(s) only on some of them: select fewer to edit those.");
 	}
 	ui.PopID();
 }

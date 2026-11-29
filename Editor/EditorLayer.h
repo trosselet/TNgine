@@ -187,6 +187,10 @@ namespace TNgine
 		bool DeleteAsset(const std::string& path);
 		void DrawAssetTile(UI::Context& ui, const std::string& path);
 		void DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label);
+		bool IsAssetSelected(const std::string& path) const;
+		void ClickSelectAsset(const std::string& path, bool ctrl, bool shift);
+		std::vector<std::string> SelectedAssets() const;   // primary first
+		std::string DragData(const std::string& path) const;   // the dragged tile, or the whole selection
 		void DrawBreadcrumbs(UI::Context& ui);
 		void DrawToasts(UI::Context& ui);
 		void DrawHistoryMenu(UI::Context& ui);
@@ -296,7 +300,8 @@ namespace TNgine
 		bool m_BrowserValid = false;
 		int m_BrowserFilter = 0;                  // all, scenes, prefabs, models, textures
 		std::string m_BrowserSearch;
-		std::string m_BrowserSelected;
+		std::string m_BrowserSelected;            // primary file (asset inspector, keys)
+		std::vector<std::string> m_BrowserSelection;   // every selected file / folder (Ctrl / Shift click)
 		float m_LastTileClick = -10.0f;
 
 		// Hierarchy

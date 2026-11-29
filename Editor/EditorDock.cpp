@@ -571,7 +571,8 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	const std::string id = "##folder_" + path;
 	const bool dropHover = ui.IsDropHovered(id, "asset") || ui.IsDropHovered(id, "entity");
 
-	ui.BeginButtonBox(id, TileStyle(ui, id, m_BrowserSelected == path, dropHover));
+	m_VisibleTiles.push_back(path);
+	ui.BeginButtonBox(id, TileStyle(ui, id, IsAssetSelected(path), dropHover));
 
 	UI::BoxStyle icon;
 	icon.Width = UI::Size::Fixed(kThumbnailSize);
@@ -629,10 +630,18 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	ui.Text("Folder", 11.0f, folderColor);
 	ui.EndBox();
 	ui.SetTooltip(path + "\nDouble-click to open, drop files here to move them");
-	if (ui.IsLastItemHovered() && Input::IsMouseButtonDown(MouseButton::Left))
+	if (ui.IsLastItemHovered() && Input::IsMouseButtonDown(MouseButton::Left) && !path.ends_with("://"))
 	{
-		m_BrowserSelected = path;
+		const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+		if (ctrl || shift || !IsAssetSelected(path)) ClickSelectAsset(path, ctrl, shift);   // keeps a group to drag it
 		m_FocusPanel = Panel::Browser;
+	}
+	if (!path.ends_with("://"))
+	{
+		const std::string data = DragData(path);
+		const size_t count = static_cast<size_t>(std::count(data.begin(), data.end(), '\n')) + 1;
+		ui.BeginDragSource("asset", data, count > 1 ? std::to_string(count) + " items" : label);
 	}
 
 	// Top-level content folders are mount points: they are not renamed or deleted.
@@ -653,7 +662,16 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	UI::DragPayload drop;
 	if (ui.AcceptDrop(id, "asset", &drop))
 	{
-		MoveAsset(drop.Data, path);
+		size_t start = 0;
+		while (start <= drop.Data.size())
+		{
+			size_t end = drop.Data.find('\n', start);
+			if (end == std::string::npos) end = drop.Data.size();
+			const std::string item = drop.Data.substr(start, end - start);
+			if (!item.empty() && item != path) MoveAsset(item, path);
+			start = end + 1;
+		}
+		m_BrowserSelection.clear();
 	}
 	else if (ui.AcceptDrop(id, "entity", &drop))
 	{
@@ -665,7 +683,7 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 {
 	const UI::Theme& t = ui.GetTheme();
 	const AssetType type = TypeOf(path);
-	const bool selected = path == m_BrowserSelected;
+	const bool selected = IsAssetSelected(path);
 
 	m_VisibleTiles.push_back(path);
 	const std::string id = "##tile_" + path;
@@ -728,19 +746,25 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 		m_BrowserSelected = path;
 		ui.OpenPopup("##asset_menu");
 	}
-	ui.BeginDragSource("asset", path, Stem(path));
+	{
+		const std::string data = DragData(path);
+		const size_t count = static_cast<size_t>(std::count(data.begin(), data.end(), '\n')) + 1;
+		ui.BeginDragSource("asset", data, count > 1 ? std::to_string(count) + " files" : Stem(path));
+	}
 
 	if (in.Clicked)
 	{
+		const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
 		// Double-click: open / place / apply.
 		const float now = m_EditorTime;
-		if (m_BrowserSelected == path && now - m_LastTileClick < 0.4f)
+		if (!ctrl && !shift && m_BrowserSelected == path && now - m_LastTileClick < 0.4f)
 		{
 			ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
 		}
-		m_BrowserSelected = path;
+		ClickSelectAsset(path, ctrl, shift);
 		m_LastTileClick = now;
-		m_InspectAsset = true;   // the inspector shows this file
+		m_InspectAsset = true;   // the inspector shows this file (or the selection)
 		m_FocusPanel = Panel::Browser;
 	}
 }
@@ -814,8 +838,41 @@ void EditorLayer::ActivateAsset(const std::string& path, const glm::vec3& positi
 	}
 }
 
-void EditorLayer::DropAssetInViewport(const std::string& path)
+void EditorLayer::DropAssetInViewport(const std::string& data)
 {
+	// Several files: each one placed a little further along X.
+	if (data.find('\n') != std::string::npos)
+	{
+		std::vector<std::string> paths;
+		size_t start = 0;
+		while (start <= data.size())
+		{
+			size_t end = data.find('\n', start);
+			if (end == std::string::npos) end = data.size();
+			if (end > start) paths.push_back(data.substr(start, end - start));
+			start = end + 1;
+		}
+		std::vector<uint64> placed;
+		for (size_t i = 0; i < paths.size(); ++i)
+		{
+			const std::string type = TypeOf(paths[i]).Name;
+			if (type != "Model" && type != "Prefab") continue;
+			DropAssetInViewport(paths[i]);
+			if (m_Selected)
+			{
+				m_Selected.GetTransform().Position.x += 1.5f * static_cast<float>(placed.size());
+				placed.push_back(m_Selected.GetUUID());
+			}
+		}
+		if (!placed.empty())
+		{
+			m_SelectionSet = placed;
+			m_SelectionPrimary = m_Selected;
+			m_SceneStatus = "Placed " + std::to_string(placed.size()) + " assets";
+		}
+		return;
+	}
+	const std::string& path = data;
 	// Where the mouse points: on an object, else on the ground plane (y = 0), else the camera target.
 	glm::vec3 position = IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target;
 	Entity target;
@@ -995,11 +1052,20 @@ void EditorLayer::DrawAssetMenu(UI::Context& ui)
 		m_AssetRenameBuffer = Stem(path);
 		m_AssetRenameFocusPending = true;
 	}
-	if (!m_ContextIsFolder && ui.MenuItem("Duplicate")) DuplicateAsset(path);
-	const bool confirming = m_PendingAssetDelete == path;
-	if (ui.MenuItem(confirming ? "Click again to delete###delete" : "Delete (to the recycle bin)###delete"))
+	const std::vector<std::string> group = IsAssetSelected(path) ? SelectedAssets() : std::vector<std::string>{ path };
+	const std::string many = group.size() > 1 ? " " + std::to_string(group.size()) + " items" : "";
+	if (!m_ContextIsFolder && ui.MenuItem("Duplicate" + many + "###duplicate"))
 	{
-		if (confirming) DeleteAsset(path);
+		for (const std::string& item : group) if (TypeOf(item).Name != std::string("File")) DuplicateAsset(item);
+	}
+	const bool confirming = m_PendingAssetDelete == path;
+	if (ui.MenuItem(confirming ? "Click again to delete" + many + "###delete" : "Delete" + many + " (to the recycle bin)###delete"))
+	{
+		if (confirming)
+		{
+			for (const std::string& item : group) DeleteAsset(item);
+			m_BrowserSelection.clear();
+		}
 		else
 		{
 			m_PendingAssetDelete = path;
@@ -1214,6 +1280,40 @@ void EditorLayer::DrawAssetInspector(UI::Context& ui, const std::string& path)
 	const UI::Theme& t = ui.GetTheme();
 	const AssetType type = TypeOf(path);
 
+	if (m_BrowserSelection.size() > 1)
+	{
+		// Several files: what they are, and the actions that make sense for a group.
+		const std::vector<std::string> group = SelectedAssets();
+		ui.LabelColored(std::to_string(group.size()) + " items selected", t.Accent);
+		std::map<std::string, int> counts;
+		uintmax_t bytes = 0;
+		for (const std::string& item : group)
+		{
+			++counts[TypeOf(item).Name];
+			std::error_code ec;
+			const std::filesystem::path disk = DiskPathOf(item);
+			if (!disk.empty() && std::filesystem::is_regular_file(disk, ec)) bytes += std::filesystem::file_size(disk, ec);
+		}
+		std::string summary;
+		for (const auto& [name, count] : counts) summary += (summary.empty() ? "" : ", ") + std::to_string(count) + " " + (name == "File" ? std::string("folder") : name) + (count > 1 ? "s" : "");
+		ui.TextWrapped(summary);
+		char size[48];
+		std::snprintf(size, sizeof(size), "Total size: %.1f KB", double(bytes) / 1024.0);
+		ui.LabelDim(size);
+		ui.Separator();
+		for (size_t i = 0; i < group.size() && i < 12; ++i) ui.LabelDim(FileName(group[i]));
+		if (group.size() > 12) ui.LabelDim("... and " + std::to_string(group.size() - 12) + " more");
+		ui.Separator();
+		if (ui.Button("Place all in the scene", { .Width = UI::Size::Grow(), .Primary = true }))
+		{
+			std::string data;
+			for (const std::string& item : group) data += (data.empty() ? "" : "\n") + item;
+			DropAssetInViewport(data);
+		}
+		ui.LabelDim("Drag them onto a folder to move them, Delete twice to remove them");
+		return;
+	}
+
 	ui.Text(Stem(path), t.HeadingSize, t.Text);
 	ui.Text(type.Name, 13.0f, type.Color);
 
@@ -1324,6 +1424,7 @@ void EditorLayer::HandleNavigationKeys()
 		if (next != index && next >= 0 && next < static_cast<int>(m_VisibleTiles.size()))
 		{
 			m_BrowserSelected = m_VisibleTiles[static_cast<size_t>(next)];
+			m_BrowserSelection = { m_BrowserSelected };
 			m_InspectAsset = true;
 		}
 		if (!m_BrowserSelected.empty() && Input::IsKeyDown(Key::Enter))
@@ -1338,11 +1439,16 @@ void EditorLayer::HandleNavigationKeys()
 		}
 		if (!m_BrowserSelected.empty() && Input::IsKeyDown(Key::Delete))
 		{
-			if (m_PendingAssetDelete == m_BrowserSelected) DeleteAsset(m_BrowserSelected);
+			const std::vector<std::string> group = SelectedAssets();
+			if (m_PendingAssetDelete == m_BrowserSelected)
+			{
+				for (const std::string& item : group) DeleteAsset(item);
+				m_BrowserSelection.clear();
+			}
 			else
 			{
 				m_PendingAssetDelete = m_BrowserSelected;
-				m_SceneStatus = "Press Delete again to move " + FileName(m_BrowserSelected) + " to the recycle bin";
+				m_SceneStatus = "Press Delete again to move " + (group.size() > 1 ? std::to_string(group.size()) + " items" : FileName(m_BrowserSelected)) + " to the recycle bin";
 			}
 		}
 		return;
@@ -1480,4 +1586,66 @@ void EditorLayer::DrawHistoryMenu(UI::Context& ui)
 
 	for (; jump > 0; --jump) Redo();
 	for (; jump < 0; ++jump) Undo();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Content browser multi-selection
+// ------------------------------------------------------------------------------------------------
+
+bool EditorLayer::IsAssetSelected(const std::string& path) const
+{
+	return path == m_BrowserSelected || std::find(m_BrowserSelection.begin(), m_BrowserSelection.end(), path) != m_BrowserSelection.end();
+}
+
+std::vector<std::string> EditorLayer::SelectedAssets() const
+{
+	std::vector<std::string> group;
+	if (!m_BrowserSelected.empty()) group.push_back(m_BrowserSelected);
+	for (const std::string& item : m_BrowserSelection) if (item != m_BrowserSelected) group.push_back(item);
+	return group;
+}
+
+void EditorLayer::ClickSelectAsset(const std::string& path, bool ctrl, bool shift)
+{
+	if (ctrl)
+	{
+		auto it = std::find(m_BrowserSelection.begin(), m_BrowserSelection.end(), path);
+		if (it != m_BrowserSelection.end() || path == m_BrowserSelected)
+		{
+			if (it != m_BrowserSelection.end()) m_BrowserSelection.erase(it);
+			if (m_BrowserSelected == path) m_BrowserSelected = m_BrowserSelection.empty() ? std::string() : m_BrowserSelection.back();
+		}
+		else
+		{
+			if (!m_BrowserSelected.empty() && std::find(m_BrowserSelection.begin(), m_BrowserSelection.end(), m_BrowserSelected) == m_BrowserSelection.end())
+				m_BrowserSelection.push_back(m_BrowserSelected);
+			m_BrowserSelection.push_back(path);
+			m_BrowserSelected = path;
+		}
+		return;
+	}
+	if (shift && !m_BrowserSelected.empty())
+	{
+		// A range in the order the tiles are shown.
+		auto a = std::find(m_VisibleTiles.begin(), m_VisibleTiles.end(), m_BrowserSelected);
+		auto b = std::find(m_VisibleTiles.begin(), m_VisibleTiles.end(), path);
+		if (a != m_VisibleTiles.end() && b != m_VisibleTiles.end())
+		{
+			if (a > b) std::swap(a, b);
+			m_BrowserSelection.assign(a, b + 1);
+			m_BrowserSelected = path;
+			return;
+		}
+	}
+	m_BrowserSelection = { path };
+	m_BrowserSelected = path;
+}
+
+std::string EditorLayer::DragData(const std::string& path) const
+{
+	// Dragging a selected tile drags the whole selection; any other tile drags itself.
+	if (!IsAssetSelected(path) || m_BrowserSelection.size() < 2) return path;
+	std::string data = path;
+	for (const std::string& item : SelectedAssets()) if (item != path) data += "\n" + item;
+	return data;
 }

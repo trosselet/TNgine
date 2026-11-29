@@ -148,7 +148,13 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!typing && ctrl && Input::IsLetterDown('d')) DuplicateSelected();
 	if (!typing && ctrl && Input::IsLetterDown('c')) CopySelected();
 	if (!typing && ctrl && Input::IsLetterDown('v')) PasteEntities();
-	if (!typing && ctrl && !gameKeys && Input::IsLetterDown('a') && m_FocusPanel != Panel::Browser && !m_VisibleEntities.empty())
+	if (!typing && ctrl && !gameKeys && Input::IsLetterDown('a') && m_FocusPanel == Panel::Browser && !m_VisibleTiles.empty())
+	{
+		m_BrowserSelection = m_VisibleTiles;
+		m_BrowserSelected = m_VisibleTiles.front();
+		m_InspectAsset = true;
+	}
+	else if (!typing && ctrl && !gameKeys && Input::IsLetterDown('a') && m_FocusPanel != Panel::Browser && !m_VisibleEntities.empty())
 	{
 		// Select all (the entities the hierarchy shows).
 		m_SelectionSet = m_VisibleEntities;
