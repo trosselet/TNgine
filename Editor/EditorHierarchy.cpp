@@ -7,6 +7,7 @@
 #include <cctype>
 
 #include <Engine/TNgine.h>
+#include <Scene/ModelInstance.h>
 
 using namespace TNgine;
 
@@ -101,7 +102,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 
 	// The row is a drop target: an entity dropped on it becomes its child.
 	const UI::DragPayload* drag = ui.GetDragPayload();
-	const bool dropHover = ui.IsDropHovered("##row", "entity") && drag && drag->Data != std::to_string(uuid);
+	const bool dropHover = (ui.IsDropHovered("##row", "entity") && drag && drag->Data != std::to_string(uuid)) || ui.IsDropHovered("##row", "asset");
 	UI::BoxStyle row;
 	row.Dir = UI::Direction::Row;
 	row.Width = UI::Size::Grow();
@@ -181,7 +182,12 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	ui.EndBox();
 
 	UI::DragPayload dropped;
-	if (ui.AcceptDrop("##row", "entity", &dropped))
+	if (ui.AcceptDrop("##row", "asset", &dropped))
+	{
+		PlaceAssetsIn(dropped.Data, entity);   // models / prefabs become its children
+		m_CollapsedEntities.erase(uuid);
+	}
+	else if (ui.AcceptDrop("##row", "entity", &dropped))
 	{
 		Entity child = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10));
 		if (child && !IsSelfOrDescendant(entity, child))
@@ -210,9 +216,13 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 
 void EditorLayer::HandleHierarchyBackground(UI::Context& ui, std::string_view boxId)
 {
-	// Dropped on the empty part of the panel: back to the scene root.
+	// Dropped on the empty part of the panel: back to the scene root; assets are placed there.
 	UI::DragPayload dropped;
-	if (ui.AcceptDrop(boxId, "entity", &dropped))
+	if (ui.AcceptDrop(boxId, "asset", &dropped))
+	{
+		PlaceAssetsIn(dropped.Data, {});
+	}
+	else if (ui.AcceptDrop(boxId, "entity", &dropped))
 	{
 		if (Entity child = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10)))
 		{
@@ -392,4 +402,49 @@ void EditorLayer::PasteEntities()
 	{
 		m_EntityClipboard.clear();
 	}
+}
+
+void EditorLayer::PlaceAssetsIn(const std::string& paths, Entity parent)
+{
+	std::vector<uint64> placed;
+	Entity first;
+	size_t start = 0;
+	while (start <= paths.size())
+	{
+		size_t end = paths.find('\n', start);
+		if (end == std::string::npos) end = paths.size();
+		const std::string path = paths.substr(start, end - start);
+		start = end + 1;
+		if (path.empty()) continue;
+
+		// Side by side when several are dropped together.
+		const glm::vec3 offset(1.5f * static_cast<float>(placed.size()), 0.0f, 0.0f);
+		const glm::vec3 position = (parent ? glm::vec3(0.0f) : (IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target)) + offset;
+		Entity root;
+		if (AssetManager::IsModelFile(path))
+		{
+			if (Ref<Model> model = m_Assets->LoadModel(path))
+			{
+				root = InstantiateModel(m_Scene, *model, parent);
+				root.GetTransform().Position = position;
+			}
+		}
+		else if (path.size() > 8 && path.compare(path.size() - 8, 8, ".tprefab") == 0)
+		{
+			root = m_Prefabs.Instantiate(m_Scene, path, position, parent);
+		}
+		if (root)
+		{
+			placed.push_back(root.GetUUID());
+			if (!first) first = root;
+		}
+	}
+	if (!first)
+	{
+		m_SceneStatus = "Only models and prefabs go into the hierarchy";
+		return;
+	}
+	m_Selected = m_SelectionPrimary = first;
+	m_SelectionSet = placed;
+	m_SceneStatus = parent ? "Placed under " + parent.GetName() : "Placed in the scene";
 }

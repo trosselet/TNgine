@@ -829,6 +829,13 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		ui.SetTheme(m_LightTheme ? UI::Theme::Light() : UI::Theme::Dark());
 	}
 	ui.EndRow();
+	ui.Separator();
+	ui.Label("Editor preferences");
+	ui.DragFloat("Snap: move (m)", m_SnapMove, 0.01f, 0.01f, 100.0f, "%.2f");
+	ui.DragFloat("Snap: rotate (deg)", m_SnapRotate, 0.5f, 0.5f, 90.0f, "%.1f");
+	ui.DragFloat("Grid spacing (m)", m_GridStep, 0.05f, 0.05f, 100.0f, "%.2f");
+	ui.DragFloat("Grid extent (m)", m_GridExtent, 0.5f, 1.0f, 1000.0f, "%.0f");
+	if (ui.DragFloat("Fly speed (m/s)", m_DefaultFlySpeed, 0.1f, 0.5f, 200.0f, "%.1f")) m_EditorCamera.FlySpeed = m_DefaultFlySpeed;
 	if (ui.Button("Reset window layout", { .Width = UI::Size::Grow() }))
 	{
 		ui.ResetLayout();   // drag the corner grip to resize, double-click it for the default size

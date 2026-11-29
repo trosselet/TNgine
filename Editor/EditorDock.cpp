@@ -1008,7 +1008,11 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 	}
 	ui.Spacer(UI::Size::Fixed(6.0f), UI::Size::Fixed(1.0f));
 	if (ui.Button("Snap", { .Primary = m_SnapAlways, .Height = 26.0f })) m_SnapAlways = !m_SnapAlways;
-	ui.SetTooltip("Snap moves to 0.5 m and rotations to 15 degrees (Ctrl inverts it)");
+	{
+		char tip[96];
+		std::snprintf(tip, sizeof(tip), "Snap moves to %.2f m and rotations to %.0f degrees (Ctrl inverts it; steps in Settings)", m_SnapMove, m_SnapRotate);
+		ui.SetTooltip(tip);
+	}
 	if (ui.Button("Grid", { .Primary = m_ShowGrid, .Height = 26.0f })) m_ShowGrid = !m_ShowGrid;
 	ui.SetTooltip("Show the ground grid");
 	if (ui.Button("Focus (F)", { .Height = 26.0f })) FocusSelected();

@@ -116,6 +116,9 @@ namespace TNgine
 		Entity CreateMeshEntity(const std::string& name, const std::string& mesh, const glm::vec3& position, const glm::vec4& color, Entity parent = {});
 		Entity ImportModel(const std::string& path, const glm::vec3& position);   // glTF; invalid entity on failure
 		Entity InstantiatePrefab(const std::string& path, const glm::vec3& position, Entity parent = {});
+		// Models and prefabs from the content browser dropped on the hierarchy: under `parent`
+		// (at its origin), or at the scene root at the camera target. Several paths: one per line.
+		void PlaceAssetsIn(const std::string& paths, Entity parent);
 		bool SavePrefab(Entity root, const std::string& path);                    // "Prefabs://Name.tprefab"
 		// "Empty", "Cube", "Sphere", "Plane", "Directional Light", "Point Light", "Spot Light", "Camera".
 		Entity CreatePrimitive(const std::string& kind, Entity parent = {});
@@ -336,6 +339,13 @@ namespace TNgine
 
 		// Viewport and bottom panel
 		bool m_SnapAlways = false;                // snap without holding Ctrl
+
+		// Editor preferences (Settings window, kept in the layout file)
+		float m_SnapMove = 0.5f;                  // metres
+		float m_SnapRotate = 15.0f;               // degrees
+		float m_GridStep = 1.0f;                  // metres between grid lines
+		float m_GridExtent = 20.0f;               // half size of the grid
+		float m_DefaultFlySpeed = 6.0f;           // fly speed at start
 		bool m_ShowGrid = true;
 		int m_BottomTab = 0;                      // content, console
 		bool m_ConsoleShow[3] = { true, true, true };   // info, warnings, errors

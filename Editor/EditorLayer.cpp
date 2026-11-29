@@ -88,6 +88,16 @@ void EditorLayer::OnAttach()
 			std::istringstream lines(text.str());
 			while (std::getline(lines, line))
 			{
+				float move = 0.0f, rotate = 0.0f, step = 0.0f, extent = 0.0f, fly = 0.0f;
+				if (std::sscanf(line.c_str(), "#prefs %f %f %f %f %f", &move, &rotate, &step, &extent, &fly) == 5)
+				{
+					m_SnapMove = std::clamp(move, 0.01f, 100.0f);
+					m_SnapRotate = std::clamp(rotate, 0.5f, 90.0f);
+					m_GridStep = std::clamp(step, 0.05f, 100.0f);
+					m_GridExtent = std::clamp(extent, 1.0f, 1000.0f);
+					m_DefaultFlySpeed = std::clamp(fly, 0.5f, 200.0f);
+					m_EditorCamera.FlySpeed = m_DefaultFlySpeed;
+				}
 				float l = 0.0f, r = 0.0f, b = 0.0f;
 				if (std::sscanf(line.c_str(), "#dock %f %f %f", &l, &r, &b) == 3)
 				{
@@ -111,7 +121,11 @@ void EditorLayer::OnDetach()
 	if (UI::Context* ui = Application::Get().GetUI())
 	{
 		std::ofstream file(GetLayoutFile());
-		if (file) file << ui->SaveLayout() << "#dock " << m_LeftWidth << ' ' << m_RightWidth << ' ' << m_BottomHeight << '\n';
+		if (file)
+		{
+			file << ui->SaveLayout() << "#dock " << m_LeftWidth << ' ' << m_RightWidth << ' ' << m_BottomHeight << '\n';
+			file << "#prefs " << m_SnapMove << ' ' << m_SnapRotate << ' ' << m_GridStep << ' ' << m_GridExtent << ' ' << m_DefaultFlySpeed << '\n';
+		}
 	}
 
 	Application::Get().GetShaderLibrary().RemoveReloadListener(m_ReloadListener);
@@ -198,8 +212,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 		// Ctrl while dragging: snap (0.5 m, 15 degrees).
 		const bool snap = ctrl != m_SnapAlways;   // Ctrl inverts the toolbar's snap setting
-		m_Gizmo.SnapTranslate = snap ? 0.5f : 0.0f;
-		m_Gizmo.SnapRotate = snap ? glm::radians(15.0f) : 0.0f;
+		m_Gizmo.SnapTranslate = snap ? m_SnapMove : 0.0f;
+		m_Gizmo.SnapRotate = snap ? glm::radians(m_SnapRotate) : 0.0f;
 
 		// A drag keeps going over UI windows; a new one only starts in the 3D view.
 		const bool held = Input::IsMouseButtonPressed(MouseButton::Left) && (m_Gizmo.IsDragging() || !app.IsUIUsingMouse());
@@ -744,7 +758,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		if (m_ShowGrid)
 		{
 			const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
-			m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+			m_Renderer->DrawGrid(center, m_GridExtent, m_GridStep, { 0.85f, 0.88f, 0.95f, 0.35f });
 		}
 
 		// Invisible objects (cameras, lights) get a dimmed symbol so they can be seen and clicked.
