@@ -149,4 +149,35 @@ TEST_SUITE("Shadows")
 					CHECK(std::isfinite(m[c][r]));
 		}
 	}
+
+	TEST_CASE("Cascades: orthographic cameras (editor top / front / side views)")
+	{
+		// Looking straight down at the origin from 10 m, a 20 x 11.25 m view, depth -500..500.
+		const glm::mat4 view = glm::lookAt(glm::vec3(0, 10, 0), glm::vec3(0, 0, 0), glm::vec3(0, 0, -1));
+		const glm::mat4 projection = glm::ortho(-10.0f, 10.0f, -5.625f, 5.625f, -500.0f, 500.0f);
+		ShadowCascadeSettings settings;
+		settings.Distance = 40.0f;
+		const ShadowCascades cascades = ComputeShadowCascades(view, projection, kLight, settings);
+
+		REQUIRE(cascades.Count == 4);
+		CHECK(Near(cascades.SplitFar[3], 40.0f));
+		for (uint32 i = 1; i < cascades.Count; ++i)
+		{
+			CHECK(cascades.SplitFar[i] > cascades.SplitFar[i - 1]);
+			CHECK(std::abs(cascades.SplitFar[i] - cascades.SplitFar[i - 1] - (cascades.SplitFar[1] - cascades.SplitFar[0])) < 0.1f);   // even slices
+		}
+
+		// The ground under the view (10 m below the eye, any point of the view rectangle) lands in
+		// the cascade covering depth 10.
+		uint32 i = 0;
+		while (i + 1 < cascades.Count && 10.0f > cascades.SplitFar[i]) ++i;
+		for (const glm::vec3 point : { glm::vec3(0, 0, 0), glm::vec3(9.5f, 0, 5.0f), glm::vec3(-9.5f, 0, -5.0f) })
+		{
+			const glm::vec4 clip = cascades.ViewProjection[i] * glm::vec4(point, 1.0f);
+			CHECK(std::abs(clip.x) <= 1.0f);
+			CHECK(std::abs(clip.y) <= 1.0f);
+			CHECK(clip.z >= 0.0f);
+			CHECK(clip.z <= 1.0f);
+		}
+	}
 }

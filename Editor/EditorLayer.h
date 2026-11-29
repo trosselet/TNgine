@@ -124,6 +124,7 @@ namespace TNgine
 		Entity CreatePrimitive(const std::string& kind, Entity parent = {});
 		void FocusSelected();     // F: the editor camera frames the selection
 		void FrameAll();          // Shift+F: frames every active mesh (big flat grounds left out)
+		void DropToFloor();       // End: the selection falls onto what is below it (or y = 0)
 		void CopySelected();      // Ctrl+C (with its children)
 		void PasteEntities();     // Ctrl+V
 		PrefabLibrary& GetPrefabs() { return m_Prefabs; }

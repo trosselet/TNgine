@@ -483,3 +483,48 @@ void EditorLayer::FrameAll()
 	if (!any) return;
 	m_EditorCamera.Focus((lo + hi) * 0.5f, std::max(glm::length(hi - lo) * 0.5f, 0.5f));
 }
+
+void EditorLayer::DropToFloor()
+{
+	// Unreal's End key: each selected entity (not the children of another selected one) moves
+	// down until its lowest point touches what is under it, or the ground plane y = 0.
+	int dropped = 0;
+	for (Entity entity : GetSelection())
+	{
+		bool parentSelected = false;
+		for (Entity p = entity.GetParent(); p; p = p.GetParent()) parentSelected |= IsSelected(p);
+		if (parentSelected) continue;
+
+		// Lowest point and centre of the entity in the world.
+		const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+		glm::vec3 lo = glm::vec3(world[3]), hi = lo;
+		if (auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+		{
+			const glm::vec3 a = renderer->MeshAsset->GetBoundsMin(), b = renderer->MeshAsset->GetBoundsMax();
+			lo = glm::vec3(std::numeric_limits<float>::max());
+			hi = glm::vec3(std::numeric_limits<float>::lowest());
+			for (int c = 0; c < 8; ++c)
+			{
+				const glm::vec3 p = glm::vec3(world * glm::vec4((c & 1) ? b.x : a.x, (c & 2) ? b.y : a.y, (c & 4) ? b.z : a.z, 1.0f));
+				lo = glm::min(lo, p);
+				hi = glm::max(hi, p);
+			}
+		}
+
+		// A ray straight down from just under it (so it does not hit itself).
+		const glm::vec3 start((lo.x + hi.x) * 0.5f, lo.y - 1e-3f, (lo.z + hi.z) * 0.5f);
+		float floor = 0.0f;
+		const PickResult hit = PickEntity(m_Scene, { start, { 0.0f, -1.0f, 0.0f } });
+		if (hit.Hit) floor = hit.Point.y;
+		else if (lo.y < 0.0f) continue;   // already below the ground plane and nothing under it
+
+		const float dy = floor - lo.y;
+		if (std::abs(dy) < 1e-5f) continue;
+		// The world move, in the parent's space.
+		glm::vec3 delta(0.0f, dy, 0.0f);
+		if (Entity parent = entity.GetParent()) delta = glm::vec3(glm::inverse(m_Scene.GetWorldMatrix(parent)) * glm::vec4(delta, 0.0f));
+		entity.GetTransform().Position += delta;
+		++dropped;
+	}
+	if (dropped > 0) m_SceneStatus = "Dropped " + std::to_string(dropped) + (dropped == 1 ? " entity" : " entities") + " to the floor";
+}

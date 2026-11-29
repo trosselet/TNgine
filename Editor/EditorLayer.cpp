@@ -176,6 +176,16 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) shift ? FrameAll() : FocusSelected();
 	if (!typing && !gameKeys && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
+	if (!typing && !gameKeys && Input::IsKeyDown(Key::End) && ShowsSceneView()) DropToFloor();
+	// Numpad views (as in Blender): 7 top, 1 front, 3 right (Ctrl: the opposite side), 5 perspective / orthographic.
+	if (!typing && !gameKeys && ShowsSceneView())
+	{
+		const float flip = ctrl ? 3.14159265f : 0.0f;
+		if (Input::IsKeyDown(Key::KP7)) { m_EditorCamera.SetView(m_EditorCamera.Yaw, ctrl ? -1.5707f : 1.5707f); m_EditorCamera.Orthographic = true; }
+		if (Input::IsKeyDown(Key::KP1)) { m_EditorCamera.SetView(0.0f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
+		if (Input::IsKeyDown(Key::KP3)) { m_EditorCamera.SetView(1.5707963f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
+		if (Input::IsKeyDown(Key::KP5)) m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
+	}
 
 	if (IsPlaying() && !m_Paused)
 	{

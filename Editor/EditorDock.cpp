@@ -1020,6 +1020,19 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 	ui.SetTooltip("Show the ground grid");
 	if (ui.Button("Focus (F)", { .Height = 26.0f })) FocusSelected();
 	ui.SetTooltip("Frame the selection (F)");
+	ui.Spacer(UI::Size::Fixed(6.0f), UI::Size::Fixed(1.0f));
+	// Views (Unity's scene gizmo): axis views are orthographic, Persp goes back to perspective.
+	if (ui.Button(m_EditorCamera.Orthographic ? "Ortho###projection" : "Persp###projection", { .Primary = m_EditorCamera.Orthographic, .Height = 26.0f }))
+	{
+		m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
+	}
+	ui.SetTooltip("Perspective or orthographic projection");
+	if (ui.Button("Top", { .Height = 26.0f })) { m_EditorCamera.SetView(m_EditorCamera.Yaw, 1.5707f); m_EditorCamera.Orthographic = true; }
+	ui.SetTooltip("Look straight down (orthographic)");
+	if (ui.Button("Front", { .Height = 26.0f })) { m_EditorCamera.SetView(0.0f, 0.0f); m_EditorCamera.Orthographic = true; }
+	ui.SetTooltip("Look along -Z (orthographic)");
+	if (ui.Button("Right", { .Height = 26.0f })) { m_EditorCamera.SetView(1.5707963f, 0.0f); m_EditorCamera.Orthographic = true; }
+	ui.SetTooltip("Look along -X (orthographic)");
 	char speed[48];
 	std::snprintf(speed, sizeof(speed), "Fly %.1f m/s", m_EditorCamera.FlySpeed);
 	ui.Text(speed, 12.0f, t.TextDim);
