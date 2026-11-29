@@ -16,6 +16,15 @@ struct FrameData
     vec4 cascadeTexels;    // world size of a shadow texel, per cascade
     vec4 cameraForward;    // xyz
     uvec4 shadow;          // x: shadow atlas (0 = none), y: compare sampler, z: cascades, w: texels per cascade
+    uvec4 lights;          // x: light buffer, y: light count
+};
+
+struct LightData
+{
+    vec4 position;         // xyz, w: range
+    vec4 color;            // rgb, a: intensity
+    vec4 direction;        // xyz: direction the light travels (spot), w: 0 point, 1 spot
+    vec4 spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer))
 };
 
 struct ObjectData
@@ -31,6 +40,7 @@ struct ObjectData
 
 TNG_BUFFER_ARRAY(FrameData, tngFrame);
 TNG_BUFFER_ARRAY(ObjectData, tngObjects);
+TNG_BUFFER_ARRAY(LightData, tngLights);
 
 layout(push_constant) uniform PushConstants
 {

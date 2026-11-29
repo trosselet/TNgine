@@ -110,6 +110,8 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 	};
 	for (auto [handle, camera] : scene.View<CameraComponent>().each()) testMarker(handle);
 	for (auto [handle, light] : scene.View<DirectionalLightComponent>().each()) testMarker(handle);
+	for (auto [handle, light] : scene.View<PointLightComponent>().each()) testMarker(handle);
+	for (auto [handle, light] : scene.View<SpotLightComponent>().each()) testMarker(handle);
 
 	if (best.Hit)
 	{

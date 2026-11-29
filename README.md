@@ -213,6 +213,8 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Every map is optional.** A missing map leaves its factor alone. All parameters and map names are saved in scene files; older scenes load with the defaults.
 * **Inspector.** Metallic, roughness and emissive sliders, and one texture picker per slot (base colour, normal, metal / rough, occlusion, emissive) that lists the loaded textures of the right kind or loads a file.
 
+**Point and spot lights.** `PointLightComponent` (colour, intensity, range) shines from the entity's position; `SpotLightComponent` adds a cone along the entity's forward axis (inner / outer half angles, degrees in scene files). Every light is gathered each frame into a bindless storage buffer and shaded in the same pass as the sun, with the same PBR response. The falloff is inverse square, windowed to reach zero exactly at the range, so a light costs nothing beyond it. In the editor they get a symbol (bulb and range circle, cone), can be picked, added from the inspector (Sun / Point / Spot buttons) and edited there. Local lights cast no shadows yet.
+
 **Shadows.** The first `DirectionalLightComponent` casts cascaded shadow maps (`CastShadows`, `ShadowDistance`, both in the inspector and the scene file):
 
 * **Cascades** (`Scene/ShadowCascades.h`): the view, up to the shadow distance, is cut into 4 slices (mostly logarithmic), each with its own 2048² orthographic map in a 2x2 depth atlas, drawn in one depth-only pass. Each cascade is fitted to a bounding sphere of its slice and snapped to whole texels, so shadows do not shimmer when the camera moves or turns. `SceneRenderSettings` sets the cascade count and resolution, or turns shadows off.
@@ -370,7 +372,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * a textured, normal-mapped table imported from glTF (`Content/Assets/Models/Table`), an Import field for any `.gltf` / `.glb`, and material editing in the inspector (metallic, roughness, emissive, one texture picker per map);
-* two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, and cascaded sun shadows (the HUD shows the shadow draw calls);
+* two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, cascaded sun shadows, a cyan point light over the spheres and a pink spotlight on the player's start (the HUD shows shadow draw calls and lights);
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
@@ -426,6 +428,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
 * glTF: skinning, animations, alpha blending / masking
-* Image-based lighting (environment maps), tone mapping / HDR, point and spot lights
+* Image-based lighting (environment maps), tone mapping / HDR
+* Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

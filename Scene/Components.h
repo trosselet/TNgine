@@ -85,6 +85,24 @@ namespace TNgine
 		float ShadowDistance = 40.0f;   // shadows fade out this far from the camera
 	};
 
+	// Shines in every direction from the entity's position, fading out to nothing at Range.
+	struct PointLightComponent
+	{
+		glm::vec3 Color = { 1.0f, 0.85f, 0.6f };
+		float Intensity = 4.0f;          // brightness about 1 m away
+		float Range = 8.0f;              // metres; no light beyond (keeps the cost bounded)
+	};
+
+	// A cone along the entity's forward axis (-Z rotated by its transform).
+	struct SpotLightComponent
+	{
+		glm::vec3 Color = { 1.0f, 1.0f, 1.0f };
+		float Intensity = 8.0f;
+		float Range = 12.0f;
+		float InnerAngle = glm::radians(20.0f);   // full brightness inside (half angle)
+		float OuterAngle = glm::radians(30.0f);   // dark outside (half angle)
+	};
+
 	// C++ script attached to the entity, by class name (TNGINE_SCRIPT(ClassName)).
 	// The name, not a pointer, is stored so the link survives a hot reload of the script module.
 	struct ScriptComponent

@@ -201,6 +201,28 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		break;
 	}
 
+	// ---- Point and spot lights ----
+	m_LightData.clear();
+	for (auto [handle, light] : scene.View<PointLightComponent>().each())
+	{
+		if (light.Range <= 0.0f || light.Intensity <= 0.0f) continue;
+		const glm::vec3 position = scene.GetWorldPosition(scene.Wrap(handle));
+		m_LightData.push_back({ glm::vec4(position, light.Range), glm::vec4(light.Color, light.Intensity), glm::vec4(0.0f), glm::vec4(0.0f) });
+	}
+	for (auto [handle, light] : scene.View<SpotLightComponent>().each())
+	{
+		if (light.Range <= 0.0f || light.Intensity <= 0.0f) continue;
+		const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
+		const glm::vec3 direction = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
+		const float outer = std::clamp(light.OuterAngle, 0.001f, glm::radians(89.0f));
+		const float inner = std::clamp(light.InnerAngle, 0.0f, outer);
+		const float cosOuter = std::cos(outer);
+		const float cosInner = std::max(std::cos(inner), cosOuter + 1e-4f);
+		m_LightData.push_back({ glm::vec4(glm::vec3(world[3]), light.Range), glm::vec4(light.Color, light.Intensity),
+			glm::vec4(direction, 1.0f), glm::vec4(cosOuter, 1.0f / (cosInner - cosOuter), 0.0f, 0.0f) });
+	}
+	m_Stats.Lights = static_cast<uint32>(m_LightData.size());
+
 	// ---- Shadow cascades ----
 	const glm::mat4 cameraWorld = glm::inverse(view);
 	frameData.CameraForward = glm::vec4(-glm::normalize(glm::vec3(cameraWorld[2])), 0.0f);
@@ -259,6 +281,27 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	FrameResources& frame = m_Frames[m_Device.GetFrameIndex() % m_Frames.size()];
 	EnsureObjectCapacity(frame, static_cast<uint32>(m_Objects.size()));
+
+	if (!m_LightData.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_LightData.size());
+		if (!frame.Lights || frame.LightCapacity < count)
+		{
+			const uint32 capacity = std::max(64u, count + count / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(LightData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Lights";
+			frame.Lights = m_Device.CreateBuffer(desc);
+			frame.LightCapacity = frame.Lights ? capacity : 0;
+		}
+		if (frame.Lights)
+		{
+			frame.Lights->Upload(m_LightData.data(), m_LightData.size() * sizeof(LightData));
+			frameData.Lights = glm::uvec4(frame.Lights->GetBindlessIndex(), count, 0u, 0u);
+		}
+	}
 
 	if (frame.Frame)
 	{
@@ -544,6 +587,38 @@ void SceneRenderer::DrawDirectionalLight(const glm::mat4& transform, const glm::
 	DrawLine(origin, origin + direction * 2.0f, color);
 }
 
+void SceneRenderer::DrawPointLight(const glm::vec3& position, float range, const glm::vec4& color)
+{
+	// Bulb: three small great circles. Range: a circle on the ground plane through the light.
+	constexpr float bulb = 0.15f;
+	DrawCircle(position, { 1, 0, 0 }, { 0, 1, 0 }, bulb, color, 16);
+	DrawCircle(position, { 1, 0, 0 }, { 0, 0, 1 }, bulb, color, 16);
+	DrawCircle(position, { 0, 1, 0 }, { 0, 0, 1 }, bulb, color, 16);
+	glm::vec4 faint = color;
+	faint.a *= 0.4f;
+	DrawCircle(position, { 1, 0, 0 }, { 0, 0, 1 }, range, faint, 48);
+}
+
+void SceneRenderer::DrawSpotLight(const glm::mat4& transform, float range, float outerAngle, const glm::vec4& color)
+{
+	const glm::vec3 origin(transform[3]);
+	const glm::vec3 right = glm::normalize(glm::vec3(transform[0]));
+	const glm::vec3 up = glm::normalize(glm::vec3(transform[1]));
+	const glm::vec3 direction = -glm::normalize(glm::vec3(transform[2]));
+
+	// The cone is drawn shorter than the range: the range itself would fill the view.
+	const float length = std::min(range, 2.5f);
+	const float radius = length * std::tan(std::clamp(outerAngle, 0.01f, glm::radians(89.0f)));
+	const glm::vec3 end = origin + direction * length;
+	DrawCircle(end, right, up, radius, color, 24);
+	for (int i = 0; i < 4; ++i)
+	{
+		const float angle = 1.5707963f * static_cast<float>(i);
+		DrawLine(origin, end + (right * std::cos(angle) + up * std::sin(angle)) * radius, color);
+	}
+	DrawCircle(origin, right, up, 0.12f, color, 12);
+}
+
 void SceneRenderer::DrawEntityShape(Scene& scene, Entity entity, const glm::vec4& color, float aspect)
 {
 	if (!entity.IsValid())
@@ -571,6 +646,16 @@ void SceneRenderer::DrawEntityShape(Scene& scene, Entity entity, const glm::vec4
 	if (entity.HasComponent<DirectionalLightComponent>())
 	{
 		DrawDirectionalLight(world, color);
+		drawn = true;
+	}
+	if (auto* point = entity.TryGetComponent<PointLightComponent>())
+	{
+		DrawPointLight(glm::vec3(world[3]), point->Range, color);
+		drawn = true;
+	}
+	if (auto* spot = entity.TryGetComponent<SpotLightComponent>())
+	{
+		DrawSpotLight(world, spot->Range, spot->OuterAngle, color);
 		drawn = true;
 	}
 

@@ -190,6 +190,46 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				}
 			} });
 
+		add({ "PointLight",
+			[](Entity e) { return e.HasComponent<PointLightComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& l = e.GetComponent<PointLightComponent>();
+				j["color"] = Vec(l.Color);
+				j["intensity"] = Num(l.Intensity);
+				j["range"] = Num(l.Range);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const PointLightComponent defaults;
+				auto& l = e.SetComponent<PointLightComponent>();
+				l.Color = ReadVec3(j, "color", defaults.Color);
+				l.Intensity = j.value("intensity", defaults.Intensity);
+				l.Range = j.value("range", defaults.Range);
+			} });
+
+		add({ "SpotLight",
+			[](Entity e) { return e.HasComponent<SpotLightComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& l = e.GetComponent<SpotLightComponent>();
+				j["color"] = Vec(l.Color);
+				j["intensity"] = Num(l.Intensity);
+				j["range"] = Num(l.Range);
+				j["innerAngle"] = Num(glm::degrees(l.InnerAngle));   // degrees in files, like rotations
+				j["outerAngle"] = Num(glm::degrees(l.OuterAngle));
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const SpotLightComponent defaults;
+				auto& l = e.SetComponent<SpotLightComponent>();
+				l.Color = ReadVec3(j, "color", defaults.Color);
+				l.Intensity = j.value("intensity", defaults.Intensity);
+				l.Range = j.value("range", defaults.Range);
+				l.InnerAngle = glm::radians(j.value("innerAngle", glm::degrees(defaults.InnerAngle)));
+				l.OuterAngle = glm::radians(j.value("outerAngle", glm::degrees(defaults.OuterAngle)));
+			} });
+
 		add({ "DirectionalLight",
 			[](Entity e) { return e.HasComponent<DirectionalLightComponent>(); },
 			[](Entity e, Json& j)

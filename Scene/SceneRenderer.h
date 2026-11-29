@@ -34,6 +34,7 @@ namespace TNgine
 		uint32 DrawCalls = 0;
 		uint32 Entities = 0;
 		uint32 ShadowDrawCalls = 0;
+		uint32 Lights = 0;              // point + spot lights shaded this frame
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
@@ -61,6 +62,8 @@ namespace TNgine
 		void DrawMeshOutline(const glm::mat4& transform, const Mesh& mesh, const glm::vec4& color);   // feature edges
 		void DrawCameraFrustum(const glm::mat4& transform, float fovY, float aspect, float nearPlane, float length, const glm::vec4& color);
 		void DrawDirectionalLight(const glm::mat4& transform, const glm::vec4& color);              // sun disc + rays along -Z
+		void DrawPointLight(const glm::vec3& position, float range, const glm::vec4& color);        // bulb + range circle
+		void DrawSpotLight(const glm::mat4& transform, float range, float outerAngle, const glm::vec4& color);   // cone along -Z
 		void DrawCircle(const glm::vec3& center, const glm::vec3& axisU, const glm::vec3& axisV, float radius, const glm::vec4& color, int segments = 32);
 
 		// Draws an entity by what it is: mesh outline, camera frustum, light symbol, or a small cross.
@@ -90,6 +93,15 @@ namespace TNgine
 			glm::vec4 CascadeTexels;    // world size of a shadow texel, per cascade
 			glm::vec4 CameraForward;    // xyz
 			glm::uvec4 Shadow;          // x: shadow atlas (0 = no shadows), y: compare sampler, z: cascades, w: texels per cascade
+			glm::uvec4 Lights;          // x: light buffer, y: light count
+		};
+
+		struct alignas(16) LightData
+		{
+			glm::vec4 Position;         // xyz, w: range
+			glm::vec4 Color;            // rgb, a: intensity
+			glm::vec4 Direction;        // xyz: direction the light travels (spot), w: 0 point, 1 spot
+			glm::vec4 Spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer))
 		};
 
 		struct alignas(16) ObjectData
@@ -117,6 +129,8 @@ namespace TNgine
 			Ref<RHIBuffer> Frame;
 			Ref<RHIBuffer> Objects;
 			uint32 ObjectCapacity = 0;
+			Ref<RHIBuffer> Lights;
+			uint32 LightCapacity = 0;
 			Ref<RHIBuffer> Lines;
 			uint32 LineCapacity = 0;   // in vertices
 		};
@@ -140,6 +154,7 @@ namespace TNgine
 		Ref<RHITexture> m_Depth;
 		std::vector<FrameResources> m_Frames;
 		std::vector<ObjectData> m_Objects;
+		std::vector<LightData> m_LightData;
 		SceneRenderStats m_Stats;
 	};
 }

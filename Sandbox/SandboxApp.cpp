@@ -460,6 +460,21 @@ private:
 			}
 		}
 
+		// Local lights: a cyan lamp over the sample spheres, a spot on the player's start.
+		Entity lamp = m_Scene.CreateEntity("Lamp", materials);
+		lamp.GetTransform().Position = { 0.0f, 1.3f, 0.55f };
+		auto& lampLight = lamp.AddComponent<PointLightComponent>();
+		lampLight.Color = { 0.3f, 0.85f, 1.0f };
+		lampLight.Intensity = 6.0f;
+		lampLight.Range = 5.0f;
+
+		Entity spot = m_Scene.CreateEntity("Spotlight");
+		spot.GetTransform().Position = { 3.0f, 4.0f, 3.5f };
+		spot.GetTransform().Rotation = { glm::radians(-65.0f), 0.0f, 0.0f };
+		auto& spotLight = spot.AddComponent<SpotLightComponent>();
+		spotLight.Color = { 1.0f, 0.45f, 0.8f };
+		spotLight.Intensity = 30.0f;
+
 		Entity spawner = m_Scene.CreateEntity("Spawner");
 		spawner.AddComponent<ScriptComponent>("Spawner");
 
@@ -505,7 +520,7 @@ private:
 		std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
 		ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
 		const SceneRenderStats& stats = m_Renderer->GetStats();
-		std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow)  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
+		std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow)  |  %u lights  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.Lights, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
 		ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
 		if (!IsPlaying())
 		{
@@ -722,6 +737,14 @@ private:
 				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
 			}
 			for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each())
+			{
+				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
+			}
+			for (auto [handle, light] : m_Scene.View<PointLightComponent>().each())
+			{
+				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
+			}
+			for (auto [handle, light] : m_Scene.View<SpotLightComponent>().each())
 			{
 				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
 			}
@@ -953,6 +976,30 @@ private:
 			ui.PopID();
 		}
 
+		if (m_Selected.HasComponent<PointLightComponent>() && ComponentHeader<PointLightComponent>(ui, "Point Light"))
+		{
+			ui.PushID("point");
+			auto& light = m_Selected.GetComponent<PointLightComponent>();
+			ColorSliders(ui, &light.Color.r);
+			ui.DragFloat("Intensity", light.Intensity, 0.05f, 0.0f, 200.0f);
+			ui.DragFloat("Range", light.Range, 0.05f, 0.1f, 200.0f);
+			ui.PopID();
+		}
+
+		if (m_Selected.HasComponent<SpotLightComponent>() && ComponentHeader<SpotLightComponent>(ui, "Spot Light"))
+		{
+			ui.PushID("spot");
+			auto& light = m_Selected.GetComponent<SpotLightComponent>();
+			ColorSliders(ui, &light.Color.r);
+			ui.DragFloat("Intensity", light.Intensity, 0.05f, 0.0f, 200.0f);
+			ui.DragFloat("Range", light.Range, 0.05f, 0.1f, 200.0f);
+			float inner = glm::degrees(light.InnerAngle);
+			float outer = glm::degrees(light.OuterAngle);
+			if (ui.SliderFloat("Inner angle", inner, 0.0f, 89.0f, "%.0f")) light.InnerAngle = glm::radians(std::min(inner, outer));
+			if (ui.SliderFloat("Outer angle", outer, 1.0f, 89.0f, "%.0f")) light.OuterAngle = glm::radians(std::max(outer, inner));
+			ui.PopID();
+		}
+
 		// Scripts are attached / renamed in edit mode only: running instances are tied to their class.
 		if (m_Selected.HasComponent<ScriptComponent>() && ComponentHeader<ScriptComponent>(ui, "Script", !IsPlaying()))
 		{
@@ -981,9 +1028,17 @@ private:
 		{
 			m_Selected.AddComponent<CameraComponent>().Primary = false;   // don't steal the view
 		}
-		if (!m_Selected.HasComponent<DirectionalLightComponent>() && ui.Button("Light", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		if (!m_Selected.HasComponent<DirectionalLightComponent>() && ui.Button("Sun", { .Width = UI::Size::Grow(), .Height = 24.0f }))
 		{
 			m_Selected.AddComponent<DirectionalLightComponent>();
+		}
+		if (!m_Selected.HasComponent<PointLightComponent>() && ui.Button("Point", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<PointLightComponent>();
+		}
+		if (!m_Selected.HasComponent<SpotLightComponent>() && ui.Button("Spot", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+		{
+			m_Selected.AddComponent<SpotLightComponent>();
 		}
 		if (!IsPlaying() && !m_Selected.HasComponent<ScriptComponent>() && ui.Button("Script", { .Width = UI::Size::Grow(), .Height = 24.0f }))
 		{

@@ -18,6 +18,8 @@ Scene::Scene()
 	m_Registry.storage<CameraComponent>();
 	m_Registry.storage<MeshRendererComponent>();
 	m_Registry.storage<DirectionalLightComponent>();
+	m_Registry.storage<PointLightComponent>();
+	m_Registry.storage<SpotLightComponent>();
 	m_Registry.storage<ScriptComponent>();
 }
 

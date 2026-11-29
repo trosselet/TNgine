@@ -1,7 +1,8 @@
 #version 450
 
 // Scene shading: metallic-roughness PBR (glTF 2.0 model).
-//   direct:  one directional light, GGX specular + Lambert diffuse, cascaded shadows
+//   direct:  one directional light (cascaded shadows) + point and spot lights,
+//            GGX specular + Lambert diffuse
 //   ambient: sky / ground hemisphere, with an analytic split-sum approximation for reflections
 // Hot reloadable: tweak the lighting while the game runs.
 
@@ -64,6 +65,41 @@ vec3 EnvBRDFApprox(vec3 F0, float roughness, float NoV)
     float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
     vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
     return F0 * AB.x + AB.y;
+}
+
+// Light reflected towards V from a light of unit colour arriving along L.
+// Lights are scaled so that a white Lambert surface facing them reflects their colour
+// (the 1/PI of the diffuse lobe is folded into the intensity).
+vec3 SurfaceResponse(vec3 N, vec3 V, vec3 L, vec3 diffuseColor, vec3 F0, float a)
+{
+    vec3 H = normalize(L + V);
+    float NoV = max(dot(N, V), 1e-4);
+    float NoL = max(dot(N, L), 0.0);
+    float NoH = max(dot(N, H), 0.0);
+    float VoH = max(dot(V, H), 0.0);
+    vec3 F = F_Schlick(F0, VoH);
+    vec3 specular = D_GGX(NoH, a) * V_SmithGGXCorrelated(NoV, NoL, a) * F;
+    return (diffuseColor * (1.0 - F) + PI * specular) * NoL;
+}
+
+// Point / spot light falloff: inverse square, windowed to reach exactly 0 at the range.
+float LightAttenuation(LightData light, vec3 position, out vec3 L)
+{
+    vec3 toLight = light.position.xyz - position;
+    float distance2 = dot(toLight, toLight);
+    float range = light.position.w;
+    L = toLight * inversesqrt(max(distance2, 1e-8));
+
+    float ratio2 = distance2 / (range * range);
+    float window = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+    float attenuation = window * window / (distance2 + 1.0);
+
+    if (light.direction.w > 0.5)
+    {
+        float cone = clamp((dot(-L, light.direction.xyz) - light.spot.x) * light.spot.y, 0.0, 1.0);
+        attenuation *= cone * cone;
+    }
+    return attenuation;
 }
 
 // Cascaded shadow lookup: 1 = lit, 0 = in shadow. The cascades sit in a 2x2 atlas.
@@ -136,24 +172,26 @@ void main()
 
     vec3 V = normalize(frame.cameraPosition.xyz - inWorldPosition);
     vec3 L = normalize(-frame.lightDirection.xyz);
-    vec3 H = normalize(L + V);
     float NoV = max(dot(N, V), 1e-4);
-    float NoL = max(dot(N, L), 0.0);
-    float NoH = max(dot(N, H), 0.0);
-    float VoH = max(dot(V, H), 0.0);
 
     vec3 diffuseColor = baseColor.rgb * (1.0 - metallic);
     vec3 F0 = mix(vec3(0.04), baseColor.rgb, metallic);
     float a = roughness * roughness;
 
-    // ---- Direct light ----
-    // Lights are scaled so that a white Lambert surface facing them reflects their colour
-    // (the 1/PI of the diffuse lobe is folded into the intensity).
-    vec3 F = F_Schlick(F0, VoH);
-    vec3 specular = D_GGX(NoH, a) * V_SmithGGXCorrelated(NoV, NoL, a) * F;
+    // ---- Sun ----
     vec3 lightColor = frame.lightColor.rgb * frame.lightDirection.w;
     float shadow = ShadowFactor(frame, inWorldPosition, geometricNormal, L);
-    vec3 direct = (diffuseColor * (1.0 - F) + PI * specular) * lightColor * NoL * shadow;
+    vec3 direct = SurfaceResponse(N, V, L, diffuseColor, F0, a) * lightColor * shadow;
+
+    // ---- Point and spot lights ----
+    for (uint i = 0u; i < frame.lights.y; ++i)
+    {
+        LightData light = tngLights[frame.lights.x].items[i];
+        vec3 toLight;
+        float attenuation = LightAttenuation(light, inWorldPosition, toLight);
+        if (attenuation > 0.0)
+            direct += SurfaceResponse(N, V, toLight, diffuseColor, F0, a) * light.color.rgb * (light.color.a * attenuation);
+    }
 
     // ---- Ambient: sky above, ground bounce below ----
     float ambientIntensity = frame.lightColor.a;
