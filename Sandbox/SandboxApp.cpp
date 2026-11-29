@@ -12,6 +12,7 @@
 #include <Scene/SceneRenderer.h>
 #include <Scene/SceneSerializer.h>
 #include <Scene/ScenePicking.h>
+#include <Scene/SceneHistory.h>
 #include <Scripting/ScriptEngine.h>
 #include <Platform/OS/PlatformUtils.h>
 
@@ -52,6 +53,7 @@ public:
 		}
 
 		// It's a game: start playing right away (Ctrl+P / Stop returns to the edited scene).
+		ResetHistory();
 		Play();
 
 		m_ReloadListener = app.GetShaderLibrary().AddReloadListener([this](const ShaderReloadEvent& e)
@@ -83,6 +85,9 @@ public:
 		if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
 		if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
 		if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
+		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+		if (!typing && ctrl && Input::IsKeyDown(Key::Z)) shift ? Redo() : Undo();
+		if (!typing && ctrl && Input::IsKeyDown(Key::Y)) Redo();
 		if (!typing && ctrl && Input::IsKeyDown(Key::D)) DuplicateSelected();
 		if (!typing && Input::IsKeyDown(Key::Delete)) DeleteSelected();
 
@@ -98,6 +103,7 @@ public:
 			if (!IsPlaying())
 			{
 				m_EditorCamera.Update(app.IsUIUsingMouse());
+				CaptureHistoryWhenIdle(dt);
 			}
 		}
 
@@ -232,6 +238,7 @@ private:
 		if (m_Playing) return;
 
 		m_EditSnapshot = SceneSerializer::Save(m_Scene, GetSerializerContext());
+		m_History.Capture(m_EditSnapshot);   // pending edits become an undo step
 		m_Playing = true;
 		m_Paused = false;
 	}
@@ -274,8 +281,72 @@ private:
 		const bool ok = SceneSerializer::SaveToFile(m_Scene, GetSceneFile(), GetSerializerContext(), &error);
 		m_SceneStatus = ok ? "Saved " + GetSceneFile().filename().string() : "Save failed: " + error;
 		if (!ok) CLOG_ERROR("[Sandbox] {}", m_SceneStatus);
+		if (ok)
+		{
+			m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+			m_SavedState = m_History.GetCurrent();
+			m_Dirty = false;
+		}
 		return ok;
 	}
+
+	// ------------------------------------------------------------------------------------------------
+	// Undo / redo (edit mode): whole-scene snapshots, captured once an edit is finished
+	// ------------------------------------------------------------------------------------------------
+	void ResetHistory()
+	{
+		m_History.Reset(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+		m_SavedState = m_History.GetCurrent();
+		m_Dirty = false;
+	}
+
+	void CaptureHistoryWhenIdle(float dt)
+	{
+		// A drag or a text edit in progress is not a step yet: wait until it ends.
+		Application& app = Application::Get();
+		if (Input::IsMouseButtonPressed(MouseButton::Left) || app.IsUIUsingKeyboard())
+		{
+			return;
+		}
+
+		// A few checks per second are plenty (a snapshot costs a scene serialization).
+		m_HistoryTimer += dt;
+		if (m_HistoryTimer < 0.25f)
+		{
+			return;
+		}
+		m_HistoryTimer = 0.0f;
+
+		m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+		m_Dirty = m_History.GetCurrent() != m_SavedState;
+	}
+
+	void ApplyHistory(bool redo)
+	{
+		if (IsPlaying())
+		{
+			m_SceneStatus = "Undo / redo works in edit mode";
+			return;
+		}
+
+		// Record what changed since the last check first, so it can be undone too.
+		m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+
+		SceneSerializer::Json state;
+		if (!(redo ? m_History.Redo(state) : m_History.Undo(state)))
+		{
+			return;
+		}
+
+		const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
+		SceneSerializer::Load(m_Scene, state, GetSerializerContext());
+		m_Selected = selected ? m_Scene.FindEntityByUUID(selected) : Entity();
+		m_Dirty = m_History.GetCurrent() != m_SavedState;
+		m_HistoryTimer = 0.0f;
+	}
+
+	void Undo() { ApplyHistory(false); }
+	void Redo() { ApplyHistory(true); }
 
 	bool LoadScene()
 	{
@@ -293,6 +364,7 @@ private:
 		m_SceneStatus = ok ? "Loaded " + file.filename().string() : "Load failed: " + error;
 		if (!ok) CLOG_ERROR("[Sandbox] {}", m_SceneStatus);
 		m_Selected = ok ? m_Scene.FindEntityByName("Player") : Entity();
+		if (ok) ResetHistory();   // a freshly opened file starts a new history
 		return ok;
 	}
 
@@ -475,6 +547,16 @@ private:
 
 		ui.Separator();
 
+		if (!IsPlaying())
+		{
+			ui.BeginRow();
+			const std::string undo = "Undo (" + std::to_string(m_History.GetUndoCount()) + ")###undo";
+			const std::string redo = "Redo (" + std::to_string(m_History.GetRedoCount()) + ")###redo";
+			if (ui.Button(undo, { .Width = UI::Size::Grow() })) Undo();
+			if (ui.Button(redo, { .Width = UI::Size::Grow() })) Redo();
+			ui.EndRow();
+		}
+
 		ui.BeginRow();
 		if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() })) SaveScene();
 		if (ui.Button("Load", { .Width = UI::Size::Grow() })) LoadScene();
@@ -482,7 +564,7 @@ private:
 		ui.EndRow();
 		if (!m_SceneStatus.empty())
 		{
-			ui.LabelDim(m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
+			ui.LabelDim((m_Dirty ? "* " : "") + m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 		}
 
 
@@ -951,6 +1033,11 @@ private:
 
 	bool m_Playing = false;
 	SceneSerializer::Json m_EditSnapshot;   // scene as edited, restored by Stop()
+
+	SceneHistory m_History;              // undo / redo (edit mode)
+	SceneSerializer::Json m_SavedState;   // last saved / loaded state, for the unsaved marker
+	float m_HistoryTimer = 0.0f;
+	bool m_Dirty = false;
 	EditorCamera m_EditorCamera;
 
 	Entity m_Selected;

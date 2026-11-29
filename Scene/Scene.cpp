@@ -71,6 +71,12 @@ void Scene::Clear()
 	}
 
 	m_Registry.clear();
+
+	// Forget the released ids too: new entities number from 0 again, in creation order. A loaded
+	// scene then gets the same handles (and the same hierarchy order) as when it was saved, so
+	// save -> load -> save is identical (undo / redo compare snapshots). Old handles are invalid anyway.
+	m_Registry.storage<entt::entity>().clear();
+
 	m_Time = 0.0f;
 }
 

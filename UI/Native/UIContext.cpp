@@ -122,6 +122,11 @@ std::string_view Context::DisplayText(std::string_view label)
 
 WidgetID Context::MakeID(std::string_view label) const
 {
+	// "Undo (3)###undo": only "###undo" is hashed, so the visible text can change (ImGui convention).
+	if (const size_t pos = label.find("###"); pos != std::string_view::npos)
+	{
+		label = label.substr(pos);
+	}
 	return HashBytes(label.data(), label.size(), m_IdStack.back());
 }
 

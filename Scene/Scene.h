@@ -33,6 +33,7 @@ namespace TNgine
 		void FlushDestroyed();
 
 		// Destroys every entity now (systems are notified through component destruction).
+		// Every Entity handle kept from before becomes meaningless (ids restart): keep UUIDs instead.
 		void Clear();
 
 		const std::string& GetName() const { return m_Name; }

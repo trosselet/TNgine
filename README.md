@@ -143,6 +143,7 @@ SceneSerializer::Load(scene, snapshot, context);          // Stop: back to the e
 * While stopped or paused, `ScriptEngine::UpdateModule(scene)` keeps live coding working (watch, build, swap) without running any script.
 * `EditorCamera` (`Engine/EditorCamera.h`) is a free orbit camera for edit mode (right mouse: orbit, middle mouse: pan, wheel: zoom), passed to `SceneRenderSettings::OverrideCamera`.
 * `SceneSerializer::Duplicate(scene, entity, context)` deep-copies an entity and its children (every registered component, new UUIDs) under the same parent.
+* `SceneHistory` gives undo / redo from snapshots: `Capture(Save(...))` once an edit is finished, then `Undo(state)` / `Redo(state)` and `Load(state)`. Every kind of edit is covered, custom components included, with no per-command code. `Scene::Clear()` restarts entity ids, so save -> load -> save is identical.
 
 **Picking and debug lines.**
 
@@ -216,6 +217,7 @@ void OnUI(UI::Context& ui) override
 * **Hybrid model.** The API is immediate-style (`if (ui.Button(...))`). The calls build a tree of boxes, and `EndFrame()` runs a flex layout over it: fit / fixed / grow / percent sizes, padding, gap, alignment, justify, wrapping text, vertical scrolling, and floating boxes anchored to their parent (HUD corners, popups). Widget state persists by ID between frames (hover animations, window positions, z-order, scroll).
 * **Widgets:**
   * containers: `BeginWindow` (draggable, closable, scrollable), `BeginRow` / `BeginColumn` / `BeginBox`
+  * ids: `"Label##id"` hides the suffix, and `"Undo (3)###undo"` keeps the id stable while the text changes
   * text: `Heading`, `Label`, `Text`, `TextWrapped`
   * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `DragFloat` / `DragFloat3` (editor number fields: drag to change), `ProgressBar`, `InputText`
   * other: `Image` (any bindless texture), `Separator`, `Spacer`
@@ -307,7 +309,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * an engine UI HUD and a hierarchy / inspector window;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
-* scene editing: click an object in the view to select it (orange box), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component;
+* scene editing: click an object in the view to select it (orange box), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
