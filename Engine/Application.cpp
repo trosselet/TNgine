@@ -362,6 +362,22 @@ void TNgine::Application::Run()
 				m_ImGuiLayer->Begin(dt);
 			}
 
+			// The engine UI's cursor, unless ImGui has the mouse (it set its own in Begin()).
+			if (m_UIContext && !(m_ImGuiLayer && m_ImGuiLayer->WantsMouse()))
+			{
+				CursorShape shape = CursorShape::Arrow;
+				switch (m_UIContext->GetCursor())
+				{
+				case UI::CursorKind::Hand:       shape = CursorShape::Hand; break;
+				case UI::CursorKind::Text:       shape = CursorShape::TextInput; break;
+				case UI::CursorKind::ResizeEW:   shape = CursorShape::ResizeEW; break;
+				case UI::CursorKind::ResizeNS:   shape = CursorShape::ResizeNS; break;
+				case UI::CursorKind::ResizeNWSE: shape = CursorShape::ResizeNWSE; break;
+				default: break;
+				}
+				m_Window->SetCursorShape(shape);
+			}
+
 			for (auto& layer : m_Layers)
 			{
 				layer->OnUIRender();

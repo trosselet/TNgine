@@ -77,6 +77,17 @@ namespace TNgine::UI
 		bool AlignLeft = false;             // list rows, menus
 	};
 
+	// The mouse cursor the UI asks for this frame (the application shows it).
+	enum class CursorKind : uint8
+	{
+		Arrow,
+		Hand,        // clickable
+		Text,        // text field
+		ResizeEW,    // vertical splitter, number field dragged horizontally
+		ResizeNS,    // horizontal splitter
+		ResizeNWSE,  // window corner grip
+	};
+
 	// Something being dragged with the mouse (Context::BeginDragSource / AcceptDrop).
 	struct DragPayload
 	{
@@ -140,6 +151,8 @@ namespace TNgine::UI
 		// A box that reacts to the mouse like a button, with any content inside (tiles, cards).
 		// Close it with EndBox(); BeginDragSource() after it makes it draggable.
 		Interaction BeginButtonBox(std::string_view id, const BoxStyle& style);
+		// Hover / press state of a widget, before it is built this frame (to pick its style).
+		Interaction PeekInteraction(std::string_view id) const;
 		void BeginRow(float32 gap = -1.0f, Align crossAlign = Align::Center);
 		void EndRow() { EndBox(); }
 		void BeginColumn(float32 gap = -1.0f);
@@ -210,6 +223,12 @@ namespace TNgine::UI
 		void PopID();
 
 		bool IsLastItemHovered() const { return m_LastItemHovered; }
+
+		// After a widget: shown next to the mouse once it has rested on the widget for a moment.
+		void SetTooltip(std::string_view text);
+		// Eases a value towards 0 or 1 over a few frames (hover / selection animations), kept by key.
+		float32 AnimateTowards(std::string_view key, float32 target);
+		CursorKind GetCursor() const { return m_Cursor; }
 		// Right button went down over the last widget this frame (context menus).
 		bool IsLastItemRightClicked() const { return m_LastItemRightClicked; }
 		// Left button released over the last widget twice within 0.35 s (open, rename...).
@@ -347,6 +366,10 @@ namespace TNgine::UI
 		};
 		DragState m_Drag;
 		WidgetID m_LastItemId = 0;      // last widget that called Interact()
+		CursorKind m_Cursor = CursorKind::Arrow;
+		WidgetID m_HoverTrackId = 0;    // tooltip delay
+		float32 m_HoverStart = 0.0f;
+		std::string m_Tooltip;
 		bool m_LastItemRightClicked = false;
 		bool m_LastItemDoubleClicked = false;
 		WidgetID m_ItemClickId = 0;     // double-click detection (widgets)

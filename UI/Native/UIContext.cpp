@@ -180,6 +180,12 @@ Interaction Context::Interact(WidgetID id, int32 node)
 
 	m_LastItemHovered = result.Hovered;
 	m_LastItemId = id;
+	if (result.Hovered || result.Held) m_Cursor = CursorKind::Hand;   // widgets refine it after Interact()
+	if (result.Hovered && m_HoverTrackId != id)
+	{
+		m_HoverTrackId = id;
+		m_HoverStart = m_Time;
+	}
 	m_LastItemRightClicked = m_HotId == id && m_Input.MouseDown[1] && !m_PrevMouseDown[1];
 	m_LastItemDoubleClicked = false;
 	if (result.Clicked)
@@ -210,6 +216,8 @@ void Context::BeginFrame(const FrameInput& input)
 	}
 
 	m_DragLast = m_Input.MousePosition - previousMouse;
+	m_Cursor = CursorKind::Arrow;
+	m_Tooltip.clear();
 	m_Time += m_Input.DeltaTime;
 	m_PreviousTextField = 0;
 
@@ -275,6 +283,41 @@ void Context::EndFrame()
 		CLOG_WARN("[UI] unbalanced Begin/End calls ({} open)", m_Stack.size() - 1);
 	}
 	m_Stack.clear();
+
+	// Tooltip: next to the cursor, kept on screen.
+	if (!m_Tooltip.empty() && !m_Drag.Active && m_ActiveId == 0)
+	{
+		BoxStyle tip;
+		tip.Pad = Padding::XY(10.0f, 6.0f);
+		tip.Radius = m_Theme.WidgetRadius;
+		tip.Background = Color::Hex(0x0B0D12, 0.96f);
+		tip.BorderColor = m_Theme.WindowBorder;
+		tip.BorderWidth = 1.0f;
+		tip.DropShadow = m_Theme.WindowShadow;
+		Vec2 position = m_Input.MousePosition + Vec2{ 14.0f, 20.0f };
+		const WidgetID tipId = MakeID("##tooltip");
+		if (auto it = m_States.find(tipId); it != m_States.end())
+		{
+			position.X = std::min(position.X, m_Input.DisplaySize.X - it->second.Bounds.W - 6.0f);
+			position.Y = std::min(position.Y, m_Input.DisplaySize.Y - it->second.Bounds.H - 6.0f);
+		}
+		tip.Offset = position;
+		tip.Dir = Direction::Column;
+		tip.Gap = 2.0f;
+		OpenRoot(tipId, tip, std::numeric_limits<int32>::max());
+		// One text line per '\n': the first line reads as a title, the others dimmed.
+		size_t start = 0;
+		bool first = true;
+		while (start <= m_Tooltip.size())
+		{
+			size_t end = m_Tooltip.find('\n', start);
+			if (end == std::string::npos) end = m_Tooltip.size();
+			AddText(std::string_view(m_Tooltip).substr(start, end - start), m_Theme.FontSize - 1.0f, first ? m_Theme.Text : m_Theme.TextDim);
+			first = false;
+			start = end + 1;
+		}
+		m_Stack.clear();
+	}
 
 	// Drag preview: the payload label next to the cursor, above everything.
 	if (m_Drag.Active && !m_Drag.Payload.Label.empty())
@@ -440,6 +483,15 @@ void Context::EndBox()
 	CloseNode();
 }
 
+Interaction Context::PeekInteraction(std::string_view id) const
+{
+	const WidgetID wid = MakeID(id);
+	Interaction result;
+	result.Hovered = m_HotId == wid && (m_ActiveId == 0 || m_ActiveId == wid);
+	result.Held = m_ActiveId == wid && m_Input.MouseDown[0];
+	return result;
+}
+
 Interaction Context::BeginButtonBox(std::string_view id, const BoxStyle& style)
 {
 	const WidgetID wid = MakeID(id);
@@ -523,6 +575,7 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	const WidgetID barId = HashBytes("##titlebar", 10, id);
 	const int32 barNode = OpenNode(barId, bar);
 	const Interaction drag = Interact(barId, barNode);
+	if (drag.Hovered || drag.Held) m_Cursor = CursorKind::Arrow;   // title bars move, not click
 
 	if (drag.Pressed)
 	{
@@ -647,6 +700,7 @@ void Context::EndWindow()
 			grip.Radius = t.WindowRadius * 0.5f;
 			const int32 gripNode = AddLeaf(gripId, grip);
 			const Interaction in = Interact(gripId, gripNode);
+			if (in.Hovered || in.Held) m_Cursor = CursorKind::ResizeNWSE;
 			gripState.HoverT = Animate(gripState.HoverT, (in.Hovered || in.Held) ? 1.0f : 0.0f);
 			m_Nodes[static_cast<size_t>(gripNode)].Style.Background = t.Accent.WithAlpha(0.15f + 0.5f * gripState.HoverT);
 
@@ -750,6 +804,7 @@ bool Context::Splitter(std::string_view id, bool vertical, float32& size, float3
 	bar.Radius = 3.0f;
 	const int32 node = AddLeaf(wid, bar);
 	const Interaction in = Interact(wid, node);
+	if (in.Hovered || in.Held) m_Cursor = vertical ? CursorKind::ResizeEW : CursorKind::ResizeNS;
 	state.HoverT = Animate(state.HoverT, (in.Hovered || in.Held) ? 1.0f : 0.0f);
 	m_Nodes[static_cast<size_t>(node)].Style.Background = Color::Lerp(m_Theme.Separator.WithAlpha(0.0f), m_Theme.Accent, state.HoverT);
 
@@ -906,6 +961,21 @@ void Context::MenuSeparator()
 	line.Height = Size::Fixed(1.0f);
 	line.Background = m_Theme.Separator;
 	AddLeaf(0, line);
+}
+
+void Context::SetTooltip(std::string_view text)
+{
+	if (m_LastItemHovered && m_HoverTrackId == m_LastItemId && m_Time - m_HoverStart > 0.45f)
+	{
+		m_Tooltip = std::string(text);
+	}
+}
+
+float32 Context::AnimateTowards(std::string_view key, float32 target)
+{
+	WidgetState& state = State(MakeID(std::string(key) + "##anim"));
+	state.ValueT = Animate(state.ValueT, target);
+	return state.ValueT;
 }
 
 bool Context::GetWindowRect(std::string_view title, Rect& out) const
@@ -1190,6 +1260,7 @@ bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min,
 
 	const int32 node = OpenNode(id, field);
 	const Interaction in = Interact(id, node);
+	if (in.Hovered || in.Held) m_Cursor = CursorKind::ResizeEW;
 
 	bool changed = false;
 	if (in.Held && m_DragLast.X != 0.0f)
@@ -1410,6 +1481,7 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 
 	const int32 fieldNode = OpenNode(id, field);
 	const Interaction in = Interact(id, fieldNode);
+	if (in.Hovered || in.Held) m_Cursor = CursorKind::Text;
 	const bool wasFocused = m_FocusId == id;
 
 	// ---- Text as displayed (password: one bullet per character) ----
@@ -2079,6 +2151,7 @@ void Context::Position(int32 index, float32 x, float32 y, const Rect& clip)
 
 void Context::ResolveHover()
 {
+	const WidgetID previousHot = m_HotId;
 	m_HotId = 0;
 	m_HoveredRootId = 0;
 	m_ScrollTarget = 0;
@@ -2141,6 +2214,9 @@ void Context::ResolveHover()
 			}
 		}
 	}
+
+	(void)previousHot;
+	if (m_HotId != m_HoverTrackId) m_HoverTrackId = 0;   // the tooltip delay starts again next time
 }
 
 void Context::Draw(int32 index)

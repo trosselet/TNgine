@@ -126,7 +126,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	m_EditorTime += dt;
 	if (!typing && Input::IsKeyDown(Key::Escape)) app.Close();
-	if (!typing && Input::IsKeyDown(Key::F2)) m_ShowSettings = !m_ShowSettings;
+	if (!typing && !IsPlaying()) HandleNavigationKeys();
 
 	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
 	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
@@ -139,7 +139,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!typing && ctrl && Input::IsKeyDown(Key::C)) CopySelected();
 	if (!typing && ctrl && Input::IsKeyDown(Key::V)) PasteEntities();
 	if (!typing && !ctrl && Input::IsKeyDown(Key::F) && !IsPlaying()) FocusSelected();
-	if (!typing && Input::IsKeyDown(Key::Delete)) DeleteSelected();
+	if (!typing && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
 
 	if (IsPlaying() && !m_Paused)
 	{
@@ -188,6 +188,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!gizmoUsed && !alt && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
 		PickUnderCursor();
+		m_FocusPanel = Panel::Viewport;
 	}
 
 	if (m_Selected && !m_Selected.IsValid())
@@ -249,6 +250,23 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 
 void EditorLayer::OnUI(UI::Context& ui)
 {
+	// Selecting an entity (anywhere) brings the inspector back to entities.
+	if (m_Selected != m_LastSelected)
+	{
+		m_LastSelected = m_Selected;
+		if (m_Selected) m_InspectAsset = false;
+	}
+	// Every status message also pops up as a toast in the viewport.
+	if (m_SceneStatus != m_LastStatus)
+	{
+		m_LastStatus = m_SceneStatus;
+		if (!m_SceneStatus.empty())
+		{
+			m_Toasts.push_back({ m_SceneStatus, m_EditorTime });
+			if (m_Toasts.size() > 4) m_Toasts.erase(m_Toasts.begin());
+		}
+	}
+
 	if (m_Docked)
 	{
 		DrawDockedLayout(ui);

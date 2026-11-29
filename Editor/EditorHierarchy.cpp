@@ -44,6 +44,7 @@ namespace
 
 void EditorLayer::DrawHierarchy(UI::Context& ui)
 {
+	m_VisibleEntities.clear();
 	ui.InputText("###hierarchy_search", m_HierarchySearch, { .Placeholder = "Search entities" });
 
 	const std::string search = Lower(m_HierarchySearch);
@@ -94,6 +95,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	const uint64 uuid = entity.GetUUID();
 	const bool hasChildren = recursive && !entity.GetChildren().empty();
 	const bool collapsed = m_CollapsedEntities.count(uuid) != 0;
+	m_VisibleEntities.push_back(uuid);
 
 	ui.PushID(static_cast<int32>(entt::to_integral(entity.GetHandle())));
 
@@ -151,7 +153,15 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = entity == m_Selected, .Height = 24.0f, .AlignLeft = true }))
 		{
 			m_Selected = entity;
+			m_InspectAsset = false;
+			m_FocusPanel = Panel::Hierarchy;
 		}
+		std::string tip = entity.GetName();
+		if (entity.HasComponent<MeshRendererComponent>()) tip += "  -  mesh";
+		if (entity.HasComponent<DirectionalLightComponent>() || entity.HasComponent<PointLightComponent>() || entity.HasComponent<SpotLightComponent>()) tip += "  -  light";
+		if (entity.HasComponent<CameraComponent>()) tip += "  -  camera";
+		if (!entity.GetChildren().empty()) tip += "  -  " + std::to_string(entity.GetChildren().size()) + " child(ren)";
+		ui.SetTooltip(tip + "\nDouble-click / F2 rename, drag to re-parent, right-click for more");
 		if (ui.IsLastItemDoubleClicked())
 		{
 			BeginRename(entity);

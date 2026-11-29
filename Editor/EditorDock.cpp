@@ -195,6 +195,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	}
 	DrawViewportOverlay(ui);
 	DrawHud(ui, true);
+	DrawToasts(ui);
 	ui.EndBox();
 	ui.GetBoxRect("##viewport", m_ViewportRect);
 
@@ -213,7 +214,8 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		ui.BeginBox("##inspector", right);
 		PanelTitle(ui, "Inspector");
 		BeginPanelContent(ui, "##inspector_content", panelContent);
-		DrawInspectorContents(ui);
+		if (m_InspectAsset && !m_BrowserSelected.empty()) DrawAssetInspector(ui, m_BrowserSelected);
+		else DrawInspectorContents(ui);
 		ui.EndBox();
 		ui.EndBox();
 	}
@@ -261,6 +263,7 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	{
 		IsPlaying() ? Stop() : Play();
 	}
+	ui.SetTooltip(IsPlaying() ? "Stop: back to the edited scene (Ctrl+P)" : "Play the scene: scripts run (Ctrl+P)");
 	if (IsPlaying() && ui.Button(m_Paused ? "Resume###pause" : "Pause###pause", { .Width = UI::Size::Fixed(80.0f), .Height = h }))
 	{
 		m_Paused = !m_Paused;
@@ -268,27 +271,35 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 
 	if (ui.Button("Save", { .Height = h }) ) SaveScene();
+	ui.SetTooltip("Save " + m_Settings.ScenePath + " (Ctrl+S)");
 	if (!IsPlaying())
 	{
 		const std::string undo = "Undo (" + std::to_string(m_History.GetUndoCount()) + ")###undo";
 		const std::string redo = "Redo (" + std::to_string(m_History.GetRedoCount()) + ")###redo";
 		if (ui.Button(undo, { .Height = h })) Undo();
+		ui.SetTooltip("Undo (Ctrl+Z)");
 		if (ui.Button(redo, { .Height = h })) Redo();
+		ui.SetTooltip("Redo (Ctrl+Y)");
 	}
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 
 	if (!IsPlaying())
 	{
 		if (ui.Button("Move (W)", { .Primary = m_Gizmo.Mode == GizmoMode::Translate, .Height = h })) m_Gizmo.Mode = GizmoMode::Translate;
+		ui.SetTooltip("Move the selection along an axis (W)");
 		if (ui.Button("Rotate (E)", { .Primary = m_Gizmo.Mode == GizmoMode::Rotate, .Height = h })) m_Gizmo.Mode = GizmoMode::Rotate;
+		ui.SetTooltip("Rotate the selection around an axis (E)");
 		if (ui.Button("Scale (R)", { .Primary = m_Gizmo.Mode == GizmoMode::Scale, .Height = h })) m_Gizmo.Mode = GizmoMode::Scale;
+		ui.SetTooltip("Scale the selection along an axis (R)");
 	}
 
 	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
 	ui.LabelDim((m_Dirty ? "* " : "") + m_Settings.ScenePath + (m_SceneStatus.empty() ? std::string() : "   -   " + m_SceneStatus));
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 	if (ui.Button(m_ViewportMaximized ? "Panels" : "Maximize", { .Height = h })) m_ViewportMaximized = !m_ViewportMaximized;
+	ui.SetTooltip(m_ViewportMaximized ? "Show the panels again" : "Hide the panels: the viewport fills the window");
 	if (ui.Button("Settings", { .Height = h })) m_ShowSettings = !m_ShowSettings;
+	ui.SetTooltip("VSync, anti-aliasing, theme, window layout, debug tools");
 	ui.EndBox();
 }
 
@@ -370,6 +381,7 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 
 	// ---- Path: Content > Models > Table ----
 	DrawBreadcrumbs(ui);
+	m_VisibleTiles.clear();
 
 	// ---- Tiles ----
 	BeginPanelContent(ui, "##browser_content", height - 41.0f - 34.0f);
@@ -530,17 +542,7 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	const std::string id = "##folder_" + path;
 	const bool dropHover = ui.IsDropHovered(id, "asset") || ui.IsDropHovered(id, "entity");
 
-	UI::BoxStyle tile;
-	tile.Dir = UI::Direction::Column;
-	tile.Width = UI::Size::Fixed(kTileWidth);
-	tile.Pad = UI::Padding::All(7.0f);
-	tile.Gap = 3.0f;
-	tile.Radius = 6.0f;
-	tile.ClipChildren = true;
-	tile.Background = dropHover ? t.Accent.WithAlpha(0.35f) : t.Widget.WithAlpha(0.55f);
-	tile.BorderColor = dropHover ? t.Accent : t.WidgetBorder.WithAlpha(0.6f);
-	tile.BorderWidth = 1.0f;
-	ui.BeginButtonBox(id, tile);
+	ui.BeginButtonBox(id, TileStyle(ui, id, m_BrowserSelected == path, dropHover));
 
 	UI::BoxStyle icon;
 	icon.Width = UI::Size::Fixed(kThumbnailSize);
@@ -597,6 +599,12 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	}
 	ui.Text("Folder", 11.0f, folderColor);
 	ui.EndBox();
+	ui.SetTooltip(path + "\nDouble-click to open, drop files here to move them");
+	if (ui.IsLastItemHovered() && Input::IsMouseButtonDown(MouseButton::Left))
+	{
+		m_BrowserSelected = path;
+		m_FocusPanel = Panel::Browser;
+	}
 
 	// Top-level content folders are mount points: they are not renamed or deleted.
 	const bool topLevel = path.ends_with("://");
@@ -630,23 +638,9 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 	const AssetType type = TypeOf(path);
 	const bool selected = path == m_BrowserSelected;
 
-	UI::BoxStyle tile;
-	tile.Dir = UI::Direction::Column;
-	tile.Width = UI::Size::Fixed(kTileWidth);
-	tile.Pad = UI::Padding::All(7.0f);
-	tile.Gap = 3.0f;
-	tile.Radius = 6.0f;
-	tile.ClipChildren = true;
-	tile.CrossAlign = UI::Align::Start;
-	tile.Background = selected ? t.Accent.WithAlpha(0.28f) : t.Widget.WithAlpha(0.55f);
-	tile.BorderColor = selected ? t.Accent : t.WidgetBorder.WithAlpha(0.6f);
-	tile.BorderWidth = 1.0f;
-
-	const UI::Interaction in = ui.BeginButtonBox("##tile_" + path, tile);
-	if (in.Hovered && !selected)
-	{
-		// (hover tint is applied next frame through the selection colours; keep it simple)
-	}
+	m_VisibleTiles.push_back(path);
+	const std::string id = "##tile_" + path;
+	const UI::Interaction in = ui.BeginButtonBox(id, TileStyle(ui, id, selected, false));
 
 	// Preview, or a placeholder with the type while it renders.
 	const uint32 preview = m_Thumbnails ? m_Thumbnails->Get(path) : 0;
@@ -694,11 +688,14 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 	}
 	ui.Text(type.Name, 11.0f, type.Color);
 	ui.EndBox();
+	ui.SetTooltip(path + "\n" + type.Name + "  -  double-click to " + (std::string(type.Name) == "Scene" ? "open" : std::string(type.Name) == "Texture" ? "apply" : "place")
+		+ ", drag into the view, right-click for more");
 
 	if (ui.IsLastItemRightClicked())
 	{
 		m_ContextAsset = path;
 		m_ContextIsFolder = false;
+		m_FocusPanel = Panel::Browser;
 		m_BrowserSelected = path;
 		ui.OpenPopup("##asset_menu");
 	}
@@ -714,7 +711,40 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 		}
 		m_BrowserSelected = path;
 		m_LastTileClick = now;
+		m_InspectAsset = true;   // the inspector shows this file
+		m_FocusPanel = Panel::Browser;
 	}
+}
+
+UI::BoxStyle EditorLayer::TileStyle(UI::Context& ui, const std::string& id, bool selected, bool dropHover) const
+{
+	// Hover lightens the tile smoothly, pressing darkens it a little, the selection is lit up
+	// in the accent colour with a stronger border.
+	const UI::Theme& t = ui.GetTheme();
+	const UI::Interaction peek = ui.PeekInteraction(id);
+	const float hover = ui.AnimateTowards(id + "#hover", peek.Hovered || dropHover ? 1.0f : 0.0f);
+	const float select = ui.AnimateTowards(id + "#select", selected ? 1.0f : 0.0f);
+
+	UI::Color background = UI::Color::Lerp(t.Widget.WithAlpha(0.45f), t.WidgetActive.WithAlpha(0.95f), hover);
+	background = UI::Color::Lerp(background, UI::Color::Lerp(t.Accent.WithAlpha(0.30f), t.Accent.WithAlpha(0.45f), hover), select);
+	if (peek.Held) background = UI::Color::Lerp(background, t.Widget, 0.5f);
+	if (dropHover) background = UI::Color::Lerp(background, t.Accent.WithAlpha(0.5f), 0.7f);
+
+	UI::BoxStyle tile;
+	tile.Dir = UI::Direction::Column;
+	tile.Width = UI::Size::Fixed(kTileWidth);
+	tile.Pad = UI::Padding::All(7.0f);
+	tile.Gap = 3.0f;
+	tile.Radius = 7.0f;
+	tile.ClipChildren = true;
+	tile.CrossAlign = UI::Align::Start;
+	tile.Background = background;
+	tile.BorderColor = UI::Color::Lerp(UI::Color::Lerp(t.WidgetBorder.WithAlpha(0.5f), t.AccentHover.WithAlpha(0.7f), hover * 0.6f), t.Accent, std::max(select, dropHover ? 1.0f : 0.0f));
+	tile.BorderWidth = 1.0f + std::max(select, dropHover ? 1.0f : 0.0f);
+	tile.DropShadow = hover > 0.01f || select > 0.01f
+		? UI::Shadow{ UI::Color(0.0f, 0.0f, 0.0f, 0.35f * std::max(hover, select)), { 0.0f, 3.0f }, 10.0f }
+		: UI::Shadow{};
+	return tile;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -874,8 +904,11 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 	bar.Background = UI::Color::Hex(0x0B0D12, 0.65f);
 	ui.BeginBox("##viewport_tools", bar);
 	if (ui.Button("Snap", { .Primary = m_SnapAlways, .Height = 26.0f })) m_SnapAlways = !m_SnapAlways;
+	ui.SetTooltip("Snap moves to 0.5 m and rotations to 15 degrees (Ctrl inverts it)");
 	if (ui.Button("Grid", { .Primary = m_ShowGrid, .Height = 26.0f })) m_ShowGrid = !m_ShowGrid;
+	ui.SetTooltip("Show the ground grid");
 	if (ui.Button("Focus (F)", { .Height = 26.0f })) FocusSelected();
+	ui.SetTooltip("Frame the selection (F)");
 	char speed[48];
 	std::snprintf(speed, sizeof(speed), "Fly %.1f m/s", m_EditorCamera.FlySpeed);
 	ui.Text(speed, 12.0f, t.TextDim);
@@ -1084,4 +1117,215 @@ bool EditorLayer::CreateFolder()
 	}
 	m_SceneStatus = "Cannot create a folder in " + m_BrowserFolder;
 	return false;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Toasts: every status message, bottom-right of the viewport, fading out
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawToasts(UI::Context& ui)
+{
+	constexpr float kDuration = 3.5f;
+	std::erase_if(m_Toasts, [this](const Toast& toast) { return m_EditorTime - toast.Time > kDuration; });
+	if (m_Toasts.empty())
+	{
+		return;
+	}
+
+	const UI::Theme& t = ui.GetTheme();
+	UI::BoxStyle stack;
+	stack.Floating = true;
+	stack.Anchor = { 1.0f, 1.0f };
+	stack.Pivot = { 1.0f, 1.0f };
+	stack.Offset = { -14.0f, -14.0f };
+	stack.Dir = UI::Direction::Column;
+	stack.Gap = 6.0f;
+	stack.CrossAlign = UI::Align::End;
+	ui.BeginBox("##toasts", stack);
+	for (const Toast& toast : m_Toasts)
+	{
+		const float age = m_EditorTime - toast.Time;
+		const float alpha = std::clamp(std::min(age / 0.15f, (kDuration - age) / 0.6f), 0.0f, 1.0f);   // fade in, then out
+		const bool problem = toast.Text.find("fail") != std::string::npos || toast.Text.find("Cannot") != std::string::npos
+			|| toast.Text.find("cannot") != std::string::npos;
+		UI::BoxStyle box;
+		box.Dir = UI::Direction::Row;
+		box.Gap = 8.0f;
+		box.CrossAlign = UI::Align::Center;
+		box.Pad = UI::Padding::XY(12.0f, 8.0f);
+		box.Radius = t.WidgetRadius + 2.0f;
+		box.Background = UI::Color::Hex(0x11141A, 0.94f * alpha);
+		box.BorderColor = (problem ? UI::Color::Hex(0xFF6B6B) : t.Accent).WithAlpha(0.9f * alpha);
+		box.BorderWidth = 1.0f;
+		box.DropShadow = { UI::Color(0.0f, 0.0f, 0.0f, 0.4f * alpha), { 0.0f, 4.0f }, 12.0f };
+		ui.BeginBox({}, box);
+		UI::BoxStyle dot;
+		dot.Width = UI::Size::Fixed(8.0f);
+		dot.Height = UI::Size::Fixed(8.0f);
+		dot.Radius = 4.0f;
+		dot.Background = (problem ? UI::Color::Hex(0xFF6B6B) : t.Accent).WithAlpha(alpha);
+		ui.BeginBox({}, dot);
+		ui.EndBox();
+		ui.Text(toast.Text, 14.0f, t.Text.WithAlpha(alpha));
+		ui.EndBox();
+	}
+	ui.EndBox();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Asset inspector: what the selected file is
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawAssetInspector(UI::Context& ui, const std::string& path)
+{
+	const UI::Theme& t = ui.GetTheme();
+	const AssetType type = TypeOf(path);
+
+	ui.Text(Stem(path), t.HeadingSize, t.Text);
+	ui.Text(type.Name, 13.0f, type.Color);
+
+	// Large preview.
+	UI::Rect panel;
+	const float size = ui.GetBoxRect("##inspector_content", panel) ? std::clamp(panel.W - 24.0f, 120.0f, 320.0f) : 240.0f;
+	if (const uint32 preview = m_Thumbnails ? m_Thumbnails->Get(path) : 0)
+	{
+		ui.Image(preview, { size, size }, 8.0f);
+	}
+	else
+	{
+		UI::BoxStyle placeholder;
+		placeholder.Width = UI::Size::Fixed(size);
+		placeholder.Height = UI::Size::Fixed(size);
+		placeholder.Radius = 8.0f;
+		placeholder.Background = type.Color.WithAlpha(0.15f);
+		placeholder.CrossAlign = UI::Align::Center;
+		placeholder.MainJustify = UI::Justify::Center;
+		ui.BeginBox({}, placeholder);
+		ui.Text(type.Name, 18.0f, type.Color);
+		ui.EndBox();
+	}
+
+	// Details, worked out once per file.
+	auto it = m_AssetInfo.find(path);
+	if (it == m_AssetInfo.end())
+	{
+		std::vector<std::string> info;
+		std::error_code ec;
+		const std::filesystem::path disk = DiskPathOf(path);
+		if (!disk.empty() && std::filesystem::is_regular_file(disk, ec))
+		{
+			const auto bytes = std::filesystem::file_size(disk, ec);
+			char text[64];
+			if (bytes >= 1024 * 1024) std::snprintf(text, sizeof(text), "Size: %.1f MB", double(bytes) / (1024.0 * 1024.0));
+			else std::snprintf(text, sizeof(text), "Size: %.1f KB", double(bytes) / 1024.0);
+			info.push_back(text);
+		}
+		const std::string kind = type.Name;
+		if (kind == "Texture")
+		{
+			if (Ref<RHITexture> texture = m_Assets->LoadTexture(path))
+				info.push_back("Resolution: " + std::to_string(texture->GetWidth()) + " x " + std::to_string(texture->GetHeight()));
+		}
+		else if (kind == "Model")
+		{
+			if (Ref<Model> model = m_Assets->LoadModel(path))
+			{
+				size_t parts = 0;
+				for (const auto& mesh : model->Meshes) parts += mesh.size();
+				info.push_back("Nodes: " + std::to_string(model->Nodes.size()));
+				info.push_back("Meshes: " + std::to_string(model->Meshes.size()) + " (" + std::to_string(parts) + " parts)");
+			}
+		}
+		else if (kind == "Prefab" || kind == "Scene")
+		{
+			std::vector<byte> bytes;
+			if (ReadAssetFile(path, bytes))
+			{
+				try
+				{
+					const auto data = SceneSerializer::Json::parse(bytes.begin(), bytes.end());
+					info.push_back("Entities: " + std::to_string(data.value("entities", SceneSerializer::Json::array()).size()));
+				}
+				catch (const std::exception&) { info.push_back("Unreadable file"); }
+			}
+		}
+		it = m_AssetInfo.emplace(path, std::move(info)).first;
+	}
+	ui.Separator();
+	ui.LabelDim(path);
+	for (const std::string& line : it->second) ui.Label(line);
+
+	ui.Separator();
+	ui.BeginRow();
+	const std::string kind = type.Name;
+	const char* action = kind == "Scene" ? "Open" : kind == "Texture" ? "Apply to selection" : "Place in scene";
+	if (ui.Button(action, { .Width = UI::Size::Grow(), .Primary = true }))
+	{
+		ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+	}
+	if (ui.Button("Show file", { .Width = UI::Size::Grow() }))
+	{
+		const std::filesystem::path disk = DiskPathOf(path);
+		if (!disk.empty()) Platform::ShowInFileBrowser(Utf8(disk));
+	}
+	ui.EndRow();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Keyboard: arrows move the selection in the focused panel, F2 renames, Enter opens,
+// Delete removes (entities at once, files after a second press).
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::HandleNavigationKeys()
+{
+	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+	if (ctrl || Input::IsMouseButtonPressed(MouseButton::Right)) return;
+
+	if (m_FocusPanel == Panel::Browser)
+	{
+		auto at = std::find(m_VisibleTiles.begin(), m_VisibleTiles.end(), m_BrowserSelected);
+		const int index = at == m_VisibleTiles.end() ? -1 : static_cast<int>(at - m_VisibleTiles.begin());
+		int next = index;
+		if (Input::IsKeyDown(Key::Right) || Input::IsKeyDown(Key::Down)) next = std::min(index + 1, static_cast<int>(m_VisibleTiles.size()) - 1);
+		if (Input::IsKeyDown(Key::Left) || Input::IsKeyDown(Key::Up)) next = std::max(index - 1, 0);
+		if (next != index && next >= 0 && next < static_cast<int>(m_VisibleTiles.size()))
+		{
+			m_BrowserSelected = m_VisibleTiles[static_cast<size_t>(next)];
+			m_InspectAsset = true;
+		}
+		if (!m_BrowserSelected.empty() && Input::IsKeyDown(Key::Enter))
+		{
+			ActivateAsset(m_BrowserSelected, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+		}
+		if (!m_BrowserSelected.empty() && Input::IsKeyDown(Key::F2))
+		{
+			m_RenamingAsset = m_BrowserSelected;
+			m_AssetRenameBuffer = Stem(m_BrowserSelected);
+			m_AssetRenameFocusPending = true;
+		}
+		if (!m_BrowserSelected.empty() && Input::IsKeyDown(Key::Delete))
+		{
+			if (m_PendingAssetDelete == m_BrowserSelected) DeleteAsset(m_BrowserSelected);
+			else
+			{
+				m_PendingAssetDelete = m_BrowserSelected;
+				m_SceneStatus = "Press Delete again to move " + FileName(m_BrowserSelected) + " to the recycle bin";
+			}
+		}
+		return;
+	}
+
+	if (m_FocusPanel == Panel::Hierarchy && !m_VisibleEntities.empty())
+	{
+		const uint64 current = m_Selected ? m_Selected.GetUUID() : 0;
+		auto at = std::find(m_VisibleEntities.begin(), m_VisibleEntities.end(), current);
+		const int index = at == m_VisibleEntities.end() ? -1 : static_cast<int>(at - m_VisibleEntities.begin());
+		int next = index;
+		if (Input::IsKeyDown(Key::Down)) next = std::min(index + 1, static_cast<int>(m_VisibleEntities.size()) - 1);
+		if (Input::IsKeyDown(Key::Up)) next = std::max(index - 1, 0);
+		if (next != index && next >= 0) m_Selected = m_Scene.FindEntityByUUID(m_VisibleEntities[static_cast<size_t>(next)]);
+		if (m_Selected && Input::IsKeyDown(Key::Left)) m_CollapsedEntities.insert(m_Selected.GetUUID());
+		if (m_Selected && Input::IsKeyDown(Key::Right)) m_CollapsedEntities.erase(m_Selected.GetUUID());
+	}
+	if (m_Selected && Input::IsKeyDown(Key::F2)) BeginRename(m_Selected);   // renamed in the hierarchy
 }

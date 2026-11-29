@@ -328,4 +328,69 @@ TEST_SUITE("UI windows")
 		CHECK_FALSE(ui.IsPopupOpen("menu"));
 		CHECK(chosen.empty());
 	}
+
+	TEST_CASE("Tooltips after a short rest, cursor shapes, hover peeking")
+	{
+		UI::Context ui;
+		UI::FrameInput input;
+		input.DisplaySize = { 800.0f, 600.0f };
+		input.DeltaTime = 0.1f;
+		float panel = 200.0f;
+		UI::Interaction peeked;
+
+		auto frame = [&]()
+		{
+			ui.BeginFrame(input);
+			peeked = ui.PeekInteraction("tile");
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.Width = UI::Size::Fixed(800.0f);
+			row.Height = UI::Size::Fixed(200.0f);
+			ui.BeginBox("row", row);
+			UI::BoxStyle tile;
+			tile.Width = UI::Size::Fixed(panel);
+			tile.Height = UI::Size::Fixed(100.0f);
+			ui.BeginButtonBox("tile", tile);
+			ui.EndBox();
+			ui.SetTooltip("Table\nModels://Table/table.gltf");
+			ui.Splitter("split", true, panel, 100.0f, 400.0f);
+			ui.EndBox();
+			ui.EndFrame();
+		};
+		frame();
+		frame();
+
+		// Over the tile: a hand cursor at once, the tooltip only after ~0.45 s.
+		input.MousePosition = { 50.0f, 50.0f };
+		frame();
+		frame();
+		CHECK(peeked.Hovered);
+		CHECK(ui.GetCursor() == UI::CursorKind::Hand);
+		UI::Rect tip;
+		CHECK_FALSE(ui.GetBoxRect("##tooltip", tip));
+		for (int i = 0; i < 6; ++i) frame();
+		REQUIRE(ui.GetBoxRect("##tooltip", tip));
+		CHECK(tip.X > 50.0f);   // next to the cursor
+		CHECK(tip.H > 0.0f);
+
+		// Over the splitter: a resize cursor; the tooltip is gone.
+		input.MousePosition = { panel + 3.0f, 50.0f };
+		frame();
+		frame();
+		CHECK(ui.GetCursor() == UI::CursorKind::ResizeEW);
+		CHECK_FALSE(peeked.Hovered);
+
+		// Nowhere: the arrow.
+		input.MousePosition = { 700.0f, 500.0f };
+		frame();
+		frame();
+		CHECK(ui.GetCursor() == UI::CursorKind::Arrow);
+
+		// Eased values climb towards their target.
+		const float a = ui.AnimateTowards("fade", 1.0f);
+		const float b = ui.AnimateTowards("fade", 1.0f);
+		CHECK(a > 0.0f);
+		CHECK(b > a);
+		CHECK(b <= 1.0f);
+	}
 }

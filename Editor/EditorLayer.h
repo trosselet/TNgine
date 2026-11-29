@@ -3,6 +3,7 @@
 
 #include <deque>
 #include <filesystem>
+#include <unordered_map>
 #include <unordered_set>
 #include <functional>
 #include <memory>
@@ -164,6 +165,10 @@ namespace TNgine
 		void DrawAssetTile(UI::Context& ui, const std::string& path);
 		void DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label);
 		void DrawBreadcrumbs(UI::Context& ui);
+		void DrawToasts(UI::Context& ui);
+		void DrawAssetInspector(UI::Context& ui, const std::string& path);
+		void HandleNavigationKeys();
+		UI::BoxStyle TileStyle(UI::Context& ui, const std::string& id, bool selected, bool dropHover) const;
 		bool MoveAsset(const std::string& path, const std::string& folder);
 		bool CreateFolder();
 		void SaveEntityAsPrefabIn(Entity entity, const std::string& folder);
@@ -240,7 +245,7 @@ namespace TNgine
 		bool m_ViewportMaximized = false;
 		float m_LeftWidth = 270.0f;
 		float m_RightWidth = 340.0f;
-		float m_BottomHeight = 230.0f;
+		float m_BottomHeight = 270.0f;   // fits a row of tiles under the header and the path bar
 		UI::Rect m_ViewportRect;                  // UI units, last frame
 		float m_EditorTime = 0.0f;
 		std::unique_ptr<ThumbnailCache> m_Thumbnails;
@@ -282,6 +287,18 @@ namespace TNgine
 		std::vector<std::string> m_FolderFolders; // listing of m_BrowserFolder
 		std::vector<std::string> m_FolderFiles;
 		std::string m_ListedFolder;               // what m_FolderFolders / m_FolderFiles describe
+
+		// UX
+		enum class Panel { Viewport, Hierarchy, Browser };
+		Panel m_FocusPanel = Panel::Viewport;     // where arrow keys / F2 / Enter / Delete go
+		bool m_InspectAsset = false;              // the inspector shows m_BrowserSelected
+		Entity m_LastSelected;
+		struct Toast { std::string Text; float Time; };
+		std::vector<Toast> m_Toasts;
+		std::string m_LastStatus;
+		std::vector<uint64> m_VisibleEntities;    // hierarchy order this frame (arrow keys)
+		std::vector<std::string> m_VisibleTiles;  // content browser order this frame
+		std::unordered_map<std::string, std::vector<std::string>> m_AssetInfo;   // inspector details, by path
 	};
 }
 
