@@ -1,6 +1,7 @@
 #include "SceneRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -30,6 +31,19 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.PushConstantSize = sizeof(PushConstants);
 
 	m_Pipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+
+	// Debug lines: no vertex input (bindless buffer + gl_VertexIndex), tested against the scene
+	// depth but not writing it, alpha blended so grids can fade out.
+	GraphicsPipelineDesc lines;
+	lines.DebugName = "Scene Lines";
+	lines.Topology = PrimitiveTopology::LineList;
+	lines.Rasterizer.Cull = CullMode::None;
+	lines.Depth = { true, false, CompareOp::LessEqual };
+	lines.Blend = BlendMode::AlphaBlend;
+	lines.ColorFormats = { RHIFormat::Swapchain };
+	lines.DepthFormat = kDepthFormat;
+	lines.PushConstantSize = sizeof(PushConstants);
+	m_LinePipeline = shaders.CreatePipeline(lines, "Shaders://Engine/lines.vert", "Shaders://Engine/lines.frag");
 
 	m_Frames.resize(std::max(1u, device.GetFramesInFlight()));
 	for (FrameResources& frame : m_Frames)
@@ -83,6 +97,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	if (size.Width == 0 || size.Height == 0)
 	{
+		m_Lines.clear();
 		return;
 	}
 
@@ -170,6 +185,27 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		frame.Objects->Upload(m_Objects.data(), m_Objects.size() * sizeof(ObjectData));
 	}
 
+	const uint32 lineVertices = static_cast<uint32>(m_Lines.size());
+	if (lineVertices > 0)
+	{
+		if (!frame.Lines || frame.LineCapacity < lineVertices)
+		{
+			const uint32 capacity = std::max(4096u, lineVertices + lineVertices / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(LineVertex);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Lines";
+			frame.Lines = m_Device.CreateBuffer(desc);
+			frame.LineCapacity = frame.Lines ? capacity : 0;
+		}
+		if (frame.Lines)
+		{
+			frame.Lines->Upload(m_Lines.data(), m_Lines.size() * sizeof(LineVertex));
+		}
+	}
+	m_Lines.clear();
+
 	// ---- Draw ----
 	RenderingInfo rendering;
 	rendering.Colors[0].Texture = target;
@@ -205,6 +241,78 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	}
 
+	if (lineVertices > 0 && m_LinePipeline && m_LinePipeline->IsValid() && frame.Frame && frame.Lines)
+	{
+		cmd.BindPipeline(m_LinePipeline->Get());
+
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Lines->GetBindlessIndex();   // lines.vert reads its vertices here
+		cmd.PushConstants(constants);
+		cmd.Draw(lineVertices);
+		++m_Stats.DrawCalls;
+	}
+
 	cmd.EndRendering();
 	m_Stats.Entities = static_cast<uint32>(scene.GetEntityCount());
+}
+
+// ------------------------------------------------------------------------------------------------
+// Debug lines
+// ------------------------------------------------------------------------------------------------
+
+void SceneRenderer::DrawLine(const glm::vec3& a, const glm::vec3& b, const glm::vec4& color)
+{
+	m_Lines.push_back({ glm::vec4(a, 1.0f), color });
+	m_Lines.push_back({ glm::vec4(b, 1.0f), color });
+}
+
+void SceneRenderer::DrawBox(const glm::mat4& transform, const glm::vec3& boxMin, const glm::vec3& boxMax, const glm::vec4& color)
+{
+	glm::vec3 corners[8];
+	for (int i = 0; i < 8; ++i)
+	{
+		const glm::vec3 local((i & 1) ? boxMax.x : boxMin.x, (i & 2) ? boxMax.y : boxMin.y, (i & 4) ? boxMax.z : boxMin.z);
+		corners[i] = glm::vec3(transform * glm::vec4(local, 1.0f));
+	}
+
+	// The 12 edges: corner pairs differing by exactly one axis bit.
+	for (int i = 0; i < 8; ++i)
+	{
+		for (int bit = 1; bit < 8; bit <<= 1)
+		{
+			if (!(i & bit))
+			{
+				DrawLine(corners[i], corners[i | bit], color);
+			}
+		}
+	}
+}
+
+void SceneRenderer::DrawGrid(const glm::vec3& center, float halfSize, float step, const glm::vec4& color)
+{
+	if (step <= 0.0f || halfSize <= 0.0f)
+	{
+		return;
+	}
+
+	// Snap to the step so the grid doesn't swim when the centre moves.
+	const float cx = std::round(center.x / step) * step;
+	const float cz = std::round(center.z / step) * step;
+	const int count = static_cast<int>(halfSize / step);
+
+	for (int i = -count; i <= count; ++i)
+	{
+		const float offset = static_cast<float>(i) * step;
+		const float fade = 1.0f - std::abs(static_cast<float>(i)) / static_cast<float>(count + 1);
+		glm::vec4 c = color;
+		c.a *= fade * fade;
+		if (i + static_cast<int>(std::round(cx / step)) == 0) c = glm::vec4(0.35f, 0.45f, 1.0f, color.a * 1.5f);   // world Z axis
+		DrawLine({ cx + offset, center.y, cz - halfSize }, { cx + offset, center.y, cz + halfSize }, c);
+
+		c = color;
+		c.a *= fade * fade;
+		if (i + static_cast<int>(std::round(cz / step)) == 0) c = glm::vec4(1.0f, 0.35f, 0.35f, color.a * 1.5f);    // world X axis
+		DrawLine({ cx - halfSize, center.y, cz + offset }, { cx + halfSize, center.y, cz + offset }, c);
+	}
 }

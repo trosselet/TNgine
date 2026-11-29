@@ -1,0 +1,104 @@
+#include "ScenePicking.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+using namespace TNgine;
+
+Ray TNgine::ScreenPointToRay(glm::vec2 pixel, glm::vec2 viewport, const glm::mat4& view, const glm::mat4& projection)
+{
+	// Pixel -> NDC. Engine projections keep Y up in NDC, so screen Y (down) flips.
+	const glm::vec2 ndc(2.0f * pixel.x / viewport.x - 1.0f, 1.0f - 2.0f * pixel.y / viewport.y);
+
+	const glm::mat4 inverse = glm::inverse(projection * view);
+	glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f);   // depth range [0, 1]
+	glm::vec4 farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
+	nearPoint /= nearPoint.w;
+	farPoint /= farPoint.w;
+
+	Ray ray;
+	ray.Origin = glm::vec3(nearPoint);
+	ray.Direction = glm::normalize(glm::vec3(farPoint - nearPoint));
+	return ray;
+}
+
+float TNgine::IntersectRayAABB(const Ray& ray, const glm::vec3& boxMin, const glm::vec3& boxMax)
+{
+	float tMin = 0.0f;
+	float tMax = std::numeric_limits<float>::max();
+
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		const float origin = ray.Origin[axis];
+		const float direction = ray.Direction[axis];
+
+		if (std::abs(direction) < 1e-8f)
+		{
+			// Parallel to this slab: inside it or never.
+			if (origin < boxMin[axis] || origin > boxMax[axis]) return -1.0f;
+			continue;
+		}
+
+		float t0 = (boxMin[axis] - origin) / direction;
+		float t1 = (boxMax[axis] - origin) / direction;
+		if (t0 > t1) std::swap(t0, t1);
+
+		tMin = std::max(tMin, t0);
+		tMax = std::min(tMax, t1);
+		if (tMin > tMax) return -1.0f;
+	}
+
+	return tMin;
+}
+
+PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
+{
+	PickResult best;
+	best.Distance = std::numeric_limits<float>::max();
+
+	for (auto [handle, transform, renderer] : scene.View<TransformComponent, MeshRendererComponent>().each())
+	{
+		if (!renderer.MeshAsset)
+		{
+			continue;
+		}
+
+		// Test in mesh space: the box stays axis aligned there, whatever the rotation / scale.
+		const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
+		const glm::mat4 toLocal = glm::inverse(world);
+
+		Ray local;
+		local.Origin = glm::vec3(toLocal * glm::vec4(ray.Origin, 1.0f));
+		local.Direction = glm::vec3(toLocal * glm::vec4(ray.Direction, 0.0f));   // not normalized: t stays a world parameter
+
+		// Flat meshes (planes) get a sliver of thickness so the slab test can hit them.
+		glm::vec3 boxMin = renderer.MeshAsset->GetBoundsMin();
+		glm::vec3 boxMax = renderer.MeshAsset->GetBoundsMax();
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			if (boxMax[axis] - boxMin[axis] < 1e-4f)
+			{
+				boxMin[axis] -= 1e-3f;
+				boxMax[axis] += 1e-3f;
+			}
+		}
+
+		const float t = IntersectRayAABB(local, boxMin, boxMax);
+		if (t >= 0.0f && t < best.Distance)
+		{
+			best.Hit = scene.Wrap(handle);
+			best.Distance = t;
+		}
+	}
+
+	if (best.Hit)
+	{
+		best.Point = ray.Origin + ray.Direction * best.Distance;
+	}
+	else
+	{
+		best.Distance = 0.0f;
+	}
+	return best;
+}

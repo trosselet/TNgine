@@ -144,6 +144,20 @@ SceneSerializer::Load(scene, snapshot, context);          // Stop: back to the e
 * `EditorCamera` (`Engine/EditorCamera.h`) is a free orbit camera for edit mode (right mouse: orbit, middle mouse: pan, wheel: zoom), passed to `SceneRenderSettings::OverrideCamera`.
 * `SceneSerializer::Duplicate(scene, entity, context)` deep-copies an entity and its children (every registered component, new UUIDs) under the same parent.
 
+**Picking and debug lines.**
+
+```cpp
+Ray ray = ScreenPointToRay(mousePosition, windowSize, view, projection);
+PickResult hit = PickEntity(scene, ray);                 // closest mesh (oriented bounding box test)
+
+renderer.DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });   // queued for the next Render()
+renderer.DrawBox(world, mesh->GetBoundsMin(), mesh->GetBoundsMax(), orange);
+renderer.DrawLine(a, b, color);
+```
+
+* Meshes keep their local bounds (`Mesh::GetBoundsMin / GetBoundsMax`).
+* Debug lines are depth tested and alpha blended. They need no vertex buffer: the vertices sit in a bindless buffer read with `gl_VertexIndex` (`Shaders/Engine/lines.*`, hot reloadable).
+
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
 ```cpp
@@ -293,7 +307,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * an engine UI HUD and a hierarchy / inspector window;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
-* scene editing: New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component;
+* scene editing: click an object in the view to select it (orange box), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component;
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture

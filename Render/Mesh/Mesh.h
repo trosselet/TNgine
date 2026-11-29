@@ -29,6 +29,10 @@ namespace TNgine
 		const std::string& GetName() const { return m_Name; }
 		bool IsValid() const { return m_VertexBuffer && m_IndexBuffer; }
 
+		// Axis-aligned bounds in mesh space.
+		const glm::vec3& GetBoundsMin() const { return m_BoundsMin; }
+		const glm::vec3& GetBoundsMax() const { return m_BoundsMax; }
+
 		// Vertex layout matching MeshVertex (Shaders/Engine/mesh.vert).
 		static VertexLayout GetVertexLayout();
 
@@ -36,6 +40,8 @@ namespace TNgine
 		Ref<RHIBuffer> m_VertexBuffer;
 		Ref<RHIBuffer> m_IndexBuffer;
 		uint32 m_IndexCount = 0;
+		glm::vec3 m_BoundsMin = glm::vec3(0.0f);
+		glm::vec3 m_BoundsMax = glm::vec3(0.0f);
 		std::string m_Name;
 	};
 

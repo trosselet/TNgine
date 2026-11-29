@@ -42,7 +42,20 @@ namespace TNgine
 
 		const SceneRenderStats& GetStats() const { return m_Stats; }
 
+		// Debug lines, queued for the next Render() and then cleared (call them every frame).
+		// Colours are sRGB with alpha; lines are depth tested against the scene.
+		void DrawLine(const glm::vec3& a, const glm::vec3& b, const glm::vec4& color);
+		void DrawBox(const glm::mat4& transform, const glm::vec3& boxMin, const glm::vec3& boxMax, const glm::vec4& color);
+		// Square grid on the XZ plane centred on `center` (snapped to the step), fading out at the border.
+		void DrawGrid(const glm::vec3& center, float halfSize, float step, const glm::vec4& color);
+
 	private:
+		struct alignas(16) LineVertex
+		{
+			glm::vec4 Position;
+			glm::vec4 Color;
+		};
+
 		// Mirrors of the GLSL structs in Shaders/Engine/mesh.glsl (std430).
 		struct alignas(16) FrameData
 		{
@@ -73,6 +86,8 @@ namespace TNgine
 			Ref<RHIBuffer> Frame;
 			Ref<RHIBuffer> Objects;
 			uint32 ObjectCapacity = 0;
+			Ref<RHIBuffer> Lines;
+			uint32 LineCapacity = 0;   // in vertices
 		};
 
 		void EnsureDepth(Extent2D size);
@@ -81,6 +96,8 @@ namespace TNgine
 	private:
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
+		Ref<ReloadablePipeline> m_LinePipeline;
+		std::vector<LineVertex> m_Lines;
 		Ref<RHISampler> m_Sampler;
 		Ref<RHITexture> m_Depth;
 		std::vector<FrameResources> m_Frames;

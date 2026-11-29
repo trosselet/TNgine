@@ -11,6 +11,7 @@
 #include <Scene/Scene.h>
 #include <Scene/SceneRenderer.h>
 #include <Scene/SceneSerializer.h>
+#include <Scene/ScenePicking.h>
 #include <Scripting/ScriptEngine.h>
 #include <Platform/OS/PlatformUtils.h>
 
@@ -100,6 +101,12 @@ public:
 			}
 		}
 
+		// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
+		if (!m_RenderInViewport && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+		{
+			PickUnderCursor();
+		}
+
 		if (m_Selected && !m_Selected.IsValid())
 		{
 			m_Selected = {};
@@ -124,6 +131,8 @@ public:
 			settings.Projection = m_EditorCamera.GetProjection(static_cast<float>(size.Width) / static_cast<float>(size.Height));
 			settings.CameraPosition = m_EditorCamera.GetPosition();
 		}
+
+		DrawEditorOverlay();
 
 		if (inViewport)
 		{
@@ -494,6 +503,82 @@ private:
 		}
 
 		ui.EndWindow();
+	}
+
+	// ------------------------------------------------------------------------------------------------
+	// Viewport tools: picking and overlay lines
+	// ------------------------------------------------------------------------------------------------
+
+	// Camera the main view renders from this frame (editor camera, or the scene's primary camera).
+	void GetViewCamera(float aspect, glm::mat4& view, glm::mat4& projection)
+	{
+		if (!IsPlaying())
+		{
+			view = m_EditorCamera.GetView();
+			projection = m_EditorCamera.GetProjection(aspect);
+		}
+		else if (Entity camera = m_Scene.GetPrimaryCamera())
+		{
+			const CameraComponent& cc = camera.GetComponent<CameraComponent>();
+			view = glm::inverse(m_Scene.GetWorldMatrix(camera));
+			projection = glm::perspective(cc.FovY, aspect, cc.Near, cc.Far);
+		}
+		else
+		{
+			view = glm::lookAt(glm::vec3(0.0f, 2.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));   // SceneRenderer fallback
+			projection = glm::perspective(glm::radians(60.0f), aspect, 0.1f, 500.0f);
+		}
+	}
+
+	void PickUnderCursor()
+	{
+		IWindow& window = Application::Get().GetWindow();
+		const glm::vec2 viewport(static_cast<float>(window.GetWidth()), static_cast<float>(window.GetHeight()));   // cursor units
+		if (viewport.x <= 0.0f || viewport.y <= 0.0f)
+		{
+			return;
+		}
+
+		glm::mat4 view, projection;
+		GetViewCamera(viewport.x / viewport.y, view, projection);
+
+		const Ray ray = ScreenPointToRay({ Input::GetMouseX(), Input::GetMouseY() }, viewport, view, projection);
+		const PickResult hit = PickEntity(m_Scene, ray);
+
+		// Children are picked directly; clicking empty sky clears the selection.
+		m_Selected = hit.Hit;
+	}
+
+	void DrawEditorOverlay()
+	{
+		if (!IsPlaying())
+		{
+			// Grid around the point the editor camera looks at, just above y = 0 (no z-fighting with the ground).
+			const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
+			m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+		}
+
+		if (!m_Selected)
+		{
+			return;
+		}
+
+		const glm::vec4 highlight(1.0f, 0.62f, 0.15f, 1.0f);
+		const glm::mat4 world = m_Scene.GetWorldMatrix(m_Selected);
+		if (auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+		{
+			// Slightly inflated so the box doesn't hide inside the faces.
+			const glm::vec3 pad(0.01f);
+			m_Renderer->DrawBox(world, renderer->MeshAsset->GetBoundsMin() - pad, renderer->MeshAsset->GetBoundsMax() + pad, highlight);
+		}
+		else
+		{
+			// No mesh (camera, light, empty): a small marker box with its forward axis.
+			const glm::vec3 position(world[3]);
+			m_Renderer->DrawBox(glm::translate(glm::mat4(1.0f), position), glm::vec3(-0.2f), glm::vec3(0.2f), highlight);
+			const glm::vec3 forward = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
+			m_Renderer->DrawLine(position, position + forward * 1.5f, highlight);
+		}
 	}
 
 	// ------------------------------------------------------------------------------------------------

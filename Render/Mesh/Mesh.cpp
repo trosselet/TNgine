@@ -10,6 +10,17 @@ using namespace TNgine;
 Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
 	: m_IndexCount(static_cast<uint32>(indices.size())), m_Name(name)
 {
+	// Local bounds (picking, culling, editor boxes).
+	if (!vertices.empty())
+	{
+		m_BoundsMin = m_BoundsMax = vertices[0].Position;
+		for (const MeshVertex& v : vertices)
+		{
+			m_BoundsMin = glm::min(m_BoundsMin, v.Position);
+			m_BoundsMax = glm::max(m_BoundsMax, v.Position);
+		}
+	}
+
 	BufferDesc vb;
 	vb.Size = vertices.size() * sizeof(MeshVertex);
 	vb.Usage = BufferUsage::Vertex;
