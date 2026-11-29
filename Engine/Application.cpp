@@ -221,7 +221,6 @@ void TNgine::Application::MountContent()
 		{ "Models://",   "Models" },
 		{ "Audio://",    "Audio" },
 		{ "Fonts://",    "Fonts" },
-		{ "Scripts://",  "Scripts" },
 	};
 
 	for (const Alias& alias : aliases)

@@ -9,6 +9,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+# Engine static libraries are also linked into hot-reloadable script modules (shared libraries).
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
@@ -35,6 +37,7 @@ include(CompilerWarnings)
 include(Dependencies)
 include(TNgineModule)
 include(Shaders)
+include(Scripts)
 
 # =========================================================
 # Engine modules (dependency order)
@@ -47,6 +50,7 @@ add_subdirectory(Assets)
 add_subdirectory(Scene)
 add_subdirectory(Render)
 add_subdirectory(UI)
+add_subdirectory(ScriptAPI)
 add_subdirectory(Scripting)
 
 # =========================================================

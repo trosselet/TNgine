@@ -1,80 +1,156 @@
-#include "LuaCommon.h"
+#include "ScriptEngine.h"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <sstream>
 
 #include <Core/Utils/Utils.hpp>
-#include <Platform/FileSystem/VirtualFileSystem.h>
 #include <Platform/FileWatcher/FileWatcher.h>
+#include <Platform/Input/Input.h>
+#include <Platform/OS/PlatformUtils.h>
 
+namespace fs = std::filesystem;
 using namespace TNgine;
+
+namespace TNgine
+{
+	// Runtime instance of an entity's script (lives in the scene registry, created by the engine).
+	struct ScriptInstanceComponent
+	{
+		Script* Instance = nullptr;    // owned; allocated by the script module
+		std::string ClassName;
+		bool Failed = false;
+	};
+}
 
 namespace
 {
-	constexpr auto kReloadDebounce = std::chrono::milliseconds(120);
+	constexpr auto kSourceDebounce = std::chrono::milliseconds(250);
+	constexpr auto kLibraryDebounce = std::chrono::milliseconds(500);
+	constexpr uint32 kMaxLoadAttempts = 120;   // ~2 s at 60 FPS: the linker may still hold the file
 	constexpr size_t kMaxErrors = 32;
 
-	// Snapshot of a script's variables (not functions) right after its file ran.
-	sol::table SnapshotVariables(sol::state& lua, const sol::environment& env)
+	std::string NormalizePath(const std::string& path)
 	{
-		sol::table snapshot = lua.create_table();
-		for (const auto& [key, value] : env)
-		{
-			if (value.get_type() != sol::type::function)
-			{
-				snapshot[key] = value;
-			}
-		}
-		return snapshot;
+		std::string key = fs::path(path).lexically_normal().generic_string();
+#if defined(TNGINE_OS_WINDOWS) || defined(TNGINE_OS_MAC)
+		std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+#endif
+		return key;
 	}
 
-	// Hot reload: a variable the script changed at runtime keeps its live value;
-	// one still at its initial value takes the (possibly edited) value from the new file.
-	void CarryOverState(const sol::environment& oldEnv, const sol::table& oldInitial, sol::environment& newEnv)
+	// Keeps the compiler lines worth showing (errors first), capped.
+	std::string ExtractBuildErrors(const std::string& output)
 	{
-		for (const auto& [key, value] : oldEnv)
+		std::istringstream stream(output);
+		std::string line;
+		std::string errors;
+		int count = 0;
+		while (std::getline(stream, line) && count < 12)
 		{
-			if (value.get_type() == sol::type::function)
+			// Windows tools end lines with \r\n.
+			while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+			{
+				line.pop_back();
+			}
+
+			std::string lower = line;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			if (lower.find("error") == std::string::npos || lower.find("0 error") != std::string::npos)
 			{
 				continue;
 			}
 
-			const sol::object initial = oldInitial.valid() ? oldInitial[key] : sol::object();
-			const bool modifiedAtRuntime = !initial.valid() || initial.get_type() == sol::type::lua_nil || initial != value;
-
-			if (modifiedAtRuntime)
+			// Drop the MSBuild project suffix " [...vcxproj]".
+			if (const size_t bracket = line.rfind(" ["); bracket != std::string::npos && !line.empty() && line.back() == ']')
 			{
-				newEnv[key] = value;
+				line.erase(bracket);
 			}
+
+			// "C:\long\path\Rotator.cpp(14,42): error ..."  (MSVC)
+			// "/long/path/Rotator.cpp:14:42: error: ..."    (GCC / Clang)  -> keep from the file name
+			const size_t marker = line.find(": error");
+			if (marker != std::string::npos)
+			{
+				const size_t slash = line.find_last_of("/\\", marker);
+				if (slash != std::string::npos)
+				{
+					line.erase(0, slash + 1);
+				}
+			}
+
+			errors += line + "\n";
+			++count;
 		}
+		return errors.empty() ? output.substr(output.size() > 1500 ? output.size() - 1500 : 0) : errors;
 	}
 }
 
-ScriptEngine::ScriptEngine() : m_Impl(std::make_unique<Impl>())
+// ------------------------------------------------------------------------------------------------
+// Host: engine services exposed to scripts
+// ------------------------------------------------------------------------------------------------
+
+class ScriptEngine::Host final : public IScriptHost
 {
-	sol::state& lua = m_Impl->Lua;
-	lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::coroutine, sol::lib::utf8, sol::lib::os);
+public:
+	explicit Host(ScriptEngine& engine) : m_Engine(engine) {}
 
-	RegisterLuaBindings(lua, *this);
-
-	m_WatcherSubscription = FileSystem::FileWatcher::Instance().Subscribe([this](const FileSystem::FileChangeEvent& e)
+	void Log(ScriptLogLevel level, std::string_view message) override
 	{
-		if (e.Action != FileSystem::FileAction::Removed)
+		switch (level)
 		{
-			OnFileChanged(e.FilePath.String());
+		case ScriptLogLevel::Info:    CLOG_INFO("[Script] {}", message); break;
+		case ScriptLogLevel::Warning: CLOG_WARN("[Script] {}", message); break;
+		case ScriptLogLevel::Error:   CLOG_ERROR("[Script] {}", message); break;
 		}
-	});
+	}
 
-	CLOG_INFO("[Script] {} ready", LUA_RELEASE);
+	bool KeyHeld(Key key) override { return !KeyboardBlocked() && Input::IsKeyPressed(key); }
+	bool KeyDown(Key key) override { return !KeyboardBlocked() && Input::IsKeyDown(key); }
+	bool KeyReleased(Key key) override { return !KeyboardBlocked() && Input::IsKeyReleased(key); }
+	bool MouseHeld(MouseButton button) override { return !MouseBlocked() && Input::IsMouseButtonPressed(button); }
+	bool MouseDown(MouseButton button) override { return !MouseBlocked() && Input::IsMouseButtonDown(button); }
+	glm::vec2 MousePosition() override { return { Input::GetMouseX(), Input::GetMouseY() }; }
+	glm::vec2 MouseDelta() override { return { Input::GetMouseDeltaX(), Input::GetMouseDeltaY() }; }
+	float Scroll() override { return MouseBlocked() ? 0.0f : Input::GetScrollDelta(); }
+
+	float DeltaTime() override { return m_Engine.GetDeltaTime(); }
+	float Time() override { return m_Engine.GetCurrentScene() ? m_Engine.GetCurrentScene()->GetTime() : 0.0f; }
+
+	Ref<Mesh> GetMesh(std::string_view name) override
+	{
+		return m_Engine.GetCallbacks().GetMesh ? m_Engine.GetCallbacks().GetMesh(name) : nullptr;
+	}
+
+private:
+	bool KeyboardBlocked() const { return m_Engine.GetCallbacks().IsKeyboardBlocked && m_Engine.GetCallbacks().IsKeyboardBlocked(); }
+	bool MouseBlocked() const { return m_Engine.GetCallbacks().IsMouseBlocked && m_Engine.GetCallbacks().IsMouseBlocked(); }
+
+	ScriptEngine& m_Engine;
+};
+
+// ------------------------------------------------------------------------------------------------
+// Lifetime
+// ------------------------------------------------------------------------------------------------
+
+ScriptEngine::ScriptEngine() : m_Host(std::make_unique<Host>(*this))
+{
 }
 
 ScriptEngine::~ScriptEngine()
 {
-	FileSystem::FileWatcher::Instance().Unsubscribe(m_WatcherSubscription);
+	if (m_WatcherSubscription)
+	{
+		FileSystem::FileWatcher::Instance().Unsubscribe(m_WatcherSubscription);
+	}
 
-	// Script instances hold Lua references: release them while the state is alive.
-	// (If the scene died first, its shutdown listener already did this and reset m_ConnectedScene.)
+	if (m_Build.valid())
+	{
+		m_Build.wait();
+	}
+
+	// Instances are code from the module: delete them before unloading it.
 	if (m_ConnectedScene)
 	{
 		Scene* scene = m_ConnectedScene;
@@ -83,26 +159,284 @@ ScriptEngine::~ScriptEngine()
 		scene->RemoveShutdownListener(this);
 		m_ConnectedScene = nullptr;
 	}
+
+	m_Library.Unload();
+	if (!m_LoadedCopy.empty())
+	{
+		std::error_code ec;
+		fs::remove(m_LoadedCopy, ec);
+	}
 }
 
-std::string ScriptEngine::MakeKey(const std::string& path) const
+void ScriptEngine::ReportError(const std::string& source, const std::string& message)
 {
-	std::string key = std::filesystem::path(path).lexically_normal().generic_string();
-#if defined(TNGINE_OS_WINDOWS) || defined(TNGINE_OS_MAC)
-	std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-#endif
-	return key;
-}
-
-void ScriptEngine::ReportError(const std::string& path, const std::string& message)
-{
-	CLOG_ERROR("[Script] {}: {}", path, message);
-	m_Errors.push_front({ path, message });
+	CLOG_ERROR("[Script] {}: {}", source, message);
+	m_Errors.push_front({ source, message });
 	if (m_Errors.size() > kMaxErrors)
 	{
 		m_Errors.pop_back();
 	}
 }
+
+// ------------------------------------------------------------------------------------------------
+// Module loading
+// ------------------------------------------------------------------------------------------------
+
+bool ScriptEngine::LoadModule(const ScriptModuleDesc& desc)
+{
+	m_Desc = desc;
+
+	// Leftovers of a previous run.
+	std::error_code ec;
+	fs::remove_all(fs::path(desc.Directory) / "HotReload", ec);
+
+	if (m_HotReload && !m_WatcherSubscription)
+	{
+		auto& watcher = FileSystem::FileWatcher::Instance();
+		const std::string sourceKey = desc.SourceDirectory.empty() ? std::string() : NormalizePath(desc.SourceDirectory) + "/";
+		const std::string libraryKey = NormalizePath((fs::path(desc.Directory) / Platform::DynamicLibrary::PlatformFileName(desc.Name)).generic_string());
+
+		m_WatcherSubscription = watcher.Subscribe([this, sourceKey, libraryKey](const FileSystem::FileChangeEvent& e)
+		{
+			const std::string key = NormalizePath(e.FilePath.String());
+
+			if (!sourceKey.empty() && key.compare(0, sourceKey.size(), sourceKey) == 0)
+			{
+				const std::string ext = fs::path(key).extension().generic_string();
+				if (ext == ".cpp" || ext == ".h" || ext == ".hpp" || ext == ".inl")
+				{
+					m_SourcesDirty = true;
+					m_LastChange = std::chrono::steady_clock::now();
+				}
+			}
+			else if (key == libraryKey && e.Action != FileSystem::FileAction::Removed)
+			{
+				// Built from the IDE or another terminal.
+				m_LibraryChanged = true;
+				m_LastChange = std::chrono::steady_clock::now();
+			}
+		});
+
+		if (!desc.SourceDirectory.empty() && !desc.BuildCommand.empty())
+		{
+			watcher.Watch(FileSystem::Path(desc.SourceDirectory));
+		}
+		watcher.Watch(FileSystem::Path(desc.Directory));
+		watcher.Start();
+	}
+
+	if (!LoadLibraryCopy())
+	{
+		ReportError("module", "could not load " + Platform::DynamicLibrary::PlatformFileName(desc.Name) + " (build the '" + desc.Name + "' target)");
+		return false;
+	}
+
+	m_ModuleVersion = 1;
+	return true;
+}
+
+bool ScriptEngine::LoadLibraryCopy()
+{
+	const fs::path source = fs::path(m_Desc.Directory) / Platform::DynamicLibrary::PlatformFileName(m_Desc.Name);
+
+	std::error_code ec;
+	if (!fs::exists(source, ec))
+	{
+		return false;
+	}
+
+	// Load a copy: the original stays free for the linker to overwrite.
+	const fs::path hotDirectory = fs::path(m_Desc.Directory) / "HotReload";
+	fs::create_directories(hotDirectory, ec);
+
+	const fs::path copy = hotDirectory / (source.stem().generic_string() + "-" + std::to_string(++m_CopyCounter) + source.extension().generic_string());
+	if (!fs::copy_file(source, copy, fs::copy_options::overwrite_existing, ec))
+	{
+		return false; // still being written: retried next frame
+	}
+
+	Platform::DynamicLibrary library;
+	std::string error;
+	if (!library.Load(copy.generic_string(), &error))
+	{
+		fs::remove(copy, ec);
+		ReportError("module", error);
+		return false;
+	}
+
+	using VersionFn = uint32_t (*)();
+	using ScriptsFn = const ScriptRegistration* (*)(uint32_t*);
+
+	const auto version = library.GetFunction<VersionFn>("TNgine_ScriptApiVersion");
+	const auto scripts = library.GetFunction<ScriptsFn>("TNgine_GetScripts");
+
+	if (!version || !scripts)
+	{
+		ReportError("module", "entry points missing: add TNGINE_SCRIPT_MODULE() to one .cpp of the module");
+		return false;
+	}
+	if (version() != TNGINE_SCRIPT_API_VERSION)
+	{
+		ReportError("module", "built against script API v" + std::to_string(version()) + ", engine expects v" + std::to_string(TNGINE_SCRIPT_API_VERSION));
+		return false;
+	}
+
+	m_Factories.clear();
+	uint32_t count = 0;
+	const ScriptRegistration* registrations = scripts(&count);
+	for (uint32_t i = 0; i < count; ++i)
+	{
+		m_Factories[registrations[i].Name] = registrations[i].Create;
+	}
+
+	// Swap: the previous library was already unloaded by UnloadModule.
+	if (!m_LoadedCopy.empty())
+	{
+		fs::remove(m_LoadedCopy, ec);
+	}
+	m_Library = std::move(library);
+	m_LoadedCopy = copy.generic_string();
+
+	CLOG_INFO("[Script] module {} loaded: {} script class(es)", m_Desc.Name, count);
+	return true;
+}
+
+void ScriptEngine::UnloadModule(Scene* scene, bool saveState)
+{
+	if (scene)
+	{
+		for (auto [handle, instance] : scene->GetRegistry().view<ScriptInstanceComponent>().each())
+		{
+			if (instance.Instance)
+			{
+				if (saveState)
+				{
+					ScriptState state;
+					try
+					{
+						instance.Instance->OnSaveState(state);
+					}
+					catch (const std::exception& e)
+					{
+						ReportError(instance.ClassName, std::string("OnSaveState: ") + e.what());
+					}
+					m_SavedState[scene->Wrap(handle).GetUUID()] = std::move(state);
+				}
+
+				delete instance.Instance;   // virtual destructor: runs the module's code
+				instance.Instance = nullptr;
+			}
+			instance.Failed = false;        // new code, new chance
+		}
+	}
+
+	m_Factories.clear();
+	m_Library.Unload();
+}
+
+Script* ScriptEngine::CreateInstance(const std::string& className)
+{
+	auto it = m_Factories.find(className);
+	return it != m_Factories.end() ? it->second() : nullptr;
+}
+
+std::vector<std::string> ScriptEngine::GetScriptNames() const
+{
+	std::vector<std::string> names;
+	for (const auto& [name, factory] : m_Factories) names.push_back(name);
+	std::sort(names.begin(), names.end());
+	return names;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Live coding: watch sources -> build -> reload
+// ------------------------------------------------------------------------------------------------
+
+void ScriptEngine::RequestRebuild()
+{
+	if (m_Desc.BuildCommand.empty())
+	{
+		m_ReloadRequested = true;
+		return;
+	}
+	StartBuild();
+}
+
+void ScriptEngine::StartBuild()
+{
+	if (m_Build.valid())
+	{
+		m_BuildQueued = true;   // rebuild again once the current build ends
+		return;
+	}
+
+	CLOG_INFO("[Script] compiling {}...", m_Desc.Name);
+	const std::string command = m_Desc.BuildCommand;
+	m_Build = std::async(std::launch::async, [command]()
+	{
+		std::string output;
+		const int code = Platform::RunProcess(command, output);
+		return std::make_pair(code, output);
+	});
+}
+
+void ScriptEngine::PollBuild()
+{
+	if (!m_Build.valid() || m_Build.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+	{
+		return;
+	}
+
+	auto [code, output] = m_Build.get();
+	if (code == 0)
+	{
+		CLOG_INFO("[Script] {} compiled", m_Desc.Name);
+		m_ReloadRequested = true;
+		m_ReloadAttempts = 0;
+		std::erase_if(m_Errors, [](const ScriptError& e) { return e.Source == "build"; });
+	}
+	else
+	{
+		ReportError("build", ExtractBuildErrors(output));
+	}
+
+	m_LibraryChanged = false;   // our own build: handled above
+
+	if (m_BuildQueued)
+	{
+		m_BuildQueued = false;
+		StartBuild();
+	}
+}
+
+void ScriptEngine::ProcessFileChanges()
+{
+	const auto now = std::chrono::steady_clock::now();
+
+	if (m_SourcesDirty && now - m_LastChange >= kSourceDebounce)
+	{
+		m_SourcesDirty = false;
+		StartBuild();
+	}
+
+	if (m_LibraryChanged)
+	{
+		if (m_Build.valid())
+		{
+			m_LibraryChanged = false;   // written by our build
+		}
+		else if (now - m_LastChange >= kLibraryDebounce)
+		{
+			m_LibraryChanged = false;
+			m_ReloadRequested = true;
+			m_ReloadAttempts = 0;
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Scene binding
+// ------------------------------------------------------------------------------------------------
 
 void ScriptEngine::Connect(Scene& scene)
 {
@@ -117,7 +451,10 @@ void ScriptEngine::Connect(Scene& scene)
 		m_ConnectedScene->RemoveShutdownListener(this);
 	}
 
-	// The scene is being destroyed: stop its scripts now (OnDestroy runs with the world intact).
+	// Entity destroyed / script removed: OnDestroy, then delete (module code).
+	scene.GetRegistry().on_destroy<ScriptInstanceComponent>().connect<&ScriptEngine::OnInstanceDestroyed>(*this);
+
+	// The scene is going away: stop its scripts while every entity still exists.
 	scene.AddShutdownListener(this, [this, &scene]()
 	{
 		m_CurrentScene = &scene;
@@ -127,54 +464,31 @@ void ScriptEngine::Connect(Scene& scene)
 		if (m_CurrentScene == &scene) m_CurrentScene = nullptr;
 	});
 
-	// OnDestroy runs while the entity (and its components) still exist.
-	scene.GetRegistry().on_destroy<ScriptInstanceComponent>().connect<&ScriptEngine::OnInstanceDestroyed>(*this);
 	m_ConnectedScene = &scene;
 }
 
 void ScriptEngine::OnInstanceDestroyed(ScriptEngine& engine, entt::registry& registry, entt::entity handle)
 {
 	ScriptInstanceComponent& instance = registry.get<ScriptInstanceComponent>(handle);
-	if (!instance.Failed && instance.OnDestroy.valid() && engine.m_CurrentScene)
+	if (!instance.Instance)
 	{
-		sol::protected_function_result result = instance.OnDestroy(engine.m_CurrentScene->Wrap(handle));
-		if (!result.valid())
+		return;
+	}
+
+	if (!instance.Failed)
+	{
+		try
 		{
-			sol::error error = result;
-			engine.ReportError(instance.Path, error.what());
+			instance.Instance->OnDestroy();
+		}
+		catch (const std::exception& e)
+		{
+			engine.ReportError(instance.ClassName, std::string("OnDestroy: ") + e.what());
 		}
 	}
-}
 
-void ScriptEngine::OnFileChanged(const std::string& diskPath)
-{
-	if (!m_HotReload)
-	{
-		return;
-	}
-
-	const std::string key = MakeKey(diskPath);
-	if (m_WatchedFiles.count(key))
-	{
-		m_DirtyFiles.insert(key);
-		m_LastChange = std::chrono::steady_clock::now();
-	}
-}
-
-void ScriptEngine::ProcessReloads()
-{
-	if (m_DirtyFiles.empty() || std::chrono::steady_clock::now() - m_LastChange < kReloadDebounce)
-	{
-		return;
-	}
-
-	for (const std::string& key : m_DirtyFiles)
-	{
-		const std::string& path = m_WatchedFiles[key];
-		++m_Versions[path];
-		CLOG_INFO("[Script] {} changed, reloading", path);
-	}
-	m_DirtyFiles.clear();
+	delete instance.Instance;
+	instance.Instance = nullptr;
 }
 
 void ScriptEngine::Update(Scene& scene, float dt)
@@ -184,77 +498,71 @@ void ScriptEngine::Update(Scene& scene, float dt)
 	m_DeltaTime = dt;
 	scene.AdvanceTime(dt);
 
-	ProcessReloads();
+	if (m_HotReload)
+	{
+		ProcessFileChanges();
+		PollBuild();
+	}
 
-	sol::state& lua = m_Impl->Lua;
+	// ---- Swap the module ----
+	if (m_ReloadRequested)
+	{
+		if (m_Library.IsLoaded())
+		{
+			UnloadModule(&scene, true);
+		}
+
+		if (LoadLibraryCopy())
+		{
+			m_ReloadRequested = false;
+			++m_ModuleVersion;
+			CLOG_INFO("[Script] hot reload #{} done", m_ModuleVersion - 1);
+		}
+		else if (++m_ReloadAttempts > kMaxLoadAttempts)
+		{
+			m_ReloadRequested = false;
+			ReportError("module", "hot reload failed: library still locked or missing");
+		}
+	}
+
+	if (!m_Library.IsLoaded())
+	{
+		scene.FlushDestroyed();   // scripts paused until the module loads
+		return;
+	}
+
 	entt::registry& registry = scene.GetRegistry();
 
-	// Snapshot: scripts may create entities (and scripts) while we iterate.
+	// Snapshot: scripts may create entities (and attach scripts) while we iterate.
 	std::vector<entt::entity> scripted;
 	for (auto [handle, script] : registry.view<ScriptComponent>().each())
 	{
 		scripted.push_back(handle);
 	}
 
-	auto load = [&](const std::string& path, ScriptInstanceComponent& instance, Entity self, bool reload) -> bool
+	auto start = [&](ScriptInstanceComponent& instance, Entity self, const ScriptState* state)
 	{
-		std::string source;
-		if (!FileSystem::VirtualFileSystem::Instance().ReadText(path, source))
+		instance.Instance = CreateInstance(instance.ClassName);
+		if (!instance.Instance)
 		{
-			ReportError(path, "script file not found");
-			return false;
+			ReportError(instance.ClassName, "no script class with this name in " + m_Desc.Name);
+			instance.Failed = true;
+			return;
 		}
 
-		// Watch the file on disk for hot reload.
-		if (auto disk = FileSystem::VirtualFileSystem::Instance().ResolveDiskPath(path))
+		instance.Instance->m_Entity = self;
+		instance.Instance->m_Host = m_Host.get();
+
+		try
 		{
-			m_WatchedFiles[MakeKey(disk->String())] = path;
+			if (state) instance.Instance->OnHotReload(*state);
+			else instance.Instance->OnCreate();
 		}
-
-		sol::environment env(lua, sol::create, lua.globals());
-		sol::load_result chunk = lua.load(source, "@" + path);
-		if (!chunk.valid())
+		catch (const std::exception& e)
 		{
-			sol::error error = chunk;
-			ReportError(path, error.what());
-			return false;
+			ReportError(instance.ClassName, e.what());
+			instance.Failed = true;
 		}
-
-		sol::protected_function body = chunk;
-		sol::set_environment(env, body);
-		sol::protected_function_result ran = body();
-		if (!ran.valid())
-		{
-			sol::error error = ran;
-			ReportError(path, error.what());
-			return false;
-		}
-
-		sol::table initial = SnapshotVariables(lua, env);
-
-		if (reload && instance.Env.valid())
-		{
-			CarryOverState(instance.Env, instance.InitialValues, env);
-		}
-
-		instance.Env = env;
-		instance.InitialValues = initial;
-		instance.OnUpdate = env["OnUpdate"];
-		instance.OnDestroy = env["OnDestroy"];
-		instance.Failed = false;
-
-		sol::protected_function start = reload ? env["OnReload"] : env["OnCreate"];
-		if (start.valid())
-		{
-			sol::protected_function_result result = start(self);
-			if (!result.valid())
-			{
-				sol::error error = result;
-				ReportError(path, error.what());
-				instance.Failed = true;
-			}
-		}
-		return true;
 	};
 
 	size_t running = 0;
@@ -267,70 +575,59 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		}
 
 		Entity self = scene.Wrap(handle);
-		const std::string path = registry.get<ScriptComponent>(handle).Path;
-		const uint32 version = m_Versions[path];
+		const std::string className = registry.get<ScriptComponent>(handle).ClassName;
 
 		ScriptInstanceComponent* instance = registry.try_get<ScriptInstanceComponent>(handle);
 
-		if (!instance || instance->Path != path)
+		if (instance && instance->ClassName != className)
 		{
-			if (instance)
-			{
-				registry.remove<ScriptInstanceComponent>(handle); // runs OnDestroy of the old script
-			}
-			ScriptInstanceComponent& created = registry.emplace<ScriptInstanceComponent>(handle);
-			created.Path = path;
-			created.Version = version;
-			if (!load(path, created, self, false))
-			{
-				created.Failed = true;
-			}
-			instance = registry.try_get<ScriptInstanceComponent>(handle);
-		}
-		else if (instance->Version != version)
-		{
-			instance->Version = version;
-			if (load(path, *instance, self, true))
-			{
-				CLOG_INFO("[Script] {} reloaded on '{}'", path, self.GetName());
-			}
-			else
-			{
-				instance->Failed = true;
-			}
+			registry.remove<ScriptInstanceComponent>(handle);   // OnDestroy of the previous script
+			instance = nullptr;
 		}
 
-		if (!instance || instance->Failed)
+		if (!instance)
+		{
+			ScriptInstanceComponent& created = registry.emplace<ScriptInstanceComponent>(handle);
+			created.ClassName = className;
+			start(created, self, nullptr);
+			instance = registry.try_get<ScriptInstanceComponent>(handle);
+		}
+		else if (!instance->Instance && !instance->Failed)
+		{
+			// Recreated after a hot reload.
+			auto saved = m_SavedState.find(self.GetUUID());
+			start(*instance, self, saved != m_SavedState.end() ? &saved->second : nullptr);
+		}
+
+		instance = registry.try_get<ScriptInstanceComponent>(handle);
+		if (!instance || instance->Failed || !instance->Instance)
 		{
 			continue;
 		}
 
 		++running;
 
-		if (instance->OnUpdate.valid())
+		try
 		{
-			sol::protected_function_result result = instance->OnUpdate(self, dt);
-			if (!result.valid())
+			instance->Instance->OnUpdate(dt);
+		}
+		catch (const std::exception& e)
+		{
+			ReportError(className, e.what());
+			if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(handle))
 			{
-				sol::error error = result;
-				ReportError(path, error.what());
-				// Re-fetch: the script may have destroyed / changed components.
-				if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(handle))
-				{
-					current->Failed = true;
-				}
+				current->Failed = true;
 			}
 		}
 	}
+
+	m_SavedState.clear();
 
 	// Script removed from an entity: stop it.
 	std::vector<entt::entity> orphans;
 	for (auto [handle, instance] : registry.view<ScriptInstanceComponent>().each())
 	{
-		if (!registry.all_of<ScriptComponent>(handle))
-		{
-			orphans.push_back(handle);
-		}
+		if (!registry.all_of<ScriptComponent>(handle)) orphans.push_back(handle);
 	}
 	for (entt::entity handle : orphans)
 	{
@@ -338,7 +635,6 @@ void ScriptEngine::Update(Scene& scene, float dt)
 	}
 
 	m_RunningScripts = running;
-
 	scene.FlushDestroyed();
 }
 
@@ -346,19 +642,6 @@ void ScriptEngine::Stop(Scene& scene)
 {
 	m_CurrentScene = &scene;
 	Connect(scene);
-	scene.GetRegistry().clear<ScriptInstanceComponent>(); // OnDestroy for each
+	scene.GetRegistry().clear<ScriptInstanceComponent>();   // OnDestroy + delete for each
 	m_RunningScripts = 0;
-}
-
-bool ScriptEngine::Execute(const std::string& code, std::string* error)
-{
-	sol::protected_function_result result = m_Impl->Lua.safe_script(code, sol::script_pass_on_error, "@console");
-	if (!result.valid())
-	{
-		sol::error err = result;
-		if (error) *error = err.what();
-		ReportError("console", err.what());
-		return false;
-	}
-	return true;
 }

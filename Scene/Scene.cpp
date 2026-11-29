@@ -6,6 +6,21 @@
 
 using namespace TNgine;
 
+Scene::Scene()
+{
+	// Create the storage of every built-in component here, in the engine binary.
+	// Hot-reloadable script modules (DLLs) touch these components too: if one of them
+	// created a storage first, its vtable would point into the DLL and dangle after unloading.
+	m_Registry.storage<IDComponent>();
+	m_Registry.storage<TagComponent>();
+	m_Registry.storage<TransformComponent>();
+	m_Registry.storage<RelationshipComponent>();
+	m_Registry.storage<CameraComponent>();
+	m_Registry.storage<MeshRendererComponent>();
+	m_Registry.storage<DirectionalLightComponent>();
+	m_Registry.storage<ScriptComponent>();
+}
+
 Scene::~Scene()
 {
 	// Let systems tear down their runtime state while every entity still exists.

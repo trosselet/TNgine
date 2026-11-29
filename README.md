@@ -70,7 +70,7 @@ Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `-
 
 In development builds the engine reads `Content/Assets` **directly from the repository**, so there is nothing to copy or rebuild. The copy next to the executable, plus the build-time `.spv` files, are the fallback for running elsewhere.
 
-## Scenes (ECS) and Lua scripting
+## Scenes (ECS) and C++ scripting
 
 A `Scene` is a world of entities built on [EnTT](https://github.com/skypjack/entt). Entities are IDs; data lives in components; systems iterate over views.
 
@@ -79,7 +79,7 @@ Scene scene;
 Entity player = scene.CreateEntity("Player");                  // ID, Tag, Transform, Relationship
 player.GetTransform().Position = { 0.0f, 0.5f, 0.0f };
 player.AddComponent<MeshRendererComponent>().MeshAsset = MeshFactory::CreateCube(device);
-player.AddComponent<ScriptComponent>("Scripts://player.lua");
+player.AddComponent<ScriptComponent>("Player");                  // C++ script class
 
 Entity sword = scene.CreateEntity("Sword", player);           // child: follows the player
 
@@ -97,26 +97,37 @@ for (auto [handle, transform, mesh] : scene.View<TransformComponent, MeshRendere
   * Its shaders are `Shaders/Engine/mesh.*`, hot reloadable.
 * **Primitives.** `MeshFactory::CreateCube / CreateSphere / CreatePlane`.
 
-**Lua scripting** (Lua 5.4 + sol2): a `ScriptComponent` points to a `.lua` file defining `OnCreate(self)`, `OnUpdate(self, dt)`, `OnDestroy(self)`:
+**C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
-```lua
--- Scripts://rotator.lua
-speed = 0.8
+```cpp
+// Sandbox/Scripts/Rotator.cpp
+class Rotator : public Script
+{
+public:
+    float Speed = 0.8f;
+    void OnUpdate(float dt) override { Transform().Rotation.y += Speed * dt; }
+};
+TNGINE_SCRIPT(Rotator)
+```
 
-function OnUpdate(self, dt)
-    self.transform.rotation.y = self.transform.rotation.y + speed * dt
-end
+```cmake
+# CMake: build Sandbox/Scripts as a hot-reloadable module of the Sandbox executable
+tngine_add_script_module(SandboxScripts HOST Sandbox SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Scripts")
 ```
 
 ```cpp
-ScriptEngine scripts;           // declare before the Scene it runs
-scripts.Update(scene, dt);      // every frame
+ScriptEngine scripts;                    // declare before the Scene it runs
+scripts.LoadModule(desc);                // module name, folder, sources, rebuild command
+scripts.Update(scene, dt);               // every frame
 ```
 
-* **Hot reload.** Save a `.lua` file while the game runs and it is reloaded on every entity using it.
-  * An edited constant applies immediately; state changed at runtime (velocities, counters) is kept.
-  * A Lua error is logged with file and line, shown in the Sandbox's Scene window, and only pauses that script.
-* **The API** covers entities, transforms, hierarchy, `Vec3` maths, `Scene.find/create/spawn`, input, time and logging. The full reference is in [`Content/Assets/Scripts/README.md`](Content/Assets/Scripts/README.md).
+* **Live coding.** Save a script `.cpp` while the game runs:
+  * the module is rebuilt in the background (about 3 s here) and swapped in about 20 ms, without restarting;
+  * compiler errors are shown in the UI and the previous code keeps running;
+  * builds launched from the IDE are detected too, and with Visual Studio each build gets its own PDB, so it works while debugging.
+* **State.** Components survive a reload. A script's member variables survive through `OnSaveState` / `OnHotReload`.
+* **Safety.** Exceptions thrown by a script are caught: only that script pauses.
+* **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
 
 ## Engine UI (native)
 
@@ -231,7 +242,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 ```
 
 `Sandbox/SandboxApp.cpp` is a complete example:
-* an ECS scene driven by Lua scripts (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
+* an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
 * an engine UI HUD and a hierarchy / inspector window;
 * ImGui debug panels and an offscreen viewport.
 
@@ -243,7 +254,8 @@ Application* TNgine::CreateApplication(int argc, char** argv)
                            ├──► UI ────── Native: Context (layout, widgets), Font (SDF), DrawList, UIRenderer
                            │              ImGui: renderer (RHI) + platform glue (EventBus / IWindow)
                            │
-                           ├──► Scripting ─ ScriptEngine (Lua 5.4 + sol2, hot reload)
+                           ├──► Scripting ─ ScriptEngine: loads / rebuilds / hot reloads C++ script modules
+                           │    ScriptAPI ─ Script base class + IScriptHost (header only, for modules)
                            │
                            ├──► Scene ─── Scene / Entity / components (EnTT), SceneRenderer
                            │

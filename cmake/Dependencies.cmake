@@ -81,53 +81,6 @@ target_include_directories(glm_headers SYSTEM INTERFACE ${glm_SOURCE_DIR})
 target_compile_definitions(glm_headers INTERFACE GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_RADIANS GLM_ENABLE_EXPERIMENTAL)
 
 # =========================================================
-# Lua 5.4 (compiled from source) + sol2 (C++ bindings, header only)
-# =========================================================
-
-FetchContent_Declare(
-    lua
-    GIT_REPOSITORY https://github.com/lua/lua.git
-    GIT_TAG v5.4.8
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR _no_cmake_
-)
-FetchContent_MakeAvailable(lua)
-
-file(GLOB _lua_sources ${lua_SOURCE_DIR}/*.c)
-# Executables, amalgamation and the internal test suite are not part of the library.
-list(FILTER _lua_sources EXCLUDE REGEX "/(lua|luac|onelua|ltests)\\.c$")
-
-add_library(lua_static STATIC ${_lua_sources})
-target_include_directories(lua_static SYSTEM PUBLIC ${lua_SOURCE_DIR})
-set_target_properties(lua_static PROPERTIES LINKER_LANGUAGE C FOLDER "ThirdParty")
-if(UNIX AND NOT APPLE)
-    target_compile_definitions(lua_static PRIVATE LUA_USE_LINUX)
-    target_link_libraries(lua_static PRIVATE m ${CMAKE_DL_LIBS})
-elseif(APPLE)
-    target_compile_definitions(lua_static PRIVATE LUA_USE_MACOSX)
-endif()
-if(MSVC)
-    target_compile_options(lua_static PRIVATE /W0)
-else()
-    target_compile_options(lua_static PRIVATE -w)
-endif()
-
-FetchContent_Declare(
-    sol2
-    GIT_REPOSITORY https://github.com/ThePhD/sol2.git
-    GIT_TAG v3.5.0
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR _no_cmake_
-)
-FetchContent_MakeAvailable(sol2)
-
-add_library(sol2_headers INTERFACE)
-target_include_directories(sol2_headers SYSTEM INTERFACE ${sol2_SOURCE_DIR}/include)
-target_link_libraries(sol2_headers INTERFACE lua_static)
-# Safety checks on stack / types in debug; exceptions are caught at script boundaries.
-target_compile_definitions(sol2_headers INTERFACE $<$<CONFIG:Debug>:SOL_ALL_SAFETIES_ON=1>)
-
-# =========================================================
 # stb (header only): stb_truetype for the engine UI fonts.
 # No release tags upstream: pinned to a commit for reproducible builds.
 # =========================================================

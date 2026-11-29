@@ -9,6 +9,7 @@
 #include <Scene/Scene.h>
 #include <Scene/SceneRenderer.h>
 #include <Scripting/ScriptEngine.h>
+#include <Platform/OS/PlatformUtils.h>
 
 #include <deque>
 #include <unordered_map>
@@ -33,15 +34,16 @@ public:
 
 		m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
 
-		ScriptHost host;
+		ScriptHostCallbacks host;
 		host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
 		host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
-		host.GetMesh = [this](const std::string& name) -> Ref<Mesh>
+		host.GetMesh = [this](std::string_view name) -> Ref<Mesh>
 		{
-			auto it = m_Meshes.find(name);
+			auto it = m_Meshes.find(std::string(name));
 			return it != m_Meshes.end() ? it->second : nullptr;
 		};
-		m_Scripts.SetHost(host);
+		m_Scripts.SetCallbacks(host);
+		m_Scripts.LoadModule(GetScriptModuleDesc());
 
 		BuildScene();
 
@@ -123,8 +125,23 @@ public:
 	}
 
 private:
+	// Values written by tngine_add_script_module() (Sandbox/CMakeLists.txt).
+	static ScriptModuleDesc GetScriptModuleDesc()
+	{
+		ScriptModuleDesc desc;
+		desc.Name = TNGINE_SCRIPT_MODULE_NAME;
+		desc.Directory = Platform::GetExecutableDirectory().String();
+#if defined(TNGINE_ENABLE_HOT_RELOAD)
+		// Live coding: edits in Sandbox/Scripts rebuild the module through CMake.
+		desc.SourceDirectory = TNGINE_SCRIPT_SOURCE_DIR;
+		desc.BuildCommand = std::string("\"") + TNGINE_CMAKE_COMMAND + "\" --build \"" + TNGINE_BUILD_DIR + "\" --target " +
+			TNGINE_SCRIPT_MODULE_NAME + " --config " + TNGINE_BUILD_CONFIG;
+#endif
+		return desc;
+	}
+
 	// ------------------------------------------------------------------------------------------------
-	// Scene setup: everything here is plain ECS data; behaviour lives in Lua scripts.
+	// Scene setup: everything here is plain ECS data; behaviour lives in C++ scripts (Sandbox/Scripts).
 	// ------------------------------------------------------------------------------------------------
 	Entity SpawnMesh(const std::string& name, const std::string& mesh, glm::vec3 position, glm::vec4 color, Entity parent = {})
 	{
@@ -144,27 +161,27 @@ private:
 
 		Entity camera = m_Scene.CreateEntity("Camera");
 		camera.AddComponent<CameraComponent>();
-		camera.AddComponent<ScriptComponent>("Scripts://orbit_camera.lua");
+		camera.AddComponent<ScriptComponent>("OrbitCamera");
 
 		Entity ground = SpawnMesh("Ground", "plane", { 0, 0, 0 }, { 0.36f, 0.42f, 0.36f, 1.0f });
 		ground.GetTransform().Scale = { 24.0f, 1.0f, 24.0f };
 
 		Entity spinner = SpawnMesh("Spinner", "cube", { 0, 1.2f, 0 }, { 0.95f, 0.55f, 0.25f, 1.0f });
 		spinner.GetTransform().Scale = glm::vec3(1.4f);
-		spinner.AddComponent<ScriptComponent>("Scripts://rotator.lua");
+		spinner.AddComponent<ScriptComponent>("Rotator");
 
 		// Child: inherits the spinner's rotation, so it orbits around it.
 		Entity moon = SpawnMesh("Moon", "sphere", { 1.1f, 0.0f, 0.0f }, { 0.55f, 0.75f, 1.0f, 1.0f }, spinner);
 		moon.GetTransform().Scale = glm::vec3(0.35f);
 
 		Entity bouncer = SpawnMesh("Bouncer", "sphere", { -3.0f, 1.0f, -1.0f }, { 0.85f, 0.3f, 0.45f, 1.0f });
-		bouncer.AddComponent<ScriptComponent>("Scripts://bob.lua");
+		bouncer.AddComponent<ScriptComponent>("Bob");
 
 		Entity player = SpawnMesh("Player", "cube", { 3.0f, 0.5f, 1.5f }, { 0.35f, 0.85f, 0.45f, 1.0f });
-		player.AddComponent<ScriptComponent>("Scripts://player.lua");
+		player.AddComponent<ScriptComponent>("Player");
 
 		Entity spawner = m_Scene.CreateEntity("Spawner");
-		spawner.AddComponent<ScriptComponent>("Scripts://spawner.lua");
+		spawner.AddComponent<ScriptComponent>("Spawner");
 
 		m_Selected = player;
 	}
@@ -211,6 +228,15 @@ private:
 		std::snprintf(text, sizeof(text), "%u entities  |  %u draws  |  %zu scripts", stats.Entities, stats.DrawCalls, m_Scripts.GetRunningScriptCount());
 		ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
 		ui.Text("WASD move  -  Space jump  -  E crate  -  RMB orbit", 13.0f, UI::Color::Hex(0xD0D6E2));
+		if (m_Scripts.IsBuilding())
+		{
+			ui.Text("Compiling scripts...", 14.0f, UI::Color::Hex(0xFFD166));
+		}
+		else
+		{
+			std::snprintf(text, sizeof(text), "Scripts: module v%u", m_Scripts.GetModuleVersion());
+			ui.Text(text, 13.0f, UI::Color::Hex(0x9AD1A0));
+		}
 		ui.EndBox();
 	}
 
@@ -224,7 +250,7 @@ private:
 		}
 
 		std::string label = entity.GetName();
-		if (entity.HasComponent<ScriptComponent>()) label += "   • lua";
+		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
 		if (ui.Button(label + "##entity", { .Width = UI::Size::Grow(), .Primary = entity == m_Selected, .Height = 24.0f, .AlignLeft = true }))
 		{
 			m_Selected = entity;
@@ -271,7 +297,7 @@ private:
 			ui.Heading(m_Selected.GetName());
 			if (auto* script = m_Selected.TryGetComponent<ScriptComponent>())
 			{
-				ui.LabelDim(script->Path);
+				ui.LabelDim("Script: " + script->ClassName + "  (Sandbox/Scripts)");
 			}
 			ui.SliderFloat("Position X", t.Position.x, -10.0f, 10.0f);
 			ui.SliderFloat("Position Y", t.Position.y, 0.0f, 10.0f);
@@ -291,7 +317,7 @@ private:
 			ui.LabelColored("Script errors", UI::Color::Hex(0xFF6B6B));
 			for (size_t i = 0; i < std::min<size_t>(errors.size(), 3); ++i)
 			{
-				ui.TextWrapped(errors[i].Message);
+				ui.TextWrapped("[" + errors[i].Source + "] " + errors[i].Message);
 			}
 			if (ui.Button("Clear errors"))
 			{
@@ -343,6 +369,10 @@ private:
 
 		ui.Separator();
 		ui.BeginRow();
+		if (ui.Button("Rebuild scripts", { .Width = UI::Size::Grow() }))
+		{
+			m_Scripts.RequestRebuild();
+		}
 		if (ui.Button("Reload shaders", { .Width = UI::Size::Grow() }))
 		{
 			Application::Get().GetShaderLibrary().ReloadAll();

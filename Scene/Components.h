@@ -83,10 +83,11 @@ namespace TNgine
 		float Ambient = 0.18f;
 	};
 
-	// Lua script attached to the entity (run by the ScriptEngine).
+	// C++ script attached to the entity, by class name (TNGINE_SCRIPT(ClassName)).
+	// The name, not a pointer, is stored so the link survives a hot reload of the script module.
 	struct ScriptComponent
 	{
-		std::string Path;   // e.g. "Scripts://rotator.lua"
+		std::string ClassName;   // e.g. "Rotator"
 	};
 }
 

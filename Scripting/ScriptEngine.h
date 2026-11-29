@@ -4,40 +4,46 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
+#include <vector>
 
-#include <Scene/Scene.h>
+#include <Platform/OS/DynamicLibrary.h>
+#include <ScriptAPI/Script.h>
 
 namespace TNgine
 {
+	// Where the game's script module lives and how to rebuild it (filled by CMake, see
+	// tngine_add_script_module). BuildCommand empty = no automatic recompilation.
+	struct ScriptModuleDesc
+	{
+		std::string Name;              // target name, e.g. "SandboxScripts"
+		std::string Directory;         // folder containing the built library
+		std::string SourceDirectory;   // watched for edits (optional)
+		std::string BuildCommand;      // e.g. cmake --build <dir> --target SandboxScripts --config Debug
+	};
+
 	struct ScriptError
 	{
-		std::string Path;
+		std::string Source;    // class name, "build" or "module"
 		std::string Message;
 	};
 
-	// Hooks the engine provides to scripts (keeps this module free of Application).
-	struct ScriptHost
+	// Engine services the script host needs (keeps this module free of Application).
+	struct ScriptHostCallbacks
 	{
-		std::function<bool()> IsKeyboardBlocked;           // a UI text field has focus
-		std::function<bool()> IsMouseBlocked;              // the mouse is over a UI
-		std::function<Ref<Mesh>(const std::string&)> GetMesh; // "cube", "sphere", "plane", ...
+		std::function<bool()> IsKeyboardBlocked;              // a UI text field has focus
+		std::function<bool()> IsMouseBlocked;                 // the cursor is over a UI
+		std::function<Ref<Mesh>(std::string_view)> GetMesh;   // "cube", "sphere", "plane", ...
 	};
 
-	// Runs Lua scripts attached to entities (ScriptComponent).
+	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.
 	//
-	// A script is a .lua file defining any of:
-	//   function OnCreate(self)        -- once, when the entity's script starts
-	//   function OnUpdate(self, dt)    -- every frame
-	//   function OnDestroy(self)       -- entity destroyed or script removed
-	//   function OnReload(self)        -- after a hot reload (variables are kept)
-	//
-	// Each entity runs its own copy (own variables). Editing the file while the game
-	// runs reloads it on every entity using it; a script error is logged and only
-	// that script stops until the file is fixed.
+	// Live coding: save a script's .cpp while the game runs -> the module is rebuilt in the
+	// background -> on success the library is swapped (OnSaveState / OnHotReload carry state),
+	// on failure the compiler errors are reported and the previous code keeps running.
 	class ScriptEngine
 	{
 	public:
@@ -47,56 +53,75 @@ namespace TNgine
 		ScriptEngine(const ScriptEngine&) = delete;
 		ScriptEngine& operator=(const ScriptEngine&) = delete;
 
-		void SetHost(ScriptHost host) { m_Host = std::move(host); }
-		const ScriptHost& GetHost() const { return m_Host; }
+		void SetCallbacks(ScriptHostCallbacks callbacks) { m_Callbacks = std::move(callbacks); }
+		const ScriptHostCallbacks& GetCallbacks() const { return m_Callbacks; }
 
+		// Loads the module (and starts watching its sources when hot reload is enabled).
+		bool LoadModule(const ScriptModuleDesc& desc);
 		void SetHotReloadEnabled(bool enabled) { m_HotReload = enabled; }
 
-		// Starts new scripts, applies reloads, calls OnUpdate, then flushes destroyed entities.
+		// Starts new scripts, applies a pending reload, calls OnUpdate, flushes destroyed entities.
 		void Update(Scene& scene, float dt);
 
-		// Calls OnDestroy on every running script of the scene and releases them.
+		// Calls OnDestroy on every running script of the scene and deletes them.
 		void Stop(Scene& scene);
 
-		// Runs a Lua snippet in the global environment (console / debugging).
-		bool Execute(const std::string& code, std::string* error = nullptr);
+		// Rebuild + reload now (e.g. a "Reload scripts" button).
+		void RequestRebuild();
 
-		// Most recent errors (newest first) for UI display.
+		bool IsBuilding() const { return m_Build.valid(); }
+		bool IsModuleLoaded() const { return m_Library.IsLoaded(); }
+		uint32 GetModuleVersion() const { return m_ModuleVersion; }
+		std::vector<std::string> GetScriptNames() const;
+		size_t GetRunningScriptCount() const { return m_RunningScripts; }
+
 		const std::deque<ScriptError>& GetErrors() const { return m_Errors; }
 		void ClearErrors() { m_Errors.clear(); }
 
-		size_t GetRunningScriptCount() const { return m_RunningScripts; }
-
-		// ---- Used by the bindings ----
+		// ---- Used by the host implementation ----
 		Scene* GetCurrentScene() const { return m_CurrentScene; }
 		float GetDeltaTime() const { return m_DeltaTime; }
-		void ReportError(const std::string& path, const std::string& message);
 
 	private:
-		struct Impl;
+		class Host;
 
+		bool LoadLibraryCopy();
+		void UnloadModule(Scene* scene, bool saveState);
 		void Connect(Scene& scene);
+		void ProcessFileChanges();
+		void PollBuild();
+		void StartBuild();
+		void ReportError(const std::string& source, const std::string& message);
+		Script* CreateInstance(const std::string& className);
 		static void OnInstanceDestroyed(ScriptEngine& engine, entt::registry& registry, entt::entity handle);
-		void OnFileChanged(const std::string& diskPath);
-		void ProcessReloads();
-		std::string MakeKey(const std::string& path) const;
 
 	private:
-		std::unique_ptr<Impl> m_Impl;
-		ScriptHost m_Host;
+		std::unique_ptr<Host> m_Host;
+		ScriptHostCallbacks m_Callbacks;
+		ScriptModuleDesc m_Desc;
 		bool m_HotReload = true;
+
+		Platform::DynamicLibrary m_Library;
+		std::unordered_map<std::string, ScriptFactory> m_Factories;
+		uint32 m_ModuleVersion = 0;
+		uint32 m_CopyCounter = 0;
+		std::string m_LoadedCopy;
+
+		// Reload pipeline.
+		bool m_ReloadRequested = false;
+		uint32 m_ReloadAttempts = 0;
+		std::unordered_map<uint64, ScriptState> m_SavedState;      // entity UUID -> state
+		std::future<std::pair<int, std::string>> m_Build;
+		bool m_BuildQueued = false;
+		bool m_SourcesDirty = false;
+		bool m_LibraryChanged = false;
+		std::chrono::steady_clock::time_point m_LastChange;
+		uint64 m_WatcherSubscription = 0;
 
 		Scene* m_CurrentScene = nullptr;
 		Scene* m_ConnectedScene = nullptr;
 		float m_DeltaTime = 0.0f;
 		size_t m_RunningScripts = 0;
-
-		// Hot reload bookkeeping.
-		uint64 m_WatcherSubscription = 0;
-		std::unordered_map<std::string, std::string> m_WatchedFiles;   // disk key -> virtual path
-		std::unordered_map<std::string, uint32> m_Versions;            // virtual path -> version
-		std::unordered_set<std::string> m_DirtyFiles;
-		std::chrono::steady_clock::time_point m_LastChange;
 
 		std::deque<ScriptError> m_Errors;
 	};
