@@ -77,6 +77,14 @@ namespace TNgine::UI
 		bool AlignLeft = false;             // list rows, menus
 	};
 
+	// Something being dragged with the mouse (Context::BeginDragSource / AcceptDrop).
+	struct DragPayload
+	{
+		std::string Type;    // what it is ("asset", "entity", ...): targets accept the types they know
+		std::string Data;    // e.g. a path or an id
+		std::string Label;   // shown next to the cursor
+	};
+
 	struct Interaction
 	{
 		bool Hovered = false;
@@ -129,6 +137,9 @@ namespace TNgine::UI
 		// ---- Containers ----
 		void BeginBox(std::string_view id, const BoxStyle& style);
 		void EndBox();
+		// A box that reacts to the mouse like a button, with any content inside (tiles, cards).
+		// Close it with EndBox(); BeginDragSource() after it makes it draggable.
+		Interaction BeginButtonBox(std::string_view id, const BoxStyle& style);
 		void BeginRow(float32 gap = -1.0f, Align crossAlign = Align::Center);
 		void EndRow() { EndBox(); }
 		void BeginColumn(float32 gap = -1.0f);
@@ -173,6 +184,25 @@ namespace TNgine::UI
 		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f);
 		void Separator();
 		void Spacer(Size width, Size height);
+
+		// Thin bar between two panels: drag it to change `size` (a panel width when vertical,
+		// a height otherwise). invert: the panel is after the bar (dragging left / up grows it).
+		bool Splitter(std::string_view id, bool vertical, float32& size, float32 min, float32 max, bool invert = false);
+
+		// ---- Drag and drop ----
+		// After a widget (button, ...): returns true while that widget is being dragged (pressed,
+		// then moved a few units). The payload stays until the mouse button is released.
+		bool BeginDragSource(std::string_view type, std::string_view data, std::string_view label);
+		const DragPayload* GetDragPayload() const { return m_Drag.Active ? &m_Drag.Payload : nullptr; }
+		bool IsDragging(std::string_view type) const { return m_Drag.Active && m_Drag.Payload.Type == type; }
+		// A drag of `type` is over the box `boxId` (BeginBox id, same ID scope): highlight it.
+		bool IsDropHovered(std::string_view boxId, std::string_view type) const;
+		// The mouse was released over the box `boxId` with a payload of `type` this frame.
+		bool AcceptDrop(std::string_view boxId, std::string_view type, DragPayload* out = nullptr);
+
+		// Where a BeginBox(id) box was laid out last frame (same ID scope). False: not seen yet.
+		bool GetBoxRect(std::string_view id, Rect& out) const;
+		Vec2 GetMousePosition() const { return m_Input.MousePosition; }
 
 		// ---- IDs ----
 		void PushID(std::string_view id);
@@ -291,6 +321,16 @@ namespace TNgine::UI
 		std::vector<Node> m_Nodes;
 		std::vector<Root> m_Roots;
 		std::vector<OpenWindow> m_WindowStack;   // BeginWindow / EndWindow nesting
+
+		struct DragState
+		{
+			bool Active = false;
+			WidgetID Source = 0;
+			DragPayload Payload;
+		};
+		DragState m_Drag;
+		WidgetID m_LastItemId = 0;      // last widget that called Interact()
+		Vec2 m_PressPosition;           // where the left button went down
 		std::vector<int32> m_Stack;
 		std::vector<WidgetID> m_IdStack;
 		std::string m_TextArena;

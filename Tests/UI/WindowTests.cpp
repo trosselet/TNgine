@@ -175,4 +175,87 @@ TEST_SUITE("UI windows")
 		drag({ l.X + 30.0f, l.Y + 10.0f }, { { -(l.X - 3.0f), 0.0f } });
 		CHECK(Near(rect("Left").X, gap, 0.01f));
 	}
+
+	TEST_CASE("Drag and drop between boxes, splitters")
+	{
+		UI::Context ui;
+		UI::FrameInput input;
+		input.DisplaySize = { 800.0f, 600.0f };
+		float panel = 200.0f;
+		std::string dropped;
+		bool sourceDragging = false;
+
+		// A source tile on the left, a drop target on the right, a splitter between them.
+		auto frame = [&]()
+		{
+			ui.BeginFrame(input);
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.Width = UI::Size::Fixed(800.0f);
+			row.Height = UI::Size::Fixed(300.0f);
+			ui.BeginBox("row", row);
+			UI::BoxStyle tile;
+			tile.Width = UI::Size::Fixed(panel);
+			tile.Height = UI::Size::Fixed(100.0f);
+			ui.BeginButtonBox("tile", tile);
+			ui.EndBox();
+			sourceDragging = ui.BeginDragSource("asset", "Models://Table/table.gltf", "table");
+			ui.Splitter("split", true, panel, 100.0f, 400.0f);
+			UI::BoxStyle target;
+			target.Width = UI::Size::Fixed(300.0f);
+			target.Height = UI::Size::Fixed(300.0f);
+			ui.BeginBox("target", target);
+			ui.EndBox();
+			UI::DragPayload payload;
+			if (ui.AcceptDrop("target", "entity")) dropped = "wrong type";
+			if (ui.AcceptDrop("target", "asset", &payload)) dropped = payload.Data;
+			ui.EndBox();
+			ui.EndFrame();
+		};
+		frame();
+		frame();
+		UI::Rect targetRect;
+		REQUIRE(ui.GetBoxRect("target", targetRect));   // laid out last frame: drops can test against it
+		CHECK(Near(targetRect.X, panel + 6.0f));
+
+		// Press on the tile, move a little: still a click, not a drag.
+		input.MousePosition = { 50.0f, 50.0f };
+		frame();
+		input.MouseDown[0] = true;
+		frame();
+		input.MousePosition = { 52.0f, 51.0f };
+		frame();
+		CHECK_FALSE(sourceDragging);
+		CHECK(ui.GetDragPayload() == nullptr);
+
+		// Further: a drag, with its payload.
+		input.MousePosition = { 120.0f, 80.0f };
+		frame();
+		CHECK(sourceDragging);
+		REQUIRE(ui.GetDragPayload() != nullptr);
+		CHECK(ui.GetDragPayload()->Label == "table");
+		CHECK(ui.WantsMouse());   // the game does not see this mouse
+
+		// Over the target (right of the splitter), release: dropped there, drag over.
+		input.MousePosition = { 500.0f, 150.0f };
+		frame();
+		input.MouseDown[0] = false;
+		frame();
+		CHECK(dropped == "Models://Table/table.gltf");
+		CHECK(ui.GetDragPayload() == nullptr);
+
+		// The splitter (at x = panel .. panel + 6) resizes the panel, within its limits.
+		input.MousePosition = { panel + 3.0f, 150.0f };
+		frame();
+		input.MouseDown[0] = true;
+		frame();
+		input.MousePosition = input.MousePosition + UI::Vec2{ 50.0f, 0.0f };
+		frame();
+		CHECK(Near(panel, 250.0f));
+		input.MousePosition = input.MousePosition + UI::Vec2{ 500.0f, 0.0f };
+		frame();
+		CHECK(Near(panel, 400.0f));
+		input.MouseDown[0] = false;
+		frame();
+	}
 }

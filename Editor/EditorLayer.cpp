@@ -12,11 +12,14 @@
 #include <Platform/OS/PlatformUtils.h>
 #include <Scene/ModelInstance.h>
 
+#include "ThumbnailCache.h"
+
 using namespace TNgine;
 
 EditorLayer::EditorLayer(EditorSettings settings) : Layer("Editor"), m_Settings(std::move(settings))
 {
 	m_ShowAssets = m_Settings.ShowAssets;
+	m_Docked = m_Settings.DockedLayout;
 	const std::string& path = m_Settings.ScenePath;
 	const size_t slash = path.find_last_of("/\\");
 	m_ScenePathInput = slash == std::string::npos ? path : path.substr(slash + 1);
@@ -48,6 +51,7 @@ void EditorLayer::OnAttach()
 		return m_Prefabs.Instantiate(scene, std::string(path), position);
 	};
 	m_Prefabs.SetContext(GetSerializerContext());
+	m_Thumbnails = std::make_unique<ThumbnailCache>(device, app.GetShaderLibrary(), *m_Assets, m_Prefabs, GetSerializerContext());
 	m_Scripts.SetCallbacks(host);
 	if (!m_Settings.Scripts.Name.empty())
 	{
@@ -76,6 +80,20 @@ void EditorLayer::OnAttach()
 			std::stringstream text;
 			text << file.rdbuf();
 			ui->LoadLayout(text.str());
+
+			// Panel sizes of the docked layout: "#dock <left> <right> <bottom>".
+			std::string line;
+			std::istringstream lines(text.str());
+			while (std::getline(lines, line))
+			{
+				float l = 0.0f, r = 0.0f, b = 0.0f;
+				if (std::sscanf(line.c_str(), "#dock %f %f %f", &l, &r, &b) == 3)
+				{
+					m_LeftWidth = std::max(l, 180.0f);
+					m_RightWidth = std::max(r, 240.0f);
+					m_BottomHeight = std::max(b, 120.0f);
+				}
+			}
 		}
 	}
 
@@ -91,11 +109,12 @@ void EditorLayer::OnDetach()
 	if (UI::Context* ui = Application::Get().GetUI())
 	{
 		std::ofstream file(GetLayoutFile());
-		if (file) file << ui->SaveLayout();
+		if (file) file << ui->SaveLayout() << "#dock " << m_LeftWidth << ' ' << m_RightWidth << ' ' << m_BottomHeight << '\n';
 	}
 
 	Application::Get().GetShaderLibrary().RemoveReloadListener(m_ReloadListener);
 	m_Scripts.Stop(m_Scene);
+	m_Thumbnails.reset();
 	m_Renderer.reset();
 	m_Viewport.reset();
 }
@@ -105,6 +124,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	Application& app = Application::Get();
 	const bool typing = app.IsUIUsingKeyboard();
 
+	m_EditorTime += dt;
 	if (!typing && Input::IsKeyDown(Key::Escape)) app.Close();
 	if (!typing && Input::IsKeyDown(Key::F2)) m_ShowSettings = !m_ShowSettings;
 
@@ -136,7 +156,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	// Gizmo first (edit mode): a click on a handle drags it instead of selecting.
 	bool gizmoUsed = false;
-	if (!IsPlaying() && !m_RenderInViewport)
+	if (!IsPlaying() && (m_Docked || !m_RenderInViewport))
 	{
 		if (!typing)
 		{
@@ -159,7 +179,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 
 	// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
-	if (!gizmoUsed && !m_RenderInViewport && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+	if (!gizmoUsed && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
 		PickUnderCursor();
 	}
@@ -178,7 +198,20 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 	settings.ClearColor = { m_ClearColor[0], m_ClearColor[1], m_ClearColor[2], 1.0f };
 	settings.AntiAliasing = m_AntiAliasing;
 
-	const bool inViewport = m_RenderInViewport && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
+	// Previews for the content browser: one per frame, before the scene.
+	if (m_Thumbnails && m_Docked) m_Thumbnails->Render(cmd);
+
+	// Docked: the scene goes into a texture the size of the viewport panel (in pixels).
+	if (m_Docked)
+	{
+		IWindow& window = Application::Get().GetWindow();
+		const float pixelsPerUnit = window.GetWidth() > 0
+			? static_cast<float>(device.GetSwapchainExtent().Width) * std::max(0.5f, window.GetContentScale()) / static_cast<float>(window.GetWidth())
+			: 1.0f;
+		m_ViewportSize = { static_cast<uint32>(std::max(0.0f, m_ViewportRect.W * pixelsPerUnit)), static_cast<uint32>(std::max(0.0f, m_ViewportRect.H * pixelsPerUnit)) };
+	}
+
+	const bool inViewport = (m_Docked || m_RenderInViewport) && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
 	const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
 
 	// Edit mode: free editor camera. Play mode: the scene's primary camera (driven by scripts).
@@ -210,7 +243,15 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 
 void EditorLayer::OnUI(UI::Context& ui)
 {
-	DrawHud(ui);
+	if (m_Docked)
+	{
+		DrawDockedLayout(ui);
+		if (m_Settings.DrawGameUI) m_Settings.DrawGameUI(*this, ui);
+		DrawSettingsWindow(ui);
+		return;
+	}
+
+	DrawHud(ui, false);
 	if (m_Settings.DrawGameUI) m_Settings.DrawGameUI(*this, ui);
 	DrawSceneWindow(ui);
 	DrawInspectorWindow(ui);
@@ -220,11 +261,11 @@ void EditorLayer::OnUI(UI::Context& ui)
 
 void EditorLayer::OnUIRender()
 {
-	DrawMenuBar();
+	if (!m_Docked) DrawMenuBar();   // docked: the toolbar and the settings window have its items
 	if (m_ShowStats)   DrawStatsPanel();
 	if (m_ShowReloads) DrawReloadPanel();
 	if (m_ShowDemo)    ImGui::ShowDemoWindow(&m_ShowDemo);
-	DrawViewportPanel();
+	if (!m_Docked) DrawViewportPanel();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -271,6 +312,8 @@ bool EditorLayer::SavePrefab(Entity root, const std::string& path)
 {
 	std::string error;
 	const bool ok = root.IsValid() && m_Prefabs.Save(m_Scene, root, path, &error);
+	if (ok && m_Thumbnails) m_Thumbnails->Invalidate(path);
+	m_BrowserValid = false;
 	m_SceneStatus = ok ? "Prefab saved: " + path : "Prefab not saved: " + (root.IsValid() ? error : std::string("nothing selected"));
 	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);
 	m_AssetListValid = false;
@@ -367,6 +410,8 @@ bool EditorLayer::SaveScene()
 		m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
 		m_SavedState = m_History.GetCurrent();
 		m_Dirty = false;
+		if (m_Thumbnails) m_Thumbnails->Invalidate(m_Settings.ScenePath);
+		m_BrowserValid = false;
 	}
 	return ok;
 }
@@ -493,6 +538,22 @@ void EditorLayer::GetViewCamera(float aspect, glm::mat4& view, glm::mat4& projec
 bool EditorLayer::GetMouseRay(Ray& ray)
 {
 	IWindow& window = Application::Get().GetWindow();
+	if (m_Docked)
+	{
+		// Cursor in UI units, relative to the viewport panel.
+		const float scale = std::max(0.5f, window.GetContentScale());
+		const glm::vec2 mouse(Input::GetMouseX() / scale - m_ViewportRect.X, Input::GetMouseY() / scale - m_ViewportRect.Y);
+		const glm::vec2 size(m_ViewportRect.W, m_ViewportRect.H);
+		if (size.x <= 0.0f || size.y <= 0.0f || mouse.x < 0.0f || mouse.y < 0.0f || mouse.x >= size.x || mouse.y >= size.y)
+		{
+			return false;
+		}
+		glm::mat4 view, projection;
+		GetViewCamera(size.x / size.y, view, projection);
+		ray = ScreenPointToRay(mouse, size, view, projection);
+		return true;
+	}
+
 	const glm::vec2 viewport(static_cast<float>(window.GetWidth()), static_cast<float>(window.GetHeight()));   // cursor units
 	if (viewport.x <= 0.0f || viewport.y <= 0.0f)
 	{

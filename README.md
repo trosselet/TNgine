@@ -407,10 +407,19 @@ settings.DrawGameUI = [](EditorLayer& editor, UI::Context& ui) { /* HUD, menus *
 PushLayer<EditorLayer>(std::move(settings));
 ```
 
+**Layout (Unity / Unreal style).** A toolbar on top (Play / Pause / Stop, Save, Undo / Redo, Move / Rotate / Scale, the scene file, Maximize, Settings), the **Hierarchy** on the left, the **3D viewport** in the middle (the scene is rendered into a texture of exactly the panel's size; picking, gizmos and the camera work inside it), the **Inspector** on the right and the **Content browser** at the bottom. The splitters between panels resize them; their sizes are kept with the window layout. `EditorSettings::DockedLayout = false` gives the older floating-window layout over a full-window scene.
+
+* **Content browser:** every scene, prefab, model and texture of `Content/Assets`, as tiles with a **preview**, the name and the type (colour-coded), filtered by type or by a search. Previews are rendered by the editor (`ThumbnailCache`): textures show themselves; models, prefabs and scenes are rendered once into a small image, framed on their meshes, one per frame. Saving a prefab or a scene renders its preview again.
+* **Drag and drop:**
+  * from the content browser **into the viewport**: a model or a prefab is placed where the mouse points (on an object, else on the ground); a texture dropped on an object goes into its current texture slot; a scene opens;
+  * from the **hierarchy into the content browser**: the entity (with its children) is saved as `Prefabs://<name>.tprefab`, and its tile appears.
+  * Double-click a tile does the same at the camera target (or on the selection, for a texture).
+* **Engine UI pieces** used for it, available to games too: `UI::Context::BeginDragSource` / `AcceptDrop` / `IsDropHovered` (typed payloads with a label next to the cursor), `Splitter`, `BeginButtonBox` (clickable boxes with any content) and `GetBoxRect`.
+
 * **Edit mode:** free camera (RMB orbit, MMB pan, wheel zoom), click to select (shape outline), W / E / R gizmos (Ctrl snaps), grid and symbols for cameras and lights, hierarchy (runtime-spawned duplicates are summarised), inspector for every built-in component, glTF import, undo / redo, unsaved-changes marker.
 * **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
-* **Panels:** Scene (hierarchy, entity commands, import, undo, save / load / reset, Environment: exposure, tone mapping, bloom), Inspector, Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
-* **Assets window:** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
+* **Panels:** Hierarchy (entity commands, Environment: exposure, tone mapping, bloom), Inspector, Content browser (new scene / save as), Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
+* **Assets window (floating layout):** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
 * `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
 
 **Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:

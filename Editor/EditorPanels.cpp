@@ -22,7 +22,7 @@ namespace
 	}
 }
 
-void EditorLayer::DrawHud(UI::Context& ui)
+void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 {
 	Application& app = Application::Get();
 	char text[160];
@@ -31,7 +31,7 @@ void EditorLayer::DrawHud(UI::Context& ui)
 	hud.Floating = true;
 	hud.Anchor = { 1.0f, 0.0f };
 	hud.Pivot = { 1.0f, 0.0f };
-	hud.Offset = { -16.0f, 44.0f };
+	hud.Offset = docked ? UI::Vec2{ -12.0f, 12.0f } : UI::Vec2{ -16.0f, 44.0f };   // docked: inside the viewport
 	hud.Pad = UI::Padding::XY(14.0f, 10.0f);
 	hud.Gap = 2.0f;
 	hud.Radius = 10.0f;
@@ -85,6 +85,8 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth)
 	{
 		m_Selected = entity;
 	}
+	// Drag it into the content browser to make a prefab of it.
+	ui.BeginDragSource("entity", std::to_string(entity.GetUUID()), entity.GetName());
 	ui.EndRow();
 	ui.PopID();
 
@@ -106,27 +108,36 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 		return;
 	}
 
-	ui.BeginRow();
-	if (ui.Button(IsPlaying() ? "Stop" : "Play", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() }))
+	DrawSceneContents(ui, false);
+	ui.EndWindow();
+}
+
+void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
+{
+	if (!docked)
 	{
-		IsPlaying() ? Stop() : Play();
+		ui.BeginRow();
+		if (ui.Button(IsPlaying() ? "Stop" : "Play", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() }))
+		{
+			IsPlaying() ? Stop() : Play();
+		}
+		if (IsPlaying() && ui.Button(m_Paused ? "Resume" : "Pause", { .Width = UI::Size::Grow() }))
+		{
+			m_Paused = !m_Paused;
+		}
+		ui.EndRow();
+		ui.LabelDim(IsPlaying() ? "Playing: changes are lost on Stop (Ctrl+P)" : "Editing (Ctrl+P to play)");
+
+		ui.Separator();
+
+		ui.BeginRow();
+		ui.LabelDim((m_Dirty ? "* " : "") + m_Settings.ScenePath);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button(m_ShowAssets ? "Hide assets" : "Assets", { .Height = 22.0f })) m_ShowAssets = !m_ShowAssets;
+		ui.EndRow();
 	}
-	if (IsPlaying() && ui.Button(m_Paused ? "Resume" : "Pause", { .Width = UI::Size::Grow() }))
-	{
-		m_Paused = !m_Paused;
-	}
-	ui.EndRow();
-	ui.LabelDim(IsPlaying() ? "Playing: changes are lost on Stop (Ctrl+P)" : "Editing (Ctrl+P to play)");
 
-	ui.Separator();
-
-	ui.BeginRow();
-	ui.LabelDim((m_Dirty ? "* " : "") + m_Settings.ScenePath);
-	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-	if (ui.Button(m_ShowAssets ? "Hide assets" : "Assets", { .Height = 22.0f })) m_ShowAssets = !m_ShowAssets;
-	ui.EndRow();
-
-	ui.LabelDim("Hierarchy");
+	if (!docked) ui.LabelDim("Hierarchy");   // docked: the panel title says it
 	// Many root entities with the same name (spawned at runtime: bullets, crates...) are
 	// summarised instead of listed one by one.
 	const std::vector<Entity> roots = m_Scene.GetRootEntities();
@@ -150,18 +161,21 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 	if (ui.Button("Delete", { .Width = UI::Size::Grow() })) DeleteSelected();
 	ui.EndRow();
 
-	// glTF / GLB import (paths: Models://, Assets:// or a disk path).
-	ui.BeginRow();
-	ui.InputText("###import", m_ImportPath, { .Placeholder = "Models://file.gltf" });
-	if (ui.Button("Import", { .Height = 26.0f }))
+	// glTF / GLB import (paths: Models://, Assets:// or a disk path). Docked: the content browser.
+	if (!docked)
 	{
-		ImportModel(m_ImportPath, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
+		ui.BeginRow();
+		ui.InputText("###import", m_ImportPath, { .Placeholder = "Models://file.gltf" });
+		if (ui.Button("Import", { .Height = 26.0f }))
+		{
+			ImportModel(m_ImportPath, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
+		}
+		ui.EndRow();
 	}
-	ui.EndRow();
 
 	ui.Separator();
 
-	if (!IsPlaying())
+	if (!IsPlaying() && !docked)
 	{
 		ui.BeginRow();
 		const std::string undo = "Undo (" + std::to_string(m_History.GetUndoCount()) + ")###undo";
@@ -171,11 +185,14 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 		ui.EndRow();
 	}
 
-	ui.BeginRow();
-	if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() })) SaveScene();
-	if (ui.Button("Load", { .Width = UI::Size::Grow() }) && ConfirmDiscard("load")) LoadScene();
-	if (ui.Button("Reset", { .Width = UI::Size::Grow() }) && ConfirmDiscard("reset")) ResetScene();
-	ui.EndRow();
+	if (!docked)
+	{
+		ui.BeginRow();
+		if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() })) SaveScene();
+		if (ui.Button("Load", { .Width = UI::Size::Grow() }) && ConfirmDiscard("load")) LoadScene();
+		if (ui.Button("Reset", { .Width = UI::Size::Grow() }) && ConfirmDiscard("reset")) ResetScene();
+		ui.EndRow();
+	}
 	if (!m_SceneStatus.empty())
 	{
 		ui.LabelDim((m_Dirty ? "* " : "") + m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
@@ -222,8 +239,6 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 			m_Scripts.ClearErrors();
 		}
 	}
-
-	ui.EndWindow();
 }
 
 
@@ -258,10 +273,15 @@ void EditorLayer::DrawInspectorWindow(UI::Context& ui)
 		return;
 	}
 
+	DrawInspectorContents(ui);
+	ui.EndWindow();
+}
+
+void EditorLayer::DrawInspectorContents(UI::Context& ui)
+{
 	if (!m_Selected)
 	{
-		ui.LabelDim("Select an entity in the Scene window");
-		ui.EndWindow();
+		ui.LabelDim("Select an entity in the hierarchy or in the view");
 		return;
 	}
 
@@ -314,6 +334,7 @@ void EditorLayer::DrawInspectorWindow(UI::Context& ui)
 		ui.BeginRow();
 		for (size_t i = 0; i < kMaterialTextureSlots.size(); ++i)
 		{
+			if (i > 0 && i % 3 == 0) { ui.EndRow(); ui.BeginRow(); }   // three per row: fits narrow panels
 			const MaterialTextureSlot& slot = kMaterialTextureSlots[i];
 			std::string label = std::string(slot.Label) + (renderer.*slot.Member ? " *" : "") + "###slot_" + slot.Key;
 			if (ui.Button(label, { .Width = UI::Size::Grow(), .Primary = i == m_TextureSlot, .Height = 24.0f }))
@@ -332,9 +353,11 @@ void EditorLayer::DrawInspectorWindow(UI::Context& ui)
 		{
 			slotTexture = nullptr;
 		}
+		int inRow = 1;   // "None" is the first
 		for (const std::string& name : textures.GetNames())
 		{
 			if (AssetManager::IsLinearName(name) == slot.SRGB) continue;
+			if (inRow++ == 3) { ui.EndRow(); ui.BeginRow(); inRow = 2; }   // this one starts the new row
 			const std::string file(AssetManager::StripLinear(name));
 			const size_t slash = file.find_last_of("/#");
 			const std::string label = (slash == std::string::npos ? file : file.substr(slash + 1)) + "###tex_" + name;
@@ -459,7 +482,6 @@ void EditorLayer::DrawInspectorWindow(UI::Context& ui)
 	ui.EndRow();
 
 	ui.PopID();
-	ui.EndWindow();
 }
 
 void EditorLayer::DrawSettingsWindow(UI::Context& ui)
@@ -484,7 +506,15 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		device.SetVSync(vsync);
 	}
 
-	ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
+	if (m_Docked)
+	{
+		ui.Checkbox("Engine stats (ImGui)", m_ShowStats);
+		ui.Checkbox("Shader reload log (ImGui)", m_ShowReloads);
+	}
+	else
+	{
+		ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
+	}
 	ui.Checkbox("Anti-aliasing (FXAA)", m_AntiAliasing);
 
 	ui.Separator();

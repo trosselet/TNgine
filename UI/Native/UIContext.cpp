@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include <Core/Utils/Utils.hpp>
 
@@ -178,6 +179,7 @@ Interaction Context::Interact(WidgetID id, int32 node)
 	result.Clicked = m_ActiveId == id && released && m_HotId == id;
 
 	m_LastItemHovered = result.Hovered;
+	m_LastItemId = id;
 	return result;
 }
 
@@ -214,6 +216,7 @@ void Context::BeginFrame(const FrameInput& input)
 	// Press: the hovered widget becomes active; clicking a window brings it to the front.
 	if (m_Input.MouseDown[0] && !m_PrevMouseDown[0])
 	{
+		m_PressPosition = m_Input.MousePosition;
 		// Clicking anywhere else drops the text focus (the field itself re-takes it).
 		if (m_HotId != m_FocusId)
 		{
@@ -255,6 +258,20 @@ void Context::EndFrame()
 	}
 	m_Stack.clear();
 
+	// Drag preview: the payload label next to the cursor, above everything.
+	if (m_Drag.Active && !m_Drag.Payload.Label.empty())
+	{
+		BoxStyle tag;
+		tag.Pad = Padding::XY(10.0f, 6.0f);
+		tag.Radius = m_Theme.WidgetRadius;
+		tag.Background = m_Theme.Accent.WithAlpha(0.92f);
+		tag.DropShadow = m_Theme.WindowShadow;
+		tag.Offset = m_Input.MousePosition + Vec2{ 14.0f, 10.0f };
+		OpenRoot(0, tag, std::numeric_limits<int32>::max());
+		AddText(m_Drag.Payload.Label, m_Theme.FontSize, m_Theme.AccentText);
+		m_Stack.clear();
+	}
+
 	for (Root& root : m_Roots)
 	{
 		ResolveLayout(root.Node, m_Input.DisplaySize);
@@ -292,6 +309,12 @@ void Context::EndFrame()
 	}
 
 	std::copy(std::begin(m_Input.MouseDown), std::end(m_Input.MouseDown), std::begin(m_PrevMouseDown));
+
+	// The drop happened this frame (targets saw it): the drag is over.
+	if (!m_Input.MouseDown[0])
+	{
+		m_Drag = {};
+	}
 
 	// Forget widgets that have not been seen for a while.
 	if (m_Frame % 120 == 0)
@@ -397,6 +420,13 @@ void Context::BeginBox(std::string_view id, const BoxStyle& style)
 void Context::EndBox()
 {
 	CloseNode();
+}
+
+Interaction Context::BeginButtonBox(std::string_view id, const BoxStyle& style)
+{
+	const WidgetID wid = MakeID(id);
+	const int32 node = OpenNode(wid, style);
+	return Interact(wid, node);
 }
 
 void Context::BeginRow(float32 gap, Align crossAlign)
@@ -689,6 +719,81 @@ float32 Context::SnapEdge(float32 edge, const std::vector<float32>& targets) con
 		}
 	}
 	return best;
+}
+
+bool Context::Splitter(std::string_view id, bool vertical, float32& size, float32 min, float32 max, bool invert)
+{
+	const WidgetID wid = MakeID(id);
+	WidgetState& state = State(wid);
+
+	BoxStyle bar;
+	bar.Width = vertical ? Size::Fixed(6.0f) : Size::Grow();
+	bar.Height = vertical ? Size::Grow() : Size::Fixed(6.0f);
+	bar.Radius = 3.0f;
+	const int32 node = AddLeaf(wid, bar);
+	const Interaction in = Interact(wid, node);
+	state.HoverT = Animate(state.HoverT, (in.Hovered || in.Held) ? 1.0f : 0.0f);
+	m_Nodes[static_cast<size_t>(node)].Style.Background = Color::Lerp(m_Theme.Separator.WithAlpha(0.0f), m_Theme.Accent, state.HoverT);
+
+	if (!in.Held)
+	{
+		return false;
+	}
+	const float32 delta = vertical ? m_DragLast.X : m_DragLast.Y;
+	size = std::clamp(size + (invert ? -delta : delta), min, std::max(min, max));
+	return delta != 0.0f;
+}
+
+bool Context::BeginDragSource(std::string_view type, std::string_view data, std::string_view label)
+{
+	if (m_LastItemId == 0 || m_ActiveId != m_LastItemId || !m_Input.MouseDown[0])
+	{
+		return false;
+	}
+	if (m_Drag.Active)
+	{
+		return m_Drag.Source == m_LastItemId;
+	}
+
+	// A click is not a drag: wait until the mouse has moved a little.
+	const Vec2 moved = m_Input.MousePosition - m_PressPosition;
+	if (moved.X * moved.X + moved.Y * moved.Y < 36.0f)
+	{
+		return false;
+	}
+	m_Drag.Active = true;
+	m_Drag.Source = m_LastItemId;
+	m_Drag.Payload = { std::string(type), std::string(data), std::string(label) };
+	return true;
+}
+
+bool Context::GetBoxRect(std::string_view id, Rect& out) const
+{
+	auto it = m_States.find(MakeID(id));
+	if (it == m_States.end() || it->second.Bounds.W <= 0.0f)
+	{
+		return false;
+	}
+	out = it->second.Bounds;
+	return true;
+}
+
+bool Context::IsDropHovered(std::string_view boxId, std::string_view type) const
+{
+	Rect rect;
+	return IsDragging(type) && GetBoxRect(boxId, rect) && rect.Contains(m_Input.MousePosition);
+}
+
+bool Context::AcceptDrop(std::string_view boxId, std::string_view type, DragPayload* out)
+{
+	const bool released = !m_Input.MouseDown[0] && m_PrevMouseDown[0];
+	if (!released || !IsDropHovered(boxId, type))
+	{
+		return false;
+	}
+	if (out) *out = m_Drag.Payload;
+	m_Drag = {};   // one target takes it
+	return true;
 }
 
 bool Context::GetWindowRect(std::string_view title, Rect& out) const

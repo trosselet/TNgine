@@ -20,10 +20,12 @@
 #include <Scene/SceneSerializer.h>
 #include <Scene/TransformGizmo.h>
 #include <Scripting/ScriptEngine.h>
+#include <UI/Native/UITypes.h>
 
 namespace TNgine
 {
 	class EditorLayer;
+	class ThumbnailCache;
 
 	// What a game gives the editor: where its scene lives, its scripts, its default scene
 	// and its own UI. Everything else (play / stop, undo, picking, gizmos, panels) is the editor's.
@@ -35,7 +37,10 @@ namespace TNgine
 		ScriptModuleDesc Scripts;                             // Name empty: no script module
 		bool PlayOnStart = false;                             // a game: start in play mode
 		std::string PlayHint;                                 // HUD line while playing (controls)
-		bool ShowAssets = false;                              // Assets window open at start
+		bool ShowAssets = false;                              // Assets window open at start (floating layout)
+		// Unity / Unreal style: toolbar, hierarchy, viewport, inspector and content browser as
+		// panels. false: the scene fills the window and the tools are floating windows.
+		bool DockedLayout = true;
 
 		// Fills an empty scene: first run (no saved file) and the Reset button.
 		// Not set: a starter scene (sun, camera, ground).
@@ -127,9 +132,20 @@ namespace TNgine
 		void DeleteSelected();
 
 		// Engine UI panels
-		void DrawHud(UI::Context& ui);
+		void DrawHud(UI::Context& ui, bool docked);
 		void DrawEntityTree(UI::Context& ui, Entity entity, int depth);
 		void DrawSceneWindow(UI::Context& ui);
+		void DrawSceneContents(UI::Context& ui, bool docked);
+		void DrawInspectorContents(UI::Context& ui);
+
+		// Docked layout (EditorDock.cpp)
+		void DrawDockedLayout(UI::Context& ui);
+		void DrawToolbar(UI::Context& ui, float width);
+		void DrawContentBrowser(UI::Context& ui, float height);
+		void DrawAssetTile(UI::Context& ui, const std::string& path);
+		void RefreshBrowser();
+		void ActivateAsset(const std::string& path, const glm::vec3& position, Entity target);   // open / place / apply
+		void DropAssetInViewport(const std::string& path);
 		void DrawInspectorWindow(UI::Context& ui);
 		void DrawSettingsWindow(UI::Context& ui);
 		void DrawAssetsWindow(UI::Context& ui);
@@ -194,6 +210,22 @@ namespace TNgine
 		bool m_ShowDemo = false;
 		bool m_RenderInViewport = false;
 		bool m_LightTheme = false;
+
+		// Docked layout
+		bool m_Docked = true;
+		bool m_ViewportMaximized = false;
+		float m_LeftWidth = 270.0f;
+		float m_RightWidth = 340.0f;
+		float m_BottomHeight = 230.0f;
+		UI::Rect m_ViewportRect;                  // UI units, last frame
+		float m_EditorTime = 0.0f;
+		std::unique_ptr<ThumbnailCache> m_Thumbnails;
+		std::vector<std::string> m_BrowserItems;
+		bool m_BrowserValid = false;
+		int m_BrowserFilter = 0;                  // all, scenes, prefabs, models, textures
+		std::string m_BrowserSearch;
+		std::string m_BrowserSelected;
+		float m_LastTileClick = -10.0f;
 	};
 }
 
