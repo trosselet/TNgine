@@ -64,6 +64,10 @@ namespace TNgine
 		// Starts new scripts, applies a pending reload, calls OnUpdate, flushes destroyed entities.
 		void Update(Scene& scene, float dt);
 
+		// Live coding only (watch sources, build, swap the module), no script runs.
+		// For frames where the simulation is stopped or paused (edit mode).
+		void UpdateModule(Scene& scene);
+
 		// Calls OnDestroy on every running script of the scene and deletes them.
 		void Stop(Scene& scene);
 

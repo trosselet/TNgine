@@ -617,12 +617,10 @@ void ScriptEngine::OnInstanceDestroyed(ScriptEngine& engine, entt::registry& reg
 	instance.Instance = nullptr;
 }
 
-void ScriptEngine::Update(Scene& scene, float dt)
+void ScriptEngine::UpdateModule(Scene& scene)
 {
 	Connect(scene);
 	m_CurrentScene = &scene;
-	m_DeltaTime = dt;
-	scene.AdvanceTime(dt);
 
 	if (m_HotReload)
 	{
@@ -650,6 +648,14 @@ void ScriptEngine::Update(Scene& scene, float dt)
 			ReportError("module", "hot reload failed: library still locked or missing");
 		}
 	}
+}
+
+void ScriptEngine::Update(Scene& scene, float dt)
+{
+	UpdateModule(scene);
+
+	m_DeltaTime = dt;
+	scene.AdvanceTime(dt);
 
 	if (!m_Library.IsLoaded())
 	{

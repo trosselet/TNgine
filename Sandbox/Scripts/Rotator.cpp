@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include <ScriptAPI/Script.h>
 
 using namespace TNgine;
@@ -11,7 +13,9 @@ public:
 
 	void OnUpdate(float dt) override
 	{
-		Transform().Rotation.y += Speed * dt;
+		// Keep the angle within one turn: an ever-growing float loses precision and freezes.
+		float& angle = Transform().Rotation.y;
+		angle = std::remainder(angle + Speed * dt, 6.2831853f);
 	}
 };
 

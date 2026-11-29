@@ -6,6 +6,7 @@
 // - Dear ImGui debug tools (Windows menu)
 
 #include <Engine/TNgine.h>
+#include <Engine/EditorCamera.h>
 
 #include <Scene/Scene.h>
 #include <Scene/SceneRenderer.h>
@@ -48,6 +49,9 @@ public:
 			SaveScene();
 		}
 
+		// It's a game: start playing right away (Ctrl+P / Stop returns to the edited scene).
+		Play();
+
 		m_ReloadListener = app.GetShaderLibrary().AddReloadListener([this](const ShaderReloadEvent& e)
 		{
 			m_ReloadLog.push_front(e);
@@ -76,10 +80,20 @@ public:
 		const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
 		if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
 		if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
+		if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
 
-		if (!m_Paused)
+		if (IsPlaying() && !m_Paused)
 		{
 			m_Scripts.Update(m_Scene, dt);
+		}
+		else
+		{
+			// Scripts don't run, but live coding keeps compiling and swapping the module.
+			m_Scripts.UpdateModule(m_Scene);
+			if (!IsPlaying())
+			{
+				m_EditorCamera.Update(app.IsUIUsingMouse());
+			}
 		}
 
 		if (m_Selected && !m_Selected.IsValid())
@@ -95,7 +109,19 @@ public:
 		SceneRenderSettings settings;
 		settings.ClearColor = { m_ClearColor[0], m_ClearColor[1], m_ClearColor[2], 1.0f };
 
-		if (m_RenderInViewport && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0)
+		const bool inViewport = m_RenderInViewport && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
+		const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
+
+		// Edit mode: free editor camera. Play mode: the scene's primary camera (driven by scripts).
+		if (!IsPlaying() && size.Width > 0 && size.Height > 0)
+		{
+			settings.OverrideCamera = true;
+			settings.View = m_EditorCamera.GetView();
+			settings.Projection = m_EditorCamera.GetProjection(static_cast<float>(size.Width) / static_cast<float>(size.Height));
+			settings.CameraPosition = m_EditorCamera.GetPosition();
+		}
+
+		if (inViewport)
 		{
 			EnsureViewport(device);
 			m_Renderer->Render(m_Scene, cmd, m_Viewport.get(), m_ViewportSize, settings);
@@ -181,8 +207,55 @@ private:
 		return context;
 	}
 
+	// ------------------------------------------------------------------------------------------------
+	// Play / Stop: Play snapshots the scene in memory and runs the scripts; Stop throws the
+	// simulated state away and restores the snapshot (same UUIDs, so the selection survives).
+	// ------------------------------------------------------------------------------------------------
+	bool IsPlaying() const { return m_Playing; }
+
+	void Play()
+	{
+		if (m_Playing) return;
+
+		m_EditSnapshot = SceneSerializer::Save(m_Scene, GetSerializerContext());
+		m_Playing = true;
+		m_Paused = false;
+	}
+
+	void Stop()
+	{
+		if (!m_Playing) return;
+
+		const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
+
+		std::string error;
+		if (!SceneSerializer::Load(m_Scene, m_EditSnapshot, GetSerializerContext(), &error))
+		{
+			CLOG_ERROR("[Sandbox] cannot restore the scene: {}", error);
+		}
+		m_EditSnapshot = {};
+		m_Playing = false;
+		m_Paused = false;
+		m_Selected = selected ? m_Scene.FindEntityByUUID(selected) : Entity();
+	}
+
+	// Leaves play mode without restoring (the scene is about to be replaced).
+	void DiscardPlay()
+	{
+		m_EditSnapshot = {};
+		m_Playing = false;
+		m_Paused = false;
+	}
+
 	bool SaveScene()
 	{
+		// What is saved is the edited scene, never a simulated state (crates, moved player...).
+		if (m_Playing)
+		{
+			m_SceneStatus = "Stop playing to save";
+			return false;
+		}
+
 		std::string error;
 		const bool ok = SceneSerializer::SaveToFile(m_Scene, GetSceneFile(), GetSerializerContext(), &error);
 		m_SceneStatus = ok ? "Saved " + GetSceneFile().filename().string() : "Save failed: " + error;
@@ -199,6 +272,8 @@ private:
 			return false;
 		}
 
+		DiscardPlay();
+
 		std::string error;
 		const bool ok = SceneSerializer::LoadFromFile(m_Scene, file, GetSerializerContext(), &error);
 		m_SceneStatus = ok ? "Loaded " + file.filename().string() : "Load failed: " + error;
@@ -209,6 +284,7 @@ private:
 
 	void ResetScene()
 	{
+		DiscardPlay();
 		m_Scene.Clear();
 		m_Scene.SetName("Sandbox");
 		BuildScene();
@@ -287,9 +363,21 @@ private:
 		std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
 		ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
 		const SceneRenderStats& stats = m_Renderer->GetStats();
-		std::snprintf(text, sizeof(text), "%u entities  |  %u draws  |  %zu scripts", stats.Entities, stats.DrawCalls, m_Scripts.GetRunningScriptCount());
+		std::snprintf(text, sizeof(text), "%u entities  |  %u draws  |  %zu scripts", stats.Entities, stats.DrawCalls, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
 		ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
-		ui.Text("WASD move  -  Space jump  -  E crate  -  RMB orbit", 13.0f, UI::Color::Hex(0xD0D6E2));
+		if (!IsPlaying())
+		{
+			ui.Text("EDIT MODE  -  Ctrl+P to play", 14.0f, UI::Color::Hex(0x7FB8FF));
+			ui.Text("RMB orbit  -  MMB pan  -  wheel zoom", 13.0f, UI::Color::Hex(0xD0D6E2));
+		}
+		else if (m_Paused)
+		{
+			ui.Text("PAUSED", 14.0f, UI::Color::Hex(0xFFD166));
+		}
+		else
+		{
+			ui.Text("WASD move  -  Space jump  -  E crate  -  RMB orbit", 13.0f, UI::Color::Hex(0xD0D6E2));
+		}
 		if (m_Scripts.IsBuilding())
 		{
 			ui.Text("Compiling scripts...", 14.0f, UI::Color::Hex(0xFFD166));
@@ -331,12 +419,26 @@ private:
 		UI::WindowOptions options;
 		options.Position = { 16.0f, 50.0f };
 		options.Width = 270.0f;
-		options.MaxHeight = 330.0f;
+		options.MaxHeight = 440.0f;
 
 		if (!ui.BeginWindow("Scene", nullptr, options))
 		{
 			return;
 		}
+
+		ui.BeginRow();
+		if (ui.Button(IsPlaying() ? "Stop" : "Play", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() }))
+		{
+			IsPlaying() ? Stop() : Play();
+		}
+		if (IsPlaying() && ui.Button(m_Paused ? "Resume" : "Pause", { .Width = UI::Size::Grow() }))
+		{
+			m_Paused = !m_Paused;
+		}
+		ui.EndRow();
+		ui.LabelDim(IsPlaying() ? "Playing: changes are lost on Stop (Ctrl+P)" : "Editing (Ctrl+P to play)");
+
+		ui.Separator();
 
 		ui.LabelDim("Hierarchy");
 		int crates = 0;
@@ -354,7 +456,7 @@ private:
 		ui.Separator();
 
 		ui.BeginRow();
-		if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = true })) SaveScene();
+		if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = !IsPlaying() })) SaveScene();
 		if (ui.Button("Load", { .Width = UI::Size::Grow() })) LoadScene();
 		if (ui.Button("Reset", { .Width = UI::Size::Grow() })) ResetScene();
 		ui.EndRow();
@@ -595,6 +697,10 @@ private:
 	MeshLibrary m_Meshes;
 
 	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
+
+	bool m_Playing = false;
+	SceneSerializer::Json m_EditSnapshot;   // scene as edited, restored by Stop()
+	EditorCamera m_EditorCamera;
 
 	Entity m_Selected;
 	Ref<RHITexture> m_Viewport;

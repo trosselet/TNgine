@@ -132,6 +132,17 @@ SceneSerializer::LoadFromFile(scene, path, context, &error);     // replaces the
 * Running scripts get `OnDestroy` before a load, and the loaded scripts start with `OnCreate`.
 * `Scenes://` maps to `Content/Assets/Scenes`. `VirtualFileSystem::ResolveWritePath` gives the disk location to save a virtual file to.
 
+**Play / Stop.** The same serializer gives an in-memory snapshot, which is all an edit/play cycle needs:
+
+```cpp
+auto snapshot = SceneSerializer::Save(scene, context);   // Play: remember the edited scene
+scripts.Update(scene, dt);                                // ... simulate
+SceneSerializer::Load(scene, snapshot, context);          // Stop: back to the edited scene (same UUIDs)
+```
+
+* While stopped or paused, `ScriptEngine::UpdateModule(scene)` keeps live coding working (watch, build, swap) without running any script.
+* `EditorCamera` (`Engine/EditorCamera.h`) is a free orbit camera for edit mode (right mouse: orbit, middle mouse: pan, wheel: zoom), passed to `SceneRenderSettings::OverrideCamera`.
+
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
 ```cpp
@@ -280,6 +291,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
 * an engine UI HUD and a hierarchy / inspector window;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
+* Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
