@@ -208,6 +208,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 			if (Input::IsLetterDown('e')) m_Gizmo.Mode = GizmoMode::Rotate;
 			if (Input::IsLetterDown('r')) m_Gizmo.Mode = GizmoMode::Scale;
 			if (Input::IsLetterDown('x')) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;   // like Unity's X
+			if (Input::IsLetterDown('z')) m_PivotCenter = !m_PivotCenter;             // like Unity's Z
 		}
 
 		// Ctrl while dragging: snap (0.5 m, 15 degrees).
@@ -220,12 +221,24 @@ void EditorLayer::OnUpdate(Timestep dt)
 		Ray ray;
 		if (GetMouseRay(ray))
 		{
-			const glm::mat4 before = m_Selected ? m_Scene.GetWorldMatrix(m_Selected) : glm::mat4(1.0f);
-			gizmoUsed = m_Gizmo.Update(m_Scene, m_Selected, ray, m_EditorCamera.GetPosition(), held);
-			if (m_Selected && m_SelectionSet.size() > 1 && m_Gizmo.IsDragging())
+			if (UsesCenterGizmo())
 			{
-				const glm::mat4 after = m_Scene.GetWorldMatrix(m_Selected);
-				if (after != before) ApplyGroupTransform(before, after);
+				// The group's gizmo at the centre: its pivot's change moves / turns / scales them all.
+				if (!m_Gizmo.IsDragging()) PlaceGizmoProxy();
+				const glm::mat4 before = m_GizmoScene.GetWorldMatrix(m_GizmoProxy);
+				gizmoUsed = m_Gizmo.Update(m_GizmoScene, m_GizmoProxy, ray, m_EditorCamera.GetPosition(), held);
+				const glm::mat4 after = m_GizmoScene.GetWorldMatrix(m_GizmoProxy);
+				if (after != before) ApplyGroupTransform(before, after, true);
+			}
+			else
+			{
+				const glm::mat4 before = m_Selected ? m_Scene.GetWorldMatrix(m_Selected) : glm::mat4(1.0f);
+				gizmoUsed = m_Gizmo.Update(m_Scene, m_Selected, ray, m_EditorCamera.GetPosition(), held);
+				if (m_Selected && m_SelectionSet.size() > 1 && m_Gizmo.IsDragging())
+				{
+					const glm::mat4 after = m_Scene.GetWorldMatrix(m_Selected);
+					if (after != before) ApplyGroupTransform(before, after);
+				}
 			}
 		}
 	}
@@ -785,7 +798,15 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 
 		if (!IsPlaying())
 		{
-			m_Gizmo.Draw(*m_Renderer, m_Scene, m_Selected, m_EditorCamera.GetPosition());
+			if (UsesCenterGizmo())
+			{
+				if (!m_Gizmo.IsDragging()) PlaceGizmoProxy();
+				m_Gizmo.Draw(*m_Renderer, m_GizmoScene, m_GizmoProxy, m_EditorCamera.GetPosition());
+			}
+			else
+			{
+				m_Gizmo.Draw(*m_Renderer, m_Scene, m_Selected, m_EditorCamera.GetPosition());
+			}
 		}
 	}
 }
@@ -937,7 +958,50 @@ void EditorLayer::ClickSelect(Entity entity, bool ctrl, bool shift)
 	m_SelectionPrimary = m_Selected;
 }
 
-void EditorLayer::ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after)
+bool EditorLayer::UsesCenterGizmo() const
+{
+	return m_PivotCenter && m_SelectionSet.size() > 1 && m_Selected;
+}
+
+void EditorLayer::PlaceGizmoProxy()
+{
+	if (!m_GizmoProxy || !m_GizmoProxy.IsValid())
+	{
+		m_GizmoProxy = m_GizmoScene.CreateEntity("Selection pivot");
+	}
+
+	// The centre: the average of the selected entities' world positions (x = 10 and x = -10 -> 0).
+	// Children of another selected entity move with it: they do not pull the centre.
+	glm::vec3 center(0.0f);
+	int count = 0;
+	for (const Entity& entity : GetSelection())
+	{
+		bool parentSelected = false;
+		for (Entity p = entity.GetParent(); p; p = p.GetParent()) parentSelected |= IsSelected(p);
+		if (parentSelected) continue;
+		center += m_Scene.GetWorldPosition(entity);
+		++count;
+	}
+	if (count > 0) center /= static_cast<float>(count);
+
+	TransformComponent& t = m_GizmoProxy.GetTransform();
+	t.Position = center;
+	t.Scale = glm::vec3(1.0f);
+	t.Rotation = glm::vec3(0.0f);
+	if (m_Gizmo.LocalSpace && m_Selected)
+	{
+		// Local axes: the primary entity's orientation.
+		glm::vec3 scale, translation, skew;
+		glm::vec4 perspective;
+		glm::quat rotation;
+		if (glm::decompose(m_Scene.GetWorldMatrix(m_Selected), scale, rotation, translation, skew, perspective))
+		{
+			t.Rotation = glm::eulerAngles(glm::normalize(rotation));
+		}
+	}
+}
+
+void EditorLayer::ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after, bool includePrimary)
 {
 	// The primary's change, as a world transform, applied to every other selected entity
 	// (they move, turn and scale around the primary's pivot, as a group).
@@ -945,7 +1009,7 @@ void EditorLayer::ApplyGroupTransform(const glm::mat4& before, const glm::mat4& 
 	const std::vector<Entity> selection = GetSelection();
 	for (const Entity& entity : selection)
 	{
-		if (entity == m_Selected) continue;
+		if (entity == m_Selected && !includePrimary) continue;
 		// Children of another selected entity follow their parent already.
 		bool parentSelected = false;
 		for (Entity p = entity.GetParent(); p; p = p.GetParent()) parentSelected |= IsSelected(p);

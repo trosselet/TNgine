@@ -152,7 +152,9 @@ namespace TNgine
 		void CreateEntity();
 		void SyncSelection();                         // m_Selected set elsewhere: it becomes the only one
 		void ClickSelect(Entity entity, bool ctrl, bool shift);
-		void ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after);   // gizmo on several
+		void ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after, bool includePrimary = false);   // gizmo on several
+		bool UsesCenterGizmo() const;                 // several selected and Center mode: the gizmo is the group's
+		void PlaceGizmoProxy();                       // the hidden pivot at the selection's centre
 		void UpdateMarquee(bool pressedInView);       // box selection in the viewport
 		glm::vec2 MouseInViewport() const;            // UI units, relative to the viewport panel
 		void DuplicateSelected();
@@ -290,6 +292,13 @@ namespace TNgine
 		std::function<void(Entity)> m_ContextComponentReset;
 		std::function<void(Entity)> m_ContextComponentRemove;
 		Entity m_SelectionPrimary;
+
+		// Gizmo for several entities (Unity's Center mode): it drives a hidden pivot entity placed at
+		// the selection's centre, in a scene of its own (not saved, not in the history); its change
+		// is applied to every selected entity.
+		bool m_PivotCenter = true;                // false: the gizmo sits on the primary entity (Pivot)
+		Scene m_GizmoScene;
+		Entity m_GizmoProxy;
 
 		// Box selection: drag from empty space in the scene view
 		bool m_MarqueeArmed = false;              // pressed in the view, not on the gizmo

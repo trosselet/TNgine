@@ -150,4 +150,46 @@ TEST_SUITE("Gizmo")
 		Drag(gizmo, scene, e, front, { 0.8f, 0, 0 }, { 2.8f, 0, 0 });
 		CHECK(Near(e.GetTransform().Position, { 2.0f, 0.0f, 0.0f }, 1e-2f));
 	}
+
+	TEST_CASE("Group gizmo at the centre: a hidden pivot's change moves and turns the selection")
+	{
+		// What the editor does with several entities selected (Center mode): the gizmo drives a
+		// pivot at their average position, in a scene of its own; the pivot's world change is
+		// applied to each selected entity.
+		Scene scene;
+		Entity a = scene.CreateEntity("A");
+		Entity b = scene.CreateEntity("B");
+		a.GetTransform().Position = { 10.0f, 0.0f, 0.0f };
+		b.GetTransform().Position = { -10.0f, 0.0f, 0.0f };
+
+		Scene pivotScene;
+		Entity pivot = pivotScene.CreateEntity("Pivot");
+		pivot.GetTransform().Position = (scene.GetWorldPosition(a) + scene.GetWorldPosition(b)) * 0.5f;
+		CHECK(Near(pivot.GetTransform().Position, { 0.0f, 0.0f, 0.0f }));   // x = 10 and x = -10 -> 0
+
+		auto applyChange = [&](const glm::mat4& before, const glm::mat4& after)
+		{
+			const glm::mat4 change = after * glm::inverse(before);
+			for (Entity e : { a, b })
+			{
+				e.GetTransform().Position = glm::vec3(change * scene.GetWorldMatrix(e)[3]);
+			}
+		};
+
+		// Move: drag the X arrow by +2.
+		TransformGizmo gizmo;
+		const glm::vec3 camera(0, 0, 10);
+		glm::mat4 before = pivotScene.GetWorldMatrix(pivot);
+		Drag(gizmo, pivotScene, pivot, camera, { 0.8f, 0, 0 }, { 2.8f, 0, 0 });
+		applyChange(before, pivotScene.GetWorldMatrix(pivot));
+		CHECK(Near(a.GetTransform().Position, { 12.0f, 0.0f, 0.0f }, 1e-2f));
+		CHECK(Near(b.GetTransform().Position, { -8.0f, 0.0f, 0.0f }, 1e-2f));
+
+		// Turn: half a turn around the centre swaps them (as a group, around (2, 0, 0)).
+		before = pivotScene.GetWorldMatrix(pivot);
+		const glm::mat4 turned = glm::translate(glm::mat4(1.0f), glm::vec3(2, 0, 0)) * glm::rotate(glm::mat4(1.0f), glm::pi<float>(), glm::vec3(0, 1, 0)) * glm::translate(glm::mat4(1.0f), glm::vec3(-2, 0, 0)) * before;
+		applyChange(before, turned);
+		CHECK(Near(a.GetTransform().Position, { -8.0f, 0.0f, 0.0f }, 1e-3f));
+		CHECK(Near(b.GetTransform().Position, { 12.0f, 0.0f, 0.0f }, 1e-3f));
+	}
 }

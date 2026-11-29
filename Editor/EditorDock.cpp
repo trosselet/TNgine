@@ -334,6 +334,9 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 		ui.SetTooltip("Scale the selection along an axis (R)");
 		if (ui.Button(m_Gizmo.LocalSpace ? "Local###space" : "World###space", { .Height = h })) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;
 		ui.SetTooltip(m_Gizmo.LocalSpace ? "Move / rotate along the object's own axes (X: world axes)" : "Move / rotate along the world axes (X: the object's own axes)");
+		if (ui.Button(m_PivotCenter ? "Center###pivot" : "Pivot###pivot", { .Height = h })) m_PivotCenter = !m_PivotCenter;
+		ui.SetTooltip(m_PivotCenter ? "Several selected: the gizmo sits at their centre and turns / scales them around it (Z: on the active object)"
+			: "The gizmo sits on the active object, the others follow it (Z: at the centre of the selection)");
 	}
 
 	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
