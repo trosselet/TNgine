@@ -4,7 +4,7 @@
   "name": "Sandbox",
   "entities": [
     {
-      "id": "17732800067504877546",
+      "id": "15816807499757646432",
       "name": "Sun",
       "components": {
         "Transform": {
@@ -15,12 +15,14 @@
         "DirectionalLight": {
           "color": [1.0, 0.97, 0.92],
           "intensity": 1.0,
-          "ambient": 0.18
+          "ambient": 0.18,
+          "castShadows": true,
+          "shadowDistance": 40.0
         }
       }
     },
     {
-      "id": "9154628283448465748",
+      "id": "6056357987884067504",
       "name": "Camera",
       "components": {
         "Transform": {
@@ -40,7 +42,7 @@
       }
     },
     {
-      "id": "2268996614394342453",
+      "id": "5649458499226397352",
       "name": "Ground",
       "components": {
         "Transform": {
@@ -51,7 +53,7 @@
         "MeshRenderer": {
           "color": [0.36, 0.42, 0.36, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6000000238418579,
+          "roughness": 0.6,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -61,7 +63,7 @@
       }
     },
     {
-      "id": "10386121399970400705",
+      "id": "10802169291765957507",
       "name": "Spinner",
       "components": {
         "Transform": {
@@ -72,7 +74,7 @@
         "MeshRenderer": {
           "color": [0.95, 0.55, 0.25, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6000000238418579,
+          "roughness": 0.6,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -85,9 +87,9 @@
       }
     },
     {
-      "id": "17108526437141303833",
+      "id": "18078929171082200284",
       "name": "Moon",
-      "parent": "10386121399970400705",
+      "parent": "10802169291765957507",
       "components": {
         "Transform": {
           "position": [1.1, 0.0, 0.0],
@@ -97,17 +99,17 @@
         "MeshRenderer": {
           "color": [0.55, 0.75, 1.0, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6000000238418579,
+          "roughness": 0.6,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.45, 0.65, 1.0],
-          "emissiveStrength": 0.800000011920929,
+          "emissiveStrength": 0.8,
           "mesh": "sphere"
         }
       }
     },
     {
-      "id": "4407835541349228752",
+      "id": "17470869865684064844",
       "name": "Bouncer",
       "components": {
         "Transform": {
@@ -118,7 +120,7 @@
         "MeshRenderer": {
           "color": [0.85, 0.3, 0.45, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6000000238418579,
+          "roughness": 0.6,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -131,7 +133,7 @@
       }
     },
     {
-      "id": "4798875868345572763",
+      "id": "10798211796213653826",
       "name": "Player",
       "components": {
         "Transform": {
@@ -142,7 +144,7 @@
         "MeshRenderer": {
           "color": [0.35, 0.85, 0.45, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6000000238418579,
+          "roughness": 0.6,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -155,7 +157,7 @@
       }
     },
     {
-      "id": "5833648311140565057",
+      "id": "17638688480083946064",
       "name": "table",
       "components": {
         "Transform": {
@@ -166,9 +168,9 @@
       }
     },
     {
-      "id": "12316704302437441050",
+      "id": "1869640258984076313",
       "name": "Table",
-      "parent": "5833648311140565057",
+      "parent": "17638688480083946064",
       "components": {
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -178,9 +180,9 @@
       }
     },
     {
-      "id": "8293245928323139261",
+      "id": "16481847450149267628",
       "name": "Top",
-      "parent": "12316704302437441050",
+      "parent": "1869640258984076313",
       "components": {
         "Transform": {
           "position": [0.0, 0.74, 0.0],
@@ -190,7 +192,7 @@
         "MeshRenderer": {
           "color": [1.0, 1.0, 1.0, 1.0],
           "metallic": 0.0,
-          "roughness": 0.6499999761581421,
+          "roughness": 0.65,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -202,9 +204,9 @@
       }
     },
     {
-      "id": "1690322492365573579",
+      "id": "16476722591806299504",
       "name": "Leg 1",
-      "parent": "12316704302437441050",
+      "parent": "1869640258984076313",
       "components": {
         "Transform": {
           "position": [-0.62, 0.35, -0.32],
@@ -226,9 +228,9 @@
       }
     },
     {
-      "id": "5605295889040693700",
+      "id": "2016236898859092437",
       "name": "Leg 2",
-      "parent": "12316704302437441050",
+      "parent": "1869640258984076313",
       "components": {
         "Transform": {
           "position": [0.62, 0.35, -0.32],
@@ -250,9 +252,9 @@
       }
     },
     {
-      "id": "13702146737628478214",
+      "id": "14499370190701285134",
       "name": "Leg 3",
-      "parent": "12316704302437441050",
+      "parent": "1869640258984076313",
       "components": {
         "Transform": {
           "position": [-0.62, 0.35, 0.32],
@@ -274,9 +276,9 @@
       }
     },
     {
-      "id": "8201828673239375767",
+      "id": "191499163293707482",
       "name": "Leg 4",
-      "parent": "12316704302437441050",
+      "parent": "1869640258984076313",
       "components": {
         "Transform": {
           "position": [0.62, 0.35, 0.32],
@@ -298,7 +300,7 @@
       }
     },
     {
-      "id": "346104404163588115",
+      "id": "7980984288808361419",
       "name": "Materials",
       "components": {
         "Transform": {
@@ -309,9 +311,9 @@
       }
     },
     {
-      "id": "5684582596702757319",
+      "id": "17390294800436925252",
       "name": "Gold 1",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [-2.2, 0.0, 0.0],
@@ -321,7 +323,7 @@
         "MeshRenderer": {
           "color": [1.0, 0.78, 0.34, 1.0],
           "metallic": 1.0,
-          "roughness": 0.07999999821186066,
+          "roughness": 0.08,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -331,9 +333,9 @@
       }
     },
     {
-      "id": "6251851933820866708",
+      "id": "1212456307038052979",
       "name": "Gold 2",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [-1.1, 0.0, 0.0],
@@ -343,7 +345,7 @@
         "MeshRenderer": {
           "color": [1.0, 0.78, 0.34, 1.0],
           "metallic": 1.0,
-          "roughness": 0.30000001192092896,
+          "roughness": 0.3,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -353,9 +355,9 @@
       }
     },
     {
-      "id": "796273053471273066",
+      "id": "535696469728696359",
       "name": "Gold 3",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [0.0, 0.0, 0.0],
@@ -365,7 +367,7 @@
         "MeshRenderer": {
           "color": [1.0, 0.78, 0.34, 1.0],
           "metallic": 1.0,
-          "roughness": 0.5199999809265137,
+          "roughness": 0.52,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -375,9 +377,9 @@
       }
     },
     {
-      "id": "4857256765110644545",
+      "id": "5920852595258601520",
       "name": "Gold 4",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [1.1, 0.0, 0.0],
@@ -387,7 +389,7 @@
         "MeshRenderer": {
           "color": [1.0, 0.78, 0.34, 1.0],
           "metallic": 1.0,
-          "roughness": 0.7399999499320984,
+          "roughness": 0.74,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -397,9 +399,9 @@
       }
     },
     {
-      "id": "9587992028970366173",
+      "id": "9290237965006711468",
       "name": "Gold 5",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [2.2, 0.0, 0.0],
@@ -409,7 +411,7 @@
         "MeshRenderer": {
           "color": [1.0, 0.78, 0.34, 1.0],
           "metallic": 1.0,
-          "roughness": 0.9599999785423279,
+          "roughness": 0.96,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -419,9 +421,9 @@
       }
     },
     {
-      "id": "12815353963905830732",
+      "id": "2627972583945844806",
       "name": "Plastic 1",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [-2.2, 0.0, 1.1],
@@ -431,7 +433,7 @@
         "MeshRenderer": {
           "color": [0.8, 0.12, 0.1, 1.0],
           "metallic": 0.0,
-          "roughness": 0.07999999821186066,
+          "roughness": 0.08,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -441,9 +443,9 @@
       }
     },
     {
-      "id": "735983518248867574",
+      "id": "3914454950848954518",
       "name": "Plastic 2",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [-1.1, 0.0, 1.1],
@@ -453,7 +455,7 @@
         "MeshRenderer": {
           "color": [0.8, 0.12, 0.1, 1.0],
           "metallic": 0.0,
-          "roughness": 0.30000001192092896,
+          "roughness": 0.3,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -463,9 +465,9 @@
       }
     },
     {
-      "id": "13699573190880325705",
+      "id": "2728240628578620863",
       "name": "Plastic 3",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [0.0, 0.0, 1.1],
@@ -475,7 +477,7 @@
         "MeshRenderer": {
           "color": [0.8, 0.12, 0.1, 1.0],
           "metallic": 0.0,
-          "roughness": 0.5199999809265137,
+          "roughness": 0.52,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -485,9 +487,9 @@
       }
     },
     {
-      "id": "2544570392721982948",
+      "id": "11543985714031968727",
       "name": "Plastic 4",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [1.1, 0.0, 1.1],
@@ -497,7 +499,7 @@
         "MeshRenderer": {
           "color": [0.8, 0.12, 0.1, 1.0],
           "metallic": 0.0,
-          "roughness": 0.7399999499320984,
+          "roughness": 0.74,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -507,9 +509,9 @@
       }
     },
     {
-      "id": "1205766690412207824",
+      "id": "13749878407178904066",
       "name": "Plastic 5",
-      "parent": "346104404163588115",
+      "parent": "7980984288808361419",
       "components": {
         "Transform": {
           "position": [2.2, 0.0, 1.1],
@@ -519,7 +521,7 @@
         "MeshRenderer": {
           "color": [0.8, 0.12, 0.1, 1.0],
           "metallic": 0.0,
-          "roughness": 0.9599999785423279,
+          "roughness": 0.96,
           "normalScale": 1.0,
           "occlusionStrength": 1.0,
           "emissive": [0.0, 0.0, 0.0],
@@ -529,7 +531,7 @@
       }
     },
     {
-      "id": "7359002129099005503",
+      "id": "10045256000502819333",
       "name": "Spawner",
       "components": {
         "Transform": {

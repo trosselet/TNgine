@@ -81,6 +81,8 @@ namespace TNgine
 		glm::vec3 Color = { 1.0f, 0.97f, 0.92f };
 		float Intensity = 1.0f;
 		float Ambient = 0.18f;
+		bool CastShadows = true;        // cascaded shadow maps (first directional light only)
+		float ShadowDistance = 40.0f;   // shadows fade out this far from the camera
 	};
 
 	// C++ script attached to the entity, by class name (TNGINE_SCRIPT(ClassName)).

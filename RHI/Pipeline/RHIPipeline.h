@@ -55,6 +55,10 @@ namespace TNgine
         CullMode Cull = CullMode::Back;
         FrontFace Front = FrontFace::CounterClockWise;
         float32 LineWidth = 1.0f;
+
+        // Depth bias (shadow maps): depth += Constant * r + Slope * max depth slope.
+        float32 DepthBiasConstant = 0.0f;
+        float32 DepthBiasSlope = 0.0f;
     };
 
     struct DepthState

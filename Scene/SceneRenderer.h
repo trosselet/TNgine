@@ -9,6 +9,7 @@
 #include <Render/Shaders/ShaderLibrary.h>
 
 #include "Scene.h"
+#include "ShadowCascades.h"
 
 namespace TNgine
 {
@@ -21,17 +22,24 @@ namespace TNgine
 		glm::mat4 View = glm::mat4(1.0f);
 		glm::mat4 Projection = glm::mat4(1.0f);
 		glm::vec3 CameraPosition = { 0.0f, 0.0f, 0.0f };
+
+		// Shadows of the first directional light (its CastShadows / ShadowDistance apply too).
+		bool Shadows = true;
+		uint32 ShadowCascadeCount = 4;
+		uint32 ShadowResolution = 2048;   // per cascade; the atlas is 2x2 cascades
 	};
 
 	struct SceneRenderStats
 	{
 		uint32 DrawCalls = 0;
 		uint32 Entities = 0;
+		uint32 ShadowDrawCalls = 0;
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
-	// Per-frame data (camera, light) and per-object data (matrices, PBR material)
-	// live in bindless storage buffers; each draw only pushes three indices.
+	// Per-frame data (camera, light, shadow cascades) and per-object data (matrices, PBR material)
+	// live in bindless storage buffers; each draw only pushes a few indices.
+	// The first directional light casts cascaded shadows, rendered first into a depth atlas.
 	class SceneRenderer
 	{
 	public:
@@ -77,6 +85,11 @@ namespace TNgine
 			glm::vec4 CameraPosition;
 			glm::vec4 LightDirection;   // xyz: direction the light travels, w: intensity
 			glm::vec4 LightColor;       // rgb: colour, a: ambient
+			glm::mat4 ShadowMatrices[kMaxShadowCascades];   // world -> light clip space
+			glm::vec4 CascadeSplits;    // view depth where each cascade ends
+			glm::vec4 CascadeTexels;    // world size of a shadow texel, per cascade
+			glm::vec4 CameraForward;    // xyz
+			glm::uvec4 Shadow;          // x: shadow atlas (0 = no shadows), y: compare sampler, z: cascades, w: texels per cascade
 		};
 
 		struct alignas(16) ObjectData
@@ -96,7 +109,7 @@ namespace TNgine
 			uint32 FrameBuffer;
 			uint32 ObjectBuffer;
 			uint32 ObjectIndex;
-			uint32 Padding;
+			uint32 Cascade;             // shadow pass only
 		};
 
 		struct FrameResources
@@ -109,11 +122,15 @@ namespace TNgine
 		};
 
 		void EnsureDepth(Extent2D size);
+		void EnsureShadowMap(uint32 resolution);
 		void EnsureObjectCapacity(FrameResources& frame, uint32 count);
 
 	private:
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
+		Ref<ReloadablePipeline> m_ShadowPipeline;
+		Ref<RHISampler> m_ShadowSampler;
+		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
 		Ref<ReloadablePipeline> m_LinePipeline;
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

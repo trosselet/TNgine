@@ -329,6 +329,8 @@ VulkanSampler::VulkanSampler(VulkanDevice& device, const SamplerDesc& desc) : m_
 	info.minLod = 0.0f;
 	info.maxLod = VK_LOD_CLAMP_NONE;
 	info.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+	info.compareEnable = desc.CompareEnable ? VK_TRUE : VK_FALSE;
+	info.compareOp = static_cast<VkCompareOp>(ToVk(desc.Compare));
 
 	const DeviceDispatcher* disp = device.GetDispatcher();
 	if (disp->vkCreateSampler(static_cast<VkDevice>(*device.GetDevice()), &info, nullptr, &m_Sampler) != VK_SUCCESS)
@@ -474,6 +476,9 @@ VulkanPipeline::VulkanPipeline(VulkanDevice& device, const GraphicsPipelineDesc&
 		.cullMode = ToVk(desc.Rasterizer.Cull),
 		// The viewport is flipped (Y-up), so the winding keeps its GL/D3D meaning.
 		.frontFace = desc.Rasterizer.Front == FrontFace::CounterClockWise ? vk::FrontFace::eCounterClockwise : vk::FrontFace::eClockwise,
+		.depthBiasEnable = (desc.Rasterizer.DepthBiasConstant != 0.0f || desc.Rasterizer.DepthBiasSlope != 0.0f) ? vk::True : vk::False,
+		.depthBiasConstantFactor = desc.Rasterizer.DepthBiasConstant,
+		.depthBiasSlopeFactor = desc.Rasterizer.DepthBiasSlope,
 		.lineWidth = desc.Rasterizer.LineWidth
 	};
 

@@ -52,7 +52,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 
 ## Unit tests (development only)
 
-`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
+`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, shadow cascades, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
 
 * **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
 * **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
@@ -213,6 +213,11 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Every map is optional.** A missing map leaves its factor alone. All parameters and map names are saved in scene files; older scenes load with the defaults.
 * **Inspector.** Metallic, roughness and emissive sliders, and one texture picker per slot (base colour, normal, metal / rough, occlusion, emissive) that lists the loaded textures of the right kind or loads a file.
 
+**Shadows.** The first `DirectionalLightComponent` casts cascaded shadow maps (`CastShadows`, `ShadowDistance`, both in the inspector and the scene file):
+
+* **Cascades** (`Scene/ShadowCascades.h`): the view, up to the shadow distance, is cut into 4 slices (mostly logarithmic), each with its own 2048² orthographic map in a 2x2 depth atlas, drawn in one depth-only pass. Each cascade is fitted to a bounding sphere of its slice and snapped to whole texels, so shadows do not shimmer when the camera moves or turns. `SceneRenderSettings` sets the cascade count and resolution, or turns shadows off.
+* **Filtering:** 3x3 taps of hardware PCF (compare sampler, `SamplerDesc::CompareEnable`), slope-scaled depth bias (`RasterizerState::DepthBias*`) and a normal offset against acne, and a fade at the shadow distance.
+
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
 ```cpp
@@ -365,7 +370,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * a textured, normal-mapped table imported from glTF (`Content/Assets/Models/Table`), an Import field for any `.gltf` / `.glb`, and material editing in the inspector (metallic, roughness, emissive, one texture picker per map);
-* two rows of PBR sample spheres (gold and plastic, polished to rough) and an emissive moon;
+* two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, and cascaded sun shadows (the HUD shows the shadow draw calls);
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
@@ -421,6 +426,6 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
 * glTF: skinning, animations, alpha blending / masking
-* Image-based lighting (environment maps), shadows, tone mapping / HDR
+* Image-based lighting (environment maps), tone mapping / HDR, point and spot lights
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

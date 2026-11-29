@@ -26,6 +26,12 @@ vec4 SampleTexture(uint textureIndex, uint samplerIndex, vec2 uv)
     return texture(sampler2D(tngTextures[nonuniformEXT(textureIndex)], tngSamplers[nonuniformEXT(samplerIndex)]), uv);
 }
 
+// Depth comparison through a compare sampler (SamplerDesc::CompareEnable): uvz.z is the reference.
+float SampleShadow(uint textureIndex, uint samplerIndex, vec3 uvz)
+{
+    return texture(sampler2DShadow(tngTextures[nonuniformEXT(textureIndex)], tngSamplers[nonuniformEXT(samplerIndex)]), uvz);
+}
+
 vec3 SrgbToLinear(vec3 c)
 {
     bvec3 cutoff = lessThanEqual(c, vec3(0.04045));

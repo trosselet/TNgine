@@ -11,6 +11,11 @@ struct FrameData
     vec4 cameraPosition;
     vec4 lightDirection;   // xyz: direction the light travels, w: intensity
     vec4 lightColor;       // rgb: colour, a: ambient
+    mat4 shadowMatrices[4];// world -> light clip space, per cascade
+    vec4 cascadeSplits;    // view depth where each cascade ends
+    vec4 cascadeTexels;    // world size of a shadow texel, per cascade
+    vec4 cameraForward;    // xyz
+    uvec4 shadow;          // x: shadow atlas (0 = none), y: compare sampler, z: cascades, w: texels per cascade
 };
 
 struct ObjectData
@@ -32,6 +37,7 @@ layout(push_constant) uniform PushConstants
     uint frameBuffer;
     uint objectBuffer;
     uint objectIndex;
+    uint cascade;          // shadow pass only
 } pc;
 
 #endif

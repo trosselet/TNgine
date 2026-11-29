@@ -505,7 +505,7 @@ private:
 		std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
 		ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
 		const SceneRenderStats& stats = m_Renderer->GetStats();
-		std::snprintf(text, sizeof(text), "%u entities  |  %u draws  |  %zu scripts", stats.Entities, stats.DrawCalls, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
+		std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow)  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
 		ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
 		if (!IsPlaying())
 		{
@@ -948,6 +948,8 @@ private:
 			ColorSliders(ui, &light.Color.r);
 			ui.DragFloat("Intensity", light.Intensity, 0.01f, 0.0f, 20.0f);
 			ui.SliderFloat("Ambient", light.Ambient, 0.0f, 1.0f);
+			ui.Checkbox("Cast shadows", light.CastShadows);
+			if (light.CastShadows) ui.DragFloat("Shadow distance", light.ShadowDistance, 0.5f, 1.0f, 500.0f, "%.0f");
 			ui.PopID();
 		}
 

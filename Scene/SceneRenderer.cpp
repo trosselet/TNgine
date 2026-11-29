@@ -11,6 +11,7 @@ using namespace TNgine;
 namespace
 {
 	constexpr RHIFormat kDepthFormat = RHIFormat::D32_FLOAT;
+	constexpr RHIFormat kShadowFormat = RHIFormat::D32_FLOAT;
 
 	// 0 is the white texture: a missing map leaves its factor alone (the normal map is tested).
 	uint32 BindlessIndex(const Ref<RHITexture>& texture) { return texture ? texture->GetBindlessIndex() : 0u; }
@@ -34,6 +35,30 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.PushConstantSize = sizeof(PushConstants);
 
 	m_Pipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+
+	// Shadow casters: depth only, biased against self-shadowing acne.
+	GraphicsPipelineDesc shadow;
+	shadow.DebugName = "Scene Shadows";
+	shadow.Vertex = Mesh::GetVertexLayout();
+	shadow.Vertex.Attributes.resize(1);   // positions only (same buffer and stride)
+	shadow.Rasterizer.Cull = CullMode::Back;
+	shadow.Rasterizer.Front = FrontFace::CounterClockWise;
+	shadow.Rasterizer.DepthBiasConstant = 1.0f;
+	shadow.Rasterizer.DepthBiasSlope = 1.5f;
+	shadow.Depth = { true, true, CompareOp::Less };
+	shadow.ColorFormats = {};
+	shadow.DepthFormat = kShadowFormat;
+	shadow.PushConstantSize = sizeof(PushConstants);
+	m_ShadowPipeline = shaders.CreatePipeline(shadow, "Shaders://Engine/shadow.vert", "Shaders://Engine/shadow.frag");
+
+	// Hardware PCF: each tap returns the bilinear-filtered result of 4 depth comparisons.
+	SamplerDesc shadowSampler;
+	shadowSampler.MipFilter = MipmapMode::Nearest;
+	shadowSampler.AddressU = shadowSampler.AddressV = shadowSampler.AddressW = AddressMode::ClampToEdge;
+	shadowSampler.CompareEnable = true;
+	shadowSampler.Compare = CompareOp::LessEqual;   // lit when the fragment is not behind the stored depth
+	shadowSampler.DebugName = "Scene Shadow Sampler";
+	m_ShadowSampler = device.CreateSampler(shadowSampler);
 
 	// Debug lines: no vertex input (bindless buffer + gl_VertexIndex), tested against the scene
 	// depth but not writing it, alpha blended so grids can fade out.
@@ -79,6 +104,23 @@ void SceneRenderer::EnsureDepth(Extent2D size)
 	desc.Usage = TextureUsage::DepthStencil;
 	desc.DebugName = "Scene Depth";
 	m_Depth = m_Device.CreateTexture(desc);
+}
+
+void SceneRenderer::EnsureShadowMap(uint32 resolution)
+{
+	const uint32 size = resolution * 2;   // 2x2 cascades
+	if (m_ShadowMap && m_ShadowMap->GetWidth() == size)
+	{
+		return;
+	}
+
+	TextureDesc desc;
+	desc.Width = size;
+	desc.Height = size;
+	desc.Format = kShadowFormat;
+	desc.Usage = TextureUsage::DepthStencil | TextureUsage::Sampled;
+	desc.DebugName = "Scene Shadow Atlas";
+	m_ShadowMap = m_Device.CreateTexture(desc);
 }
 
 void SceneRenderer::EnsureObjectCapacity(FrameResources& frame, uint32 count)
@@ -146,14 +188,44 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	frameData.LightDirection = glm::vec4(glm::normalize(glm::vec3(-0.4f, -1.0f, -0.3f)), 1.0f);
 	frameData.LightColor = glm::vec4(1.0f, 1.0f, 1.0f, 0.2f);
 
+	bool castShadows = false;
+	float shadowDistance = 40.0f;
 	for (auto [handle, light] : scene.View<DirectionalLightComponent>().each())
 	{
 		const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
 		const glm::vec3 direction = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
 		frameData.LightDirection = glm::vec4(direction, light.Intensity);
 		frameData.LightColor = glm::vec4(light.Color, light.Ambient);
+		castShadows = light.CastShadows && light.ShadowDistance > 0.0f;
+		shadowDistance = light.ShadowDistance;
 		break;
 	}
+
+	// ---- Shadow cascades ----
+	const glm::mat4 cameraWorld = glm::inverse(view);
+	frameData.CameraForward = glm::vec4(-glm::normalize(glm::vec3(cameraWorld[2])), 0.0f);
+
+	ShadowCascades cascades;
+	const bool shadows = settings.Shadows && castShadows && m_ShadowPipeline && m_ShadowPipeline->IsValid() && m_ShadowSampler;
+	if (shadows)
+	{
+		ShadowCascadeSettings cascadeSettings;
+		cascadeSettings.Count = settings.ShadowCascadeCount;
+		cascadeSettings.Distance = shadowDistance;
+		cascadeSettings.Resolution = std::max(settings.ShadowResolution, 64u);
+		cascades = ComputeShadowCascades(view, projection, glm::vec3(frameData.LightDirection), cascadeSettings);
+		EnsureShadowMap(cascadeSettings.Resolution);
+	}
+	const bool drawShadows = shadows && m_ShadowMap;
+	for (uint32 i = 0; i < kMaxShadowCascades; ++i)
+	{
+		frameData.ShadowMatrices[i] = cascades.ViewProjection[i];
+		frameData.CascadeSplits[i] = i < cascades.Count ? cascades.SplitFar[i] : 0.0f;
+		frameData.CascadeTexels[i] = i < cascades.Count ? cascades.TexelSize[i] : 0.0f;
+	}
+	frameData.Shadow = drawShadows
+		? glm::uvec4(m_ShadowMap->GetBindlessIndex(), m_ShadowSampler->GetBindlessIndex(), cascades.Count, std::max(settings.ShadowResolution, 64u))
+		: glm::uvec4(0u);
 
 	// ---- Objects ----
 	m_Objects.clear();
@@ -222,6 +294,52 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	}
 	m_Lines.clear();
+
+	// ---- Shadow pass: every caster into each cascade's quarter of the atlas ----
+	if (drawShadows && frame.Frame && frame.Objects && !draws.empty())
+	{
+		TNGINE_GPU_SCOPE(cmd, "Shadows");
+		RenderingInfo shadowPass;
+		shadowPass.Colors.clear();
+		shadowPass.Depth.Texture = m_ShadowMap.get();
+		shadowPass.Depth.Store = StoreOp::Store;
+		shadowPass.Depth.Clear.Depth = 1.0f;
+		cmd.BeginRendering(shadowPass);
+		cmd.BindPipeline(m_ShadowPipeline->Get());
+
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
+		const uint32 resolution = m_ShadowMap->GetWidth() / 2;
+		for (uint32 cascade = 0; cascade < cascades.Count; ++cascade)
+		{
+			const uint32 x = (cascade & 1u) * resolution;
+			const uint32 y = (cascade >> 1u) * resolution;
+			cmd.SetViewport(Viewport{ float(x), float(y), float(resolution), float(resolution), 0.0f, 1.0f });
+			cmd.SetScissor(ScissorRect{ int32(x), int32(y), resolution, resolution });
+			constants.Cascade = cascade;
+
+			const Mesh* boundMesh = nullptr;
+			for (const Draw& draw : draws)
+			{
+				if (draw.MeshAsset != boundMesh)
+				{
+					cmd.BindVertexBuffer(draw.MeshAsset->GetVertexBuffer());
+					cmd.BindIndexBuffer(draw.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+					boundMesh = draw.MeshAsset;
+				}
+				constants.ObjectIndex = draw.Object;
+				cmd.PushConstants(constants);
+				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
+				++m_Stats.ShadowDrawCalls;
+			}
+		}
+		cmd.EndRendering();
+	}
+	else if (m_ShadowMap && !drawShadows)
+	{
+		m_ShadowMap.reset();   // shadows turned off: free the atlas (released safely, deferred)
+	}
 
 	// ---- Draw ----
 	RenderingInfo rendering;

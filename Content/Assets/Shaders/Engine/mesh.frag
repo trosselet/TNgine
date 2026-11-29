@@ -1,7 +1,7 @@
 #version 450
 
 // Scene shading: metallic-roughness PBR (glTF 2.0 model).
-//   direct:  one directional light, GGX specular + Lambert diffuse
+//   direct:  one directional light, GGX specular + Lambert diffuse, cascaded shadows
 //   ambient: sky / ground hemisphere, with an analytic split-sum approximation for reflections
 // Hot reloadable: tweak the lighting while the game runs.
 
@@ -66,6 +66,48 @@ vec3 EnvBRDFApprox(vec3 F0, float roughness, float NoV)
     return F0 * AB.x + AB.y;
 }
 
+// Cascaded shadow lookup: 1 = lit, 0 = in shadow. The cascades sit in a 2x2 atlas.
+float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
+{
+    uint cascades = frame.shadow.z;
+    if (frame.shadow.x == 0u || cascades == 0u)
+        return 1.0;
+
+    float depth = dot(position - frame.cameraPosition.xyz, frame.cameraForward.xyz);
+    float texel = 1.0 / float(frame.shadow.w * 2u);          // atlas texel in UV
+    float margin = 1.5 / float(frame.shadow.w);              // PCF footprint, in cascade UV
+
+    for (uint i = 0u; i < cascades; ++i)
+    {
+        if (depth > frame.cascadeSplits[i])
+            continue;
+
+        // Normal offset: push the lookup off the surface by about a texel, more at grazing angles.
+        float NoL = clamp(dot(geometricNormal, L), 0.0, 1.0);
+        vec3 offsetPosition = position + geometricNormal * frame.cascadeTexels[i] * (1.5 - NoL);
+        vec4 clip = frame.shadowMatrices[i] * vec4(offsetPosition, 1.0);
+        vec2 local = vec2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);   // viewport Y points down
+        if (any(lessThan(local, vec2(margin))) || any(greaterThan(local, vec2(1.0 - margin))))
+            continue;   // outside this cascade's map: try the next, larger one
+        if (clip.z >= 1.0)
+            return 1.0;
+
+        vec2 uv = (local + vec2(float(i & 1u), float(i >> 1u))) * 0.5;
+
+        // 3x3 taps of hardware PCF (each tap filters 2x2 comparisons): soft, stable edges.
+        float lit = 0.0;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x)
+                lit += SampleShadow(frame.shadow.x, frame.shadow.y, vec3(uv + vec2(x, y) * texel, clip.z));
+        lit /= 9.0;
+
+        // Fade out towards the shadow distance instead of a hard edge.
+        float distanceFade = smoothstep(0.85, 1.0, depth / frame.cascadeSplits[cascades - 1u]);
+        return mix(lit, 1.0, distanceFade);
+    }
+    return 1.0;
+}
+
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
@@ -83,6 +125,7 @@ void main()
     vec3 emissive = SrgbToLinear(object.emissive.rgb) * object.emissive.a * SampleTexture(object.textures1.y, samplerIndex, inUV).rgb;
 
     vec3 N = normalize(inNormal);
+    vec3 geometricNormal = N;
     mat3 TBN = CotangentFrame(N, inWorldPosition, inUV);
     if (object.textures0.z != 0u)
     {
@@ -109,7 +152,8 @@ void main()
     vec3 F = F_Schlick(F0, VoH);
     vec3 specular = D_GGX(NoH, a) * V_SmithGGXCorrelated(NoV, NoL, a) * F;
     vec3 lightColor = frame.lightColor.rgb * frame.lightDirection.w;
-    vec3 direct = (diffuseColor * (1.0 - F) + PI * specular) * lightColor * NoL;
+    float shadow = ShadowFactor(frame, inWorldPosition, geometricNormal, L);
+    vec3 direct = (diffuseColor * (1.0 - F) + PI * specular) * lightColor * NoL * shadow;
 
     // ---- Ambient: sky above, ground bounce below ----
     float ambientIntensity = frame.lightColor.a;

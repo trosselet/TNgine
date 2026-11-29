@@ -20,6 +20,11 @@ namespace TNgine
         // > 1 enables anisotropic filtering (clamped to the device limit).
         float32 MaxAnisotropy = 1.0f;
 
+        // Depth comparison (shadow maps): sampling returns the filtered result of
+        // "reference <Compare> stored depth" instead of the depth (sampler2DShadow in GLSL).
+        bool CompareEnable = false;
+        CompareOp Compare = CompareOp::LessEqual;
+
         std::string DebugName;
     };
 

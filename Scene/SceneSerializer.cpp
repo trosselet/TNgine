@@ -149,12 +149,12 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				// The mesh name needs the mesh library (context): Save() adds it.
 				const auto& m = e.GetComponent<MeshRendererComponent>();
 				j["color"] = Vec(m.Color);
-				j["metallic"] = m.Metallic;
-				j["roughness"] = m.Roughness;
-				j["normalScale"] = m.NormalScale;
-				j["occlusionStrength"] = m.OcclusionStrength;
+				j["metallic"] = Num(m.Metallic);
+				j["roughness"] = Num(m.Roughness);
+				j["normalScale"] = Num(m.NormalScale);
+				j["occlusionStrength"] = Num(m.OcclusionStrength);
 				j["emissive"] = Vec(m.Emissive);
-				j["emissiveStrength"] = m.EmissiveStrength;
+				j["emissiveStrength"] = Num(m.EmissiveStrength);
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext& context)
 			{
@@ -198,6 +198,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["color"] = Vec(l.Color);
 				j["intensity"] = Num(l.Intensity);
 				j["ambient"] = Num(l.Ambient);
+				j["castShadows"] = l.CastShadows;
+				j["shadowDistance"] = Num(l.ShadowDistance);
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -205,6 +207,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				l.Color = ReadVec3(j, "color", glm::vec3(1.0f));
 				l.Intensity = j.value("intensity", 1.0f);
 				l.Ambient = j.value("ambient", 0.18f);
+				l.CastShadows = j.value("castShadows", true);
+				l.ShadowDistance = j.value("shadowDistance", 40.0f);
 			} });
 
 		add({ "Script",
