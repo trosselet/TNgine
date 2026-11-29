@@ -393,4 +393,61 @@ TEST_SUITE("UI windows")
 		CHECK(b > a);
 		CHECK(b <= 1.0f);
 	}
+
+	TEST_CASE("Mixed values: dash display, per-axis change mask, mixed checkbox")
+	{
+		UI::Context ui;
+		UI::FrameInput input;
+		input.DisplaySize = { 800.0f, 600.0f };
+		float position[3] = { 1.0f, 2.0f, 3.0f };
+		bool flag = false;
+		uint32 changedMask = 0;
+		bool checkboxChanged = false;
+
+		auto frame = [&]()
+		{
+			ui.BeginFrame(input);
+			UI::BoxStyle column;
+			column.Dir = UI::Direction::Column;
+			column.Width = UI::Size::Fixed(600.0f);
+			ui.BeginBox("column", column);
+			ui.SetNextItemMixed(0b010);   // Y differs between the objects
+			changedMask = ui.DragFloat3("Position", position, 0.1f) ? ui.GetLastChangedMask() : 0u;
+			ui.SetNextItemMixed();
+			checkboxChanged = ui.Checkbox("Cast shadows", flag);
+			ui.EndBox();
+			ui.EndFrame();
+		};
+		frame();
+		frame();
+		CHECK(changedMask == 0u);
+
+		// The Y field is the second of three after the label: drag it to the right.
+		// (Label ~ 90 units, then three equal fields share the rest of the 600-unit row.)
+		const float fieldWidth = (600.0f - 90.0f) / 3.0f;
+		input.MousePosition = { 90.0f + fieldWidth * 1.5f, 13.0f };
+		frame();
+		input.MouseDown[0] = true;
+		frame();
+		input.MousePosition = input.MousePosition + UI::Vec2{ 10.0f, 0.0f };
+		frame();
+		CHECK(changedMask == 0b010u);              // only Y changed
+		CHECK(position[0] == 1.0f);
+		CHECK(position[1] == doctest::Approx(3.0f));   // 2 + 10 x 0.1
+		CHECK(position[2] == 3.0f);
+		input.MouseDown[0] = false;
+		frame();
+
+		// A mixed checkbox: one click turns it on (for every object).
+		UI::Rect box;
+		REQUIRE(ui.GetBoxRect("Cast shadows", box));   // a widget's id gives its last layout too
+		input.MousePosition = { box.X + 5.0f, box.Y + box.H * 0.5f };
+		frame();
+		input.MouseDown[0] = true;
+		frame();
+		input.MouseDown[0] = false;
+		frame();
+		CHECK(checkboxChanged);
+		CHECK(flag);
+	}
 }
