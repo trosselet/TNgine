@@ -63,6 +63,7 @@ void Scene::DestroyEntity(Entity entity)
 void Scene::Clear()
 {
 	m_PendingDestroy.clear();
+	m_Environment = {};
 
 	// Systems release their runtime state first (scripts get OnDestroy while every component of
 	// their entity still exists); they stay registered and rebind on their next update.
@@ -252,4 +253,24 @@ Entity Entity::GetParent() const
 void Entity::SetParent(Entity parent)
 {
 	m_Scene->SetParent(*this, parent);
+}
+
+const char* TNgine::ToString(ToneMapping mode)
+{
+	switch (mode)
+	{
+	case ToneMapping::None: return "None";
+	case ToneMapping::Neutral: return "Neutral";
+	case ToneMapping::ACES: return "ACES";
+	}
+	return "Neutral";
+}
+
+ToneMapping TNgine::ToneMappingFromString(const char* name, ToneMapping fallback)
+{
+	const std::string_view text = name ? name : "";
+	if (text == "None") return ToneMapping::None;
+	if (text == "Neutral") return ToneMapping::Neutral;
+	if (text == "ACES") return ToneMapping::ACES;
+	return fallback;
 }

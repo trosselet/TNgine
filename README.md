@@ -52,7 +52,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 
 ## Unit tests (development only)
 
-`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, shadow cascades, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
+`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, gizmo, shadow cascades, lights and environment settings, mesh processing, image decoding and mipmaps, glTF import (text and binary, PBR materials) and asset loading on demand. They run without a GPU or a window.
 
 * **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
 * **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
@@ -220,6 +220,12 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Cascades** (`Scene/ShadowCascades.h`): the view, up to the shadow distance, is cut into 4 slices (mostly logarithmic), each with its own 2048² orthographic map in a 2x2 depth atlas, drawn in one depth-only pass. Each cascade is fitted to a bounding sphere of its slice and snapped to whole texels, so shadows do not shimmer when the camera moves or turns. `SceneRenderSettings` sets the cascade count and resolution, or turns shadows off.
 * **Filtering:** 3x3 taps of hardware PCF (compare sampler, `SamplerDesc::CompareEnable`), slope-scaled depth bias (`RasterizerState::DepthBias*`) and a normal offset against acne, and a fade at the shadow distance.
 
+**HDR, bloom and tone mapping.** The scene is lit into an RGBA16F target, so highlights and emissive surfaces can go far above 1. Then:
+
+* **Bloom:** a soft-thresholded, firefly-filtered 13-tap downsample chain (half resolution down to ~8 pixels) and tent-filtered additive upsamples; bright pixels glow.
+* **Tone mapping** (`Shaders/Engine/tonemap.frag`, hot reloadable): exposure, then *Neutral* (Khronos PBR Neutral, the default: colours stay as authored up to ~0.8 and only highlights roll off), *ACES* (filmic) or *None*.
+* **Per scene:** `Scene::GetEnvironment()` holds exposure, tone mapper and bloom settings; they are saved in the scene file (`"environment"`) and edited in the Scene window (Environment toggle). Debug lines and gizmos are drawn after tone mapping, so their colours stay exact.
+
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
 ```cpp
@@ -372,7 +378,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * a textured, normal-mapped table imported from glTF (`Content/Assets/Models/Table`), an Import field for any `.gltf` / `.glb`, and material editing in the inspector (metallic, roughness, emissive, one texture picker per map);
-* two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, cascaded sun shadows, a cyan point light over the spheres and a pink spotlight on the player's start (the HUD shows shadow draw calls and lights);
+* two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, cascaded sun shadows, a cyan point light over the spheres and a pink spotlight on the player's start, and HDR rendering with bloom (the moon glows) and tone mapping (the HUD shows shadow draw calls and lights);
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
@@ -428,7 +434,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
 * glTF: skinning, animations, alpha blending / masking
-* Image-based lighting (environment maps), tone mapping / HDR
+* Image-based lighting (environment maps), auto exposure, colour grading, anti-aliasing (TAA / FXAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

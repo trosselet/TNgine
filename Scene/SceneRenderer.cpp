@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -12,6 +13,8 @@ namespace
 {
 	constexpr RHIFormat kDepthFormat = RHIFormat::D32_FLOAT;
 	constexpr RHIFormat kShadowFormat = RHIFormat::D32_FLOAT;
+	constexpr RHIFormat kHdrFormat = RHIFormat::RGBA16_FLOAT;
+	constexpr uint32 kMaxBloomLevels = 6;
 
 	// 0 is the white texture: a missing map leaves its factor alone (the normal map is tested).
 	uint32 BindlessIndex(const Ref<RHITexture>& texture) { return texture ? texture->GetBindlessIndex() : 0u; }
@@ -30,7 +33,7 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.Rasterizer.Cull = CullMode::Back;
 	desc.Rasterizer.Front = FrontFace::CounterClockWise;
 	desc.Depth = { true, true, CompareOp::Less };
-	desc.ColorFormats = { RHIFormat::Swapchain };
+	desc.ColorFormats = { kHdrFormat };
 	desc.DepthFormat = kDepthFormat;
 	desc.PushConstantSize = sizeof(PushConstants);
 
@@ -50,6 +53,29 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	shadow.DepthFormat = kShadowFormat;
 	shadow.PushConstantSize = sizeof(PushConstants);
 	m_ShadowPipeline = shaders.CreatePipeline(shadow, "Shaders://Engine/shadow.vert", "Shaders://Engine/shadow.frag");
+
+	// Post-processing: full-screen triangles, no vertex input.
+	GraphicsPipelineDesc post;
+	post.Rasterizer.Cull = CullMode::None;
+	post.PushConstantSize = sizeof(PostConstants);
+	post.DebugName = "Scene Bloom Downsample";
+	post.ColorFormats = { kHdrFormat };
+	m_BloomDownPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_down.frag");
+	post.DebugName = "Scene Bloom Upsample";
+	post.Blend = BlendMode::Additive;   // each level adds the blurred level below
+	m_BloomUpPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_up.frag");
+	post.DebugName = "Scene Tone Mapping";
+	post.Blend = BlendMode::Opaque;
+	post.ColorFormats = { RHIFormat::Swapchain };
+	post.DepthFormat = kDepthFormat;    // shares the pass with the depth-tested debug lines
+	post.Depth = { false, false, CompareOp::Always };
+	m_TonemapPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
+
+	SamplerDesc postSampler;
+	postSampler.MipFilter = MipmapMode::Nearest;
+	postSampler.AddressU = postSampler.AddressV = postSampler.AddressW = AddressMode::ClampToEdge;
+	postSampler.DebugName = "Scene Post Sampler";
+	m_PostSampler = device.CreateSampler(postSampler);
 
 	// Hardware PCF: each tap returns the bilinear-filtered result of 4 depth comparisons.
 	SamplerDesc shadowSampler;
@@ -104,6 +130,83 @@ void SceneRenderer::EnsureDepth(Extent2D size)
 	desc.Usage = TextureUsage::DepthStencil;
 	desc.DebugName = "Scene Depth";
 	m_Depth = m_Device.CreateTexture(desc);
+}
+
+void SceneRenderer::EnsureHdr(Extent2D size)
+{
+	if (m_HdrColor && m_HdrColor->GetWidth() == size.Width && m_HdrColor->GetHeight() == size.Height)
+	{
+		return;
+	}
+
+	TextureDesc desc;
+	desc.Width = size.Width;
+	desc.Height = size.Height;
+	desc.Format = kHdrFormat;
+	desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+	desc.DebugName = "Scene HDR";
+	m_HdrColor = m_Device.CreateTexture(desc);
+
+	// Bloom chain: half resolution, then halving down to ~8 pixels (at most kMaxBloomLevels).
+	m_BloomChain.clear();
+	uint32 width = size.Width / 2, height = size.Height / 2;
+	while (m_BloomChain.size() < kMaxBloomLevels && width >= 8 && height >= 8)
+	{
+		desc.Width = width;
+		desc.Height = height;
+		desc.DebugName = "Scene Bloom " + std::to_string(m_BloomChain.size());
+		Ref<RHITexture> level = m_Device.CreateTexture(desc);
+		if (!level) break;
+		m_BloomChain.push_back(level);
+		width /= 2;
+		height /= 2;
+	}
+}
+
+void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment)
+{
+	TNGINE_GPU_SCOPE(cmd, "Bloom");
+
+	PostConstants constants{};
+	constants.Sampler = m_PostSampler->GetBindlessIndex();
+	constants.Threshold = environment.BloomThreshold;
+
+	// Down: HDR -> level 0 (soft threshold, anti-firefly average) -> level 1 -> ...
+	RHITexture* source = m_HdrColor.get();
+	for (size_t i = 0; i < m_BloomChain.size(); ++i)
+	{
+		RenderingInfo pass;
+		pass.Colors[0].Texture = m_BloomChain[i].get();
+		pass.Colors[0].Load = LoadOp::DontCare;
+		cmd.BeginRendering(pass);
+		cmd.BindPipeline(m_BloomDownPipeline->Get());
+		constants.Source = source->GetBindlessIndex();
+		constants.TexelSize = { 1.0f / float(source->GetWidth()), 1.0f / float(source->GetHeight()) };
+		constants.Mode = i == 0 ? 1u : 0u;
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		cmd.EndRendering();
+		++m_Stats.PostPasses;
+		source = m_BloomChain[i].get();
+	}
+
+	// Up: each level adds a tent-filtered copy of the smaller one; level 0 ends up with all of them.
+	for (size_t i = m_BloomChain.size() - 1; i-- > 0;)
+	{
+		RHITexture* smaller = m_BloomChain[i + 1].get();
+		RenderingInfo pass;
+		pass.Colors[0].Texture = m_BloomChain[i].get();
+		pass.Colors[0].Load = LoadOp::Load;
+		cmd.BeginRendering(pass);
+		cmd.BindPipeline(m_BloomUpPipeline->Get());
+		constants.Source = smaller->GetBindlessIndex();
+		constants.TexelSize = { 1.0f / float(smaller->GetWidth()), 1.0f / float(smaller->GetHeight()) };
+		constants.Mode = 0u;
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		cmd.EndRendering();
+		++m_Stats.PostPasses;
+	}
 }
 
 void SceneRenderer::EnsureShadowMap(uint32 resolution)
@@ -384,11 +487,15 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		m_ShadowMap.reset();   // shadows turned off: free the atlas (released safely, deferred)
 	}
 
-	// ---- Draw ----
+	// ---- Scene, lit in HDR ----
+	EnsureHdr(size);
+	const SceneEnvironment& environment = scene.GetEnvironment();
+
 	RenderingInfo rendering;
-	rendering.Colors[0].Texture = target;
+	rendering.Colors[0].Texture = m_HdrColor.get();
 	rendering.Colors[0].Clear = { settings.ClearColor.r, settings.ClearColor.g, settings.ClearColor.b, settings.ClearColor.a };
 	rendering.Depth.Texture = m_Depth.get();
+	rendering.Depth.Store = StoreOp::Store;   // reused by the debug lines after tone mapping
 	rendering.Depth.Clear.Depth = 1.0f;
 
 	TNGINE_GPU_SCOPE(cmd, "Scene");
@@ -417,6 +524,38 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
 			++m_Stats.DrawCalls;
 		}
+	}
+	cmd.EndRendering();
+
+	// ---- Bloom ----
+	const bool bloom = environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
+		m_BloomDownPipeline && m_BloomDownPipeline->IsValid() && m_BloomUpPipeline && m_BloomUpPipeline->IsValid();
+	if (bloom)
+	{
+		RenderBloom(cmd, environment);
+	}
+
+	// ---- Tone mapping into the target, then the debug lines over it ----
+	RenderingInfo output;
+	output.Colors[0].Texture = target;
+	output.Colors[0].Load = LoadOp::DontCare;   // every pixel is written
+	output.Depth.Texture = m_Depth.get();
+	output.Depth.Load = LoadOp::Load;
+	cmd.BeginRendering(output);
+
+	if (m_TonemapPipeline && m_TonemapPipeline->IsValid() && m_PostSampler)
+	{
+		cmd.BindPipeline(m_TonemapPipeline->Get());
+		PostConstants constants{};
+		constants.Source = m_HdrColor->GetBindlessIndex();
+		constants.Sampler = m_PostSampler->GetBindlessIndex();
+		constants.Bloom = bloom ? m_BloomChain[0]->GetBindlessIndex() : 0u;
+		constants.Mode = static_cast<uint32>(environment.Tonemapper);
+		constants.Exposure = environment.Exposure;
+		constants.BloomIntensity = environment.BloomIntensity;
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		++m_Stats.PostPasses;
 	}
 
 	if (lineVertices > 0 && m_LinePipeline && m_LinePipeline->IsValid() && frame.Frame && frame.Lines)

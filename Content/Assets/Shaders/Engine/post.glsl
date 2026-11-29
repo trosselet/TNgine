@@ -1,0 +1,25 @@
+// Shared declarations of the post-processing passes (must match SceneRenderer::PostConstants).
+
+#ifndef TNGINE_POST_GLSL
+#define TNGINE_POST_GLSL
+
+#include "bindless.glsl"
+
+layout(push_constant) uniform PostConstants
+{
+    uint source;
+    uint samplerIndex;
+    uint bloom;            // bloom texture (tone map pass), 0 = none
+    uint mode;             // tone map: 0 none, 1 neutral, 2 ACES; bloom: 1 = first downsample
+    vec2 texelSize;        // of the source texture
+    float exposure;
+    float bloomIntensity;
+    float threshold;
+} pc;
+
+float Luminance(vec3 c)
+{
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+#endif

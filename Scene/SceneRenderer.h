@@ -35,12 +35,15 @@ namespace TNgine
 		uint32 Entities = 0;
 		uint32 ShadowDrawCalls = 0;
 		uint32 Lights = 0;              // point + spot lights shaded this frame
+		uint32 PostPasses = 0;          // bloom + tone mapping
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
 	// Per-frame data (camera, light, shadow cascades) and per-object data (matrices, PBR material)
 	// live in bindless storage buffers; each draw only pushes a few indices.
 	// The first directional light casts cascaded shadows, rendered first into a depth atlas.
+	// The scene is lit in HDR (RGBA16F), then bloom and tone mapping (Scene::GetEnvironment())
+	// write the final picture; debug lines are drawn last, over the tone-mapped image.
 	class SceneRenderer
 	{
 	public:
@@ -124,6 +127,20 @@ namespace TNgine
 			uint32 Cascade;             // shadow pass only
 		};
 
+		// Mirror of post.glsl (post-processing passes).
+		struct PostConstants
+		{
+			uint32 Source;
+			uint32 Sampler;
+			uint32 Bloom;               // bloom texture (tone map pass), 0 = none
+			uint32 Mode;                // tone map: ToneMapping; bloom: 1 = first downsample
+			glm::vec2 TexelSize;        // of the source
+			float Exposure;
+			float BloomIntensity;
+			float Threshold;
+			float Padding[3];
+		};
+
 		struct FrameResources
 		{
 			Ref<RHIBuffer> Frame;
@@ -136,6 +153,8 @@ namespace TNgine
 		};
 
 		void EnsureDepth(Extent2D size);
+		void EnsureHdr(Extent2D size);
+		void RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment);
 		void EnsureShadowMap(uint32 resolution);
 		void EnsureObjectCapacity(FrameResources& frame, uint32 count);
 
@@ -143,6 +162,12 @@ namespace TNgine
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
 		Ref<ReloadablePipeline> m_ShadowPipeline;
+		Ref<ReloadablePipeline> m_BloomDownPipeline;
+		Ref<ReloadablePipeline> m_BloomUpPipeline;
+		Ref<ReloadablePipeline> m_TonemapPipeline;
+		Ref<RHISampler> m_PostSampler;
+		Ref<RHITexture> m_HdrColor;                  // the scene, lit, before tone mapping
+		std::vector<Ref<RHITexture>> m_BloomChain;   // half, quarter, ... resolution
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
 		Ref<ReloadablePipeline> m_LinePipeline;

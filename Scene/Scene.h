@@ -10,6 +10,7 @@
 #include <entt/entt.hpp>
 
 #include "Entity.h"
+#include "SceneEnvironment.h"
 
 namespace TNgine
 {
@@ -38,6 +39,10 @@ namespace TNgine
 
 		const std::string& GetName() const { return m_Name; }
 		void SetName(const std::string& name) { m_Name = name; }
+
+		// Exposure, tone mapping, bloom (saved with the scene; reset by Clear()).
+		SceneEnvironment& GetEnvironment() { return m_Environment; }
+		const SceneEnvironment& GetEnvironment() const { return m_Environment; }
 
 		Entity FindEntityByName(std::string_view name);
 		Entity FindEntityByUUID(uint64 uuid);
@@ -77,6 +82,7 @@ namespace TNgine
 		std::vector<entt::entity> m_PendingDestroy;
 		float m_Time = 0.0f;
 		std::string m_Name = "Untitled";
+		SceneEnvironment m_Environment;
 	};
 
 	// ---- Entity template implementations ----

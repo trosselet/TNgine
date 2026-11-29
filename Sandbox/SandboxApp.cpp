@@ -428,7 +428,7 @@ private:
 		moon.GetTransform().Scale = glm::vec3(0.35f);
 		auto& moonMaterial = moon.GetComponent<MeshRendererComponent>();
 		moonMaterial.Emissive = { 0.45f, 0.65f, 1.0f };   // glows without any light
-		moonMaterial.EmissiveStrength = 0.8f;
+		moonMaterial.EmissiveStrength = 2.5f;   // above the bloom threshold: it glows
 
 		Entity bouncer = SpawnMesh("Bouncer", "sphere", { -3.0f, 1.0f, -1.0f }, { 0.85f, 0.3f, 0.45f, 1.0f });
 		bouncer.AddComponent<ScriptComponent>("Bob");
@@ -648,6 +648,31 @@ private:
 			ui.LabelDim((m_Dirty ? "* " : "") + m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 		}
 
+		// Scene-wide rendering: exposure, tone mapping, bloom (saved with the scene).
+		ui.Separator();
+		ui.Toggle("Environment", m_ShowEnvironment);
+		if (m_ShowEnvironment)
+		{
+			ui.PushID("environment");
+			SceneEnvironment& environment = m_Scene.GetEnvironment();
+			ui.DragFloat("Exposure", environment.Exposure, 0.01f, 0.0f, 16.0f);
+			ui.BeginRow();
+			for (ToneMapping mode : { ToneMapping::None, ToneMapping::Neutral, ToneMapping::ACES })
+			{
+				if (ui.Button(ToString(mode), { .Width = UI::Size::Grow(), .Primary = environment.Tonemapper == mode, .Height = 24.0f }))
+				{
+					environment.Tonemapper = mode;
+				}
+			}
+			ui.EndRow();
+			ui.Checkbox("Bloom", environment.Bloom);
+			if (environment.Bloom)
+			{
+				ui.SliderFloat("Bloom intensity", environment.BloomIntensity, 0.0f, 0.5f, "%.3f");
+				ui.DragFloat("Bloom threshold", environment.BloomThreshold, 0.01f, 0.0f, 20.0f);
+			}
+			ui.PopID();
+		}
 
 		// Script errors (cleared on fix + reload).
 		const auto& errors = m_Scripts.GetErrors();
@@ -1163,7 +1188,7 @@ private:
 
 		ImGui::SeparatorText("Scene");
 		const SceneRenderStats& stats = m_Renderer->GetStats();
-		ImGui::Text("%u entities, %u draw calls, %zu scripts", stats.Entities, stats.DrawCalls, m_Scripts.GetRunningScriptCount());
+		ImGui::Text("%u entities, %u draw calls (+%u shadow), %u post passes, %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.PostPasses, m_Scripts.GetRunningScriptCount());
 		ImGui::Checkbox("Pause simulation", &m_Paused);
 		ImGui::ColorEdit3("Clear colour", m_ClearColor);
 
@@ -1243,7 +1268,8 @@ private:
 	std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)
 	std::string m_ImportPath = "Models://Table/table.gltf";
 	std::string m_TexturePath = "Textures://dwall.jpg";
-	size_t m_TextureSlot = 0;   // inspector: index in kMaterialTextureSlots
+	size_t m_TextureSlot = 0;
+	bool m_ShowEnvironment = false;   // inspector: index in kMaterialTextureSlots
 
 	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
 

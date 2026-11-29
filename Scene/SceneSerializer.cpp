@@ -295,6 +295,15 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 	root["version"] = kFormatVersion;
 	root["name"] = scene.GetName();
 
+	const SceneEnvironment& environment = scene.GetEnvironment();
+	root["environment"] = {
+		{ "exposure", Num(environment.Exposure) },
+		{ "toneMapping", ToString(environment.Tonemapper) },
+		{ "bloom", environment.Bloom },
+		{ "bloomIntensity", Num(environment.BloomIntensity) },
+		{ "bloomThreshold", Num(environment.BloomThreshold) },
+	};
+
 	Json entities = Json::array();
 	for (Entity entity : scene.GetRootEntities())
 	{
@@ -500,6 +509,15 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 
 		scene.Clear();
 		scene.SetName(data.value("name", std::string("Untitled")));
+
+		// Optional: older scenes keep the defaults (Clear() reset them).
+		const Json environmentData = data.value("environment", Json::object());
+		SceneEnvironment& environment = scene.GetEnvironment();
+		environment.Exposure = environmentData.value("exposure", environment.Exposure);
+		environment.Tonemapper = ToneMappingFromString(environmentData.value("toneMapping", std::string()).c_str(), environment.Tonemapper);
+		environment.Bloom = environmentData.value("bloom", environment.Bloom);
+		environment.BloomIntensity = environmentData.value("bloomIntensity", environment.BloomIntensity);
+		environment.BloomThreshold = environmentData.value("bloomThreshold", environment.BloomThreshold);
 
 		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;
