@@ -1,4 +1,5 @@
 #include "Mesh.h"
+#include "MeshUtils.h"
 
 #include <cmath>
 #include <cstddef>
@@ -7,8 +8,19 @@
 
 using namespace TNgine;
 
-Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
+Mesh::Mesh(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
 	: m_IndexCount(static_cast<uint32>(indices.size())), m_Name(name)
+{
+	ComputeCpuData(vertices, indices);
+}
+
+Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
+	: Mesh(vertices, indices, name)
+{
+	Upload(device, vertices, indices);
+}
+
+void Mesh::ComputeCpuData(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices)
 {
 	// Local bounds (picking, culling, editor boxes).
 	if (!vertices.empty())
@@ -21,12 +33,18 @@ Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std
 		}
 	}
 
+	// Kept on the CPU for editor outlines (selection, debug draw).
+	m_Outline = MeshUtils::ComputeOutlineEdges(vertices, indices);
+}
+
+void Mesh::Upload(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices)
+{
 	BufferDesc vb;
 	vb.Size = vertices.size() * sizeof(MeshVertex);
 	vb.Usage = BufferUsage::Vertex;
 	vb.Memory = MemoryUsage::GPUOnly;
 	vb.InitialData = vertices.data();
-	vb.DebugName = name + " VB";
+	vb.DebugName = m_Name + " VB";
 	m_VertexBuffer = device.CreateBuffer(vb);
 
 	BufferDesc ib;
@@ -34,7 +52,7 @@ Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std
 	ib.Usage = BufferUsage::Index;
 	ib.Memory = MemoryUsage::GPUOnly;
 	ib.InitialData = indices.data();
-	ib.DebugName = name + " IB";
+	ib.DebugName = m_Name + " IB";
 	m_IndexBuffer = device.CreateBuffer(ib);
 }
 
@@ -50,7 +68,7 @@ VertexLayout Mesh::GetVertexLayout()
 	return layout;
 }
 
-Ref<Mesh> MeshFactory::CreateCube(RHIDevice& device, float size)
+MeshData MeshFactory::CubeData(float size)
 {
 	const float h = size * 0.5f;
 
@@ -79,10 +97,10 @@ Ref<Mesh> MeshFactory::CreateCube(RHIDevice& device, float size)
 		indices.insert(indices.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
 	}
 
-	return std::make_shared<Mesh>(device, vertices, indices, "Cube");
+	return { std::move(vertices), std::move(indices) };
 }
 
-Ref<Mesh> MeshFactory::CreatePlane(RHIDevice& device, float size, uint32 subdivisions)
+MeshData MeshFactory::PlaneData(float size, uint32 subdivisions)
 {
 	subdivisions = std::max(1u, subdivisions);
 	const float h = size * 0.5f;
@@ -114,10 +132,10 @@ Ref<Mesh> MeshFactory::CreatePlane(RHIDevice& device, float size, uint32 subdivi
 		}
 	}
 
-	return std::make_shared<Mesh>(device, vertices, indices, "Plane");
+	return { std::move(vertices), std::move(indices) };
 }
 
-Ref<Mesh> MeshFactory::CreateSphere(RHIDevice& device, float radius, uint32 segments, uint32 rings)
+MeshData MeshFactory::SphereData(float radius, uint32 segments, uint32 rings)
 {
 	segments = std::max(3u, segments);
 	rings = std::max(2u, rings);
@@ -151,5 +169,23 @@ Ref<Mesh> MeshFactory::CreateSphere(RHIDevice& device, float radius, uint32 segm
 		}
 	}
 
-	return std::make_shared<Mesh>(device, vertices, indices, "Sphere");
+	return { std::move(vertices), std::move(indices) };
+}
+
+Ref<Mesh> MeshFactory::CreateCube(RHIDevice& device, float size)
+{
+	const MeshData data = CubeData(size);
+	return std::make_shared<Mesh>(device, data.Vertices, data.Indices, "Cube");
+}
+
+Ref<Mesh> MeshFactory::CreatePlane(RHIDevice& device, float size, uint32 subdivisions)
+{
+	const MeshData data = PlaneData(size, subdivisions);
+	return std::make_shared<Mesh>(device, data.Vertices, data.Indices, "Plane");
+}
+
+Ref<Mesh> MeshFactory::CreateSphere(RHIDevice& device, float radius, uint32 segments, uint32 rings)
+{
+	const MeshData data = SphereData(radius, segments, rings);
+	return std::make_shared<Mesh>(device, data.Vertices, data.Indices, "Sphere");
 }

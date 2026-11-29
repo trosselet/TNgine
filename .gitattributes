@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Development-only content, left out of source archives (git archive, GitHub "Download ZIP",
+# release tarballs): people receiving the engine don't get the unit tests.
+Tests/ export-ignore

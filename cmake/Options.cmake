@@ -3,7 +3,16 @@
 # =========================================================
 
 option(ENGINE_BUILD_SANDBOX "Build the Sandbox example application" ON)
-option(ENGINE_BUILD_TESTS "Build unit tests" OFF)
+# Unit tests are a development tool: built only when TNgine is the top-level project (not when a
+# game pulls it in with add_subdirectory / FetchContent) and when the Tests/ folder is present
+# (it is left out of source archives, see .gitattributes). Never installed or shipped.
+if(PROJECT_IS_TOP_LEVEL AND EXISTS "${PROJECT_SOURCE_DIR}/Tests/CMakeLists.txt")
+    set(_tngine_tests_default ON)
+else()
+    set(_tngine_tests_default OFF)
+endif()
+option(ENGINE_BUILD_TESTS "Build the engine unit tests (development only)" ${_tngine_tests_default})
+option(ENGINE_TESTS_RUN_ON_BUILD "Run the unit tests after every build that changes them or the engine; a failure fails the build" ON)
 
 # =========================================================
 # Rendering Backends

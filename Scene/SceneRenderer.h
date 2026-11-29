@@ -49,6 +49,16 @@ namespace TNgine
 		// Square grid on the XZ plane centred on `center` (snapped to the step), fading out at the border.
 		void DrawGrid(const glm::vec3& center, float halfSize, float step, const glm::vec4& color);
 
+		// Shape-aware helpers (editor selection, debug views):
+		void DrawMeshOutline(const glm::mat4& transform, const Mesh& mesh, const glm::vec4& color);   // feature edges
+		void DrawCameraFrustum(const glm::mat4& transform, float fovY, float aspect, float nearPlane, float length, const glm::vec4& color);
+		void DrawDirectionalLight(const glm::mat4& transform, const glm::vec4& color);              // sun disc + rays along -Z
+		void DrawCircle(const glm::vec3& center, const glm::vec3& axisU, const glm::vec3& axisV, float radius, const glm::vec4& color, int segments = 32);
+
+		// Draws an entity by what it is: mesh outline, camera frustum, light symbol, or a small cross.
+		// aspect: of the view, for camera frustums.
+		void DrawEntityShape(Scene& scene, Entity entity, const glm::vec4& color, float aspect);
+
 	private:
 		struct alignas(16) LineVertex
 		{

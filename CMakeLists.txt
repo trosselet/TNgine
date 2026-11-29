@@ -77,3 +77,12 @@ add_subdirectory(Engine)
 if(ENGINE_BUILD_SANDBOX)
     add_subdirectory(Sandbox)
 endif()
+
+# =========================================================
+# Unit tests (development only: see cmake/Options.cmake)
+# =========================================================
+
+if(ENGINE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests/CMakeLists.txt")
+    enable_testing()
+    add_subdirectory(Tests)
+endif()

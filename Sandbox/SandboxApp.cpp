@@ -138,7 +138,7 @@ public:
 			settings.CameraPosition = m_EditorCamera.GetPosition();
 		}
 
-		DrawEditorOverlay();
+		DrawEditorOverlay(size.Height > 0 ? static_cast<float>(size.Width) / static_cast<float>(size.Height) : 1.0f);
 
 		if (inViewport)
 		{
@@ -631,35 +631,30 @@ private:
 		m_Selected = hit.Hit;
 	}
 
-	void DrawEditorOverlay()
+	void DrawEditorOverlay(float aspect)
 	{
 		if (!IsPlaying())
 		{
 			// Grid around the point the editor camera looks at, just above y = 0 (no z-fighting with the ground).
 			const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
 			m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+
+			// Invisible objects (cameras, lights) get a dimmed symbol so they can be seen and clicked.
+			const glm::vec4 dim(0.95f, 0.95f, 0.75f, 0.55f);
+			for (auto [handle, camera] : m_Scene.View<CameraComponent>().each())
+			{
+				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
+			}
+			for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each())
+			{
+				if (m_Scene.Wrap(handle) != m_Selected) m_Renderer->DrawEntityShape(m_Scene, m_Scene.Wrap(handle), dim, aspect);
+			}
 		}
 
-		if (!m_Selected)
+		// The selection follows the object's shape: mesh edges, camera frustum, light symbol.
+		if (m_Selected)
 		{
-			return;
-		}
-
-		const glm::vec4 highlight(1.0f, 0.62f, 0.15f, 1.0f);
-		const glm::mat4 world = m_Scene.GetWorldMatrix(m_Selected);
-		if (auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
-		{
-			// Slightly inflated so the box doesn't hide inside the faces.
-			const glm::vec3 pad(0.01f);
-			m_Renderer->DrawBox(world, renderer->MeshAsset->GetBoundsMin() - pad, renderer->MeshAsset->GetBoundsMax() + pad, highlight);
-		}
-		else
-		{
-			// No mesh (camera, light, empty): a small marker box with its forward axis.
-			const glm::vec3 position(world[3]);
-			m_Renderer->DrawBox(glm::translate(glm::mat4(1.0f), position), glm::vec3(-0.2f), glm::vec3(0.2f), highlight);
-			const glm::vec3 forward = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
-			m_Renderer->DrawLine(position, position + forward * 1.5f, highlight);
+			m_Renderer->DrawEntityShape(m_Scene, m_Selected, { 1.0f, 0.62f, 0.15f, 1.0f }, aspect);
 		}
 	}
 

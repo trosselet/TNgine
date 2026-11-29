@@ -1,0 +1,134 @@
+#include <set>
+#include <string>
+
+#include <doctest/doctest.h>
+
+#include <Core/Containers/DynArray.hpp>
+#include <Core/Containers/HashMap.hpp>
+#include <Core/UUID/UUID.h>
+
+using namespace TNgine;
+
+TEST_SUITE("Core")
+{
+	TEST_CASE("UUID: random ids are unique, explicit ids round-trip")
+	{
+		std::set<uint64> seen;
+		for (int i = 0; i < 1000; ++i)
+		{
+			seen.insert(Core::UUID().GetID());
+		}
+		CHECK(seen.size() == 1000);
+
+		const Core::UUID fixed(42);
+		CHECK(fixed.GetID() == 42);
+		CHECK(static_cast<uint64>(fixed) == 42);
+		CHECK(fixed == Core::UUID(42));
+		CHECK(fixed != Core::UUID(43));
+	}
+
+	TEST_CASE("DynArray: push, access, grow")
+	{
+		DynArray<int> array;
+		CHECK(array.Empty());
+
+		for (int i = 0; i < 100; ++i)
+		{
+			array.PushBack(i);
+		}
+		CHECK(array.Size() == 100);
+		CHECK(array.Capacity() >= 100);
+		CHECK(array.Front() == 0);
+		CHECK(array.Back() == 99);
+		CHECK(array.At(50) == 50);
+
+		int sum = 0;
+		for (int value : array) sum += value;
+		CHECK(sum == 4950);
+	}
+
+	TEST_CASE("DynArray: insert, erase, find, remove")
+	{
+		DynArray<int> array;
+		array.Assign({ 1, 2, 3, 4, 5 });
+
+		array.Insert(1, 10);   // 1 10 2 3 4 5
+		CHECK(array.Size() == 6);
+		CHECK(array.At(1) == 10);
+		CHECK(array.At(2) == 2);
+
+		array.Erase(0);        // 10 2 3 4 5
+		CHECK(array.Front() == 10);
+
+		array.Erase(1, 3);     // [1, 3) removed: 10 4 5
+		CHECK(array.Size() == 3);
+		CHECK(array.At(1) == 4);
+
+		CHECK(array.Find(5) == 2);
+		CHECK(array.Find(99) == -1);
+		CHECK(array.Contains(4));
+
+		CHECK(array.Remove(4));
+		CHECK_FALSE(array.Remove(4));
+		CHECK(array.Size() == 2);
+
+		array.Assign({ 7, 1, 7, 7, 2 });
+		array.RemoveAll(7);
+		CHECK(array.Size() == 2);
+		CHECK(array.At(0) == 1);
+		CHECK(array.At(1) == 2);
+
+		CHECK(array.PopBack() == 2);
+		CHECK(array.Size() == 1);
+		array.Clear();
+		CHECK(array.Empty());
+	}
+
+	TEST_CASE("DynArray: resize keeps values, move leaves source empty")
+	{
+		DynArray<std::string> array;
+		array.PushBack("a");
+		array.PushBack("b");
+		array.Resize(4);
+		CHECK(array.Size() == 4);
+		CHECK(array.At(1) == "b");
+		CHECK(array.At(3).empty());
+
+		DynArray<std::string> moved(std::move(array));
+		CHECK(moved.Size() == 4);
+		CHECK(moved.At(0) == "a");
+	}
+
+	TEST_CASE("HashMap: insert, find, overwrite, remove, rehash")
+	{
+		HashMap<std::string, int> map;
+		map.Insert("one", 1);
+		map.Insert("two", 2);
+		CHECK(map.Size() == 2);
+		REQUIRE(map.Find("one") != nullptr);
+		CHECK(*map.Find("one") == 1);
+		CHECK(map.Find("three") == nullptr);
+
+		map.Insert("one", 11);   // same key: replaces
+		CHECK(map.Size() == 2);
+		CHECK(*map.Find("one") == 11);
+
+		CHECK(map.Remove("two"));
+		CHECK_FALSE(map.Remove("two"));
+		CHECK_FALSE(map.Contains("two"));
+
+		for (int i = 0; i < 500; ++i)
+		{
+			map.Insert("key" + std::to_string(i), i);
+		}
+		CHECK(map.Size() == 501);
+		map.Rehash(1024);
+		CHECK(map.BucketCount() >= 1024);
+		for (int i = 0; i < 500; ++i)
+		{
+			const int* value = map.Find("key" + std::to_string(i));
+			REQUIRE(value != nullptr);
+			CHECK(*value == i);
+		}
+	}
+}

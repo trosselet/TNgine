@@ -1,0 +1,170 @@
+#include <doctest/doctest.h>
+
+#include <glm/gtc/constants.hpp>
+
+#include <Scene/Scene.h>
+
+#include "TestHelpers.h"
+
+using namespace TNgine;
+using TNgine::Tests::Near;
+
+TEST_SUITE("Scene")
+{
+	TEST_CASE("CreateEntity adds the base components")
+	{
+		Scene scene;
+		Entity e = scene.CreateEntity("Player");
+
+		CHECK(e.IsValid());
+		CHECK(e.HasComponent<IDComponent>());
+		CHECK(e.HasComponent<TagComponent>());
+		CHECK(e.HasComponent<TransformComponent>());
+		CHECK(e.HasComponent<RelationshipComponent>());
+		CHECK(e.GetName() == "Player");
+		CHECK(e.GetUUID() != 0);
+		CHECK(scene.GetEntityCount() == 1);
+
+		CHECK(scene.FindEntityByName("Player") == e);
+		CHECK(scene.FindEntityByUUID(e.GetUUID()) == e);
+		CHECK_FALSE(scene.FindEntityByName("Nobody").IsValid());
+	}
+
+	TEST_CASE("Components: add, set, try-get, remove")
+	{
+		Scene scene;
+		Entity e = scene.CreateEntity();
+
+		CHECK(e.TryGetComponent<CameraComponent>() == nullptr);
+		e.AddComponent<CameraComponent>().Near = 0.5f;
+		CHECK(e.GetComponent<CameraComponent>().Near == doctest::Approx(0.5f));
+
+		e.SetComponent<CameraComponent>();   // replace with defaults
+		CHECK(e.GetComponent<CameraComponent>().Near == doctest::Approx(0.1f));
+
+		e.RemoveComponent<CameraComponent>();
+		CHECK_FALSE(e.HasComponent<CameraComponent>());
+	}
+
+	TEST_CASE("Hierarchy: children inherit the parent's transform")
+	{
+		Scene scene;
+		Entity parent = scene.CreateEntity("Parent");
+		Entity child = scene.CreateEntity("Child", parent);
+
+		parent.GetTransform().Position = { 10.0f, 0.0f, 0.0f };
+		parent.GetTransform().Rotation = { 0.0f, glm::half_pi<float>(), 0.0f };   // 90 degrees around Y
+		child.GetTransform().Position = { 1.0f, 0.0f, 0.0f };
+
+		CHECK(child.GetParent() == parent);
+		REQUIRE(parent.GetChildren().size() == 1);
+		CHECK(Near(scene.GetWorldPosition(child), { 10.0f, 0.0f, -1.0f }));   // +X turned to -Z
+
+		const auto roots = scene.GetRootEntities();
+		REQUIRE(roots.size() == 1);
+		CHECK(roots[0] == parent);
+	}
+
+	TEST_CASE("SetParent keeps the world position, refuses cycles")
+	{
+		Scene scene;
+		Entity a = scene.CreateEntity("A");
+		Entity b = scene.CreateEntity("B");
+		a.GetTransform().Position = { 5.0f, 0.0f, 0.0f };
+		a.GetTransform().Scale = glm::vec3(2.0f);
+		b.GetTransform().Position = { 7.0f, 1.0f, 0.0f };
+
+		b.SetParent(a);
+		CHECK(b.GetParent() == a);
+		CHECK(Near(scene.GetWorldPosition(b), { 7.0f, 1.0f, 0.0f }));
+		CHECK(Near(b.GetTransform().Position, { 1.0f, 0.5f, 0.0f }));   // local, under a scale of 2
+
+		a.SetParent(b);   // b is a's child: would create a cycle
+		CHECK_FALSE(a.GetParent().IsValid());
+
+		b.SetParent({});  // detach
+		CHECK_FALSE(b.GetParent().IsValid());
+		CHECK(Near(scene.GetWorldPosition(b), { 7.0f, 1.0f, 0.0f }));
+		CHECK(a.GetChildren().empty());
+	}
+
+	TEST_CASE("DestroyEntity is deferred and takes the children along")
+	{
+		Scene scene;
+		Entity parent = scene.CreateEntity("Parent");
+		Entity child = scene.CreateEntity("Child", parent);
+		Entity other = scene.CreateEntity("Other");
+
+		scene.DestroyEntity(parent);
+		scene.DestroyEntity(parent);   // twice is harmless
+		CHECK(parent.IsValid());       // still there until the end of the frame
+		CHECK(scene.GetEntityCount() == 3);
+
+		scene.FlushDestroyed();
+		CHECK_FALSE(parent.IsValid());
+		CHECK_FALSE(child.IsValid());
+		CHECK(other.IsValid());
+		CHECK(scene.GetEntityCount() == 1);
+	}
+
+	TEST_CASE("Destroying a child detaches it from its parent")
+	{
+		Scene scene;
+		Entity parent = scene.CreateEntity("Parent");
+		Entity child = scene.CreateEntity("Child", parent);
+
+		scene.DestroyEntity(child);
+		scene.FlushDestroyed();
+		CHECK(parent.GetChildren().empty());
+	}
+
+	TEST_CASE("Clear empties the scene and restarts entity ids")
+	{
+		Scene scene;
+		const entt::entity first = scene.CreateEntity("A").GetHandle();
+		scene.CreateEntity("B");
+		scene.CreateEntity("C");
+
+		scene.Clear();
+		CHECK(scene.GetEntityCount() == 0);
+
+		// Same handle as a fresh scene: reloading a scene reproduces the same ids and order.
+		CHECK(scene.CreateEntity("A2").GetHandle() == first);
+	}
+
+	TEST_CASE("Clear notifies shutdown listeners while entities still exist")
+	{
+		Scene scene;
+		scene.CreateEntity("A");
+
+		size_t seen = 0;
+		int calls = 0;
+		int owner = 0;
+		scene.AddShutdownListener(&owner, [&]() { seen = scene.GetEntityCount(); ++calls; });
+
+		scene.Clear();
+		CHECK(calls == 1);
+		CHECK(seen == 1);
+
+		scene.Clear();   // listeners stay registered
+		CHECK(calls == 2);
+
+		scene.RemoveShutdownListener(&owner);
+		scene.Clear();
+		CHECK(calls == 2);
+	}
+
+	TEST_CASE("GetPrimaryCamera")
+	{
+		Scene scene;
+		CHECK_FALSE(scene.GetPrimaryCamera().IsValid());
+
+		Entity secondary = scene.CreateEntity("Secondary");
+		secondary.AddComponent<CameraComponent>().Primary = false;
+		CHECK_FALSE(scene.GetPrimaryCamera().IsValid());
+
+		Entity main = scene.CreateEntity("Main");
+		main.AddComponent<CameraComponent>();
+		CHECK(scene.GetPrimaryCamera() == main);
+	}
+}

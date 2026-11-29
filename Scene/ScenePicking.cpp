@@ -92,6 +92,25 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 		}
 	}
 
+	// Mesh-less entities drawn as symbols (cameras, lights): a small box around their origin.
+	auto testMarker = [&](entt::entity handle)
+	{
+		Entity entity = scene.Wrap(handle);
+		if (entity.HasComponent<MeshRendererComponent>())
+		{
+			return;   // already tested through its mesh
+		}
+		const glm::vec3 position = scene.GetWorldPosition(entity);
+		const float t = IntersectRayAABB(ray, position - glm::vec3(kMarkerPickRadius), position + glm::vec3(kMarkerPickRadius));
+		if (t >= 0.0f && t < best.Distance)
+		{
+			best.Hit = entity;
+			best.Distance = t;
+		}
+	};
+	for (auto [handle, camera] : scene.View<CameraComponent>().each()) testMarker(handle);
+	for (auto [handle, light] : scene.View<DirectionalLightComponent>().each()) testMarker(handle);
+
 	if (best.Hit)
 	{
 		best.Point = ray.Origin + ray.Direction * best.Distance;

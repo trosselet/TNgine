@@ -27,7 +27,11 @@ namespace TNgine
 	// Ray / box slab test. Returns the entry distance (0 when the origin is inside), or a negative value on a miss.
 	float IntersectRayAABB(const Ray& ray, const glm::vec3& boxMin, const glm::vec3& boxMax);
 
-	// Closest mesh entity hit by the ray (tested against each mesh's oriented bounding box).
+	// Half size of the pick box around mesh-less cameras and lights (their editor symbols).
+	constexpr float kMarkerPickRadius = 0.35f;
+
+	// Closest entity hit by the ray: meshes through their oriented bounding box,
+	// cameras and lights without a mesh through a small box around their origin.
 	PickResult PickEntity(Scene& scene, const Ray& ray);
 }
 

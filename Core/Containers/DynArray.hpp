@@ -270,26 +270,23 @@ namespace TNgine
 			return;
 		};
 
+		// Replaces the content with `count` copies of `value` (like std::vector::assign).
 		void Assign(uint64 count, const T& value)
 		{
-			if (count > m_size)
-				count = m_size;
-
+			Resize(count);
 			for (uint64 i = 0; i < count; ++i)
 			{
 				mp_data[i] = value;
 			}
+		}
 
-		};
-
+		// Replaces the content with the list (like std::vector::assign).
+		// (Used to write the whole list past the end when it was longer than the array.)
 		void Assign(std::initializer_list<T> list)
 		{
-			uint64 size = list.size();
-			if (size > m_size)
-				size = m_size;
-
+			Resize(list.size());
 			uint64 index = 0;
-			for (auto l : list)
+			for (const T& l : list)
 			{
 				mp_data[index++] = l;
 			}

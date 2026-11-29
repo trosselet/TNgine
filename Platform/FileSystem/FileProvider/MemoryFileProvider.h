@@ -17,7 +17,7 @@ namespace TNgine
 			std::unique_ptr<FileHandle> Open(const Path& path, FileMode mode) override;
 
 		private:
-			HashMap<Path, DynArray<byte>> m_Files;
+			mutable HashMap<Path, DynArray<byte>> m_Files;   // mutable: HashMap lookups are not const
 		};
 	}
 }

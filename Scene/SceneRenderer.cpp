@@ -316,3 +316,123 @@ void SceneRenderer::DrawGrid(const glm::vec3& center, float halfSize, float step
 		DrawLine({ cx - halfSize, center.y, cz + offset }, { cx + halfSize, center.y, cz + offset }, c);
 	}
 }
+
+void SceneRenderer::DrawMeshOutline(const glm::mat4& transform, const Mesh& mesh, const glm::vec4& color)
+{
+	const std::vector<glm::vec3>& outline = mesh.GetOutline();
+	m_Lines.reserve(m_Lines.size() + outline.size());
+	for (const glm::vec3& point : outline)
+	{
+		m_Lines.push_back({ transform * glm::vec4(point, 1.0f), color });
+	}
+}
+
+void SceneRenderer::DrawCircle(const glm::vec3& center, const glm::vec3& axisU, const glm::vec3& axisV, float radius, const glm::vec4& color, int segments)
+{
+	glm::vec3 previous = center + axisU * radius;
+	for (int i = 1; i <= segments; ++i)
+	{
+		const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(segments);
+		const glm::vec3 point = center + (axisU * std::cos(angle) + axisV * std::sin(angle)) * radius;
+		DrawLine(previous, point, color);
+		previous = point;
+	}
+}
+
+void SceneRenderer::DrawCameraFrustum(const glm::mat4& transform, float fovY, float aspect, float nearPlane, float length, const glm::vec4& color)
+{
+	// Camera space: -Z forward, +Y up. Scale is ignored (cameras have none that matters).
+	const glm::vec3 origin(transform[3]);
+	const glm::vec3 right = glm::normalize(glm::vec3(transform[0]));
+	const glm::vec3 up = glm::normalize(glm::vec3(transform[1]));
+	const glm::vec3 forward = -glm::normalize(glm::vec3(transform[2]));
+
+	auto rectangle = [&](float distance, glm::vec3 out[4])
+	{
+		const float h = std::tan(fovY * 0.5f) * distance;
+		const float w = h * aspect;
+		const glm::vec3 c = origin + forward * distance;
+		out[0] = c - right * w - up * h;
+		out[1] = c + right * w - up * h;
+		out[2] = c + right * w + up * h;
+		out[3] = c - right * w + up * h;
+	};
+
+	glm::vec3 nearRect[4], farRect[4];
+	rectangle(nearPlane, nearRect);
+	rectangle(length, farRect);
+
+	for (int i = 0; i < 4; ++i)
+	{
+		DrawLine(nearRect[i], nearRect[(i + 1) % 4], color);
+		DrawLine(farRect[i], farRect[(i + 1) % 4], color);
+		DrawLine(origin, farRect[i], color);
+	}
+
+	// "Up" marker above the far rectangle: tells which way the picture is oriented.
+	const glm::vec3 top = (farRect[2] + farRect[3]) * 0.5f;
+	const float size = glm::length(farRect[2] - farRect[3]) * 0.15f;
+	DrawLine(farRect[3] + (top - farRect[3]) * 0.7f, top + up * size, color);
+	DrawLine(top + up * size, farRect[2] + (top - farRect[2]) * 0.7f, color);
+}
+
+void SceneRenderer::DrawDirectionalLight(const glm::mat4& transform, const glm::vec4& color)
+{
+	const glm::vec3 origin(transform[3]);
+	const glm::vec3 right = glm::normalize(glm::vec3(transform[0]));
+	const glm::vec3 up = glm::normalize(glm::vec3(transform[1]));
+	const glm::vec3 direction = -glm::normalize(glm::vec3(transform[2]));   // the light travels along -Z
+
+	constexpr float radius = 0.35f;
+	DrawCircle(origin, right, up, radius, color, 24);
+
+	// Parallel rays: a directional light has no position, only a direction.
+	for (int i = 0; i < 8; ++i)
+	{
+		const float angle = 6.2831853f * static_cast<float>(i) / 8.0f;
+		const glm::vec3 start = origin + (right * std::cos(angle) + up * std::sin(angle)) * radius;
+		DrawLine(start, start + direction * 1.2f, color);
+	}
+	DrawLine(origin, origin + direction * 2.0f, color);
+}
+
+void SceneRenderer::DrawEntityShape(Scene& scene, Entity entity, const glm::vec4& color, float aspect)
+{
+	if (!entity.IsValid())
+	{
+		return;
+	}
+
+	const glm::mat4 world = scene.GetWorldMatrix(entity);
+	bool drawn = false;
+
+	if (auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+	{
+		// Inflated a hair around the mesh centre so the lines never sink into the faces.
+		const Mesh& mesh = *renderer->MeshAsset;
+		const glm::vec3 center = (mesh.GetBoundsMin() + mesh.GetBoundsMax()) * 0.5f;
+		const glm::mat4 inflate = glm::translate(glm::mat4(1.0f), center) * glm::scale(glm::mat4(1.0f), glm::vec3(1.004f)) * glm::translate(glm::mat4(1.0f), -center);
+		DrawMeshOutline(world * inflate, mesh, color);
+		drawn = true;
+	}
+	if (auto* camera = entity.TryGetComponent<CameraComponent>())
+	{
+		DrawCameraFrustum(world, camera->FovY, aspect, camera->Near, std::min(camera->Far, 2.5f), color);
+		drawn = true;
+	}
+	if (entity.HasComponent<DirectionalLightComponent>())
+	{
+		DrawDirectionalLight(world, color);
+		drawn = true;
+	}
+
+	if (!drawn)
+	{
+		// Empty entity: a small 3-axis cross at its origin.
+		const glm::vec3 origin(world[3]);
+		constexpr float s = 0.25f;
+		DrawLine(origin - glm::vec3(s, 0, 0), origin + glm::vec3(s, 0, 0), color);
+		DrawLine(origin - glm::vec3(0, s, 0), origin + glm::vec3(0, s, 0), color);
+		DrawLine(origin - glm::vec3(0, 0, s), origin + glm::vec3(0, 0, s), color);
+	}
+}

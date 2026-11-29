@@ -16,14 +16,12 @@ uint64 TNgine::FileSystem::MemoryHandle::Read(void* buffer, uint64 size)
 		return 0;
 	}
 
-	uint64 bytesRead = static_cast<uint64>(std::min(size, m_Buffer.Size() - m_Position));
-
-	memcpy(buffer, m_Buffer.Data() + m_Position, static_cast<uint64>(std::min(size, m_Buffer.Size() - m_Position)));
-
+	const uint64 bytesRead = std::min(size, m_Buffer.Size() - m_Position);
+	memcpy(buffer, m_Buffer.Data() + m_Position, bytesRead);
 	m_Position += bytesRead;
 
-
-	return std::min(size, m_Buffer.Size() - m_Position);
+	// Bytes actually read (it used to return the bytes left after the read, so full reads looked failed).
+	return bytesRead;
 }
 
 uint64 TNgine::FileSystem::MemoryHandle::Write(const void* buffer, uint64 size)
@@ -54,21 +52,17 @@ void TNgine::FileSystem::MemoryHandle::Seek(int64 position, SeekMode seekMode)
 		return;
 	}
 
-	int64 newPosition = std::clamp<int64>(position, 0, static_cast<int64>(m_Buffer.Size()));
-
+	// Offset from the reference point first, then clamp to the buffer (negative offsets from
+	// Current / End are valid: Seek(-4, End) reads the last 4 bytes).
+	int64 base = 0;
 	switch (seekMode)
 	{
-	case SeekMode::Begin:
-		m_Position = static_cast<uint64>(newPosition);
-		break;
-
-	case SeekMode::Current:
-		m_Position += static_cast<uint64>(newPosition);
-		break;
-
-	case SeekMode::End:
-		m_Position = m_Buffer.Size() + static_cast<uint64>(newPosition);
+	case SeekMode::Begin:   base = 0; break;
+	case SeekMode::Current: base = static_cast<int64>(m_Position); break;
+	case SeekMode::End:     base = static_cast<int64>(m_Buffer.Size()); break;
 	}
+
+	m_Position = static_cast<uint64>(std::clamp<int64>(base + position, 0, static_cast<int64>(m_Buffer.Size())));
 }
 
 uint64 TNgine::FileSystem::MemoryHandle::Tell()
