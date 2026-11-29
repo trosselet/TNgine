@@ -41,10 +41,11 @@ void EditorLayer::OnAttach()
 	m_Assets->GetMeshes().RegisterPrimitives(device);
 
 	m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
+	m_GameRenderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
 
 	ScriptHostCallbacks host;
-	host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
-	host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
+	host.IsKeyboardBlocked = [this]() { return Application::Get().IsUIUsingKeyboard() || (m_Docked && !m_GameFocus); };
+	host.IsMouseBlocked = [this]() { return Application::Get().IsUIUsingMouse() || (m_Docked && !m_GameFocus); };
 	host.GetMesh = [this](std::string_view name) { return m_Assets->GetMeshes().Get(name); };
 	host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
 	{
@@ -115,6 +116,8 @@ void EditorLayer::OnDetach()
 	Application::Get().GetShaderLibrary().RemoveReloadListener(m_ReloadListener);
 	m_Scripts.Stop(m_Scene);
 	m_Thumbnails.reset();
+	m_GameRenderer.reset();
+	m_GameTexture.reset();
 	m_Renderer.reset();
 	m_Viewport.reset();
 }
@@ -125,8 +128,13 @@ void EditorLayer::OnUpdate(Timestep dt)
 	const bool typing = app.IsUIUsingKeyboard();
 
 	m_EditorTime += dt;
-	if (!typing && Input::IsKeyDown(Key::Escape)) app.Close();
-	if (!typing && !IsPlaying()) HandleNavigationKeys();
+	if (!typing && Input::IsKeyDown(Key::Escape))
+	{
+		if (!m_Docked) app.Close();
+		else if (m_GameFocus) SetGameFocus(false);
+	}
+	const bool gameKeys = m_GameFocus && IsPlaying();   // the game owns the keys: no editor shortcuts but Ctrl ones
+	if (!typing && !gameKeys) HandleNavigationKeys();
 
 	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
 	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
@@ -138,8 +146,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!typing && ctrl && Input::IsLetterDown('d')) DuplicateSelected();
 	if (!typing && ctrl && Input::IsLetterDown('c')) CopySelected();
 	if (!typing && ctrl && Input::IsLetterDown('v')) PasteEntities();
-	if (!typing && !ctrl && Input::IsLetterDown('f') && !IsPlaying()) FocusSelected();
-	if (!typing && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
+	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) FocusSelected();
+	if (!typing && !gameKeys && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
 
 	if (IsPlaying() && !m_Paused)
 	{
@@ -152,14 +160,18 @@ void EditorLayer::OnUpdate(Timestep dt)
 		m_Scene.FlushDestroyed();   // deletions from the editor
 		if (!IsPlaying())
 		{
-			m_EditorCamera.Update(app.IsUIUsingMouse(), dt, typing);
 			CaptureHistoryWhenIdle(dt);
 		}
+	}
+	// The editor camera moves whenever the viewport shows the scene view (also while playing).
+	if (ShowsSceneView() && !gameKeys)
+	{
+		m_EditorCamera.Update(app.IsUIUsingMouse(), dt, typing);
 	}
 
 	// Gizmo first (edit mode): a click on a handle drags it instead of selecting.
 	bool gizmoUsed = false;
-	if (!IsPlaying() && (m_Docked || !m_RenderInViewport))
+	if (ShowsSceneView() && !gameKeys && (m_Docked || !m_RenderInViewport))
 	{
 		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
 		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
@@ -187,8 +199,24 @@ void EditorLayer::OnUpdate(Timestep dt)
 	const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);   // Alt + left: orbit
 	if (!gizmoUsed && !alt && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
-		PickUnderCursor();
-		m_FocusPanel = Panel::Viewport;
+		Ray ray;
+		if (m_Docked && IsPlaying() && !ShowsSceneView())
+		{
+			// A click in the game view gives the game the input (like clicking into Unity's Game view).
+			if (GetMouseRay(ray)) SetGameFocus(true);
+		}
+		else
+		{
+			PickUnderCursor();
+			m_FocusPanel = Panel::Viewport;
+		}
+	}
+	else if (m_Docked && m_GameFocus && app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+	{
+		// A click on the editor's panels takes the input back (unless it is in the Game window).
+		const float scale = std::max(0.5f, app.GetWindow().GetContentScale());
+		const UI::Vec2 mouse = { Input::GetMouseX() / scale, Input::GetMouseY() / scale };
+		if (!(m_PlayMode == PlayMode::GameWindow && m_GameRect.Contains(mouse))) SetGameFocus(false);
 	}
 
 	if (m_Selected && !m_Selected.IsValid())
@@ -221,8 +249,8 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 	const bool inViewport = (m_Docked || m_RenderInViewport) && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
 	const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
 
-	// Edit mode: free editor camera. Play mode: the scene's primary camera (driven by scripts).
-	if (!IsPlaying() && size.Width > 0 && size.Height > 0)
+	// Scene view: free editor camera. Game view: the scene's primary camera (driven by scripts).
+	if (ShowsSceneView() && size.Width > 0 && size.Height > 0)
 	{
 		settings.OverrideCamera = true;
 		settings.View = m_EditorCamera.GetView();
@@ -230,7 +258,37 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 		settings.CameraPosition = m_EditorCamera.GetPosition();
 	}
 
-	DrawEditorOverlay(size.Height > 0 ? static_cast<float>(size.Width) / static_cast<float>(size.Height) : 1.0f);
+	if (ShowsSceneView())
+	{
+		DrawEditorOverlay(size.Height > 0 ? static_cast<float>(size.Width) / static_cast<float>(size.Height) : 1.0f);
+	}
+
+	// Game window: the game camera into its own texture (the viewport keeps the scene view).
+	if (m_Docked && IsPlaying() && m_PlayMode == PlayMode::GameWindow && m_ShowGameWindow && m_GameRenderer && m_GameRect.W > 0.0f)
+	{
+		IWindow& window = Application::Get().GetWindow();
+		const float pixelsPerUnit = window.GetWidth() > 0
+			? static_cast<float>(device.GetSwapchainExtent().Width) * std::max(0.5f, window.GetContentScale()) / static_cast<float>(window.GetWidth())
+			: 1.0f;
+		const Extent2D gameSize = { static_cast<uint32>(m_GameRect.W * pixelsPerUnit), static_cast<uint32>(m_GameRect.H * pixelsPerUnit) };
+		if (gameSize.Width > 0 && gameSize.Height > 0)
+		{
+			if (!m_GameTexture || m_GameTexture->GetWidth() != gameSize.Width || m_GameTexture->GetHeight() != gameSize.Height)
+			{
+				TextureDesc desc;
+				desc.Width = gameSize.Width;
+				desc.Height = gameSize.Height;
+				desc.Format = device.GetSwapchainFormat();
+				desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+				desc.DebugName = "Game View";
+				m_GameTexture = device.CreateTexture(desc);
+			}
+			SceneRenderSettings gameSettings;
+			gameSettings.ClearColor = settings.ClearColor;
+			gameSettings.AntiAliasing = m_AntiAliasing;
+			if (m_GameTexture) m_GameRenderer->Render(m_Scene, cmd, m_GameTexture.get(), gameSize, gameSettings);
+		}
+	}
 
 	if (inViewport)
 	{
@@ -389,6 +447,20 @@ void EditorLayer::Play()
 	m_History.Capture(m_EditSnapshot);   // pending edits become an undo step
 	m_Playing = true;
 	m_Paused = false;
+
+	m_MaximizedBeforePlay = m_ViewportMaximized;
+	switch (m_PlayMode)
+	{
+	case PlayMode::InViewport: m_ViewMode = ViewMode::Game; break;
+	case PlayMode::Maximized: m_ViewMode = ViewMode::Game; m_ViewportMaximized = true; break;
+	case PlayMode::GameWindow: m_ShowGameWindow = true; break;
+	}
+	SetGameFocus(m_FocusOnPlay || !m_Docked);
+}
+
+void EditorLayer::SetGameFocus(bool focus)
+{
+	m_GameFocus = focus && m_Playing;
 }
 
 void EditorLayer::Stop()
@@ -406,6 +478,11 @@ void EditorLayer::Stop()
 	m_Playing = false;
 	m_Paused = false;
 	m_Selected = selected ? m_Scene.FindEntityByUUID(selected) : Entity();
+
+	m_GameFocus = false;
+	m_ViewMode = ViewMode::Scene;
+	m_ViewportMaximized = m_MaximizedBeforePlay;
+	m_ShowGameWindow = false;
 }
 
 void EditorLayer::DiscardPlay()
@@ -413,6 +490,9 @@ void EditorLayer::DiscardPlay()
 	m_EditSnapshot = {};
 	m_Playing = false;
 	m_Paused = false;
+	m_GameFocus = false;
+	m_ViewMode = ViewMode::Scene;
+	m_ShowGameWindow = false;
 }
 
 bool EditorLayer::SaveScene()
@@ -540,7 +620,7 @@ void EditorLayer::ApplyHistory(bool redo)
 // Camera the main view renders from this frame (editor camera, or the scene's primary camera).
 void EditorLayer::GetViewCamera(float aspect, glm::mat4& view, glm::mat4& projection)
 {
-	if (!IsPlaying())
+	if (ShowsSceneView())
 	{
 		view = m_EditorCamera.GetView();
 		projection = m_EditorCamera.GetProjection(aspect);

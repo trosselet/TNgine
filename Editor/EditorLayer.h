@@ -84,7 +84,14 @@ namespace TNgine
 		ScriptEngine& GetScripts() { return m_Scripts; }
 		const EditorSettings& GetSettings() const { return m_Settings; }
 
+		// How Play shows the game (Unity / Unreal): in the viewport (Game tab), with the panels
+		// hidden, or in a separate Game window while the viewport keeps the editor camera.
+		enum class PlayMode { InViewport, Maximized, GameWindow };
+
 		bool IsPlaying() const { return m_Playing; }
+		// The game gets the keyboard and the mouse (scripts) only while it has the focus:
+		// a click in the game view gives it, Escape or a click in the editor takes it back.
+		bool HasGameFocus() const { return m_GameFocus; }
 		bool IsPaused() const { return m_Paused; }
 		void Play();
 		void Stop();
@@ -158,6 +165,13 @@ namespace TNgine
 		void DrawBottomTabs(UI::Context& ui);
 		void DrawConsole(UI::Context& ui, float height);
 		void DrawViewportOverlay(UI::Context& ui);
+		void DrawViewTabs(UI::Context& ui);
+		void DrawPlayMenu(UI::Context& ui);
+		void DrawGameWindow(UI::Context& ui);
+		// The main viewport shows the editor camera (scene view) rather than the game camera.
+		// (The Game tab also works in edit mode: a preview through the scene's primary camera.)
+		bool ShowsSceneView() const { return m_ViewMode == ViewMode::Scene || (m_Playing && m_PlayMode == PlayMode::GameWindow); }
+		void SetGameFocus(bool focus);
 		void DrawAssetMenu(UI::Context& ui);
 		bool RenameAsset(const std::string& path, const std::string& newStem);
 		bool DuplicateAsset(const std::string& path);
@@ -239,6 +253,18 @@ namespace TNgine
 		bool m_ShowDemo = false;
 		bool m_RenderInViewport = false;
 		bool m_LightTheme = false;
+
+		// Play modes and views
+		enum class ViewMode { Scene, Game };
+		PlayMode m_PlayMode = PlayMode::InViewport;
+		ViewMode m_ViewMode = ViewMode::Scene;
+		bool m_FocusOnPlay = true;
+		bool m_GameFocus = false;
+		bool m_MaximizedBeforePlay = false;
+		bool m_ShowGameWindow = false;
+		std::unique_ptr<SceneRenderer> m_GameRenderer;   // the Game window (its own buffers)
+		Ref<RHITexture> m_GameTexture;
+		UI::Rect m_GameRect;                      // Game window image, UI units
 
 		// Docked layout
 		bool m_Docked = true;

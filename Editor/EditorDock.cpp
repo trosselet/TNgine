@@ -180,7 +180,8 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	view.ClipChildren = true;
 	view.Radius = 6.0f;
 	const bool dropHover = ui.IsDropHovered("##viewport", "asset");
-	view.BorderColor = dropHover ? t.Accent : IsPlaying() ? t.Accent.WithAlpha(0.8f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	// Playing: an accent outline, bright while the game has the input.
+	view.BorderColor = dropHover ? t.Accent : IsPlaying() ? t.Accent.WithAlpha(m_GameFocus && !ShowsSceneView() ? 1.0f : 0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 	view.BorderWidth = dropHover ? 2.0f : IsPlaying() ? 2.0f : 0.0f;
 	ui.BeginBox("##viewport", view);
 	if (m_Viewport && m_ViewportRect.W > 0.0f)
@@ -196,6 +197,21 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	DrawViewportOverlay(ui);
 	DrawHud(ui, true);
 	DrawToasts(ui);
+	if (IsPlaying() && !ShowsSceneView() && !m_GameFocus)
+	{
+		// Unfocused game: say how to give it the input.
+		UI::BoxStyle hint;
+		hint.Floating = true;
+		hint.Anchor = { 0.5f, 1.0f };
+		hint.Pivot = { 0.5f, 1.0f };
+		hint.Offset = { 0.0f, -16.0f };
+		hint.Pad = UI::Padding::XY(14.0f, 8.0f);
+		hint.Radius = t.WidgetRadius + 2.0f;
+		hint.Background = UI::Color::Hex(0x0B0D12, 0.75f);
+		ui.BeginBox("##focus_hint", hint);
+		ui.Text("Click in the game to give it the keyboard and mouse  -  Esc gives them back", 14.0f, t.Text);
+		ui.EndBox();
+	}
 	ui.EndBox();
 	ui.GetBoxRect("##viewport", m_ViewportRect);
 
@@ -220,6 +236,8 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		ui.EndBox();
 	}
 	ui.EndBox();   // middle
+
+	DrawGameWindow(ui);
 
 	// ---- Bottom: content browser ----
 	if (!m_ViewportMaximized)
@@ -264,6 +282,12 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 		IsPlaying() ? Stop() : Play();
 	}
 	ui.SetTooltip(IsPlaying() ? "Stop: back to the edited scene (Ctrl+P)" : "Play the scene: scripts run (Ctrl+P)");
+	{
+		const char* mode = m_PlayMode == PlayMode::InViewport ? "In viewport" : m_PlayMode == PlayMode::Maximized ? "Maximized" : "Game window";
+		if (ui.Button(std::string(mode) + "  v###playmode", { .Height = h })) ui.OpenPopup("##play_menu");
+		ui.SetTooltip("Where Play shows the game, and whether it takes the input at once");
+		DrawPlayMenu(ui);
+	}
 	if (IsPlaying() && ui.Button(m_Paused ? "Resume###pause" : "Pause###pause", { .Width = UI::Size::Fixed(80.0f), .Height = h }))
 	{
 		m_Paused = !m_Paused;
@@ -888,10 +912,6 @@ void EditorLayer::DrawConsole(UI::Context& ui, float height)
 
 void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 {
-	if (IsPlaying())
-	{
-		return;
-	}
 	const UI::Theme& t = ui.GetTheme();
 	UI::BoxStyle bar;
 	bar.Floating = true;
@@ -903,6 +923,14 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 	bar.CrossAlign = UI::Align::Center;
 	bar.Background = UI::Color::Hex(0x0B0D12, 0.65f);
 	ui.BeginBox("##viewport_tools", bar);
+	DrawViewTabs(ui);
+	if (!ShowsSceneView())
+	{
+		ui.Text(IsPlaying() ? (m_GameFocus ? "Game has the input (Esc)" : "Click to play") : "Primary camera preview", 12.0f, t.TextDim);
+		ui.EndBox();
+		return;
+	}
+	ui.Spacer(UI::Size::Fixed(6.0f), UI::Size::Fixed(1.0f));
 	if (ui.Button("Snap", { .Primary = m_SnapAlways, .Height = 26.0f })) m_SnapAlways = !m_SnapAlways;
 	ui.SetTooltip("Snap moves to 0.5 m and rotations to 15 degrees (Ctrl inverts it)");
 	if (ui.Button("Grid", { .Primary = m_ShowGrid, .Height = 26.0f })) m_ShowGrid = !m_ShowGrid;
@@ -1328,4 +1356,90 @@ void EditorLayer::HandleNavigationKeys()
 		if (m_Selected && Input::IsKeyDown(Key::Right)) m_CollapsedEntities.erase(m_Selected.GetUUID());
 	}
 	if (m_Selected && Input::IsKeyDown(Key::F2)) BeginRename(m_Selected);   // renamed in the hierarchy
+}
+
+// ------------------------------------------------------------------------------------------------
+// Scene / Game views, play modes, Game window
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawViewTabs(UI::Context& ui)
+{
+	const bool gameWindow = IsPlaying() && m_PlayMode == PlayMode::GameWindow;
+	if (ui.Button("Scene###view_scene", { .Primary = ShowsSceneView(), .Height = 26.0f }))
+	{
+		m_ViewMode = ViewMode::Scene;
+		SetGameFocus(false);   // the editor camera needs the keys
+	}
+	ui.SetTooltip("Scene view: the editor camera, selection and gizmos (also while playing)");
+	if (ui.Button("Game###view_game", { .Primary = !ShowsSceneView(), .Height = 26.0f }) && !gameWindow)
+	{
+		m_ViewMode = ViewMode::Game;
+	}
+	ui.SetTooltip(gameWindow ? "The game is in its own window" : "Game view: through the scene's primary camera, as the player sees it");
+}
+
+void EditorLayer::DrawPlayMenu(UI::Context& ui)
+{
+	if (!ui.BeginPopup("##play_menu"))
+	{
+		return;
+	}
+	auto item = [&](const char* label, PlayMode mode, const char* hint)
+	{
+		const std::string text = std::string(m_PlayMode == mode ? "(o)  " : "( )  ") + label;
+		if (ui.MenuItem(text, hint, !IsPlaying())) m_PlayMode = mode;
+	};
+	item("Play in the viewport", PlayMode::InViewport, "Game tab");
+	item("Play maximized", PlayMode::Maximized, "panels hidden");
+	item("Play in a Game window", PlayMode::GameWindow, "scene view stays");
+	ui.MenuSeparator();
+	if (ui.MenuItem(std::string(m_FocusOnPlay ? "[x]  " : "[ ]  ") + "Give the game the input on Play")) m_FocusOnPlay = !m_FocusOnPlay;
+	if (IsPlaying() && ui.MenuItem(m_GameFocus ? "Release the input (Esc)" : "Give the game the input")) SetGameFocus(!m_GameFocus);
+	ui.EndPopup();
+}
+
+void EditorLayer::DrawGameWindow(UI::Context& ui)
+{
+	if (!IsPlaying() || m_PlayMode != PlayMode::GameWindow || !m_ShowGameWindow)
+	{
+		m_GameRect = {};
+		return;
+	}
+
+	UI::WindowOptions options;
+	options.Position = { m_LeftWidth + 40.0f, 90.0f };
+	options.Width = 680.0f;
+	if (!ui.BeginWindow("Game", &m_ShowGameWindow, options))
+	{
+		m_GameRect = {};
+		return;
+	}
+
+	// The image fills the window: 16:9 until the window is resized, then whatever it is.
+	UI::Rect window;
+	float width = 640.0f, height = 360.0f;
+	if (ui.GetWindowRect("Game", window))
+	{
+		width = std::max(64.0f, window.W - 2.0f * ui.GetTheme().WindowPadding);
+		height = width * 9.0f / 16.0f;
+	}
+	UI::BoxStyle image;
+	image.Width = UI::Size::Fixed(width);
+	image.Height = UI::Size::Fixed(height);
+	image.Radius = 4.0f;
+	image.ClipChildren = true;
+	image.Background = UI::Color::Hex(0x05060A);
+	image.BorderColor = ui.GetTheme().Accent.WithAlpha(m_GameFocus ? 1.0f : 0.3f);
+	image.BorderWidth = 2.0f;
+	ui.BeginBox("##game_image", image);
+	if (m_GameTexture) ui.Image(m_GameTexture->GetBindlessIndex(), { width, height });
+	ui.EndBox();
+	ui.GetBoxRect("##game_image", m_GameRect);
+	ui.LabelDim(m_GameFocus ? "The game has the input  -  Esc gives it back to the editor" : "Click in the image to give the game the keyboard and mouse");
+	ui.EndWindow();
+
+	if (Input::IsMouseButtonDown(MouseButton::Left) && m_GameRect.Contains(ui.GetMousePosition()))
+	{
+		SetGameFocus(true);
+	}
 }

@@ -176,9 +176,15 @@ void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 	{
 		ui.Text("PAUSED", 14.0f, UI::Color::Hex(0xFFD166));
 	}
+	else if (m_Docked && !m_GameFocus)
+	{
+		ui.Text("PLAYING  -  input goes to the editor", 14.0f, UI::Color::Hex(0x7FB8FF));
+		ui.Text("Click in the game view to play it", 13.0f, UI::Color::Hex(0xD0D6E2));
+	}
 	else if (!m_Settings.PlayHint.empty())
 	{
 		ui.Text(m_Settings.PlayHint, 13.0f, UI::Color::Hex(0xD0D6E2));
+		if (m_Docked) ui.Text("Esc: back to the editor", 13.0f, UI::Color::Hex(0xD0D6E2));
 	}
 	if (m_Scripts.IsBuilding())
 	{
