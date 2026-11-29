@@ -70,6 +70,11 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	post.DepthFormat = kDepthFormat;    // shares the pass with the depth-tested debug lines
 	post.Depth = { false, false, CompareOp::Always };
 	m_TonemapPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
+	post.DebugName = "Scene FXAA";
+	m_FxaaPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/fxaa.frag");
+	post.DebugName = "Scene Tone Mapping (LDR)";
+	post.DepthFormat = RHIFormat::Unknown;
+	m_TonemapLdrPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
 
 	SamplerDesc postSampler;
 	postSampler.MipFilter = MipmapMode::Nearest;
@@ -146,6 +151,12 @@ void SceneRenderer::EnsureHdr(Extent2D size)
 	desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
 	desc.DebugName = "Scene HDR";
 	m_HdrColor = m_Device.CreateTexture(desc);
+
+	// Tone-mapped copy for FXAA, in the target's format (sRGB: sampling gives linear colour back).
+	desc.Format = m_Device.GetSwapchainFormat();
+	desc.DebugName = "Scene LDR";
+	m_LdrColor = m_Device.CreateTexture(desc);
+	desc.Format = kHdrFormat;
 
 	// Bloom chain: half resolution, then halving down to ~8 pixels (at most kMaxBloomLevels).
 	m_BloomChain.clear();
@@ -535,7 +546,30 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		RenderBloom(cmd, environment);
 	}
 
-	// ---- Tone mapping into the target, then the debug lines over it ----
+	// ---- Tone mapping (+ FXAA) into the target, then the debug lines over it ----
+	PostConstants tonemap{};
+	tonemap.Source = m_HdrColor->GetBindlessIndex();
+	tonemap.Sampler = m_PostSampler ? m_PostSampler->GetBindlessIndex() : 0u;
+	tonemap.Bloom = bloom ? m_BloomChain[0]->GetBindlessIndex() : 0u;
+	tonemap.Mode = static_cast<uint32>(environment.Tonemapper);
+	tonemap.Exposure = environment.Exposure;
+	tonemap.BloomIntensity = environment.BloomIntensity;
+
+	const bool fxaa = settings.AntiAliasing && m_LdrColor && m_PostSampler &&
+		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();
+	if (fxaa)
+	{
+		RenderingInfo ldr;
+		ldr.Colors[0].Texture = m_LdrColor.get();
+		ldr.Colors[0].Load = LoadOp::DontCare;
+		cmd.BeginRendering(ldr);
+		cmd.BindPipeline(m_TonemapLdrPipeline->Get());
+		cmd.PushConstants(tonemap);
+		cmd.Draw(3);
+		cmd.EndRendering();
+		++m_Stats.PostPasses;
+	}
+
 	RenderingInfo output;
 	output.Colors[0].Texture = target;
 	output.Colors[0].Load = LoadOp::DontCare;   // every pixel is written
@@ -543,17 +577,21 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	output.Depth.Load = LoadOp::Load;
 	cmd.BeginRendering(output);
 
-	if (m_TonemapPipeline && m_TonemapPipeline->IsValid() && m_PostSampler)
+	if (fxaa)
+	{
+		cmd.BindPipeline(m_FxaaPipeline->Get());
+		PostConstants constants{};
+		constants.Source = m_LdrColor->GetBindlessIndex();
+		constants.Sampler = m_PostSampler->GetBindlessIndex();
+		constants.TexelSize = { 1.0f / float(m_LdrColor->GetWidth()), 1.0f / float(m_LdrColor->GetHeight()) };
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		++m_Stats.PostPasses;
+	}
+	else if (m_TonemapPipeline && m_TonemapPipeline->IsValid() && m_PostSampler)
 	{
 		cmd.BindPipeline(m_TonemapPipeline->Get());
-		PostConstants constants{};
-		constants.Source = m_HdrColor->GetBindlessIndex();
-		constants.Sampler = m_PostSampler->GetBindlessIndex();
-		constants.Bloom = bloom ? m_BloomChain[0]->GetBindlessIndex() : 0u;
-		constants.Mode = static_cast<uint32>(environment.Tonemapper);
-		constants.Exposure = environment.Exposure;
-		constants.BloomIntensity = environment.BloomIntensity;
-		cmd.PushConstants(constants);
+		cmd.PushConstants(tonemap);
 		cmd.Draw(3);
 		++m_Stats.PostPasses;
 	}

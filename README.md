@@ -225,6 +225,7 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Bloom:** a soft-thresholded, firefly-filtered 13-tap downsample chain (half resolution down to ~8 pixels) and tent-filtered additive upsamples; bright pixels glow.
 * **Tone mapping** (`Shaders/Engine/tonemap.frag`, hot reloadable): exposure, then *Neutral* (Khronos PBR Neutral, the default: colours stay as authored up to ~0.8 and only highlights roll off), *ACES* (filmic) or *None*.
 * **Per scene:** `Scene::GetEnvironment()` holds exposure, tone mapper and bloom settings; they are saved in the scene file (`"environment"`) and edited in the Scene window (Environment toggle). Debug lines and gizmos are drawn after tone mapping, so their colours stay exact.
+* **Anti-aliasing:** FXAA (`Shaders/Engine/fxaa.frag`, after FXAA 3.11 quality) on the tone-mapped image: edge search along the luma gradient plus sub-pixel blending. On by default (`SceneRenderSettings::AntiAliasing`, a checkbox in the Sandbox settings, F2).
 
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
@@ -434,7 +435,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
 * glTF: skinning, animations, alpha blending / masking
-* Image-based lighting (environment maps), auto exposure, colour grading, anti-aliasing (TAA / FXAA)
+* Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

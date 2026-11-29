@@ -153,6 +153,7 @@ public:
 
 		SceneRenderSettings settings;
 		settings.ClearColor = { m_ClearColor[0], m_ClearColor[1], m_ClearColor[2], 1.0f };
+		settings.AntiAliasing = m_AntiAliasing;
 
 		const bool inViewport = m_RenderInViewport && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
 		const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
@@ -1098,6 +1099,7 @@ private:
 		}
 
 		ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
+		ui.Checkbox("Anti-aliasing (FXAA)", m_AntiAliasing);
 
 		ui.Separator();
 		ui.InputText("Player name", m_PlayerName, { .Placeholder = "Enter your name", .MaxLength = 24 });
@@ -1269,7 +1271,8 @@ private:
 	std::string m_ImportPath = "Models://Table/table.gltf";
 	std::string m_TexturePath = "Textures://dwall.jpg";
 	size_t m_TextureSlot = 0;
-	bool m_ShowEnvironment = false;   // inspector: index in kMaterialTextureSlots
+	bool m_ShowEnvironment = false;
+	bool m_AntiAliasing = true;   // inspector: index in kMaterialTextureSlots
 
 	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
 

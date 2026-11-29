@@ -27,6 +27,9 @@ namespace TNgine
 		bool Shadows = true;
 		uint32 ShadowCascadeCount = 4;
 		uint32 ShadowResolution = 2048;   // per cascade; the atlas is 2x2 cascades
+
+		// FXAA on the tone-mapped image (edges of geometry and specular aliasing).
+		bool AntiAliasing = true;
 	};
 
 	struct SceneRenderStats
@@ -43,7 +46,7 @@ namespace TNgine
 	// live in bindless storage buffers; each draw only pushes a few indices.
 	// The first directional light casts cascaded shadows, rendered first into a depth atlas.
 	// The scene is lit in HDR (RGBA16F), then bloom and tone mapping (Scene::GetEnvironment())
-	// write the final picture; debug lines are drawn last, over the tone-mapped image.
+	// write the final picture (through FXAA when on); debug lines are drawn last, over it.
 	class SceneRenderer
 	{
 	public:
@@ -164,9 +167,12 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_ShadowPipeline;
 		Ref<ReloadablePipeline> m_BloomDownPipeline;
 		Ref<ReloadablePipeline> m_BloomUpPipeline;
-		Ref<ReloadablePipeline> m_TonemapPipeline;
+		Ref<ReloadablePipeline> m_TonemapPipeline;      // into the target (shares the debug lines pass)
+		Ref<ReloadablePipeline> m_TonemapLdrPipeline;   // into m_LdrColor, before FXAA
+		Ref<ReloadablePipeline> m_FxaaPipeline;
 		Ref<RHISampler> m_PostSampler;
 		Ref<RHITexture> m_HdrColor;                  // the scene, lit, before tone mapping
+		Ref<RHITexture> m_LdrColor;                  // tone-mapped, before FXAA (target format)
 		std::vector<Ref<RHITexture>> m_BloomChain;   // half, quarter, ... resolution
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
