@@ -1,5 +1,7 @@
 #include "ScriptEngine.h"
 
+#include <cmath>
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -469,6 +471,62 @@ Script* ScriptEngine::CreateInstance(const std::string& className)
 	return it != m_Factories.end() ? it->second() : nullptr;
 }
 
+void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values)
+{
+	for (const ScriptField& field : fields.Items())
+	{
+		auto it = values.find(field.Name);
+		if (it == values.end() || !field.Value) continue;
+		const glm::vec4& v = it->second.Data;
+		switch (field.Type)
+		{
+		case ScriptFieldType::Float: *static_cast<float*>(field.Value) = v.x; break;
+		case ScriptFieldType::Int: *static_cast<int*>(field.Value) = static_cast<int>(std::lround(v.x)); break;
+		case ScriptFieldType::Bool: *static_cast<bool*>(field.Value) = v.x != 0.0f; break;
+		case ScriptFieldType::Vec3:
+		case ScriptFieldType::Color: *static_cast<glm::vec3*>(field.Value) = glm::vec3(v); break;
+		}
+	}
+}
+
+bool ScriptEngine::DescribeFields(const std::string& className, std::vector<FieldInfo>& out)
+{
+	out.clear();
+	Script* temporary = CreateInstance(className);
+	if (!temporary) return false;
+	ScriptFields fields;
+	temporary->OnFields(fields);
+	for (const ScriptField& field : fields.Items())
+	{
+		FieldInfo info;
+		info.Name = field.Name;
+		info.Type = field.Type;
+		info.Min = field.Min;
+		info.Max = field.Max;
+		info.Speed = field.Speed;
+		switch (field.Type)
+		{
+		case ScriptFieldType::Float: info.Default.x = *static_cast<const float*>(field.Value); break;
+		case ScriptFieldType::Int: info.Default.x = static_cast<float>(*static_cast<const int*>(field.Value)); break;
+		case ScriptFieldType::Bool: info.Default.x = *static_cast<const bool*>(field.Value) ? 1.0f : 0.0f; break;
+		case ScriptFieldType::Vec3:
+		case ScriptFieldType::Color: info.Default = glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f); break;
+		}
+		out.push_back(std::move(info));
+	}
+	delete temporary;   // module code (virtual destructor); never started, so no OnDestroy
+	return true;
+}
+
+bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
+{
+	if (!entity.IsValid() || entity.GetScene() != &scene) return false;
+	const ScriptInstanceComponent* instance = scene.GetRegistry().try_get<ScriptInstanceComponent>(entity.GetHandle());
+	if (!instance || !instance->Instance) return false;
+	instance->Instance->OnFields(out);
+	return true;
+}
+
 std::vector<std::string> ScriptEngine::GetScriptNames() const
 {
 	std::vector<std::string> names;
@@ -689,6 +747,14 @@ void ScriptEngine::Update(Scene& scene, float dt)
 
 		instance.Instance->m_Entity = self;
 		instance.Instance->m_Host = m_Host.get();
+
+		// Values set in the editor (saved with the scene) before the script starts.
+		if (const ScriptComponent* component = self.TryGetComponent<ScriptComponent>(); component && !component->Values.empty())
+		{
+			ScriptFields fields;
+			instance.Instance->OnFields(fields);
+			ApplyValues(fields, component->Values);
+		}
 
 		try
 		{

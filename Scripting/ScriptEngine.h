@@ -79,6 +79,21 @@ namespace TNgine
 		bool IsModuleLoaded() const { return m_Library.IsLoaded(); }
 		uint32 GetModuleVersion() const { return m_ModuleVersion; }
 		std::vector<std::string> GetScriptNames() const;
+
+		// A script class's fields with their default values (a temporary instance is created and
+		// deleted). False when the class is unknown or the module is not loaded.
+		struct FieldInfo
+		{
+			std::string Name;
+			ScriptFieldType Type = ScriptFieldType::Float;
+			glm::vec4 Default = glm::vec4(0.0f);
+			float Min = 0.0f, Max = 0.0f, Speed = 0.01f;
+		};
+		bool DescribeFields(const std::string& className, std::vector<FieldInfo>& out);
+		// The running instance's fields (pointers into it: edit them live). False when not running.
+		bool GetLiveFields(Scene& scene, Entity entity, ScriptFields& out);
+		// Writes saved values into a script's fields (by name and type).
+		static void ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values);
 		size_t GetRunningScriptCount() const { return m_RunningScripts; }
 
 		const std::deque<ScriptError>& GetErrors() const { return m_Errors; }

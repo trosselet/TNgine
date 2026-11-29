@@ -253,10 +253,40 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 
 		add({ "Script",
 			[](Entity e) { return e.HasComponent<ScriptComponent>(); },
-			[](Entity e, Json& j) { j["class"] = e.GetComponent<ScriptComponent>().ClassName; },
+			[](Entity e, Json& j)
+			{
+				const auto& script = e.GetComponent<ScriptComponent>();
+				j["class"] = script.ClassName;
+				if (!script.Values.empty())
+				{
+					// Sorted names: stable files.
+					std::vector<std::string> names;
+					for (const auto& [name, value] : script.Values) names.push_back(name);
+					std::sort(names.begin(), names.end());
+					Json fields = Json::object();
+					for (const std::string& name : names)
+					{
+						const ScriptValue& value = script.Values.at(name);
+						if (value.Type == ScriptValue::Kind::Bool) fields[name] = value.Data.x != 0.0f;
+						else if (value.Type == ScriptValue::Kind::Vector) fields[name] = Vec(glm::vec3(value.Data));
+						else fields[name] = Num(value.Data.x);
+					}
+					j["fields"] = std::move(fields);
+				}
+			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
-				e.SetComponent<ScriptComponent>(j.value("class", std::string()));
+				auto& script = e.SetComponent<ScriptComponent>(j.value("class", std::string()));
+				const Json fields = j.value("fields", Json::object());
+				for (auto it = fields.begin(); it != fields.end(); ++it)
+				{
+					ScriptValue value;
+					if (it->is_boolean()) { value.Type = ScriptValue::Kind::Bool; value.Data.x = it->get<bool>() ? 1.0f : 0.0f; }
+					else if (it->is_array() && it->size() >= 3) { value.Type = ScriptValue::Kind::Vector; value.Data = glm::vec4((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(), 0.0f); }
+					else if (it->is_number()) { value.Type = ScriptValue::Kind::Number; value.Data.x = it->get<float>(); }
+					else continue;
+					script.Values[it.key()] = value;
+				}
 			} });
 
 		add({ "PrefabInstance",

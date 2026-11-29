@@ -13,6 +13,13 @@ public:
 	float Sensitivity = 0.005f;
 	float ZoomSpeed = 0.8f;
 
+	void OnFields(ScriptFields& fields) override
+	{
+		fields.Vec3("Target", Target);
+		fields.Float("Sensitivity", Sensitivity, 0.0f, 0.0f, 0.0005f);
+		fields.Float("Zoom speed", ZoomSpeed, 0.0f, 5.0f);
+	}
+
 	void OnUpdate(float /*dt*/) override
 	{
 		if (MouseHeld(MouseButton::Right))

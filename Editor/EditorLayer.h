@@ -181,6 +181,7 @@ namespace TNgine
 		void DrawInspectorContents(UI::Context& ui);
 		void DrawMultiInspector(UI::Context& ui);
 		void DrawPrefabHeader(UI::Context& ui);
+		void DrawScriptFields(UI::Context& ui, Entity entity);
 		void DrawComponentMenu(UI::Context& ui);
 		void DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets);
 		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);

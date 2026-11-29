@@ -14,6 +14,14 @@ public:
 	float Gravity = -18.0f;
 	float GroundY = 0.5f;
 
+	void OnFields(ScriptFields& fields) override
+	{
+		fields.Float("Speed", Speed, 0.0f, 20.0f);
+		fields.Float("Jump speed", JumpSpeed, 0.0f, 20.0f);
+		fields.Float("Gravity", Gravity, -60.0f, 0.0f);
+		fields.Float("Ground Y", GroundY, 0.0f, 0.0f, 0.05f);
+	}
+
 	void OnCreate() override
 	{
 		Log("Player ready: {}", Self().GetName());

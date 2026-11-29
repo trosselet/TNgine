@@ -29,6 +29,7 @@ target_link_libraries(TNgineTests PRIVATE
     TNgine::Platform
     TNgine::Render
     TNgine::Scene
+    TNgine::Scripting
     TNgine::UI
     stb
     tngine_doctest

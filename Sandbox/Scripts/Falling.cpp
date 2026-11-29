@@ -10,6 +10,13 @@ public:
 	float Bounciness = 0.45f;
 	float Lifetime = 6.0f;
 
+	void OnFields(ScriptFields& fields) override
+	{
+		fields.Float("Gravity", Gravity, -40.0f, 0.0f);
+		fields.Float("Bounciness", Bounciness, 0.0f, 1.0f);
+		fields.Float("Lifetime", Lifetime, 0.5f, 30.0f);
+	}
+
 	void OnUpdate(float dt) override
 	{
 		TransformComponent& t = Transform();

@@ -2,6 +2,7 @@
 #define SCENE_COMPONENTS_H__INCLUDED
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <entt/entt.hpp>
@@ -114,9 +115,18 @@ namespace TNgine
 
 	// C++ script attached to the entity, by class name (TNGINE_SCRIPT(ClassName)).
 	// The name, not a pointer, is stored so the link survives a hot reload of the script module.
+	// A value set in the editor for one of the script's fields (Script::OnFields).
+	struct ScriptValue
+	{
+		enum class Kind : uint8 { Number, Bool, Vector };
+		Kind Type = Kind::Number;
+		glm::vec4 Data = glm::vec4(0.0f);   // number: x, bool: x != 0, vector: xyz
+	};
+
 	struct ScriptComponent
 	{
 		std::string ClassName;   // e.g. "Rotator"
+		std::unordered_map<std::string, ScriptValue> Values;   // by field name, given to new instances
 	};
 }
 

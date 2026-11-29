@@ -272,6 +272,18 @@ scripts.Update(scene, dt);               // every frame
   * compiler errors are shown in the UI and the previous code keeps running;
   * builds launched from the IDE are detected too, and each loaded module gets its own PDB copy, so it works while debugging (any generator; with MSVC + Ninja the compiler environment is captured at configure time).
 * **State.** Components survive a reload. A script's member variables survive through `OnSaveState` / `OnHotReload`.
+* **Inspector fields.** A script lists the variables the editor shows, like Unity's public fields:
+
+  ```cpp
+  void OnFields(ScriptFields& fields) override
+  {
+      fields.Float("Speed", Speed, 0.0f, 20.0f);   // a slider (a drag field without a range)
+      fields.Vec3("Target", Target);               // also Int, Bool and Color
+  }
+  ```
+
+  * In edit mode, a value you change is saved with the scene (`"fields"` in the Script component). Every new instance gets it before `OnCreate`. A bullet marks the values set on the entity, and **Reset to defaults** goes back to the script's own values.
+  * In play mode, the inspector edits the running instance directly; those changes end when the game stops.
 * **Safety.** Exceptions thrown by a script are caught: only that script pauses.
 * **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
 

@@ -32,7 +32,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 1u
+#define TNGINE_SCRIPT_API_VERSION 2u   // 2: Script::OnFields
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -105,6 +105,49 @@ namespace TNgine
 		std::unordered_map<std::string, glm::vec4> m_Values;
 	};
 
+	// Variables a script shows in the editor's inspector (Unity's public fields):
+	//   void OnFields(ScriptFields& fields) override { fields.Float("Speed", Speed, 0.0f, 10.0f); }
+	// Values set in edit mode are saved with the scene and given to every new instance;
+	// in play mode the inspector edits the running instance.
+	enum class ScriptFieldType : uint8_t { Float, Int, Bool, Vec3, Color };
+
+	struct ScriptField
+	{
+		std::string Name;
+		ScriptFieldType Type = ScriptFieldType::Float;
+		void* Value = nullptr;     // the script's member
+		float Min = 0.0f;          // min >= max: unbounded
+		float Max = 0.0f;
+		float Speed = 0.01f;       // drag speed in the inspector
+	};
+
+	class ScriptFields
+	{
+	public:
+		void Float(std::string name, float& value, float min = 0.0f, float max = 0.0f, float speed = 0.01f) { Add(std::move(name), ScriptFieldType::Float, &value, min, max, speed); }
+		void Int(std::string name, int& value, int min = 0, int max = 0) { Add(std::move(name), ScriptFieldType::Int, &value, float(min), float(max), 0.1f); }
+		void Bool(std::string name, bool& value) { Add(std::move(name), ScriptFieldType::Bool, &value, 0.0f, 0.0f, 0.0f); }
+		void Vec3(std::string name, glm::vec3& value, float speed = 0.01f) { Add(std::move(name), ScriptFieldType::Vec3, &value, 0.0f, 0.0f, speed); }
+		void Color(std::string name, glm::vec3& value) { Add(std::move(name), ScriptFieldType::Color, &value, 0.0f, 1.0f, 0.01f); }
+
+		const std::vector<ScriptField>& Items() const { return m_Items; }
+
+	private:
+		void Add(std::string name, ScriptFieldType type, void* value, float min, float max, float speed)
+		{
+			ScriptField field;
+			field.Name = std::move(name);
+			field.Type = type;
+			field.Value = value;
+			field.Min = min;
+			field.Max = max;
+			field.Speed = speed;
+			m_Items.push_back(std::move(field));
+		}
+
+		std::vector<ScriptField> m_Items;
+	};
+
 	// Base class of every C++ script. One instance per entity.
 	class Script
 	{
@@ -119,6 +162,9 @@ namespace TNgine
 		// By default nothing is kept and the new instance simply runs OnCreate().
 		virtual void OnSaveState(ScriptState& /*state*/) {}
 		virtual void OnHotReload(const ScriptState& /*state*/) { OnCreate(); }
+
+		// Declares the variables the inspector shows (see ScriptFields).
+		virtual void OnFields(ScriptFields& /*fields*/) {}
 
 	protected:
 		// ---- Entity ----

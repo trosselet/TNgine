@@ -60,6 +60,7 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnUpdate(float dt)` | every frame |
 | `OnDestroy()` | entity destroyed or script removed |
 | `OnSaveState(ScriptState&)` / `OnHotReload(const ScriptState&)` | hot reload, see above |
+| `OnFields(ScriptFields&)` | variables shown in the editor inspector (`Float`, `Int`, `Bool`, `Vec3`, `Color`); values set in edit mode are saved with the scene and applied before `OnCreate` |
 
 | Helpers (protected members of `Script`) | |
 |-----------------------------------------|-|

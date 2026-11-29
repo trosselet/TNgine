@@ -153,6 +153,64 @@ namespace
 		return rgb[0] != before[0] || rgb[1] != before[1] || rgb[2] != before[2];
 	}
 
+	// One script field (Script::OnFields) on a vec4 copy: number in x, vector in xyz.
+	bool ScriptFieldWidget(UI::Context& ui, std::string_view label, ScriptFieldType type, glm::vec4& v, float min, float max, float speed)
+	{
+		switch (type)
+		{
+		case ScriptFieldType::Float:
+			if (max > min) return ui.SliderFloat(label, v.x, min, max);
+			return ui.DragFloat(label, v.x, speed);
+		case ScriptFieldType::Int:
+		{
+			float value = v.x;
+			const bool changed = ui.DragFloat(label, value, std::max(speed, 0.05f), min, max, "%.0f");
+			if (changed) v.x = std::round(value);
+			return changed;
+		}
+		case ScriptFieldType::Bool:
+		{
+			bool value = v.x != 0.0f;
+			if (!ui.Checkbox(label, value)) return false;
+			v.x = value ? 1.0f : 0.0f;
+			return true;
+		}
+		case ScriptFieldType::Vec3:
+		{
+			float values[3] = { v.x, v.y, v.z };
+			if (!ui.DragFloat3(label, values, speed)) return false;
+			v = glm::vec4(values[0], values[1], values[2], 0.0f);
+			return true;
+		}
+		case ScriptFieldType::Color:
+		{
+			float values[3] = { v.x, v.y, v.z };
+			if (!ColorEdit(ui, label, values)) return false;
+			v = glm::vec4(values[0], values[1], values[2], 0.0f);
+			return true;
+		}
+		}
+		return false;
+	}
+
+	glm::vec4 ReadScriptField(const ScriptField& field)
+	{
+		switch (field.Type)
+		{
+		case ScriptFieldType::Float: return glm::vec4(*static_cast<const float*>(field.Value), 0, 0, 0);
+		case ScriptFieldType::Int: return glm::vec4(static_cast<float>(*static_cast<const int*>(field.Value)), 0, 0, 0);
+		case ScriptFieldType::Bool: return glm::vec4(*static_cast<const bool*>(field.Value) ? 1.0f : 0.0f, 0, 0, 0);
+		default: return glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f);
+		}
+	}
+
+	ScriptValue::Kind ScriptValueKind(ScriptFieldType type)
+	{
+		if (type == ScriptFieldType::Bool) return ScriptValue::Kind::Bool;
+		if (type == ScriptFieldType::Vec3 || type == ScriptFieldType::Color) return ScriptValue::Kind::Vector;
+		return ScriptValue::Kind::Number;
+	}
+
 	// ---- Multi-object fields: show the first object's value, a dash where the others differ,
 	// and write an edit to all of them. Get returns a reference to the field. ----
 
@@ -749,6 +807,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		{
 			ui.InputText("Class", script.ClassName, { .Placeholder = "e.g. Rotator" });
 		}
+		DrawScriptFields(ui, m_Selected);
 		ui.PopID();
 	}
 
@@ -1287,4 +1346,72 @@ void EditorLayer::DrawPrefabHeader(UI::Context& ui)
 	ui.SetTooltip("Keep the entities, forget the link to the prefab");
 	ui.EndRow();
 	ui.EndBox();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Script fields: edit mode edits the values saved with the scene, play mode the running instance
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
+{
+	auto& script = entity.GetComponent<ScriptComponent>();
+
+	if (IsPlaying())
+	{
+		ScriptFields live;
+		if (!m_Scripts.GetLiveFields(m_Scene, entity, live))
+		{
+			ui.LabelDim("Not running");
+			return;
+		}
+		for (const ScriptField& field : live.Items())
+		{
+			glm::vec4 value = ReadScriptField(field);
+			if (ScriptFieldWidget(ui, field.Name, field.Type, value, field.Min, field.Max, field.Speed))
+			{
+				ScriptEngine::ApplyValues(live, { { field.Name, ScriptValue{ ScriptValueKind(field.Type), value } } });
+			}
+		}
+		if (!live.Items().empty()) ui.LabelDim("Live values: lost when the game stops");
+		return;
+	}
+
+	std::vector<ScriptEngine::FieldInfo> fields;
+	if (!m_Scripts.DescribeFields(script.ClassName, fields))
+	{
+		ui.LabelDim(script.ClassName.empty() ? "No class" : "Unknown script class (not in the module)");
+		return;
+	}
+
+	bool anyOverride = false;
+	for (const ScriptEngine::FieldInfo& field : fields)
+	{
+		auto it = script.Values.find(field.Name);
+		const bool overridden = it != script.Values.end() && it->second.Type == ScriptValueKind(field.Type);
+		glm::vec4 value = overridden ? it->second.Data : field.Default;
+		anyOverride |= overridden;
+
+		// Overridden values are marked like Unity's prefab overrides: a bullet before the name.
+		const std::string label = (overridden ? "\xE2\x80\xA2 " : "") + field.Name + "###" + field.Name;
+		if (ScriptFieldWidget(ui, label, field.Type, value, field.Min, field.Max, field.Speed))
+		{
+			script.Values[field.Name] = ScriptValue{ ScriptValueKind(field.Type), value };
+		}
+		if (overridden) ui.SetTooltip("Set for this entity (the script's default is used otherwise)");
+	}
+	if (fields.empty()) ui.LabelDim("No fields (override Script::OnFields to show some)");
+
+	// Values of fields the script does not declare any more.
+	size_t stale = 0;
+	for (const auto& [name, value] : script.Values)
+	{
+		const bool known = std::any_of(fields.begin(), fields.end(), [&](const ScriptEngine::FieldInfo& f) { return f.Name == name; });
+		if (!known) ++stale;
+	}
+	if (anyOverride || stale > 0)
+	{
+		const std::string reset = stale > 0 ? "Reset to defaults (" + std::to_string(stale) + " unused)" : std::string("Reset to defaults");
+		if (ui.Button(reset, { .Width = UI::Size::Grow(), .Height = 22.0f })) script.Values.clear();
+		ui.SetTooltip("Forget the values set here: the script's defaults are used");
+	}
 }
