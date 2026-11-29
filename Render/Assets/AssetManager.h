@@ -18,6 +18,10 @@ namespace TNgine
 	//   Ref<Model> table = assets.LoadModel("Models://Table/table.gltf");
 	//   // meshes:   "Models://Table/table.gltf#<mesh>.<primitive>"
 	//   // textures: the image path when it is a separate file, else "<model>#image<i>"
+	//   assets.LoadTexture(AssetManager::LinearName("Textures://bricks_n.png"));   // data map
+	//
+	// Textures are sRGB colour by default; data maps (normal, roughness...) are loaded linear
+	// under the name "<path>?linear", so both kinds of the same file can coexist.
 	//
 	// Asking a library for a name that is not loaded yet loads it (a scene that uses a model
 	// loads the model). Without a device (tools, tests) meshes are CPU-only and there are no textures.
@@ -42,6 +46,9 @@ namespace TNgine
 		static bool IsImageFile(std::string_view path);
 		static std::string MeshName(const std::string& modelPath, size_t mesh, size_t primitive);
 		static std::string ImageName(const std::string& modelPath, size_t image);
+		static std::string LinearName(const std::string& textureName);   // "<name>?linear"
+		static bool IsLinearName(std::string_view textureName);
+		static std::string_view StripLinear(std::string_view textureName);
 
 	private:
 		RHIDevice* m_Device = nullptr;

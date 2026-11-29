@@ -17,8 +17,11 @@ struct ObjectData
 {
     mat4 model;
     mat4 normal;           // inverse-transpose of model
-    vec4 color;            // sRGB
-    uvec4 material;        // x: texture, y: sampler
+    vec4 color;            // base colour, sRGB + alpha
+    vec4 emissive;         // rgb: sRGB colour, a: strength
+    vec4 surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
+    uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
+    uvec4 textures1;       // x: occlusion, y: emissive
 };
 
 TNG_BUFFER_ARRAY(FrameData, tngFrame);

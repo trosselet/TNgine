@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include <Render/Material/Material.h>
 #include <Render/Mesh/Mesh.h>
 
 #include "ModelData.h"
@@ -21,8 +22,7 @@ namespace TNgine
 		struct Part
 		{
 			Ref<Mesh> MeshAsset;
-			glm::vec4 Color = glm::vec4(1.0f);   // sRGB, like MeshRendererComponent::Color
-			Ref<RHITexture> Texture;             // null = none (or CPU-only asset manager)
+			MaterialParams Material;             // textures are null with a CPU-only asset manager
 		};
 
 		std::string Path;

@@ -30,7 +30,7 @@ namespace TNgine
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
-	// Per-frame data (camera, light) and per-object data (matrices, colour, texture)
+	// Per-frame data (camera, light) and per-object data (matrices, PBR material)
 	// live in bindless storage buffers; each draw only pushes three indices.
 	class SceneRenderer
 	{
@@ -83,9 +83,13 @@ namespace TNgine
 		{
 			glm::mat4 Model;
 			glm::mat4 Normal;           // inverse-transpose of Model (upper 3x3 used)
-			glm::vec4 Color;
-			glm::uvec4 Material;        // x: texture, y: sampler
+			glm::vec4 Color;            // base colour, sRGB + alpha
+			glm::vec4 Emissive;         // rgb: sRGB colour, a: strength
+			glm::vec4 Surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
+			glm::uvec4 Textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
+			glm::uvec4 Textures1;       // x: occlusion, y: emissive
 		};
+		static_assert(sizeof(ObjectData) == 208, "ObjectData must match mesh.glsl (std430)");
 
 		struct PushConstants
 		{

@@ -272,6 +272,120 @@ TEST_SUITE("Assets")
 		CHECK(model.Images[0].SourcePath == (dir.Path / "textures" / "checker.png").generic_string());
 	}
 
+	TEST_CASE("glTF import: PBR material channels")
+	{
+		TempDirectory dir;
+		TestGltf g = MakeTestGltf();
+		WriteFile(dir.Path / "model.bin", g.Buffer.data(), g.Buffer.size());
+		const std::vector<uint8> png = EncodePng(Checker());
+		WriteFile(dir.Path / "checker.png", png.data(), png.size());
+		g.Json["buffers"] = nlohmann::json::array({ { { "uri", "model.bin" }, { "byteLength", g.Buffer.size() } } });
+		g.Json["images"] = nlohmann::json::array({ { { "uri", "checker.png" } } });
+		g.Json["materials"][0] = {
+			{ "name", "Full" },
+			{ "pbrMetallicRoughness", { { "baseColorTexture", { { "index", 0 } } }, { "metallicRoughnessTexture", { { "index", 0 } } },
+				{ "metallicFactor", 0.25 }, { "roughnessFactor", 0.75 } } },
+			{ "normalTexture", { { "index", 0 }, { "scale", 0.5 } } },
+			{ "occlusionTexture", { { "index", 0 }, { "strength", 0.3 } } },
+			{ "emissiveTexture", { { "index", 0 } } },
+			{ "emissiveFactor", { 1.0, 0.5, 0.0 } },
+			{ "extensions", { { "KHR_materials_emissive_strength", { { "emissiveStrength", 4.0 } } } } },
+		};
+		const std::string text = g.Json.dump(1);
+		WriteFile(dir.Path / "model.gltf", text.data(), text.size());
+		const std::string path = (dir.Path / "model.gltf").generic_string();
+
+		ModelData model;
+		std::string error;
+		REQUIRE_MESSAGE(GltfImporter::Import(path, model, &error), error);
+		REQUIRE(model.Materials.size() == 2);
+		const ModelMaterial& full = model.Materials[0];
+		CHECK(full.BaseColorImage == 0);
+		CHECK(full.MetallicRoughnessImage == 0);
+		CHECK(full.NormalImage == 0);
+		CHECK(full.OcclusionImage == 0);
+		CHECK(full.EmissiveImage == 0);
+		CHECK(Near(full.Metallic, 0.25f));
+		CHECK(Near(full.Roughness, 0.75f));
+		CHECK(Near(full.NormalScale, 0.5f));
+		CHECK(Near(full.OcclusionStrength, 0.3f));
+		CHECK(Near(full.Emissive, { 4.0f, 2.0f, 0.0f }));   // factor x strength
+
+		// glTF defaults when a material leaves them out.
+		const ModelMaterial& red = model.Materials[1];
+		CHECK(red.Metallic == 1.0f);
+		CHECK(red.Roughness == 1.0f);
+		CHECK(red.NormalImage == -1);
+		CHECK(red.Emissive == glm::vec3(0.0f));
+
+		// Converted for the engine: sRGB emissive colour <= 1 and a strength.
+		AssetManager assets(nullptr);
+		Ref<Model> loaded = assets.LoadModel(path);
+		REQUIRE(loaded);
+		const MaterialParams& material = loaded->Meshes[0][0].Material;
+		CHECK(Near(material.Metallic, 0.25f));
+		CHECK(Near(material.Roughness, 0.75f));
+		CHECK(Near(material.EmissiveStrength, 4.0f));
+		CHECK(Near(material.Emissive, { 1.0f, 0.7354f, 0.0f }, 1e-3f));
+
+		// No material: engine defaults, not glTF ones.
+		const MaterialParams& none = loaded->Meshes[1][1].Material;
+		CHECK(none.Metallic == 0.0f);
+		CHECK(none.EmissiveStrength == 1.0f);
+	}
+
+	TEST_CASE("Texture names: colour and linear data maps")
+	{
+		CHECK(AssetManager::LinearName("Textures://n.png") == "Textures://n.png?linear");
+		CHECK(AssetManager::LinearName("Textures://n.png?linear") == "Textures://n.png?linear");
+		CHECK(AssetManager::IsLinearName("Models://a.gltf#image0?linear"));
+		CHECK_FALSE(AssetManager::IsLinearName("Textures://n.png"));
+		CHECK(AssetManager::StripLinear("Textures://n.png?linear") == "Textures://n.png");
+		CHECK(AssetManager::StripLinear("Textures://n.png") == "Textures://n.png");
+
+		// The slots tell which kind each map needs.
+		for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
+		{
+			const bool colour = slot.Member == &MaterialParams::Texture || slot.Member == &MaterialParams::EmissiveMap;
+			CHECK(slot.SRGB == colour);
+		}
+	}
+
+	TEST_CASE("Scene save/load keeps the PBR parameters")
+	{
+		Scene scene;
+		auto& renderer = scene.CreateEntity("Ball").AddComponent<MeshRendererComponent>();
+		renderer.Metallic = 0.9f;
+		renderer.Roughness = 0.15f;
+		renderer.NormalScale = 2.0f;
+		renderer.OcclusionStrength = 0.4f;
+		renderer.Emissive = { 0.1f, 0.2f, 0.3f };
+		renderer.EmissiveStrength = 5.0f;
+
+		const SceneSerializer::Json saved = SceneSerializer::Save(scene, {});
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, {}));
+		const auto& ball = loaded.FindEntityByName("Ball").GetComponent<MeshRendererComponent>();
+		CHECK(Near(ball.Metallic, 0.9f));
+		CHECK(Near(ball.Roughness, 0.15f));
+		CHECK(Near(ball.NormalScale, 2.0f));
+		CHECK(Near(ball.OcclusionStrength, 0.4f));
+		CHECK(Near(ball.Emissive, { 0.1f, 0.2f, 0.3f }));
+		CHECK(Near(ball.EmissiveStrength, 5.0f));
+
+		// Older scenes without these keys get the defaults.
+		SceneSerializer::Json old = saved;
+		for (auto& entity : old["entities"])
+		{
+			auto& mesh = entity["components"]["MeshRenderer"];
+			for (const char* key : { "metallic", "roughness", "normalScale", "occlusionStrength", "emissive", "emissiveStrength" }) mesh.erase(key);
+		}
+		REQUIRE(SceneSerializer::Load(loaded, old, {}));
+		const auto& legacy = loaded.FindEntityByName("Ball").GetComponent<MeshRendererComponent>();
+		CHECK(legacy.Roughness == MaterialParams().Roughness);
+		CHECK(legacy.EmissiveStrength == 1.0f);
+	}
+
 	TEST_CASE("glTF import: binary .glb with embedded buffer and image")
 	{
 		TestGltf g = MakeTestGltf();
@@ -370,8 +484,8 @@ TEST_SUITE("Assets")
 
 			// Colour: glTF factors are linear, components hold sRGB.
 			const Model::Part& red = model->Meshes[1][0];
-			CHECK(Near(red.Color.r, 1.0f));
-			CHECK(Near(red.Color.a, 0.5f));
+			CHECK(Near(red.Material.Color.r, 1.0f));
+			CHECK(Near(red.Material.Color.a, 0.5f));
 
 			Entity root = InstantiateModel(scene, *model);
 			CHECK(root.GetName() == "model");

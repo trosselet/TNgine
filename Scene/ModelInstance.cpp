@@ -20,8 +20,7 @@ namespace
 	{
 		auto& renderer = entity.AddComponent<MeshRendererComponent>();
 		renderer.MeshAsset = part.MeshAsset;
-		renderer.Color = part.Color;
-		renderer.Texture = part.Texture;
+		static_cast<MaterialParams&>(renderer) = part.Material;
 	}
 }
 

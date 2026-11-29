@@ -298,24 +298,45 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 	}
 
 	// ---- Materials ----
+	// glTF texture index -> image index (-1 when missing or not decoded).
+	bool otherUVSet = false;
+	auto imageOf = [&](int texture, int texCoord) -> int
+	{
+		if (texture < 0 || texture >= int(model.textures.size())) return -1;
+		otherUVSet |= texCoord != 0;
+		const int image = model.textures[size_t(texture)].source;
+		return image >= 0 && image < int(out.Images.size()) && out.Images[size_t(image)].Pixels.IsValid() ? image : -1;
+	};
+
 	for (const tinygltf::Material& source : model.materials)
 	{
+		const tinygltf::PbrMetallicRoughness& pbr = source.pbrMetallicRoughness;
 		ModelMaterial material;
 		material.Name = source.name;
-		const auto& factor = source.pbrMetallicRoughness.baseColorFactor;
-		if (factor.size() == 4) material.BaseColor = { float(factor[0]), float(factor[1]), float(factor[2]), float(factor[3]) };
-
-		const int texture = source.pbrMetallicRoughness.baseColorTexture.index;
-		if (texture >= 0 && texture < int(model.textures.size()))
+		if (pbr.baseColorFactor.size() == 4)
 		{
-			const int image = model.textures[size_t(texture)].source;
-			if (image >= 0 && image < int(out.Images.size()) && out.Images[size_t(image)].Pixels.IsValid())
-			{
-				material.BaseColorImage = image;
-			}
+			material.BaseColor = { float(pbr.baseColorFactor[0]), float(pbr.baseColorFactor[1]), float(pbr.baseColorFactor[2]), float(pbr.baseColorFactor[3]) };
+		}
+		material.BaseColorImage = imageOf(pbr.baseColorTexture.index, pbr.baseColorTexture.texCoord);
+		material.Metallic = float(pbr.metallicFactor);
+		material.Roughness = float(pbr.roughnessFactor);
+		material.MetallicRoughnessImage = imageOf(pbr.metallicRoughnessTexture.index, pbr.metallicRoughnessTexture.texCoord);
+		material.NormalImage = imageOf(source.normalTexture.index, source.normalTexture.texCoord);
+		material.NormalScale = float(source.normalTexture.scale);
+		material.OcclusionImage = imageOf(source.occlusionTexture.index, source.occlusionTexture.texCoord);
+		material.OcclusionStrength = float(source.occlusionTexture.strength);
+		material.EmissiveImage = imageOf(source.emissiveTexture.index, source.emissiveTexture.texCoord);
+		if (source.emissiveFactor.size() == 3)
+		{
+			material.Emissive = { float(source.emissiveFactor[0]), float(source.emissiveFactor[1]), float(source.emissiveFactor[2]) };
+		}
+		if (auto it = source.extensions.find("KHR_materials_emissive_strength"); it != source.extensions.end() && it->second.Has("emissiveStrength"))
+		{
+			material.Emissive *= float(it->second.Get("emissiveStrength").GetNumberAsDouble());
 		}
 		out.Materials.push_back(std::move(material));
 	}
+	if (otherUVSet) notes += "textures on a second UV set use the first one\n";
 
 	// ---- Meshes ----
 	for (const tinygltf::Mesh& source : model.meshes)

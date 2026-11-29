@@ -17,8 +17,18 @@ namespace TNgine
 	struct ModelMaterial
 	{
 		std::string Name;
-		glm::vec4 BaseColor = glm::vec4(1.0f);   // linear (glTF baseColorFactor)
-		int BaseColorImage = -1;                 // index in ModelData::Images, -1 = none
+		// Factors are linear like in glTF; images index ModelData::Images, -1 = none.
+		glm::vec4 BaseColor = glm::vec4(1.0f);
+		int BaseColorImage = -1;                 // sRGB
+		float Metallic = 1.0f;                   // glTF defaults
+		float Roughness = 1.0f;
+		int MetallicRoughnessImage = -1;         // linear, G: roughness, B: metallic
+		int NormalImage = -1;                    // linear
+		float NormalScale = 1.0f;
+		int OcclusionImage = -1;                 // linear, R
+		float OcclusionStrength = 1.0f;
+		glm::vec3 Emissive = glm::vec3(0.0f);    // emissiveFactor x KHR_materials_emissive_strength
+		int EmissiveImage = -1;                  // sRGB
 	};
 
 	// One draw: geometry with a single material.

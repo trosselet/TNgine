@@ -11,6 +11,9 @@ using namespace TNgine;
 namespace
 {
 	constexpr RHIFormat kDepthFormat = RHIFormat::D32_FLOAT;
+
+	// 0 is the white texture: a missing map leaves its factor alone (the normal map is tested).
+	uint32 BindlessIndex(const Ref<RHITexture>& texture) { return texture ? texture->GetBindlessIndex() : 0u; }
 }
 
 SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Device(device)
@@ -170,7 +173,10 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		object.Model = scene.GetWorldMatrix(scene.Wrap(handle));
 		object.Normal = glm::transpose(glm::inverse(object.Model));
 		object.Color = renderer.Color;
-		object.Material = glm::uvec4(renderer.Texture ? renderer.Texture->GetBindlessIndex() : 0u, defaultSampler, 0u, 0u);
+		object.Emissive = glm::vec4(renderer.Emissive, renderer.EmissiveStrength);
+		object.Surface = glm::vec4(renderer.Metallic, renderer.Roughness, renderer.NormalScale, renderer.OcclusionStrength);
+		object.Textures0 = glm::uvec4(BindlessIndex(renderer.Texture), defaultSampler, BindlessIndex(renderer.NormalMap), BindlessIndex(renderer.MetallicRoughnessMap));
+		object.Textures1 = glm::uvec4(BindlessIndex(renderer.OcclusionMap), BindlessIndex(renderer.EmissiveMap), 0u, 0u);
 
 		draws.push_back({ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) });
 		m_Objects.push_back(object);

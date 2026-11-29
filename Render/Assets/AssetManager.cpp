@@ -24,7 +24,10 @@ namespace
 		return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 	}
 
+	constexpr std::string_view kLinearSuffix = "?linear";
+
 	float LinearToSrgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
+	glm::vec3 LinearToSrgb(const glm::vec3& c) { return { LinearToSrgb(c.r), LinearToSrgb(c.g), LinearToSrgb(c.b) }; }
 
 	// "Models://a.gltf#0.1" -> "Models://a.gltf" (empty when the name is not a model part).
 	std::string ModelOf(std::string_view name)
@@ -47,17 +50,20 @@ AssetManager::AssetManager(RHIDevice* device) : m_Device(device)
 
 	m_Textures.SetLoader([this](std::string_view name) -> Ref<RHITexture>
 	{
-		const std::string model = ModelOf(name);
+		const std::string model = ModelOf(StripLinear(name));
 		if (!model.empty())
 		{
-			LoadModel(model);
+			LoadModel(model);   // registers its textures, linear ones included
 			return nullptr;
 		}
-		const std::string path(name);
-		if (!m_Device || !IsImageFile(path) || m_Failed.count(path)) return nullptr;
+		const std::string path(StripLinear(name));
+		const std::string key(name);
+		if (!m_Device || !IsImageFile(path) || m_Failed.count(key)) return nullptr;
 
-		Ref<RHITexture> texture = ImageLoader::LoadTexture(*m_Device, path);
-		if (!texture) m_Failed.insert(path);
+		TextureLoadOptions options;
+		options.SRGB = !IsLinearName(name);
+		Ref<RHITexture> texture = ImageLoader::LoadTexture(*m_Device, path, options);
+		if (!texture) m_Failed.insert(key);
 		return texture;
 	});
 }
@@ -88,6 +94,21 @@ std::string AssetManager::ImageName(const std::string& modelPath, size_t image)
 	return modelPath + "#image" + std::to_string(image);
 }
 
+std::string AssetManager::LinearName(const std::string& textureName)
+{
+	return IsLinearName(textureName) ? textureName : textureName + std::string(kLinearSuffix);
+}
+
+bool AssetManager::IsLinearName(std::string_view textureName)
+{
+	return textureName.size() >= kLinearSuffix.size() && textureName.substr(textureName.size() - kLinearSuffix.size()) == kLinearSuffix;
+}
+
+std::string_view AssetManager::StripLinear(std::string_view textureName)
+{
+	return IsLinearName(textureName) ? textureName.substr(0, textureName.size() - kLinearSuffix.size()) : textureName;
+}
+
 std::vector<std::string> AssetManager::GetLoadedModels() const
 {
 	std::vector<std::string> names;
@@ -115,22 +136,31 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 	model->Path = path;
 	model->Nodes = data.Nodes;
 
-	// Textures: a separate image file is shared by name with everything else that uses it.
-	std::vector<Ref<RHITexture>> textures(data.Images.size());
-	for (size_t i = 0; i < data.Images.size(); ++i)
+	// Textures, created on first use: a separate image file is shared by name with everything
+	// else that uses it; an image used both as colour and as data gets one texture of each kind.
+	std::vector<Ref<RHITexture>> colorTextures(data.Images.size()), linearTextures(data.Images.size());
+	auto texture = [&](int index, bool srgb) -> Ref<RHITexture>
 	{
-		const ModelImage& image = data.Images[i];
-		const std::string name = image.SourcePath.empty() ? ImageName(path, i) : image.SourcePath;
+		if (index < 0 || size_t(index) >= data.Images.size()) return nullptr;
+		Ref<RHITexture>& slot = srgb ? colorTextures[size_t(index)] : linearTextures[size_t(index)];
+		if (slot) return slot;
+
+		const ModelImage& image = data.Images[size_t(index)];
+		std::string name = image.SourcePath.empty() ? ImageName(path, size_t(index)) : image.SourcePath;
+		if (!srgb) name = LinearName(name);
 		if (m_Textures.Contains(name))
 		{
-			textures[i] = m_Textures.Get(name);
+			slot = m_Textures.Get(name);
 		}
 		else if (m_Device && image.Pixels.IsValid())
 		{
-			textures[i] = ImageLoader::CreateTexture(*m_Device, image.Pixels, {}, name);
-			if (textures[i]) m_Textures.Register(name, textures[i]);
+			TextureLoadOptions options;
+			options.SRGB = srgb;
+			slot = ImageLoader::CreateTexture(*m_Device, image.Pixels, options, name);
+			if (slot) m_Textures.Register(name, slot);
 		}
-	}
+		return slot;
+	};
 
 	for (size_t m = 0; m < data.Meshes.size(); ++m)
 	{
@@ -148,9 +178,23 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 
 			if (primitive.Material >= 0)
 			{
-				const ModelMaterial& material = data.Materials[size_t(primitive.Material)];
-				part.Color = { LinearToSrgb(material.BaseColor.r), LinearToSrgb(material.BaseColor.g), LinearToSrgb(material.BaseColor.b), material.BaseColor.a };
-				if (material.BaseColorImage >= 0) part.Texture = textures[size_t(material.BaseColorImage)];
+				const ModelMaterial& source = data.Materials[size_t(primitive.Material)];
+				MaterialParams& material = part.Material;
+				material.Color = glm::vec4(LinearToSrgb(glm::vec3(source.BaseColor)), source.BaseColor.a);
+				material.Texture = texture(source.BaseColorImage, true);
+				material.Metallic = source.Metallic;
+				material.Roughness = source.Roughness;
+				material.MetallicRoughnessMap = texture(source.MetallicRoughnessImage, false);
+				material.NormalMap = texture(source.NormalImage, false);
+				material.NormalScale = source.NormalScale;
+				material.OcclusionMap = texture(source.OcclusionImage, false);
+				material.OcclusionStrength = source.OcclusionStrength;
+				material.EmissiveMap = texture(source.EmissiveImage, true);
+
+				// HDR emissive (KHR_materials_emissive_strength): sRGB colour <= 1 times a strength.
+				const float peak = std::max({ source.Emissive.r, source.Emissive.g, source.Emissive.b });
+				material.EmissiveStrength = std::max(peak, 1.0f);
+				material.Emissive = LinearToSrgb(source.Emissive / material.EmissiveStrength);
 			}
 			parts.push_back(std::move(part));
 		}

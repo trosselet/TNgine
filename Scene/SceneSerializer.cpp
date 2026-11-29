@@ -149,6 +149,12 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				// The mesh name needs the mesh library (context): Save() adds it.
 				const auto& m = e.GetComponent<MeshRendererComponent>();
 				j["color"] = Vec(m.Color);
+				j["metallic"] = m.Metallic;
+				j["roughness"] = m.Roughness;
+				j["normalScale"] = m.NormalScale;
+				j["occlusionStrength"] = m.OcclusionStrength;
+				j["emissive"] = Vec(m.Emissive);
+				j["emissiveStrength"] = m.EmissiveStrength;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext& context)
 			{
@@ -163,11 +169,21 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 						CLOG_WARN("[Scene] '{}': unknown mesh '{}'", e.GetName(), mesh);
 					}
 				}
-				const std::string texture = j.value("texture", std::string());
-				if (!texture.empty())
+				const MaterialParams defaults;
+				m.Metallic = j.value("metallic", defaults.Metallic);
+				m.Roughness = j.value("roughness", defaults.Roughness);
+				m.NormalScale = j.value("normalScale", defaults.NormalScale);
+				m.OcclusionStrength = j.value("occlusionStrength", defaults.OcclusionStrength);
+				m.Emissive = ReadVec3(j, "emissive", defaults.Emissive);
+				m.EmissiveStrength = j.value("emissiveStrength", defaults.EmissiveStrength);
+
+				for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
 				{
-					m.Texture = context.Textures ? context.Textures->Get(texture) : nullptr;
-					if (!m.Texture && context.Textures)
+					const std::string texture = j.value(slot.Key, std::string());
+					if (texture.empty()) continue;
+					Ref<RHITexture>& target = m.*slot.Member;
+					target = context.Textures ? context.Textures->Get(texture) : nullptr;
+					if (!target && context.Textures)
 					{
 						CLOG_WARN("[Scene] '{}': unknown texture '{}'", e.GetName(), texture);
 					}
@@ -272,10 +288,14 @@ void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSe
 			if (!name.empty()) data["mesh"] = name;
 			else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
 
-			const auto& texture = entity.GetComponent<MeshRendererComponent>().Texture;
-			const std::string textureName = (texture && context.Textures) ? context.Textures->FindName(texture) : std::string();
-			if (!textureName.empty()) data["texture"] = textureName;
-			else if (texture) CLOG_WARN("[Scene] '{}': texture not in the library, it will not be saved", entity.GetName());
+			const auto& renderer = entity.GetComponent<MeshRendererComponent>();
+			for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
+			{
+				const Ref<RHITexture>& texture = renderer.*slot.Member;
+				const std::string textureName = (texture && context.Textures) ? context.Textures->FindName(texture) : std::string();
+				if (!textureName.empty()) data[slot.Key] = textureName;
+				else if (texture) CLOG_WARN("[Scene] '{}': texture not in the library, it will not be saved", entity.GetName());
+			}
 		}
 
 		components[handler.Name] = std::move(data);

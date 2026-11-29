@@ -11,6 +11,7 @@
 #include <glm/gtx/quaternion.hpp>
 
 #include <Core/UUID/UUID.h>
+#include <Render/Material/Material.h>
 #include <Render/Mesh/Mesh.h>
 
 namespace TNgine
@@ -68,11 +69,10 @@ namespace TNgine
 		bool Primary = true;   // the scene renders from the first primary camera
 	};
 
-	struct MeshRendererComponent
+	// A mesh and its PBR material (MaterialParams: Color, Texture, Metallic, Roughness, maps...).
+	struct MeshRendererComponent : MaterialParams
 	{
 		Ref<Mesh> MeshAsset;
-		glm::vec4 Color = { 1.0f, 1.0f, 1.0f, 1.0f };   // sRGB
-		Ref<RHITexture> Texture;                         // optional albedo (bindless)
 	};
 
 	// Shines along the entity's forward axis (-Z rotated by its transform).

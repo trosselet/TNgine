@@ -426,6 +426,9 @@ private:
 		// Child: inherits the spinner's rotation, so it orbits around it.
 		Entity moon = SpawnMesh("Moon", "sphere", { 1.1f, 0.0f, 0.0f }, { 0.55f, 0.75f, 1.0f, 1.0f }, spinner);
 		moon.GetTransform().Scale = glm::vec3(0.35f);
+		auto& moonMaterial = moon.GetComponent<MeshRendererComponent>();
+		moonMaterial.Emissive = { 0.45f, 0.65f, 1.0f };   // glows without any light
+		moonMaterial.EmissiveStrength = 0.8f;
 
 		Entity bouncer = SpawnMesh("Bouncer", "sphere", { -3.0f, 1.0f, -1.0f }, { 0.85f, 0.3f, 0.45f, 1.0f });
 		bouncer.AddComponent<ScriptComponent>("Bob");
@@ -437,6 +440,24 @@ private:
 		if (Entity table = ImportModel(kSampleModel, { -2.5f, 0.0f, 2.5f }))
 		{
 			table.GetTransform().Rotation.y = glm::radians(20.0f);
+		}
+
+		// PBR material samples: polished to rough gold, then polished to rough plastic.
+		Entity materials = m_Scene.CreateEntity("Materials");
+		materials.GetTransform().Position = { 0.0f, 0.45f, -4.0f };
+		for (int row = 0; row < 2; ++row)
+		{
+			for (int i = 0; i < 5; ++i)
+			{
+				const bool metal = row == 0;
+				const std::string name = std::string(metal ? "Gold " : "Plastic ") + std::to_string(i + 1);
+				const glm::vec4 color = metal ? glm::vec4(1.0f, 0.78f, 0.34f, 1.0f) : glm::vec4(0.8f, 0.12f, 0.1f, 1.0f);
+				Entity ball = SpawnMesh(name, "sphere", { float(i - 2) * 1.1f, 0.0f, float(row) * 1.1f }, color, materials);
+				ball.GetTransform().Scale = glm::vec3(0.45f);
+				auto& material = ball.GetComponent<MeshRendererComponent>();
+				material.Metallic = metal ? 1.0f : 0.0f;
+				material.Roughness = 0.08f + 0.22f * float(i);
+			}
 		}
 
 		Entity spawner = m_Scene.CreateEntity("Spawner");
@@ -844,22 +865,47 @@ private:
 			if (current.find('#') != std::string::npos) ui.LabelDim(current);
 			ColorSliders(ui, &renderer.Color.r);
 
-			// Texture: any loaded one, or load a file by path.
-			TextureLibrary& textures = m_Assets->GetTextures();
-			const std::string currentTexture = textures.FindName(renderer.Texture);
-			ui.LabelDim("Texture");
+			ui.SliderFloat("Metallic", renderer.Metallic, 0.0f, 1.0f);
+			ui.SliderFloat("Roughness", renderer.Roughness, 0.0f, 1.0f);
+			ui.LabelDim("Emissive");
+			ui.PushID("emissive");
+			ColorSliders(ui, &renderer.Emissive.r);
+			ui.PopID();
+			ui.DragFloat("Emissive strength", renderer.EmissiveStrength, 0.05f, 0.0f, 100.0f);
+
+			// Textures: pick a slot, then any loaded texture of the right kind (colour or
+			// linear data), or load a file by path.
+			ui.LabelDim("Textures");
 			ui.BeginRow();
-			if (ui.Button("None###tex_none", { .Width = UI::Size::Grow(), .Primary = !renderer.Texture, .Height = 24.0f }))
+			for (size_t i = 0; i < kMaterialTextureSlots.size(); ++i)
 			{
-				renderer.Texture = nullptr;
+				const MaterialTextureSlot& slot = kMaterialTextureSlots[i];
+				std::string label = std::string(slot.Label) + (renderer.*slot.Member ? " *" : "") + "###slot_" + slot.Key;
+				if (ui.Button(label, { .Width = UI::Size::Grow(), .Primary = i == m_TextureSlot, .Height = 24.0f }))
+				{
+					m_TextureSlot = i;
+				}
+			}
+			ui.EndRow();
+
+			const MaterialTextureSlot& slot = kMaterialTextureSlots[std::min(m_TextureSlot, kMaterialTextureSlots.size() - 1)];
+			Ref<RHITexture>& slotTexture = renderer.*slot.Member;
+			TextureLibrary& textures = m_Assets->GetTextures();
+			const std::string currentTexture = textures.FindName(slotTexture);
+			ui.BeginRow();
+			if (ui.Button("None###tex_none", { .Width = UI::Size::Grow(), .Primary = !slotTexture, .Height = 24.0f }))
+			{
+				slotTexture = nullptr;
 			}
 			for (const std::string& name : textures.GetNames())
 			{
-				const size_t slash = name.find_last_of("/#");
-				const std::string label = (slash == std::string::npos ? name : name.substr(slash + 1)) + "###tex_" + name;
+				if (AssetManager::IsLinearName(name) == slot.SRGB) continue;
+				const std::string file(AssetManager::StripLinear(name));
+				const size_t slash = file.find_last_of("/#");
+				const std::string label = (slash == std::string::npos ? file : file.substr(slash + 1)) + "###tex_" + name;
 				if (ui.Button(label, { .Width = UI::Size::Grow(), .Primary = name == currentTexture, .Height = 24.0f }))
 				{
-					renderer.Texture = textures.Get(name);
+					slotTexture = textures.Get(name);
 				}
 			}
 			ui.EndRow();
@@ -867,10 +913,19 @@ private:
 			ui.InputText("###texpath", m_TexturePath, { .Placeholder = "Textures://file.png" });
 			if (ui.Button("Load", { .Height = 26.0f }))
 			{
-				if (Ref<RHITexture> texture = m_Assets->LoadTexture(m_TexturePath)) renderer.Texture = texture;
+				const std::string name = slot.SRGB ? m_TexturePath : AssetManager::LinearName(m_TexturePath);
+				if (Ref<RHITexture> texture = m_Assets->LoadTexture(name)) slotTexture = texture;
 				else m_SceneStatus = "Cannot load " + m_TexturePath + " (see the log)";
 			}
 			ui.EndRow();
+			if (slot.Member == &MaterialParams::NormalMap && slotTexture)
+			{
+				ui.DragFloat("Normal scale", renderer.NormalScale, 0.01f, 0.0f, 4.0f);
+			}
+			if (slot.Member == &MaterialParams::OcclusionMap && slotTexture)
+			{
+				ui.SliderFloat("Occlusion", renderer.OcclusionStrength, 0.0f, 1.0f);
+			}
 			ui.PopID();
 		}
 
@@ -1131,6 +1186,7 @@ private:
 	std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)
 	std::string m_ImportPath = "Models://Table/table.gltf";
 	std::string m_TexturePath = "Textures://dwall.jpg";
+	size_t m_TextureSlot = 0;   // inspector: index in kMaterialTextureSlots
 
 	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
 
