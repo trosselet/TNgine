@@ -372,9 +372,34 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 #include <Engine/EntryPoint.h>
 ```
 
-`Sandbox/SandboxApp.cpp` is a complete example:
+## Editor
+
+The editor is a library (`Editor/`, target `TNgine::Editor`): any game pushes an `EditorLayer` and gets scene editing and Play / Stop around its own content. The game only says where its scene lives, which script module it uses, what the default scene contains and what extra UI it draws:
+
+```cpp
+#include <Editor/EditorLayer.h>
+
+EditorSettings settings;
+settings.ScenePath = "Scenes://MyGame.tscene";      // Ctrl+S / Ctrl+L
+settings.Scripts = myScriptModule;                  // optional (ScriptModuleDesc)
+settings.PlayOnStart = true;                        // a game starts playing; a tool starts editing
+settings.BuildDefaultScene = [](EditorLayer& editor)
+{
+    editor.CreateMeshEntity("Ground", "plane", { 0, 0, 0 }, { 0.4f, 0.45f, 0.4f, 1.0f });
+    editor.ImportModel("Models://Table/table.gltf", { 0, 0, 0 });
+};
+settings.DrawGameUI = [](EditorLayer& editor, UI::Context& ui) { /* HUD, menus */ };
+PushLayer<EditorLayer>(std::move(settings));
+```
+
+* **Edit mode:** free camera (RMB orbit, MMB pan, wheel zoom), click to select (shape outline), W / E / R gizmos (Ctrl snaps), grid and symbols for cameras and lights, hierarchy (runtime-spawned duplicates are summarised), inspector for every built-in component, glTF import, undo / redo, unsaved-changes marker.
+* **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
+* **Panels:** Scene (hierarchy, entity commands, import, undo, save / load / reset, Environment: exposure, tone mapping, bloom), Inspector, Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
+* `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()` give games and tools access to everything the editor holds.
+
+`Sandbox/SandboxApp.cpp` (about 170 lines: its default scene, its script module and a chat demo in the settings) is a complete example:
 * an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
-* an engine UI HUD and a hierarchy / inspector window;
+* the editor (`EditorLayer`), starting in play mode, with an engine UI HUD;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
@@ -385,7 +410,10 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 ## Architecture
 
 ```
- Sandbox / your game ──► Engine ── Application, Layer stack, ImGuiLayer, main loop, EntryPoint
+ Sandbox / your game ──► Editor ── EditorLayer: scene editing, Play / Stop, panels (optional)
+                           │
+                           ▼
+                         Engine ── Application, Layer stack, ImGuiLayer, main loop, EntryPoint
                            │
                            ├──► UI ────── Native: Context (layout, widgets), Font (SDF), DrawList, UIRenderer
                            │              ImGui: renderer (RHI) + platform glue (EventBus / IWindow)
@@ -437,5 +465,5 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * glTF: skinning, animations, alpha blending / masking
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
-* Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
+* Editor: standalone editor executable with a project browser, docking panels, several open scenes
 * Physics, audio

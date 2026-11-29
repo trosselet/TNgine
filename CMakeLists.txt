@@ -73,6 +73,7 @@ foreach(_backend OpenGL D3D12)
 endforeach()
 
 add_subdirectory(Engine)
+add_subdirectory(Editor)
 
 if(ENGINE_BUILD_SANDBOX)
     add_subdirectory(Sandbox)

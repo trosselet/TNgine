@@ -2,7 +2,7 @@
 file(GLOB SANDBOX_SOURCES CONFIGURE_DEPENDS *.cpp *.h)
 
 add_executable(Sandbox ${SANDBOX_SOURCES})
-target_link_libraries(Sandbox PRIVATE TNgine::Engine)
+target_link_libraries(Sandbox PRIVATE TNgine::Editor)
 set_project_warnings(Sandbox)
 
 # No VS_DEBUGGER_WORKING_DIRECTORY: the engine resolves content, logs and imgui.ini from the

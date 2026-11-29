@@ -1,0 +1,175 @@
+#ifndef EDITOR_LAYER_H__INCLUDED
+#define EDITOR_LAYER_H__INCLUDED
+
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <Engine/EditorCamera.h>
+#include <Engine/Layer.h>
+#include <Render/Assets/AssetManager.h>
+#include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/Scene.h>
+#include <Scene/SceneHistory.h>
+#include <Scene/ScenePicking.h>
+#include <Scene/SceneRenderer.h>
+#include <Scene/SceneSerializer.h>
+#include <Scene/TransformGizmo.h>
+#include <Scripting/ScriptEngine.h>
+
+namespace TNgine
+{
+	class EditorLayer;
+
+	// What a game gives the editor: where its scene lives, its scripts, its default scene
+	// and its own UI. Everything else (play / stop, undo, picking, gizmos, panels) is the editor's.
+	struct EditorSettings
+	{
+		std::string ScenePath = "Scenes://Untitled.tscene";   // saved / loaded with Ctrl+S / Ctrl+L
+		std::string SceneName = "Untitled";                   // name of a new (default) scene
+		std::string SelectOnLoad;                             // entity selected after loading (by name)
+		ScriptModuleDesc Scripts;                             // Name empty: no script module
+		bool PlayOnStart = false;                             // a game: start in play mode
+		std::string PlayHint;                                 // HUD line while playing (controls)
+
+		// Fills an empty scene: first run (no saved file) and the Reset button.
+		std::function<void(EditorLayer&)> BuildDefaultScene;
+		// Extra engine UI drawn every frame (game HUD, windows).
+		std::function<void(EditorLayer&, UI::Context&)> DrawGameUI;
+		// Extra content at the end of the Settings window (F2).
+		std::function<void(EditorLayer&, UI::Context&)> DrawSettings;
+	};
+
+	// The TNgine editor as a layer: push it in any Application to edit and play a scene.
+	//
+	//   EditorSettings settings;
+	//   settings.ScenePath = "Scenes://MyGame.tscene";
+	//   settings.BuildDefaultScene = [](EditorLayer& editor) { editor.CreateMeshEntity("Ground", "plane", {}, glm::vec4(1.0f)); };
+	//   PushLayer<EditorLayer>(settings);
+	//
+	// Edit mode: free camera (RMB orbit, MMB pan, wheel), click to select, W / E / R gizmo,
+	// Ctrl+Z / Ctrl+Y undo, Ctrl+D duplicate, Del delete, Ctrl+S / Ctrl+L save / load.
+	// Ctrl+P plays the scene (scripts run) and stops it again, restoring the edited state.
+	class EditorLayer final : public Layer
+	{
+	public:
+		explicit EditorLayer(EditorSettings settings);
+		~EditorLayer() override;
+
+		void OnAttach() override;
+		void OnDetach() override;
+		void OnUpdate(Timestep dt) override;
+		void OnRender(RHICommandList& cmd) override;
+		void OnUI(UI::Context& ui) override;
+		void OnUIRender() override;
+
+		// ---- For games and tools ----
+		Scene& GetScene() { return m_Scene; }
+		AssetManager& GetAssets() { return *m_Assets; }
+		SceneRenderer& GetRenderer() { return *m_Renderer; }
+		ScriptEngine& GetScripts() { return m_Scripts; }
+		const EditorSettings& GetSettings() const { return m_Settings; }
+
+		bool IsPlaying() const { return m_Playing; }
+		bool IsPaused() const { return m_Paused; }
+		void Play();
+		void Stop();
+
+		Entity GetSelected() const { return m_Selected; }
+		void Select(Entity entity) { m_Selected = entity; }
+
+		bool SaveScene();
+		bool LoadScene();
+		void ResetScene();
+
+		// Helpers for building scenes.
+		Entity CreateMeshEntity(const std::string& name, const std::string& mesh, const glm::vec3& position, const glm::vec4& color, Entity parent = {});
+		Entity ImportModel(const std::string& path, const glm::vec3& position);   // glTF; invalid entity on failure
+
+	private:
+		// Scene file, history
+		std::filesystem::path GetSceneFile() const;
+		SceneSerializerContext GetSerializerContext() const;
+		void DiscardPlay();
+		void ResetHistory();
+		void CaptureHistoryWhenIdle(float dt);
+		void ApplyHistory(bool redo);
+		void Undo() { ApplyHistory(false); }
+		void Redo() { ApplyHistory(true); }
+
+		// Viewport tools
+		void GetViewCamera(float aspect, glm::mat4& view, glm::mat4& projection);
+		bool GetMouseRay(Ray& ray);
+		void PickUnderCursor();
+		void DrawEditorOverlay(float aspect);
+		void EnsureViewport(RHIDevice& device);
+
+		// Editing
+		void CreateEntity();
+		void DuplicateSelected();
+		void DeleteSelected();
+
+		// Engine UI panels
+		void DrawHud(UI::Context& ui);
+		void DrawEntityTree(UI::Context& ui, Entity entity, int depth);
+		void DrawSceneWindow(UI::Context& ui);
+		void DrawInspectorWindow(UI::Context& ui);
+		void DrawSettingsWindow(UI::Context& ui);
+		template<typename T> bool ComponentHeader(UI::Context& ui, const char* title, bool removable = true);
+
+		// ImGui debug tools
+		void DrawMenuBar();
+		void DrawStatsPanel();
+		void DrawReloadPanel();
+		void DrawViewportPanel();
+
+	private:
+		EditorSettings m_Settings;
+
+		// Destruction order matters: the scene (declared after) is destroyed first, and
+		// stops its scripts while the script module of the ScriptEngine is still loaded.
+		ScriptEngine m_Scripts;
+		Scene m_Scene;
+		std::unique_ptr<SceneRenderer> m_Renderer;
+		std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)
+
+		std::string m_ImportPath = "Models://Table/table.gltf";
+		std::string m_TexturePath = "Textures://dwall.jpg";
+		size_t m_TextureSlot = 0;                 // inspector: index in kMaterialTextureSlots
+		std::string m_SceneStatus;                // last save / load result, shown in the Scene window
+
+		bool m_Playing = false;
+		bool m_Paused = false;
+		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
+
+		SceneHistory m_History;                   // undo / redo (edit mode)
+		SceneSerializer::Json m_SavedState;       // last saved / loaded state, for the unsaved marker
+		float m_HistoryTimer = 0.0f;
+		bool m_Dirty = false;
+
+		EditorCamera m_EditorCamera;
+		TransformGizmo m_Gizmo;                   // W move / E rotate / R scale (edit mode)
+		Entity m_Selected;
+
+		Ref<RHITexture> m_Viewport;               // ImGui viewport panel mode
+		Extent2D m_ViewportSize;
+
+		uint64 m_ReloadListener = 0;
+		std::deque<ShaderReloadEvent> m_ReloadLog;
+
+		float m_ClearColor[3] = { 0.42f, 0.55f, 0.72f };   // linear sky blue
+		bool m_AntiAliasing = true;
+		bool m_ShowEnvironment = false;
+		bool m_ShowSettings = false;              // F2
+		bool m_ShowStats = false;
+		bool m_ShowReloads = false;
+		bool m_ShowDemo = false;
+		bool m_RenderInViewport = false;
+		bool m_LightTheme = false;
+	};
+}
+
+#endif // !EDITOR_LAYER_H__INCLUDED

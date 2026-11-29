@@ -1,0 +1,528 @@
+#include "EditorLayer.h"
+
+#include <algorithm>
+#include <cstdio>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <Engine/TNgine.h>
+#include <Platform/OS/PlatformUtils.h>
+#include <Scene/ModelInstance.h>
+
+using namespace TNgine;
+
+EditorLayer::EditorLayer(EditorSettings settings) : Layer("Editor"), m_Settings(std::move(settings))
+{
+}
+
+EditorLayer::~EditorLayer() = default;
+
+// ------------------------------------------------------------------------------------------------
+// Layer
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::OnAttach()
+{
+	Application& app = Application::Get();
+	RHIDevice& device = app.GetDevice();
+
+	m_Assets = std::make_unique<AssetManager>(&device);
+	m_Assets->GetMeshes().RegisterPrimitives(device);
+
+	m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
+
+	ScriptHostCallbacks host;
+	host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
+	host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
+	host.GetMesh = [this](std::string_view name) { return m_Assets->GetMeshes().Get(name); };
+	m_Scripts.SetCallbacks(host);
+	if (!m_Settings.Scripts.Name.empty())
+	{
+		m_Scripts.LoadModule(m_Settings.Scripts);
+	}
+
+	// Saved scene if there is one, else the default one (written out so it can be edited).
+	if (!LoadScene())
+	{
+		ResetScene();
+		SaveScene();
+	}
+
+	ResetHistory();
+	if (m_Settings.PlayOnStart)
+	{
+		Play();
+	}
+
+	m_ReloadListener = app.GetShaderLibrary().AddReloadListener([this](const ShaderReloadEvent& e)
+	{
+		m_ReloadLog.push_front(e);
+		if (m_ReloadLog.size() > 20) m_ReloadLog.pop_back();
+	});
+}
+
+void EditorLayer::OnDetach()
+{
+	Application::Get().GetShaderLibrary().RemoveReloadListener(m_ReloadListener);
+	m_Scripts.Stop(m_Scene);
+	m_Renderer.reset();
+	m_Viewport.reset();
+}
+
+void EditorLayer::OnUpdate(Timestep dt)
+{
+	Application& app = Application::Get();
+	const bool typing = app.IsUIUsingKeyboard();
+
+	if (!typing && Input::IsKeyDown(Key::Escape)) app.Close();
+	if (!typing && Input::IsKeyDown(Key::F2)) m_ShowSettings = !m_ShowSettings;
+
+	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+	if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
+	if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
+	if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
+	if (!typing && ctrl && Input::IsKeyDown(Key::Z)) shift ? Redo() : Undo();
+	if (!typing && ctrl && Input::IsKeyDown(Key::Y)) Redo();
+	if (!typing && ctrl && Input::IsKeyDown(Key::D)) DuplicateSelected();
+	if (!typing && Input::IsKeyDown(Key::Delete)) DeleteSelected();
+
+	if (IsPlaying() && !m_Paused)
+	{
+		m_Scripts.Update(m_Scene, dt);
+	}
+	else
+	{
+		// Scripts don't run, but live coding keeps compiling and swapping the module.
+		m_Scripts.UpdateModule(m_Scene);
+		m_Scene.FlushDestroyed();   // deletions from the editor
+		if (!IsPlaying())
+		{
+			m_EditorCamera.Update(app.IsUIUsingMouse());
+			CaptureHistoryWhenIdle(dt);
+		}
+	}
+
+	// Gizmo first (edit mode): a click on a handle drags it instead of selecting.
+	bool gizmoUsed = false;
+	if (!IsPlaying() && !m_RenderInViewport)
+	{
+		if (!typing)
+		{
+			if (Input::IsKeyDown(Key::W)) m_Gizmo.Mode = GizmoMode::Translate;
+			if (Input::IsKeyDown(Key::E)) m_Gizmo.Mode = GizmoMode::Rotate;
+			if (Input::IsKeyDown(Key::R)) m_Gizmo.Mode = GizmoMode::Scale;
+		}
+
+		// Ctrl while dragging: snap (0.5 m, 15 degrees).
+		m_Gizmo.SnapTranslate = ctrl ? 0.5f : 0.0f;
+		m_Gizmo.SnapRotate = ctrl ? glm::radians(15.0f) : 0.0f;
+
+		// A drag keeps going over UI windows; a new one only starts in the 3D view.
+		const bool held = Input::IsMouseButtonPressed(MouseButton::Left) && (m_Gizmo.IsDragging() || !app.IsUIUsingMouse());
+		Ray ray;
+		if (GetMouseRay(ray))
+		{
+			gizmoUsed = m_Gizmo.Update(m_Scene, m_Selected, ray, m_EditorCamera.GetPosition(), held);
+		}
+	}
+
+	// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
+	if (!gizmoUsed && !m_RenderInViewport && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+	{
+		PickUnderCursor();
+	}
+
+	if (m_Selected && !m_Selected.IsValid())
+	{
+		m_Selected = {};
+	}
+}
+
+void EditorLayer::OnRender(RHICommandList& cmd)
+{
+	RHIDevice& device = Application::Get().GetDevice();
+
+	SceneRenderSettings settings;
+	settings.ClearColor = { m_ClearColor[0], m_ClearColor[1], m_ClearColor[2], 1.0f };
+	settings.AntiAliasing = m_AntiAliasing;
+
+	const bool inViewport = m_RenderInViewport && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
+	const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
+
+	// Edit mode: free editor camera. Play mode: the scene's primary camera (driven by scripts).
+	if (!IsPlaying() && size.Width > 0 && size.Height > 0)
+	{
+		settings.OverrideCamera = true;
+		settings.View = m_EditorCamera.GetView();
+		settings.Projection = m_EditorCamera.GetProjection(static_cast<float>(size.Width) / static_cast<float>(size.Height));
+		settings.CameraPosition = m_EditorCamera.GetPosition();
+	}
+
+	DrawEditorOverlay(size.Height > 0 ? static_cast<float>(size.Width) / static_cast<float>(size.Height) : 1.0f);
+
+	if (inViewport)
+	{
+		EnsureViewport(device);
+		m_Renderer->Render(m_Scene, cmd, m_Viewport.get(), m_ViewportSize, settings);
+
+		RenderingInfo clear;   // back buffer behind the UI
+		clear.Colors[0].Clear = { 0.02f, 0.02f, 0.03f, 1.0f };
+		cmd.BeginRendering(clear);
+		cmd.EndRendering();
+	}
+	else
+	{
+		m_Renderer->Render(m_Scene, cmd, nullptr, device.GetSwapchainExtent(), settings);
+	}
+}
+
+void EditorLayer::OnUI(UI::Context& ui)
+{
+	DrawHud(ui);
+	if (m_Settings.DrawGameUI) m_Settings.DrawGameUI(*this, ui);
+	DrawSceneWindow(ui);
+	DrawInspectorWindow(ui);
+	DrawSettingsWindow(ui);
+}
+
+void EditorLayer::OnUIRender()
+{
+	DrawMenuBar();
+	if (m_ShowStats)   DrawStatsPanel();
+	if (m_ShowReloads) DrawReloadPanel();
+	if (m_ShowDemo)    ImGui::ShowDemoWindow(&m_ShowDemo);
+	DrawViewportPanel();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Scene building helpers
+// ------------------------------------------------------------------------------------------------
+
+Entity EditorLayer::CreateMeshEntity(const std::string& name, const std::string& mesh, const glm::vec3& position, const glm::vec4& color, Entity parent)
+{
+	Entity e = m_Scene.CreateEntity(name, parent);
+	e.GetTransform().Position = position;
+	auto& renderer = e.AddComponent<MeshRendererComponent>();
+	renderer.MeshAsset = m_Assets->GetMeshes().Get(mesh);
+	renderer.Color = color;
+	return e;
+}
+
+Entity EditorLayer::ImportModel(const std::string& path, const glm::vec3& position)
+{
+	Ref<Model> model = m_Assets->LoadModel(path);
+	if (!model)
+	{
+		m_SceneStatus = "Cannot import " + path + " (see the log)";
+		return {};
+	}
+	Entity root = InstantiateModel(m_Scene, *model);
+	root.GetTransform().Position = position;
+	m_Selected = root;
+	return root;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Save / load (Scenes:// maps to Content/Assets/Scenes in development builds)
+// ------------------------------------------------------------------------------------------------
+
+std::filesystem::path EditorLayer::GetSceneFile() const
+{
+	if (auto path = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(m_Settings.ScenePath)))
+	{
+		return std::filesystem::path(path->String());
+	}
+	// The scene's folder is not mounted: next to the executable, under the path after "://".
+	const size_t root = m_Settings.ScenePath.find("://");
+	const std::string relative = root == std::string::npos ? m_Settings.ScenePath : m_Settings.ScenePath.substr(root + 3);
+	return std::filesystem::path(Platform::GetExecutableDirectory().String()) / "Assets" / "Scenes" / relative;
+}
+
+SceneSerializerContext EditorLayer::GetSerializerContext() const
+{
+	SceneSerializerContext context;
+	context.Meshes = &m_Assets->GetMeshes();
+	context.Textures = &m_Assets->GetTextures();
+	return context;
+}
+
+// Play / Stop: Play snapshots the scene in memory and runs the scripts; Stop throws the
+// simulated state away and restores the snapshot (same UUIDs, so the selection survives).
+void EditorLayer::Play()
+{
+	if (m_Playing) return;
+
+	m_EditSnapshot = SceneSerializer::Save(m_Scene, GetSerializerContext());
+	m_History.Capture(m_EditSnapshot);   // pending edits become an undo step
+	m_Playing = true;
+	m_Paused = false;
+}
+
+void EditorLayer::Stop()
+{
+	if (!m_Playing) return;
+
+	const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
+
+	std::string error;
+	if (!SceneSerializer::Load(m_Scene, m_EditSnapshot, GetSerializerContext(), &error))
+	{
+		CLOG_ERROR("[Editor] cannot restore the scene: {}", error);
+	}
+	m_EditSnapshot = {};
+	m_Playing = false;
+	m_Paused = false;
+	m_Selected = selected ? m_Scene.FindEntityByUUID(selected) : Entity();
+}
+
+void EditorLayer::DiscardPlay()
+{
+	m_EditSnapshot = {};
+	m_Playing = false;
+	m_Paused = false;
+}
+
+bool EditorLayer::SaveScene()
+{
+	// What is saved is the edited scene, never a simulated state.
+	if (m_Playing)
+	{
+		m_SceneStatus = "Stop playing to save";
+		return false;
+	}
+
+	std::string error;
+	const std::filesystem::path file = GetSceneFile();
+	const bool ok = SceneSerializer::SaveToFile(m_Scene, file, GetSerializerContext(), &error);
+	m_SceneStatus = ok ? "Saved " + file.filename().string() : "Save failed: " + error;
+	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);
+	if (ok)
+	{
+		m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+		m_SavedState = m_History.GetCurrent();
+		m_Dirty = false;
+	}
+	return ok;
+}
+
+bool EditorLayer::LoadScene()
+{
+	const std::filesystem::path file = GetSceneFile();
+	if (!std::filesystem::exists(file))
+	{
+		m_SceneStatus = "No saved scene";
+		return false;
+	}
+
+	DiscardPlay();
+
+	std::string error;
+	const bool ok = SceneSerializer::LoadFromFile(m_Scene, file, GetSerializerContext(), &error);
+	m_SceneStatus = ok ? "Loaded " + file.filename().string() : "Load failed: " + error;
+	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);
+	m_Selected = ok && !m_Settings.SelectOnLoad.empty() ? m_Scene.FindEntityByName(m_Settings.SelectOnLoad) : Entity();
+	if (ok) ResetHistory();   // a freshly opened file starts a new history
+	return ok;
+}
+
+void EditorLayer::ResetScene()
+{
+	DiscardPlay();
+	m_Scene.Clear();
+	m_Scene.SetName(m_Settings.SceneName);
+	m_Selected = {};
+	if (m_Settings.BuildDefaultScene)
+	{
+		m_Settings.BuildDefaultScene(*this);
+	}
+	m_SceneStatus = "Default scene";
+}
+
+// ------------------------------------------------------------------------------------------------
+// Undo / redo (edit mode): whole-scene snapshots, captured once an edit is finished
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::ResetHistory()
+{
+	m_History.Reset(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+	m_SavedState = m_History.GetCurrent();
+	m_Dirty = false;
+}
+
+void EditorLayer::CaptureHistoryWhenIdle(float dt)
+{
+	// A drag or a text edit in progress is not a step yet: wait until it ends.
+	Application& app = Application::Get();
+	if (Input::IsMouseButtonPressed(MouseButton::Left) || app.IsUIUsingKeyboard())
+	{
+		return;
+	}
+
+	// A few checks per second are plenty (a snapshot costs a scene serialization).
+	m_HistoryTimer += dt;
+	if (m_HistoryTimer < 0.25f)
+	{
+		return;
+	}
+	m_HistoryTimer = 0.0f;
+
+	m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+	m_Dirty = m_History.GetCurrent() != m_SavedState;
+}
+
+void EditorLayer::ApplyHistory(bool redo)
+{
+	if (IsPlaying())
+	{
+		m_SceneStatus = "Undo / redo works in edit mode";
+		return;
+	}
+
+	// Record what changed since the last check first, so it can be undone too.
+	m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+
+	SceneSerializer::Json state;
+	if (!(redo ? m_History.Redo(state) : m_History.Undo(state)))
+	{
+		return;
+	}
+
+	const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
+	SceneSerializer::Load(m_Scene, state, GetSerializerContext());
+	m_Selected = selected ? m_Scene.FindEntityByUUID(selected) : Entity();
+	m_Dirty = m_History.GetCurrent() != m_SavedState;
+	m_HistoryTimer = 0.0f;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Viewport tools: picking and overlay lines
+// ------------------------------------------------------------------------------------------------
+
+// Camera the main view renders from this frame (editor camera, or the scene's primary camera).
+void EditorLayer::GetViewCamera(float aspect, glm::mat4& view, glm::mat4& projection)
+{
+	if (!IsPlaying())
+	{
+		view = m_EditorCamera.GetView();
+		projection = m_EditorCamera.GetProjection(aspect);
+	}
+	else if (Entity camera = m_Scene.GetPrimaryCamera())
+	{
+		const CameraComponent& cc = camera.GetComponent<CameraComponent>();
+		view = glm::inverse(m_Scene.GetWorldMatrix(camera));
+		projection = glm::perspective(cc.FovY, aspect, cc.Near, cc.Far);
+	}
+	else
+	{
+		view = glm::lookAt(glm::vec3(0.0f, 2.0f, 6.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));   // SceneRenderer fallback
+		projection = glm::perspective(glm::radians(60.0f), aspect, 0.1f, 500.0f);
+	}
+}
+
+// Ray under the mouse cursor, from the camera the main view renders with.
+bool EditorLayer::GetMouseRay(Ray& ray)
+{
+	IWindow& window = Application::Get().GetWindow();
+	const glm::vec2 viewport(static_cast<float>(window.GetWidth()), static_cast<float>(window.GetHeight()));   // cursor units
+	if (viewport.x <= 0.0f || viewport.y <= 0.0f)
+	{
+		return false;
+	}
+
+	glm::mat4 view, projection;
+	GetViewCamera(viewport.x / viewport.y, view, projection);
+	ray = ScreenPointToRay({ Input::GetMouseX(), Input::GetMouseY() }, viewport, view, projection);
+	return true;
+}
+
+void EditorLayer::PickUnderCursor()
+{
+	Ray ray;
+	if (!GetMouseRay(ray))
+	{
+		return;
+	}
+	// Children are picked directly; clicking empty sky clears the selection.
+	m_Selected = PickEntity(m_Scene, ray).Hit;
+}
+
+void EditorLayer::DrawEditorOverlay(float aspect)
+{
+	if (!IsPlaying())
+	{
+		// Grid around the point the editor camera looks at, just above y = 0 (no z-fighting with the ground).
+		const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
+		m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+
+		// Invisible objects (cameras, lights) get a dimmed symbol so they can be seen and clicked.
+		const glm::vec4 dim(0.95f, 0.95f, 0.75f, 0.55f);
+		auto drawSymbol = [&](entt::entity handle)
+		{
+			Entity entity = m_Scene.Wrap(handle);
+			if (entity != m_Selected) m_Renderer->DrawEntityShape(m_Scene, entity, dim, aspect);
+		};
+		for (auto [handle, camera] : m_Scene.View<CameraComponent>().each()) drawSymbol(handle);
+		for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each()) drawSymbol(handle);
+		for (auto [handle, light] : m_Scene.View<PointLightComponent>().each()) drawSymbol(handle);
+		for (auto [handle, light] : m_Scene.View<SpotLightComponent>().each()) drawSymbol(handle);
+	}
+
+	// The selection follows the object's shape: mesh edges, camera frustum, light symbol.
+	if (m_Selected)
+	{
+		m_Renderer->DrawEntityShape(m_Scene, m_Selected, { 1.0f, 0.62f, 0.15f, 1.0f }, aspect);
+
+		if (!IsPlaying())
+		{
+			m_Gizmo.Draw(*m_Renderer, m_Scene, m_Selected, m_EditorCamera.GetPosition());
+		}
+	}
+}
+
+void EditorLayer::EnsureViewport(RHIDevice& device)
+{
+	if (m_Viewport && m_Viewport->GetWidth() == m_ViewportSize.Width && m_Viewport->GetHeight() == m_ViewportSize.Height)
+	{
+		return;
+	}
+
+	TextureDesc color;
+	color.Width = m_ViewportSize.Width;
+	color.Height = m_ViewportSize.Height;
+	color.Format = device.GetSwapchainFormat();
+	color.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+	color.DebugName = "Viewport Color";
+	m_Viewport = device.CreateTexture(color);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Editing: entities and components (allowed while playing too; Stop discards those changes)
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::CreateEntity()
+{
+	Entity e = m_Scene.CreateEntity("Entity");
+	e.GetTransform().Position = IsPlaying() ? glm::vec3(0.0f, 1.0f, 0.0f) : m_EditorCamera.Target;
+	auto& renderer = e.AddComponent<MeshRendererComponent>();
+	renderer.MeshAsset = m_Assets->GetMeshes().Get("cube");
+	m_Selected = e;
+}
+
+void EditorLayer::DuplicateSelected()
+{
+	if (!m_Selected) return;
+	if (Entity copy = SceneSerializer::Duplicate(m_Scene, m_Selected, GetSerializerContext()))
+	{
+		copy.GetComponent<TagComponent>().Name += " Copy";
+		copy.GetTransform().Position.x += 1.0f;   // side by side, not hidden inside the original
+		m_Selected = copy;
+	}
+}
+
+void EditorLayer::DeleteSelected()
+{
+	if (!m_Selected) return;
+	m_Scene.DestroyEntity(m_Selected);   // with its children, at the end of the frame
+	m_Selected = {};
+}
