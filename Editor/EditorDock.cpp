@@ -180,8 +180,8 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	view.ClipChildren = true;
 	view.Radius = 6.0f;
 	const bool dropHover = ui.IsDropHovered("##viewport", "asset");
-	view.BorderColor = dropHover ? t.Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
-	view.BorderWidth = dropHover ? 2.0f : 0.0f;
+	view.BorderColor = dropHover ? t.Accent : IsPlaying() ? t.Accent.WithAlpha(0.8f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	view.BorderWidth = dropHover ? 2.0f : IsPlaying() ? 2.0f : 0.0f;
 	ui.BeginBox("##viewport", view);
 	if (m_Viewport && m_ViewportRect.W > 0.0f)
 	{
@@ -252,7 +252,8 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	bar.Pad = UI::Padding::XY(10.0f, 0.0f);
 	bar.Gap = 6.0f;
 	bar.CrossAlign = UI::Align::Center;
-	bar.Background = t.WindowBg;
+	// Playing: a tinted toolbar, so edits that will be lost on Stop are not made by mistake.
+	bar.Background = IsPlaying() ? UI::Color::Lerp(t.WindowBg, t.Accent, m_Paused ? 0.18f : 0.32f).WithAlpha(1.0f) : t.WindowBg;
 	ui.BeginBox("##toolbar", bar);
 
 	const float h = 30.0f;

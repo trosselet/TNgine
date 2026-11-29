@@ -47,7 +47,7 @@ void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 	if (!IsPlaying())
 	{
 		ui.Text("EDIT MODE  -  Ctrl+P to play", 14.0f, UI::Color::Hex(0x7FB8FF));
-		ui.Text("RMB orbit  -  MMB pan  -  wheel zoom", 13.0f, UI::Color::Hex(0xD0D6E2));
+		ui.Text("RMB look + WASD / QE fly  -  MMB pan  -  wheel zoom  -  F focus", 13.0f, UI::Color::Hex(0xD0D6E2));
 		ui.Text("W move  -  E rotate  -  R scale  -  Ctrl snap", 13.0f, UI::Color::Hex(0xD0D6E2));
 	}
 	else if (m_Paused)
@@ -304,10 +304,31 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		{
 			if (i > 0 && i % 3 == 0) { ui.EndRow(); ui.BeginRow(); }   // three per row: fits narrow panels
 			const MaterialTextureSlot& slot = kMaterialTextureSlots[i];
+
+			// Each slot takes a texture dragged from the content browser.
+			const std::string dropId = std::string("##slotdrop_") + slot.Key;
+			const bool dropHover = ui.IsDropHovered(dropId, "asset") && AssetManager::IsImageFile(ui.GetDragPayload()->Data);
+			UI::BoxStyle dropBox;
+			dropBox.Width = UI::Size::Grow();
+			dropBox.Radius = ui.GetTheme().WidgetRadius;
+			dropBox.BorderColor = ui.GetTheme().Accent;
+			dropBox.BorderWidth = dropHover ? 2.0f : 0.0f;
+			ui.BeginBox(dropId, dropBox);
 			std::string label = std::string(slot.Label) + (renderer.*slot.Member ? " *" : "") + "###slot_" + slot.Key;
 			if (ui.Button(label, { .Width = UI::Size::Grow(), .Primary = i == m_TextureSlot, .Height = 24.0f }))
 			{
 				m_TextureSlot = i;
+			}
+			ui.EndBox();
+
+			UI::DragPayload dropped;
+			if (ui.AcceptDrop(dropId, "asset", &dropped) && AssetManager::IsImageFile(dropped.Data))
+			{
+				if (Ref<RHITexture> texture = m_Assets->LoadTexture(slot.SRGB ? dropped.Data : AssetManager::LinearName(dropped.Data)))
+				{
+					renderer.*slot.Member = texture;
+					m_TextureSlot = i;
+				}
 			}
 		}
 		ui.EndRow();
