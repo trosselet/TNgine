@@ -47,6 +47,17 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 | `ENGINE_ENABLE_LTO` | OFF | Link-time optimisation (Release) |
 | `ENGINE_ENABLE_ASAN` | OFF | AddressSanitizer (MSVC, GCC, Clang) |
 | `ENGINE_WARNINGS_AS_ERRORS` | OFF | |
+| `ENGINE_BUILD_TESTS` | ON when TNgine is the top-level project and `Tests/` exists | Unit tests (development only) |
+| `ENGINE_TESTS_RUN_ON_BUILD` | ON | Run the tests after each build that touches them or the engine |
+
+## Unit tests (development only)
+
+`Tests/` holds the engine's unit tests ([doctest](https://github.com/doctest/doctest)): containers, file system, scene and hierarchy, serialization, undo history, picking, mesh processing. They run without a GPU or a window.
+
+* **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
+* **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
+* **Adding tests:** drop a `.cpp` file in `Tests/` (it is picked up automatically). `Tests/TestHelpers.h` makes CPU-only meshes and temporary folders.
+* **Developers only.** The tests are not built when a game pulls TNgine in with `add_subdirectory` / `FetchContent` or when `Tests/` is missing. They are never installed, and `Tests/` is left out of source archives (`git archive`, GitHub "Download ZIP") through `.gitattributes`. Turn them off with `-DENGINE_BUILD_TESTS=OFF`.
 
 ## Running the Sandbox
 
@@ -156,6 +167,7 @@ renderer.DrawBox(world, mesh->GetBoundsMin(), mesh->GetBoundsMax(), orange);
 renderer.DrawLine(a, b, color);
 ```
 
+* `DrawEntityShape(scene, entity, color, aspect)` draws an entity by what it is: mesh outline (`MeshUtils::ComputeOutlineEdges`: borders and creases, no face diagonals), camera frustum, light symbol. `DrawMeshOutline`, `DrawCameraFrustum`, `DrawDirectionalLight` and `DrawCircle` are available on their own.
 * Meshes keep their local bounds (`Mesh::GetBoundsMin / GetBoundsMax`).
 * Debug lines are depth tested and alpha blended. They need no vertex buffer: the vertices sit in a bindless buffer read with `gl_VertexIndex` (`Shaders/Engine/lines.*`, hot reloadable).
 
