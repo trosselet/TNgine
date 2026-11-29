@@ -19,6 +19,14 @@ namespace TNgine::Platform
 	// Runs a command line, waits for it and captures stdout+stderr.
 	// Returns the process exit code, or -1 if it could not be started.
 	int RunProcess(const std::string& commandLine, std::string& output);
+
+	// Shows a file in the system file browser (Explorer / Finder / the default one), selected
+	// where the platform allows it. Does not wait. False when it could not be started.
+	bool ShowInFileBrowser(const std::string& path);
+
+	// Moves a file to the recycle bin / trash (recoverable), instead of deleting it for good.
+	// False when the platform has no trash or the move failed (the file is then left alone).
+	bool MoveToTrash(const std::string& path);
 }
 
 #endif // !PLATFORM_UTILS_H__INCLUDED

@@ -18,7 +18,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include <cstdlib>
+#include <filesystem>
+
 #include <Engine/TNgine.h>
+#include <Platform/OS/PlatformUtils.h>
 #include <Render/Assets/AssetFile.h>
 
 #include "ThumbnailCache.h"
@@ -165,6 +169,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		DrawSceneContents(ui, true);
 		ui.EndBox();
 		ui.EndBox();
+		HandleHierarchyBackground(ui, "##hierarchy_content");
 		ui.Splitter("##split_left", true, m_LeftWidth, 180.0f, 600.0f);
 	}
 
@@ -188,6 +193,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		ui.Image(m_Viewport->GetBindlessIndex(), { m_ViewportRect.W, m_ViewportRect.H });
 		ui.EndBox();
 	}
+	DrawViewportOverlay(ui);
 	DrawHud(ui, true);
 	ui.EndBox();
 	ui.GetBoxRect("##viewport", m_ViewportRect);
@@ -228,7 +234,8 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		bottomRow.Height = UI::Size::Fixed(m_BottomHeight);
 		bottomRow.Pad = UI::Padding{ margin, 0.0f, margin, 0.0f };
 		ui.BeginBox({}, bottomRow);
-		DrawContentBrowser(ui, m_BottomHeight);
+		if (m_BottomTab == 0) DrawContentBrowser(ui, m_BottomHeight);
+		else DrawConsole(ui, m_BottomHeight);
 		ui.EndBox();
 	}
 }
@@ -324,7 +331,7 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	header.Gap = 6.0f;
 	header.CrossAlign = UI::Align::Center;
 	ui.BeginBox({}, header);
-	ui.Text("Content", t.TitleSize, t.TitleText);
+	DrawBottomTabs(ui);
 	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
 	static const char* kFilters[] = { "All", "Scenes", "Prefabs", "Models", "Textures" };
 	for (int i = 0; i < 5; ++i)
@@ -396,6 +403,7 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 		: "Drag a file into the view to place it - double-click to open / place - drag an entity here to make a prefab");
 	ui.EndBox();   // content
 	ui.EndBox();   // panel
+	DrawAssetMenu(ui);
 
 	UI::DragPayload drop;
 	if (ui.AcceptDrop("##browser", "entity", &drop))
@@ -458,10 +466,39 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 		ui.EndBox();
 	}
 
-	ui.Text(Stem(path), 13.0f, t.Text);
+	if (m_RenamingAsset == path)
+	{
+		if (m_AssetRenameFocusPending)
+		{
+			ui.SetKeyboardFocus("###asset_rename");
+			m_AssetRenameFocusPending = false;
+		}
+		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize), .MaxLength = 64 });
+		const bool escape = Input::IsKeyDown(Key::Escape);
+		if (ui.IsLastItemSubmitted() || (!ui.WantsKeyboard() && !escape))
+		{
+			const std::string target = m_AssetRenameBuffer;
+			m_RenamingAsset.clear();
+			if (!target.empty() && target != Stem(path)) RenameAsset(path, target);
+		}
+		else if (escape)
+		{
+			m_RenamingAsset.clear();
+		}
+	}
+	else
+	{
+		ui.Text(Stem(path), 13.0f, t.Text);
+	}
 	ui.Text(type.Name, 11.0f, type.Color);
 	ui.EndBox();
 
+	if (ui.IsLastItemRightClicked())
+	{
+		m_ContextAsset = path;
+		m_BrowserSelected = path;
+		ui.OpenPopup("##asset_menu");
+	}
 	ui.BeginDragSource("asset", path, Stem(path));
 
 	if (in.Clicked)
@@ -536,4 +573,247 @@ void EditorLayer::DropAssetInViewport(const std::string& path)
 		}
 	}
 	ActivateAsset(path, position, target);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Bottom panel tabs, console
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawBottomTabs(UI::Context& ui)
+{
+	const Core::LogHistory& log = Core::LogHistory::Instance();
+	const size_t warnings = log.GetCount(Core::LogLevel::Warning);
+	const size_t errors = log.GetCount(Core::LogLevel::Error);
+
+	if (ui.Button("Content###tab_content", { .Primary = m_BottomTab == 0, .Height = 26.0f })) m_BottomTab = 0;
+	std::string console = "Console";
+	if (errors > 0) console += "  " + std::to_string(errors) + " error" + (errors > 1 ? "s" : "");
+	else if (warnings > 0) console += "  " + std::to_string(warnings) + " warning" + (warnings > 1 ? "s" : "");
+	if (ui.Button(console + "###tab_console", { .Primary = m_BottomTab == 1, .Height = 26.0f })) m_BottomTab = 1;
+}
+
+void EditorLayer::DrawConsole(UI::Context& ui, float height)
+{
+	const UI::Theme& t = ui.GetTheme();
+	Core::LogHistory& log = Core::LogHistory::Instance();
+
+	UI::BoxStyle panel = PanelStyle(t);
+	panel.Width = UI::Size::Grow();
+	panel.Height = UI::Size::Fixed(height);
+	ui.BeginBox("##console", panel);
+
+	UI::BoxStyle header;
+	header.Dir = UI::Direction::Row;
+	header.Width = UI::Size::Grow();
+	header.Height = UI::Size::Fixed(40.0f);
+	header.Pad = UI::Padding::XY(12.0f, 0.0f);
+	header.Gap = 6.0f;
+	header.CrossAlign = UI::Align::Center;
+	ui.BeginBox({}, header);
+	DrawBottomTabs(ui);
+	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
+	if (ui.Button("Clear", { .Height = 26.0f })) log.Clear();
+	static const char* kLevels[] = { "Info", "Warnings", "Errors" };
+	static const Core::LogLevel kLevelValues[] = { Core::LogLevel::Info, Core::LogLevel::Warning, Core::LogLevel::Error };
+	for (int i = 0; i < 3; ++i)
+	{
+		const std::string label = std::string(kLevels[i]) + " (" + std::to_string(log.GetCount(kLevelValues[i])) + ")###level" + std::to_string(i);
+		if (ui.Button(label, { .Primary = m_ConsoleShow[i], .Height = 26.0f })) m_ConsoleShow[i] = !m_ConsoleShow[i];
+	}
+	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
+	ui.InputText("###console_search", m_ConsoleSearch, { .Placeholder = "Filter", .Width = UI::Size::Fixed(200.0f) });
+	ui.EndBox();
+	ui.Separator();
+
+	// Newest first, so the latest message is always in view.
+	BeginPanelContent(ui, "##console_content", height - 41.0f);
+	log.Snapshot(m_ConsoleLines);
+	const std::string filter = Lower(m_ConsoleSearch);
+	int shown = 0;
+	for (auto it = m_ConsoleLines.rbegin(); it != m_ConsoleLines.rend() && shown < 300; ++it)
+	{
+		const int level = it->Level == Core::LogLevel::Error ? 2 : it->Level == Core::LogLevel::Warning ? 1 : 0;
+		if (!m_ConsoleShow[level]) continue;
+		if (!filter.empty() && Lower(it->Message).find(filter) == std::string::npos) continue;
+
+		const UI::Color color = level == 2 ? UI::Color::Hex(0xFF6B6B) : level == 1 ? UI::Color::Hex(0xFFD166) : t.Text;
+		ui.BeginRow(10.0f, UI::Align::Start);
+		ui.Text(it->Time, 12.0f, t.TextDim);
+		ui.Text(level == 2 ? "ERROR" : level == 1 ? "WARN " : "INFO ", 12.0f, color.WithAlpha(0.9f));
+		ui.TextWrapped(it->Message);
+		ui.EndRow();
+		++shown;
+	}
+	if (shown == 0) ui.LabelDim("No messages");
+	ui.EndBox();
+	ui.EndBox();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Viewport overlay: snapping, grid, camera speed
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawViewportOverlay(UI::Context& ui)
+{
+	if (IsPlaying())
+	{
+		return;
+	}
+	const UI::Theme& t = ui.GetTheme();
+	UI::BoxStyle bar;
+	bar.Floating = true;
+	bar.Offset = { 10.0f, 10.0f };
+	bar.Dir = UI::Direction::Row;
+	bar.Gap = 4.0f;
+	bar.Pad = UI::Padding::All(4.0f);
+	bar.Radius = t.WidgetRadius + 2.0f;
+	bar.CrossAlign = UI::Align::Center;
+	bar.Background = UI::Color::Hex(0x0B0D12, 0.65f);
+	ui.BeginBox("##viewport_tools", bar);
+	if (ui.Button("Snap", { .Primary = m_SnapAlways, .Height = 26.0f })) m_SnapAlways = !m_SnapAlways;
+	if (ui.Button("Grid", { .Primary = m_ShowGrid, .Height = 26.0f })) m_ShowGrid = !m_ShowGrid;
+	if (ui.Button("Focus (F)", { .Height = 26.0f })) FocusSelected();
+	char speed[48];
+	std::snprintf(speed, sizeof(speed), "Fly %.1f m/s", m_EditorCamera.FlySpeed);
+	ui.Text(speed, 12.0f, t.TextDim);
+	ui.EndBox();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Content browser: right-click menu and file actions
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	std::filesystem::path DiskPathOf(const std::string& path)
+	{
+		if (auto resolved = FileSystem::VirtualFileSystem::Instance().ResolveDiskPath(FileSystem::Path(path)))
+		{
+			const std::string disk = resolved->String();
+			return std::filesystem::path(std::u8string(disk.begin(), disk.end()));
+		}
+		return {};
+	}
+
+	std::string Utf8(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+		return std::string(text.begin(), text.end());
+	}
+}
+
+void EditorLayer::DrawAssetMenu(UI::Context& ui)
+{
+	if (!ui.BeginPopup("##asset_menu"))
+	{
+		return;
+	}
+	const std::string path = m_ContextAsset;
+	const std::string type = TypeOf(path).Name;
+	const char* open = type == "Scene" ? "Open" : type == "Texture" ? "Apply to selection" : "Place in scene";
+	if (ui.MenuItem(open, "Double-click")) ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+	ui.MenuSeparator();
+	if (ui.MenuItem("Rename"))
+	{
+		m_RenamingAsset = path;
+		m_AssetRenameBuffer = Stem(path);
+		m_AssetRenameFocusPending = true;
+	}
+	if (ui.MenuItem("Duplicate")) DuplicateAsset(path);
+	const bool confirming = m_PendingAssetDelete == path;
+	if (ui.MenuItem(confirming ? "Click again to delete###delete" : "Delete (to the recycle bin)###delete"))
+	{
+		if (confirming) DeleteAsset(path);
+		else
+		{
+			m_PendingAssetDelete = path;
+			ui.OpenPopup("##asset_menu");   // keep the menu open for the confirmation
+		}
+	}
+	ui.MenuSeparator();
+	if (ui.MenuItem("Show in file browser"))
+	{
+		const std::filesystem::path disk = DiskPathOf(path);
+		if (disk.empty() || !Platform::ShowInFileBrowser(Utf8(disk))) m_SceneStatus = "Cannot show " + path;
+	}
+	if (ui.MenuItem("Copy path") && ui.SetClipboardText) ui.SetClipboardText(path);
+	ui.EndPopup();
+}
+
+bool EditorLayer::RenameAsset(const std::string& path, const std::string& newStem)
+{
+	const std::filesystem::path from = DiskPathOf(path);
+	if (from.empty() || newStem.find_first_of("\\/:*?\"<>|") != std::string::npos)
+	{
+		m_SceneStatus = "Cannot rename " + path;
+		return false;
+	}
+	const std::filesystem::path to = from.parent_path() / std::filesystem::path(std::u8string(newStem.begin(), newStem.end())).concat(from.extension().u8string());
+	std::error_code ec;
+	if (std::filesystem::exists(to, ec))
+	{
+		m_SceneStatus = "A file named " + Utf8(to.filename()) + " already exists";
+		return false;
+	}
+	std::filesystem::rename(from, to, ec);
+	if (ec)
+	{
+		m_SceneStatus = "Rename failed: " + ec.message();
+		return false;
+	}
+
+	const std::string newPath = AssetDirectory(path) + (AssetDirectory(path).ends_with("://") ? "" : "/") + Utf8(to.filename());
+	m_Prefabs.Forget(path);
+	if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+	if (m_Settings.ScenePath == path) m_Settings.ScenePath = newPath;
+	m_BrowserSelected = newPath;
+	m_BrowserValid = false;
+	m_SceneStatus = "Renamed to " + Utf8(to.filename()) + (TypeOf(path).Name == std::string("Scene") ? "" : " (scenes using the old name keep it)");
+	return true;
+}
+
+bool EditorLayer::DuplicateAsset(const std::string& path)
+{
+	const std::filesystem::path from = DiskPathOf(path);
+	if (from.empty()) return false;
+	std::filesystem::path to;
+	for (int i = 1; i < 100; ++i)
+	{
+		const std::string suffix = i == 1 ? " Copy" : " Copy " + std::to_string(i);
+		to = from.parent_path() / std::filesystem::path(from.stem().u8string() + std::u8string(suffix.begin(), suffix.end()) + from.extension().u8string());
+		std::error_code ec;
+		if (!std::filesystem::exists(to, ec)) break;
+	}
+	std::error_code ec;
+	std::filesystem::copy_file(from, to, ec);
+	if (ec)
+	{
+		m_SceneStatus = "Duplicate failed: " + ec.message();
+		return false;
+	}
+	m_BrowserValid = false;
+	m_SceneStatus = "Created " + Utf8(to.filename());
+	return true;
+}
+
+bool EditorLayer::DeleteAsset(const std::string& path)
+{
+	m_PendingAssetDelete.clear();
+	if (path == m_Settings.ScenePath)
+	{
+		m_SceneStatus = "The open scene cannot be deleted";
+		return false;
+	}
+	const std::filesystem::path disk = DiskPathOf(path);
+	if (disk.empty() || !Platform::MoveToTrash(Utf8(disk)))
+	{
+		m_SceneStatus = "Cannot move " + path + " to the recycle bin";
+		return false;
+	}
+	m_Prefabs.Forget(path);
+	if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+	if (m_BrowserSelected == path) m_BrowserSelected.clear();
+	m_BrowserValid = false;
+	m_SceneStatus = "Moved " + FileName(path) + " to the recycle bin";
+	return true;
 }

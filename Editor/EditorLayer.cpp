@@ -136,6 +136,9 @@ void EditorLayer::OnUpdate(Timestep dt)
 	if (!typing && ctrl && Input::IsKeyDown(Key::Z)) shift ? Redo() : Undo();
 	if (!typing && ctrl && Input::IsKeyDown(Key::Y)) Redo();
 	if (!typing && ctrl && Input::IsKeyDown(Key::D)) DuplicateSelected();
+	if (!typing && ctrl && Input::IsKeyDown(Key::C)) CopySelected();
+	if (!typing && ctrl && Input::IsKeyDown(Key::V)) PasteEntities();
+	if (!typing && !ctrl && Input::IsKeyDown(Key::F) && !IsPlaying()) FocusSelected();
 	if (!typing && Input::IsKeyDown(Key::Delete)) DeleteSelected();
 
 	if (IsPlaying() && !m_Paused)
@@ -149,7 +152,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 		m_Scene.FlushDestroyed();   // deletions from the editor
 		if (!IsPlaying())
 		{
-			m_EditorCamera.Update(app.IsUIUsingMouse());
+			m_EditorCamera.Update(app.IsUIUsingMouse(), dt, typing);
 			CaptureHistoryWhenIdle(dt);
 		}
 	}
@@ -158,7 +161,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 	bool gizmoUsed = false;
 	if (!IsPlaying() && (m_Docked || !m_RenderInViewport))
 	{
-		if (!typing)
+		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
+		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
 		{
 			if (Input::IsKeyDown(Key::W)) m_Gizmo.Mode = GizmoMode::Translate;
 			if (Input::IsKeyDown(Key::E)) m_Gizmo.Mode = GizmoMode::Rotate;
@@ -166,8 +170,9 @@ void EditorLayer::OnUpdate(Timestep dt)
 		}
 
 		// Ctrl while dragging: snap (0.5 m, 15 degrees).
-		m_Gizmo.SnapTranslate = ctrl ? 0.5f : 0.0f;
-		m_Gizmo.SnapRotate = ctrl ? glm::radians(15.0f) : 0.0f;
+		const bool snap = ctrl != m_SnapAlways;   // Ctrl inverts the toolbar's snap setting
+		m_Gizmo.SnapTranslate = snap ? 0.5f : 0.0f;
+		m_Gizmo.SnapRotate = snap ? glm::radians(15.0f) : 0.0f;
 
 		// A drag keeps going over UI windows; a new one only starts in the 3D view.
 		const bool held = Input::IsMouseButtonPressed(MouseButton::Left) && (m_Gizmo.IsDragging() || !app.IsUIUsingMouse());
@@ -179,7 +184,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 
 	// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
-	if (!gizmoUsed && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+	const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);   // Alt + left: orbit
+	if (!gizmoUsed && !alt && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
 		PickUnderCursor();
 	}
@@ -582,8 +588,11 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	if (!IsPlaying())
 	{
 		// Grid around the point the editor camera looks at, just above y = 0 (no z-fighting with the ground).
-		const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
-		m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+		if (m_ShowGrid)
+		{
+			const glm::vec3 center(m_EditorCamera.Target.x, 0.01f, m_EditorCamera.Target.z);
+			m_Renderer->DrawGrid(center, 20.0f, 1.0f, { 0.85f, 0.88f, 0.95f, 0.35f });
+		}
 
 		// Invisible objects (cameras, lights) get a dimmed symbol so they can be seen and clicked.
 		const glm::vec4 dim(0.95f, 0.95f, 0.75f, 0.55f);

@@ -1,0 +1,354 @@
+// Editor hierarchy (Unity / Unreal style): foldable tree, search, drag to re-parent, right-click
+// menus, double-click to rename, and the entity commands they use (create, focus, copy / paste).
+
+#include "EditorLayer.h"
+
+#include <algorithm>
+#include <cctype>
+
+#include <Engine/TNgine.h>
+
+using namespace TNgine;
+
+namespace
+{
+	// Triangles when the font has them, ASCII otherwise.
+	const char* FoldArrow(UI::Context& ui, bool open)
+	{
+		const UI::Font* font = ui.GetFont();
+		const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
+		if (triangles) return open ? "\xE2\x96\xBE" : "\xE2\x96\xB8";   // ▾ ▸
+		return open ? "v" : ">";
+	}
+
+	std::string Lower(std::string text)
+	{
+		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+		return text;
+	}
+
+	// Is `entity` `ancestor` or one of its descendants? (no parenting loops)
+	bool IsSelfOrDescendant(Entity entity, Entity ancestor)
+	{
+		for (Entity e = entity; e; e = e.GetParent())
+		{
+			if (e == ancestor) return true;
+		}
+		return false;
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Tree
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawHierarchy(UI::Context& ui)
+{
+	ui.InputText("###hierarchy_search", m_HierarchySearch, { .Placeholder = "Search entities" });
+
+	const std::string search = Lower(m_HierarchySearch);
+	if (!search.empty())
+	{
+		// Flat list of matches, any depth.
+		bool any = false;
+		for (auto [handle, tag] : m_Scene.View<TagComponent>().each())
+		{
+			if (Lower(tag.Name).find(search) == std::string::npos) continue;
+			DrawEntityTree(ui, m_Scene.Wrap(handle), 0, false);
+			any = true;
+		}
+		if (!any) ui.LabelDim("No entity matches");
+	}
+	else
+	{
+		// Many root entities with the same name (spawned at runtime: bullets, crates...) are
+		// summarised instead of listed one by one.
+		const std::vector<Entity> roots = m_Scene.GetRootEntities();
+		std::map<std::string, int> nameCounts;
+		for (Entity root : roots) ++nameCounts[root.GetName()];
+		std::map<std::string, int> summarised;
+		for (Entity root : roots)
+		{
+			const std::string& name = root.GetName();
+			if (nameCounts[name] > 6 && root != m_Selected) { ++summarised[name]; continue; }
+			DrawEntityTree(ui, root, 0, true);
+		}
+		for (const auto& [name, count] : summarised)
+		{
+			ui.LabelDim(std::to_string(count) + " x " + name);
+		}
+	}
+
+	// Menus (opened by the rows, or by a right click on the empty part of the panel).
+	if (m_OpenEntityMenu)
+	{
+		ui.OpenPopup("##entity_menu");
+		m_OpenEntityMenu = false;
+	}
+	DrawHierarchyMenus(ui);
+}
+
+void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool recursive)
+{
+	const UI::Theme& t = ui.GetTheme();
+	const uint64 uuid = entity.GetUUID();
+	const bool hasChildren = recursive && !entity.GetChildren().empty();
+	const bool collapsed = m_CollapsedEntities.count(uuid) != 0;
+
+	ui.PushID(static_cast<int32>(entt::to_integral(entity.GetHandle())));
+
+	// The row is a drop target: an entity dropped on it becomes its child.
+	const UI::DragPayload* drag = ui.GetDragPayload();
+	const bool dropHover = ui.IsDropHovered("##row", "entity") && drag && drag->Data != std::to_string(uuid);
+	UI::BoxStyle row;
+	row.Dir = UI::Direction::Row;
+	row.Width = UI::Size::Grow();
+	row.Gap = 2.0f;
+	row.CrossAlign = UI::Align::Center;
+	row.Radius = t.WidgetRadius;
+	row.Background = dropHover ? t.Accent.WithAlpha(0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	ui.BeginBox("##row", row);
+
+	if (depth > 0) ui.Spacer(UI::Size::Fixed(14.0f * depth), UI::Size::Fixed(1.0f));
+	if (hasChildren)
+	{
+		if (ui.Button(std::string(FoldArrow(ui, !collapsed)) + "###fold", { .Width = UI::Size::Fixed(22.0f), .Height = 24.0f }))
+		{
+			if (collapsed) m_CollapsedEntities.erase(uuid);
+			else m_CollapsedEntities.insert(uuid);
+		}
+	}
+	else
+	{
+		ui.Spacer(UI::Size::Fixed(22.0f), UI::Size::Fixed(1.0f));
+	}
+
+	if (m_RenamingEntity == uuid)
+	{
+		// Inline rename: Enter or a click elsewhere applies it, Escape cancels.
+		if (m_RenameFocusPending)
+		{
+			ui.SetKeyboardFocus("###rename");
+			m_RenameFocusPending = false;
+		}
+		ui.InputText("###rename", m_RenameBuffer, { .MaxLength = 64 });
+		const bool submitted = ui.IsLastItemSubmitted();
+		const bool escape = Input::IsKeyDown(Key::Escape);
+		if (submitted || (!ui.WantsKeyboard() && !escape))
+		{
+			if (!m_RenameBuffer.empty()) entity.GetComponent<TagComponent>().Name = m_RenameBuffer;
+			m_RenamingEntity = 0;
+		}
+		else if (escape)
+		{
+			m_RenamingEntity = 0;
+		}
+	}
+	else
+	{
+		std::string label = entity.GetName();
+		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
+		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = entity == m_Selected, .Height = 24.0f, .AlignLeft = true }))
+		{
+			m_Selected = entity;
+		}
+		if (ui.IsLastItemDoubleClicked())
+		{
+			BeginRename(entity);
+		}
+		if (ui.IsLastItemRightClicked())
+		{
+			m_Selected = entity;
+			m_OpenEntityMenu = true;
+		}
+		// Drag onto another row (re-parent), the panel's empty part (un-parent) or the content
+		// browser (save as a prefab).
+		ui.BeginDragSource("entity", std::to_string(uuid), entity.GetName());
+	}
+	ui.EndBox();
+
+	UI::DragPayload dropped;
+	if (ui.AcceptDrop("##row", "entity", &dropped))
+	{
+		Entity child = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10));
+		if (child && !IsSelfOrDescendant(entity, child))
+		{
+			m_Scene.SetParent(child, entity);   // keeps its place in the world
+			m_CollapsedEntities.erase(uuid);      // show where it went
+			m_Selected = child;
+		}
+		else if (child)
+		{
+			m_SceneStatus = "An entity cannot go under itself or its children";
+		}
+	}
+	ui.PopID();
+
+	if (hasChildren && !collapsed)
+	{
+		// Copy: dropping may change the list while we walk it.
+		const std::vector<entt::entity> children = entity.GetChildren();
+		for (entt::entity child : children)
+		{
+			DrawEntityTree(ui, m_Scene.Wrap(child), depth + 1, true);
+		}
+	}
+}
+
+void EditorLayer::HandleHierarchyBackground(UI::Context& ui, std::string_view boxId)
+{
+	// Dropped on the empty part of the panel: back to the scene root.
+	UI::DragPayload dropped;
+	if (ui.AcceptDrop(boxId, "entity", &dropped))
+	{
+		if (Entity child = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10)))
+		{
+			m_Scene.SetParent(child, {});
+			m_Selected = child;
+		}
+	}
+
+	// Right click on the empty part: the create menu.
+	UI::Rect rect;
+	if (Input::IsMouseButtonDown(MouseButton::Right) && !m_OpenEntityMenu && ui.GetBoxRect(boxId, rect) && rect.Contains(ui.GetMousePosition())
+		&& !ui.IsPopupOpen("##entity_menu"))
+	{
+		ui.OpenPopup("##create_menu");
+	}
+}
+
+void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
+{
+	if (ui.BeginPopup("##entity_menu"))
+	{
+		const bool selected = static_cast<bool>(m_Selected);
+		if (ui.MenuItem("Rename", "Double-click", selected)) BeginRename(m_Selected);
+		if (ui.MenuItem("Duplicate", "Ctrl+D", selected)) DuplicateSelected();
+		if (ui.MenuItem("Copy", "Ctrl+C", selected)) CopySelected();
+		if (ui.MenuItem("Paste", "Ctrl+V", !m_EntityClipboard.empty())) PasteEntities();
+		if (ui.MenuItem("Delete", "Del", selected)) DeleteSelected();
+		ui.MenuSeparator();
+		if (ui.MenuItem("Focus", "F", selected)) FocusSelected();
+		if (ui.MenuItem("Unparent", {}, selected && m_Selected.GetParent())) m_Scene.SetParent(m_Selected, {});
+		if (ui.MenuItem("Save as prefab", {}, selected)) SavePrefab(m_Selected, "Prefabs://" + m_Selected.GetName() + ".tprefab");
+		ui.MenuSeparator();
+		if (ui.MenuItem("Add child: empty", {}, selected)) CreatePrimitive("Empty", m_Selected);
+		if (ui.MenuItem("Add child: cube", {}, selected)) CreatePrimitive("Cube", m_Selected);
+		if (ui.MenuItem("Add child: point light", {}, selected)) CreatePrimitive("Point Light", m_Selected);
+		ui.EndPopup();
+	}
+
+	if (ui.BeginPopup("##create_menu"))
+	{
+		for (const char* kind : { "Empty", "Cube", "Sphere", "Plane" })
+		{
+			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
+		}
+		ui.MenuSeparator();
+		for (const char* kind : { "Directional Light", "Point Light", "Spot Light", "Camera" })
+		{
+			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
+		}
+		ui.MenuSeparator();
+		if (ui.MenuItem("Paste", "Ctrl+V", !m_EntityClipboard.empty())) PasteEntities();
+		ui.EndPopup();
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Commands
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::BeginRename(Entity entity)
+{
+	if (!entity) return;
+	m_Selected = entity;
+	m_RenamingEntity = entity.GetUUID();
+	m_RenameBuffer = entity.GetName();
+	m_RenameFocusPending = true;
+}
+
+Entity EditorLayer::CreatePrimitive(const std::string& kind, Entity parent)
+{
+	// New objects appear where the camera looks (local to the parent when there is one).
+	const glm::vec3 position = parent ? glm::vec3(0.0f) : (IsPlaying() ? glm::vec3(0.0f, 1.0f, 0.0f) : m_EditorCamera.Target);
+	Entity e = m_Scene.CreateEntity(kind, parent);
+	e.GetTransform().Position = position;
+
+	if (kind == "Cube" || kind == "Sphere" || kind == "Plane")
+	{
+		std::string mesh = kind;
+		std::transform(mesh.begin(), mesh.end(), mesh.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+		e.AddComponent<MeshRendererComponent>().MeshAsset = m_Assets->GetMeshes().Get(mesh);
+	}
+	else if (kind == "Directional Light")
+	{
+		e.GetTransform().Rotation = { glm::radians(-50.0f), glm::radians(30.0f), 0.0f };
+		e.AddComponent<DirectionalLightComponent>();
+	}
+	else if (kind == "Point Light")
+	{
+		e.GetTransform().Position += glm::vec3(0.0f, parent ? 0.0f : 1.5f, 0.0f);
+		e.AddComponent<PointLightComponent>();
+	}
+	else if (kind == "Spot Light")
+	{
+		e.GetTransform().Position += glm::vec3(0.0f, 3.0f, 0.0f);
+		e.GetTransform().Rotation = { glm::radians(-90.0f), 0.0f, 0.0f };
+		e.AddComponent<SpotLightComponent>();
+	}
+	else if (kind == "Camera")
+	{
+		e.AddComponent<CameraComponent>().Primary = false;   // don't steal the view
+	}
+	if (parent) m_CollapsedEntities.erase(parent.GetUUID());
+	m_Selected = e;
+	return e;
+}
+
+void EditorLayer::FocusSelected()
+{
+	if (!m_Selected) return;
+
+	// The selection's world bounds (its mesh), or a small sphere around its origin.
+	glm::vec3 center = m_Scene.GetWorldPosition(m_Selected);
+	float radius = 1.0f;
+	if (auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+	{
+		const glm::mat4 world = m_Scene.GetWorldMatrix(m_Selected);
+		const glm::vec3 lo = renderer->MeshAsset->GetBoundsMin(), hi = renderer->MeshAsset->GetBoundsMax();
+		const glm::vec3 a = glm::vec3(world * glm::vec4(lo, 1.0f)), b = glm::vec3(world * glm::vec4(hi, 1.0f));
+		center = (a + b) * 0.5f;
+		radius = std::max(glm::length(b - a) * 0.5f, 0.25f);
+	}
+	m_EditorCamera.Focus(center, radius);
+}
+
+void EditorLayer::CopySelected()
+{
+	if (!m_Selected) return;
+	m_EntityClipboard = Prefab::Save(m_Scene, m_Selected, GetSerializerContext()).dump();
+	m_ClipboardPosition = m_Selected.GetTransform().Position;
+	m_ClipboardParent = m_Selected.GetParent() ? m_Selected.GetParent().GetUUID() : 0;
+	m_SceneStatus = "Copied " + m_Selected.GetName();
+}
+
+void EditorLayer::PasteEntities()
+{
+	if (m_EntityClipboard.empty()) return;
+	try
+	{
+		const SceneSerializer::Json data = SceneSerializer::Json::parse(m_EntityClipboard);
+		Entity parent = m_ClipboardParent ? m_Scene.FindEntityByUUID(m_ClipboardParent) : Entity();
+		// Next to the original, so the copy is visible.
+		if (Entity copy = Prefab::Instantiate(m_Scene, data, GetSerializerContext(), m_ClipboardPosition + glm::vec3(1.0f, 0.0f, 0.0f), parent))
+		{
+			m_ClipboardPosition = copy.GetTransform().Position;   // pasting again goes further
+			m_Selected = copy;
+		}
+	}
+	catch (const std::exception&)
+	{
+		m_EntityClipboard.clear();
+	}
+}

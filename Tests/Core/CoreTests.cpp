@@ -3,6 +3,9 @@
 
 #include <doctest/doctest.h>
 
+#include <Core/Logging/LogHistory.h>
+#include <Core/Utils/Utils.hpp>
+
 #include <Core/Containers/DynArray.hpp>
 #include <Core/Containers/HashMap.hpp>
 #include <Core/UUID/UUID.h>
@@ -131,4 +134,39 @@ TEST_SUITE("Core")
 			CHECK(*value == i);
 		}
 	}
+}
+
+TEST_CASE("LogHistory: engine messages are kept for in-app consoles")
+{
+	using namespace TNgine::Core;
+	LogHistory& history = LogHistory::Instance();
+	history.Clear();
+	const uint64_t before = history.GetTotal();
+
+	CLOG_INFO("[Test] hello {}", 42);
+	CLOG_WARN("[Test] careful");
+	CLOG_ERROR("[Test] broken");
+
+	std::vector<LogEntry> lines;
+	history.Snapshot(lines);
+	REQUIRE(lines.size() >= 3);
+	CHECK(lines[lines.size() - 3].Message == "[Test] hello 42");
+	CHECK(lines[lines.size() - 3].Level == LogLevel::Info);
+	CHECK(lines.back().Level == LogLevel::Error);
+	CHECK(lines.back().Time.size() == 8);   // HH:MM:SS
+	CHECK(history.GetCount(LogLevel::Warning) == 1);
+	CHECK(history.GetCount(LogLevel::Error) == 1);
+	CHECK(history.GetTotal() == before + 3);
+
+	// Bounded: old messages go away.
+	const size_t capacity = history.Capacity;
+	history.Capacity = 5;
+	for (int i = 0; i < 20; ++i) history.Add(LogLevel::Info, "00:00:00", "line " + std::to_string(i));
+	history.Snapshot(lines);
+	CHECK(lines.size() == 5);
+	CHECK(lines.back().Message == "line 19");
+	history.Capacity = capacity;
+	history.Clear();
+	history.Snapshot(lines);
+	CHECK(lines.empty());
 }

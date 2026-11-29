@@ -1,11 +1,13 @@
 #include "PlatformUtils.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <vector>
 
 #if defined(TNGINE_OS_WINDOWS)
 	#include <Windows.h>
+	#include <shellapi.h>
 #elif defined(TNGINE_OS_MAC)
 	#include <mach-o/dyld.h>
 	#include <climits>
@@ -169,5 +171,53 @@ int TNgine::Platform::RunProcess(const std::string& commandLine, std::string& ou
 		return -1;
 	}
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
+bool TNgine::Platform::ShowInFileBrowser(const std::string& path)
+{
+#if defined(TNGINE_OS_WINDOWS)
+	// explorer /select,"C:\dir\file" (backslashes only).
+	std::string native = path;
+	for (char& c : native) if (c == '/') c = '\\';
+	const std::string arguments = "/select,\"" + native + "\"";
+	const int size = MultiByteToWideChar(CP_UTF8, 0, arguments.c_str(), -1, nullptr, 0);
+	std::wstring wide(static_cast<size_t>(std::max(size, 1)), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, arguments.c_str(), -1, wide.data(), size);
+	return reinterpret_cast<intptr_t>(ShellExecuteW(nullptr, L"open", L"explorer.exe", wide.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+#elif defined(TNGINE_OS_MAC)
+	const std::string command = "open -R \"" + path + "\" &";
+	return std::system(command.c_str()) == 0;
+#else
+	std::string directory = path;
+	const size_t slash = directory.find_last_of('/');
+	if (slash != std::string::npos) directory.resize(slash);
+	const std::string command = "xdg-open \"" + directory + "\" &";
+	return std::system(command.c_str()) == 0;
+#endif
+}
+
+bool TNgine::Platform::MoveToTrash(const std::string& path)
+{
+#if defined(TNGINE_OS_WINDOWS)
+	std::string native = path;
+	for (char& c : native) if (c == '/') c = '\\';
+	const int size = MultiByteToWideChar(CP_UTF8, 0, native.c_str(), -1, nullptr, 0);
+	if (size <= 0) return false;
+	// SHFileOperation wants a double-NUL-terminated list.
+	std::wstring list(static_cast<size_t>(size) + 1, L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, native.c_str(), -1, list.data(), size);
+
+	SHFILEOPSTRUCTW operation{};
+	operation.wFunc = FO_DELETE;
+	operation.pFrom = list.c_str();
+	operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+	return SHFileOperationW(&operation) == 0 && !operation.fAnyOperationsAborted;
+#elif defined(TNGINE_OS_MAC)
+	const std::string command = "osascript -e 'tell application \"Finder\" to delete POSIX file \"" + path + "\"' >/dev/null 2>&1";
+	return std::system(command.c_str()) == 0;
+#else
+	const std::string command = "gio trash \"" + path + "\" >/dev/null 2>&1";
+	return std::system(command.c_str()) == 0;
 #endif
 }

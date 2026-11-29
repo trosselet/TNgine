@@ -180,6 +180,14 @@ Interaction Context::Interact(WidgetID id, int32 node)
 
 	m_LastItemHovered = result.Hovered;
 	m_LastItemId = id;
+	m_LastItemRightClicked = m_HotId == id && m_Input.MouseDown[1] && !m_PrevMouseDown[1];
+	m_LastItemDoubleClicked = false;
+	if (result.Clicked)
+	{
+		m_LastItemDoubleClicked = m_ItemClickId == id && m_Time - m_ItemClickTime < 0.35f;
+		m_ItemClickId = m_LastItemDoubleClicked ? 0 : id;   // a third click starts over
+		m_ItemClickTime = m_Time;
+	}
 	return result;
 }
 
@@ -211,6 +219,16 @@ void Context::BeginFrame(const FrameInput& input)
 		m_FocusId = 0;
 		m_Input.Keys.clear();
 		m_Input.Characters.clear();
+	}
+
+	if (m_OpenPopup != 0 && m_Frame > m_PopupOpenedFrame + 1)
+	{
+		const bool pressed = (m_Input.MouseDown[0] && !m_PrevMouseDown[0]) || (m_Input.MouseDown[1] && !m_PrevMouseDown[1]);
+		const bool escape = std::any_of(m_Input.Keys.begin(), m_Input.Keys.end(), [](const KeyEvent& k) { return k.Key == KeyCode::Escape; });
+		if ((pressed && m_HoveredRootId != m_OpenPopup) || escape)
+		{
+			m_OpenPopup = 0;
+		}
 	}
 
 	// Press: the hovered widget becomes active; clicking a window brings it to the front.
@@ -794,6 +812,100 @@ bool Context::AcceptDrop(std::string_view boxId, std::string_view type, DragPayl
 	if (out) *out = m_Drag.Payload;
 	m_Drag = {};   // one target takes it
 	return true;
+}
+
+void Context::OpenPopup(std::string_view id)
+{
+	m_OpenPopup = MakeID(id);
+	m_PopupPosition = m_Input.MousePosition;
+	m_PopupOpenedFrame = m_Frame;
+}
+
+bool Context::BeginPopup(std::string_view id)
+{
+	const WidgetID wid = MakeID(id);
+	if (m_OpenPopup == 0 || m_OpenPopup != wid)
+	{
+		return false;
+	}
+
+	// Kept inside the display (with last frame's size).
+	Vec2 position = m_PopupPosition;
+	if (auto it = m_States.find(wid); it != m_States.end() && it->second.Bounds.W > 0.0f)
+	{
+		position.X = std::min(position.X, m_Input.DisplaySize.X - it->second.Bounds.W - 4.0f);
+		position.Y = std::min(position.Y, m_Input.DisplaySize.Y - it->second.Bounds.H - 4.0f);
+	}
+
+	BoxStyle menu;
+	menu.Dir = Direction::Column;
+	menu.Width = Size::Fit();
+	menu.Pad = Padding::All(5.0f);
+	menu.Gap = 1.0f;
+	menu.Background = m_Theme.WindowBg.WithAlpha(1.0f);
+	menu.BorderColor = m_Theme.WindowBorder;
+	menu.BorderWidth = m_Theme.BorderWidth;
+	menu.Radius = m_Theme.WidgetRadius;
+	menu.DropShadow = m_Theme.WindowShadow;
+	menu.Offset = { std::max(0.0f, position.X), std::max(0.0f, position.Y) };
+
+	m_Stack.push_back(m_ScreenRoot);
+	OpenRoot(wid, menu, std::numeric_limits<int32>::max() - 1);
+	m_IdStack.push_back(wid);
+	return true;
+}
+
+void Context::EndPopup()
+{
+	PopID();
+	CloseNode();
+	if (!m_Stack.empty())
+	{
+		m_Stack.pop_back();
+	}
+}
+
+bool Context::MenuItem(std::string_view label, std::string_view shortcut, bool enabled)
+{
+	const WidgetID id = MakeID(label);
+	WidgetState& state = State(id);
+
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Width = Size::Grow();
+	row.Height = Size::Fixed(28.0f);
+	row.Pad = Padding::XY(10.0f, 0.0f);
+	row.Gap = 24.0f;
+	row.CrossAlign = Align::Center;
+	row.Radius = m_Theme.WidgetRadius - 2.0f;
+
+	const int32 node = OpenNode(id, row);
+	const Interaction in = Interact(id, node);
+	state.HoverT = Animate(state.HoverT, (in.Hovered && enabled) ? 1.0f : 0.0f);
+	m_Nodes[static_cast<size_t>(node)].Style.Background = m_Theme.Accent.WithAlpha(0.85f * state.HoverT);
+	AddText(DisplayText(label), m_Theme.FontSize, enabled ? Color::Lerp(m_Theme.Text, m_Theme.AccentText, state.HoverT) : m_Theme.TextDim);
+	if (!shortcut.empty())
+	{
+		Spacer(Size::Grow(), Size::Fixed(1.0f));
+		AddText(shortcut, m_Theme.FontSize - 1.0f, m_Theme.TextDim);
+	}
+	CloseNode();
+
+	if (in.Clicked && enabled)
+	{
+		m_OpenPopup = 0;   // chosen: the menu closes
+		return true;
+	}
+	return false;
+}
+
+void Context::MenuSeparator()
+{
+	BoxStyle line;
+	line.Width = Size::Grow();
+	line.Height = Size::Fixed(1.0f);
+	line.Background = m_Theme.Separator;
+	AddLeaf(0, line);
 }
 
 bool Context::GetWindowRect(std::string_view title, Rect& out) const

@@ -210,6 +210,23 @@ namespace TNgine::UI
 		void PopID();
 
 		bool IsLastItemHovered() const { return m_LastItemHovered; }
+		// Right button went down over the last widget this frame (context menus).
+		bool IsLastItemRightClicked() const { return m_LastItemRightClicked; }
+		// Left button released over the last widget twice within 0.35 s (open, rename...).
+		bool IsLastItemDoubleClicked() const { return m_LastItemDoubleClicked; }
+
+		// ---- Popups and context menus ----
+		//   if (ui.IsLastItemRightClicked()) ui.OpenPopup("entity menu");
+		//   if (ui.BeginPopup("entity menu")) { if (ui.MenuItem("Delete", "Del")) ...; ui.EndPopup(); }
+		// The popup opens at the mouse, above everything, and closes on a click outside it,
+		// on Escape or when a menu item is chosen. One popup is open at a time.
+		void OpenPopup(std::string_view id);
+		bool IsPopupOpen(std::string_view id) const { return m_OpenPopup != 0 && m_OpenPopup == MakeID(id); }
+		bool BeginPopup(std::string_view id);
+		void EndPopup();
+		bool MenuItem(std::string_view label, std::string_view shortcut = {}, bool enabled = true);
+		void MenuSeparator();
+		void CloseCurrentPopup() { m_OpenPopup = 0; }
 		bool IsLastItemSubmitted() const { return m_LastItemSubmitted; }
 
 		// Gives keyboard focus to a text field by label (e.g. when a menu opens).
@@ -330,6 +347,13 @@ namespace TNgine::UI
 		};
 		DragState m_Drag;
 		WidgetID m_LastItemId = 0;      // last widget that called Interact()
+		bool m_LastItemRightClicked = false;
+		bool m_LastItemDoubleClicked = false;
+		WidgetID m_ItemClickId = 0;     // double-click detection (widgets)
+		float32 m_ItemClickTime = -10.0f;
+		WidgetID m_OpenPopup = 0;
+		Vec2 m_PopupPosition;
+		uint64 m_PopupOpenedFrame = 0;
 		Vec2 m_PressPosition;           // where the left button went down
 		std::vector<int32> m_Stack;
 		std::vector<WidgetID> m_IdStack;

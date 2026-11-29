@@ -258,4 +258,74 @@ TEST_SUITE("UI windows")
 		input.MouseDown[0] = false;
 		frame();
 	}
+
+	TEST_CASE("Context menus, right and double clicks")
+	{
+		UI::Context ui;
+		UI::FrameInput input;
+		input.DisplaySize = { 800.0f, 600.0f };
+		bool rightClicked = false, doubleClicked = false;
+		std::string chosen;
+
+		auto frame = [&]()
+		{
+			ui.BeginFrame(input);
+			UI::BoxStyle item;
+			item.Width = UI::Size::Fixed(200.0f);
+			item.Height = UI::Size::Fixed(40.0f);
+			ui.BeginButtonBox("item", item);
+			ui.EndBox();
+			rightClicked = ui.IsLastItemRightClicked();
+			doubleClicked = ui.IsLastItemDoubleClicked();
+			if (rightClicked) ui.OpenPopup("menu");
+			if (ui.BeginPopup("menu"))
+			{
+				if (ui.MenuItem("Rename")) chosen = "Rename";
+				if (ui.MenuItem("Delete", "Del")) chosen = "Delete";
+				if (ui.MenuItem("Disabled", {}, false)) chosen = "Disabled";
+				ui.EndPopup();
+			}
+			ui.EndFrame();
+		};
+		auto press = [&](int button, bool down) { input.MouseDown[button] = down; frame(); };
+		frame();
+		frame();
+
+		// Double click (two clicks within 0.35 s).
+		input.MousePosition = { 50.0f, 20.0f };
+		frame();
+		press(0, true); press(0, false);
+		CHECK_FALSE(doubleClicked);
+		press(0, true); press(0, false);
+		CHECK(doubleClicked);
+
+		// Right click opens the menu at the mouse.
+		press(1, true);
+		CHECK(rightClicked);
+		press(1, false);
+		frame();
+		CHECK(ui.IsPopupOpen("menu"));
+
+		// Menu rows are 28 high from the popup's top (5 padding): click the second one.
+		UI::Rect menu;
+		REQUIRE(ui.GetBoxRect("menu", menu));
+		CHECK(Near(menu.X, 50.0f));   // at the mouse
+		input.MousePosition = { menu.X + 20.0f, menu.Y + 5.0f + 28.0f + 1.0f + 14.0f };
+		frame();
+		press(0, true); press(0, false);
+		CHECK(chosen == "Delete");
+		CHECK_FALSE(ui.IsPopupOpen("menu"));   // an item closes it
+
+		// Reopen; a click outside closes it without choosing.
+		chosen.clear();
+		input.MousePosition = { 50.0f, 20.0f };
+		frame();
+		press(1, true); press(1, false); frame();
+		REQUIRE(ui.IsPopupOpen("menu"));
+		input.MousePosition = { 700.0f, 500.0f };
+		frame();
+		press(0, true); press(0, false);
+		CHECK_FALSE(ui.IsPopupOpen("menu"));
+		CHECK(chosen.empty());
+	}
 }

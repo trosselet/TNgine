@@ -70,31 +70,6 @@ void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 	ui.EndBox();
 }
 
-void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth)
-{
-	ui.PushID(static_cast<int32>(entt::to_integral(entity.GetHandle())));
-	ui.BeginRow(0.0f);
-	if (depth > 0)
-	{
-		ui.Spacer(UI::Size::Fixed(14.0f * depth), UI::Size::Fixed(1.0f));
-	}
-
-	std::string label = entity.GetName();
-	if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
-	if (ui.Button(label + "##entity", { .Width = UI::Size::Grow(), .Primary = entity == m_Selected, .Height = 24.0f, .AlignLeft = true }))
-	{
-		m_Selected = entity;
-	}
-	// Drag it into the content browser to make a prefab of it.
-	ui.BeginDragSource("entity", std::to_string(entity.GetUUID()), entity.GetName());
-	ui.EndRow();
-	ui.PopID();
-
-	for (entt::entity child : entity.GetChildren())
-	{
-		DrawEntityTree(ui, m_Scene.Wrap(child), depth + 1);
-	}
-}
 
 void EditorLayer::DrawSceneWindow(UI::Context& ui)
 {
@@ -138,22 +113,7 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 	}
 
 	if (!docked) ui.LabelDim("Hierarchy");   // docked: the panel title says it
-	// Many root entities with the same name (spawned at runtime: bullets, crates...) are
-	// summarised instead of listed one by one.
-	const std::vector<Entity> roots = m_Scene.GetRootEntities();
-	std::map<std::string, int> nameCounts;
-	for (Entity root : roots) ++nameCounts[root.GetName()];
-	std::map<std::string, int> summarised;
-	for (Entity root : roots)
-	{
-		const std::string& name = root.GetName();
-		if (nameCounts[name] > kSummariseAbove && root != m_Selected) { ++summarised[name]; continue; }
-		DrawEntityTree(ui, root, 0);
-	}
-	for (const auto& [name, count] : summarised)
-	{
-		ui.LabelDim(std::to_string(count) + " x " + name);
-	}
+	DrawHierarchy(ui);
 
 	ui.BeginRow();
 	if (ui.Button("New", { .Width = UI::Size::Grow() })) CreateEntity();
@@ -247,10 +207,18 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 template<typename T>
 bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool removable)
 {
+	// Foldable section (the fold state is per component type, like in Unity).
+	const bool collapsed = m_CollapsedComponents.count(title) != 0;
 	ui.Separator();
 	ui.BeginRow();
-	ui.Label(title);
-	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	const UI::Font* font = ui.GetFont();
+	const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
+	const char* arrow = triangles ? (collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE") : (collapsed ? ">" : "v");
+	if (ui.Button(std::string(arrow) + "  " + title + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true }))
+	{
+		if (collapsed) m_CollapsedComponents.erase(title);
+		else m_CollapsedComponents.insert(title);
+	}
 	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
 	ui.EndRow();
 	if (remove)
@@ -258,7 +226,7 @@ bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool remov
 		m_Selected.RemoveComponent<T>();
 		return false;
 	}
-	return true;
+	return !collapsed;
 }
 
 void EditorLayer::DrawInspectorWindow(UI::Context& ui)

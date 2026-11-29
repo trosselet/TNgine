@@ -3,11 +3,13 @@
 
 #include <deque>
 #include <filesystem>
+#include <unordered_set>
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include <Core/Logging/LogHistory.h>
 #include <Engine/EditorCamera.h>
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
@@ -104,6 +106,11 @@ namespace TNgine
 		Entity ImportModel(const std::string& path, const glm::vec3& position);   // glTF; invalid entity on failure
 		Entity InstantiatePrefab(const std::string& path, const glm::vec3& position, Entity parent = {});
 		bool SavePrefab(Entity root, const std::string& path);                    // "Prefabs://Name.tprefab"
+		// "Empty", "Cube", "Sphere", "Plane", "Directional Light", "Point Light", "Spot Light", "Camera".
+		Entity CreatePrimitive(const std::string& kind, Entity parent = {});
+		void FocusSelected();     // F: the editor camera frames the selection
+		void CopySelected();      // Ctrl+C (with its children)
+		void PasteEntities();     // Ctrl+V
 		PrefabLibrary& GetPrefabs() { return m_Prefabs; }
 
 	private:
@@ -133,7 +140,12 @@ namespace TNgine
 
 		// Engine UI panels
 		void DrawHud(UI::Context& ui, bool docked);
-		void DrawEntityTree(UI::Context& ui, Entity entity, int depth);
+		// Hierarchy (EditorHierarchy.cpp)
+		void DrawHierarchy(UI::Context& ui);
+		void DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool recursive);
+		void DrawHierarchyMenus(UI::Context& ui);
+		void HandleHierarchyBackground(UI::Context& ui, std::string_view boxId);
+		void BeginRename(Entity entity);
 		void DrawSceneWindow(UI::Context& ui);
 		void DrawSceneContents(UI::Context& ui, bool docked);
 		void DrawInspectorContents(UI::Context& ui);
@@ -142,6 +154,13 @@ namespace TNgine
 		void DrawDockedLayout(UI::Context& ui);
 		void DrawToolbar(UI::Context& ui, float width);
 		void DrawContentBrowser(UI::Context& ui, float height);
+		void DrawBottomTabs(UI::Context& ui);
+		void DrawConsole(UI::Context& ui, float height);
+		void DrawViewportOverlay(UI::Context& ui);
+		void DrawAssetMenu(UI::Context& ui);
+		bool RenameAsset(const std::string& path, const std::string& newStem);
+		bool DuplicateAsset(const std::string& path);
+		bool DeleteAsset(const std::string& path);
 		void DrawAssetTile(UI::Context& ui, const std::string& path);
 		void RefreshBrowser();
 		void ActivateAsset(const std::string& path, const glm::vec3& position, Entity target);   // open / place / apply
@@ -226,6 +245,33 @@ namespace TNgine
 		std::string m_BrowserSearch;
 		std::string m_BrowserSelected;
 		float m_LastTileClick = -10.0f;
+
+		// Hierarchy
+		std::string m_HierarchySearch;
+		std::unordered_set<uint64> m_CollapsedEntities;
+		std::unordered_set<std::string> m_CollapsedComponents;
+		uint64 m_RenamingEntity = 0;
+		std::string m_RenameBuffer;
+		bool m_RenameFocusPending = false;
+		bool m_OpenEntityMenu = false;
+		std::string m_EntityClipboard;            // Ctrl+C: entity tree as prefab JSON
+		glm::vec3 m_ClipboardPosition = glm::vec3(0.0f);
+		uint64 m_ClipboardParent = 0;
+
+		// Viewport and bottom panel
+		bool m_SnapAlways = false;                // snap without holding Ctrl
+		bool m_ShowGrid = true;
+		int m_BottomTab = 0;                      // content, console
+		bool m_ConsoleShow[3] = { true, true, true };   // info, warnings, errors
+		std::string m_ConsoleSearch;
+		std::vector<Core::LogEntry> m_ConsoleLines;
+
+		// Content browser actions
+		std::string m_ContextAsset;               // right-clicked tile
+		std::string m_RenamingAsset;
+		std::string m_AssetRenameBuffer;
+		bool m_AssetRenameFocusPending = false;
+		std::string m_PendingAssetDelete;         // second click confirms
 	};
 }
 
