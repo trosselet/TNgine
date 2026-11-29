@@ -40,6 +40,10 @@ namespace TNgine
 			// Disk location of a virtual file (first existing in overlay order).
 			std::optional<Path> ResolveDiskPath(const Path& path) const;
 
+			// Disk location where a virtual file should be written: newest disk mount of its root,
+			// whether or not the file exists yet.
+			std::optional<Path> ResolveWritePath(const Path& path) const;
+
 			// Every disk directory mounted (for file watching).
 			std::vector<Path> GetMountedDiskRoots() const;
 

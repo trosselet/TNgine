@@ -1,0 +1,142 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Sandbox",
+  "entities": [
+    {
+      "id": "16961716258177869309",
+      "name": "Sun",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [-55.0, 35.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "DirectionalLight": {
+          "color": [1.0, 0.97, 0.92],
+          "intensity": 1.0,
+          "ambient": 0.18
+        }
+      }
+    },
+    {
+      "id": "18126312869506753979",
+      "name": "Camera",
+      "components": {
+        "Transform": {
+          "position": [4.7726, 5.0776, 7.78431],
+          "rotation": [-24.06423, 31.51268, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "Camera": {
+          "fovY": 60.0,
+          "near": 0.1,
+          "far": 500.0,
+          "primary": true
+        },
+        "Script": {
+          "class": "OrbitCamera"
+        }
+      }
+    },
+    {
+      "id": "2862049751042384056",
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [24.0, 1.0, 24.0]
+        },
+        "MeshRenderer": {
+          "color": [0.36, 0.42, 0.36, 1.0],
+          "mesh": "plane"
+        }
+      }
+    },
+    {
+      "id": "3845381412832203514",
+      "name": "Spinner",
+      "components": {
+        "Transform": {
+          "position": [0.0, 1.2, 0.0],
+          "rotation": [0.0, 7188942159872.0, 0.0],
+          "scale": [1.4, 1.4, 1.4]
+        },
+        "MeshRenderer": {
+          "color": [0.95, 0.55, 0.25, 1.0],
+          "mesh": "cube"
+        },
+        "Script": {
+          "class": "Rotator"
+        }
+      }
+    },
+    {
+      "id": "14523897938287052023",
+      "name": "Moon",
+      "parent": "3845381412832203514",
+      "components": {
+        "Transform": {
+          "position": [1.1, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.35, 0.35, 0.35]
+        },
+        "MeshRenderer": {
+          "color": [0.55, 0.75, 1.0, 1.0],
+          "mesh": "sphere"
+        }
+      }
+    },
+    {
+      "id": "1874344535924549006",
+      "name": "Bouncer",
+      "components": {
+        "Transform": {
+          "position": [-3.0, 1.46673, -1.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "MeshRenderer": {
+          "color": [0.85, 0.3, 0.45, 1.0],
+          "mesh": "sphere"
+        },
+        "Script": {
+          "class": "Bob"
+        }
+      }
+    },
+    {
+      "id": "13006419928099898039",
+      "name": "Player",
+      "components": {
+        "Transform": {
+          "position": [-10.0, 0.5, 1.5],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "MeshRenderer": {
+          "color": [0.35, 0.85, 0.45, 1.0],
+          "mesh": "cube"
+        },
+        "Script": {
+          "class": "Player"
+        }
+      }
+    },
+    {
+      "id": "8007729604876599015",
+      "name": "Spawner",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "Script": {
+          "class": "Spawner"
+        }
+      }
+    }
+  ]
+}

@@ -10,6 +10,12 @@
 #include <Platform/Input/Input.h>
 #include <Platform/OS/PlatformUtils.h>
 
+#include <fstream>
+
+#if defined(TNGINE_OS_WINDOWS)
+	#include <Windows.h>
+#endif
+
 namespace fs = std::filesystem;
 using namespace TNgine;
 
@@ -39,6 +45,92 @@ namespace
 #endif
 		return key;
 	}
+
+#if defined(TNGINE_OS_WINDOWS)
+	// A debugger locks the PDB of every loaded module, and the linker then fails to rewrite it.
+	// Like Live++ / cr.h: copy the PDB under a new name of the *same length* and patch the path
+	// stored in the DLL copy (CodeView "RSDS" record) before loading it.
+	// Returns the PDB copy, or an empty path if nothing was redirected.
+	fs::path RedirectPdb(const fs::path& dllCopy, uint32 counter)
+	{
+		std::vector<char> image;
+		{
+			std::ifstream file(dllCopy, std::ios::binary | std::ios::ate);
+			if (!file) return {};
+			image.resize(static_cast<size_t>(file.tellg()));
+			file.seekg(0);
+			file.read(image.data(), static_cast<std::streamsize>(image.size()));
+		}
+
+		auto at = [&](size_t offset, size_t size) -> char* { return offset + size <= image.size() ? image.data() + offset : nullptr; };
+
+		const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(at(0, sizeof(IMAGE_DOS_HEADER)));
+		if (!dos || dos->e_magic != IMAGE_DOS_SIGNATURE) return {};
+
+		const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(at(static_cast<size_t>(dos->e_lfanew), sizeof(IMAGE_NT_HEADERS64)));
+		if (!nt || nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return {};
+
+		const IMAGE_DATA_DIRECTORY& debugDir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+		if (debugDir.VirtualAddress == 0 || debugDir.Size == 0) return {};
+
+		const size_t sectionsOffset = static_cast<size_t>(dos->e_lfanew) + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt->FileHeader.SizeOfOptionalHeader;
+		const auto* sections = reinterpret_cast<const IMAGE_SECTION_HEADER*>(at(sectionsOffset, sizeof(IMAGE_SECTION_HEADER) * nt->FileHeader.NumberOfSections));
+		if (!sections) return {};
+
+		auto rvaToOffset = [&](DWORD rva) -> size_t
+		{
+			for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+			{
+				const IMAGE_SECTION_HEADER& s = sections[i];
+				const DWORD size = std::max(s.SizeOfRawData, s.Misc.VirtualSize);
+				if (rva >= s.VirtualAddress && rva < s.VirtualAddress + size) return rva - s.VirtualAddress + s.PointerToRawData;
+			}
+			return 0;
+		};
+
+		const size_t entriesOffset = rvaToOffset(debugDir.VirtualAddress);
+		const size_t entryCount = debugDir.Size / sizeof(IMAGE_DEBUG_DIRECTORY);
+
+		for (size_t i = 0; i < entryCount; ++i)
+		{
+			const auto* entry = reinterpret_cast<const IMAGE_DEBUG_DIRECTORY*>(at(entriesOffset + i * sizeof(IMAGE_DEBUG_DIRECTORY), sizeof(IMAGE_DEBUG_DIRECTORY)));
+			if (!entry || entry->Type != IMAGE_DEBUG_TYPE_CODEVIEW || entry->SizeOfData < 25) continue;
+
+			// "RSDS" | GUID (16) | age (4) | null-terminated PDB path
+			char* record = at(entry->PointerToRawData, entry->SizeOfData);
+			if (!record || std::memcmp(record, "RSDS", 4) != 0) continue;
+
+			char* pathField = record + 24;
+			const size_t maxLength = entry->SizeOfData - 24;
+			const std::string original(pathField, strnlen(pathField, maxLength));
+
+			std::error_code ec;
+			if (original.size() < 4 || !fs::exists(original, ec)) return {};
+
+			// Same length: "...\SandboxScripts.pdb" -> "...\SandboxScripts.007".
+			for (uint32 attempt = 0; attempt < 16; ++attempt)
+			{
+				char suffix[4];
+				std::snprintf(suffix, sizeof(suffix), "%03u", (counter + attempt) % 1000u);
+				std::string redirected = original;
+				redirected.replace(redirected.size() - 3, 3, suffix);
+
+				if (!fs::copy_file(original, redirected, fs::copy_options::overwrite_existing, ec))
+				{
+					continue; // locked by an earlier debugging session: try the next name
+				}
+
+				std::memcpy(pathField, redirected.data(), redirected.size());
+
+				std::ofstream out(dllCopy, std::ios::binary | std::ios::trunc);
+				out.write(image.data(), static_cast<std::streamsize>(image.size()));
+				return out ? fs::path(redirected) : fs::path();
+			}
+			return {};
+		}
+		return {};
+	}
+#endif
 
 	// Keeps the compiler lines worth showing (errors first), capped.
 	std::string ExtractBuildErrors(const std::string& output)
@@ -161,10 +253,15 @@ ScriptEngine::~ScriptEngine()
 	}
 
 	m_Library.Unload();
+
+	std::error_code ec;
 	if (!m_LoadedCopy.empty())
 	{
-		std::error_code ec;
 		fs::remove(m_LoadedCopy, ec);
+	}
+	if (!m_LoadedPdbCopy.empty())
+	{
+		fs::remove(m_LoadedPdbCopy, ec);
 	}
 }
 
@@ -189,6 +286,22 @@ bool ScriptEngine::LoadModule(const ScriptModuleDesc& desc)
 	// Leftovers of a previous run.
 	std::error_code ec;
 	fs::remove_all(fs::path(desc.Directory) / "HotReload", ec);
+
+	// Compiler environment recorded at configure time (MSVC + Ninja / Makefiles):
+	// without it, a rebuild launched from the game cannot find the standard headers.
+	if (!desc.BuildEnvironmentFile.empty())
+	{
+		std::ifstream env(desc.BuildEnvironmentFile);
+		std::string line;
+		while (std::getline(env, line))
+		{
+			const size_t equal = line.find('=');
+			if (equal != std::string::npos && equal > 0)
+			{
+				Platform::SetEnv(line.substr(0, equal).c_str(), line.substr(equal + 1));
+			}
+		}
+	}
 
 	if (m_HotReload && !m_WatcherSubscription)
 	{
@@ -255,6 +368,10 @@ bool ScriptEngine::LoadLibraryCopy()
 		return false; // still being written: retried next frame
 	}
 
+#if defined(TNGINE_OS_WINDOWS)
+	const fs::path pdbCopy = RedirectPdb(copy, m_CopyCounter);
+#endif
+
 	Platform::DynamicLibrary library;
 	std::string error;
 	if (!library.Load(copy.generic_string(), &error))
@@ -294,8 +411,15 @@ bool ScriptEngine::LoadLibraryCopy()
 	{
 		fs::remove(m_LoadedCopy, ec);
 	}
+	if (!m_LoadedPdbCopy.empty())
+	{
+		fs::remove(m_LoadedPdbCopy, ec);   // fails harmlessly while a debugger still holds it
+	}
 	m_Library = std::move(library);
 	m_LoadedCopy = copy.generic_string();
+#if defined(TNGINE_OS_WINDOWS)
+	m_LoadedPdbCopy = pdbCopy.generic_string();
+#endif
 
 	CLOG_INFO("[Script] module {} loaded: {} script class(es)", m_Desc.Name, count);
 	return true;
@@ -454,7 +578,9 @@ void ScriptEngine::Connect(Scene& scene)
 	// Entity destroyed / script removed: OnDestroy, then delete (module code).
 	scene.GetRegistry().on_destroy<ScriptInstanceComponent>().connect<&ScriptEngine::OnInstanceDestroyed>(*this);
 
-	// The scene is going away: stop its scripts while every entity still exists.
+	// The scene is going away or being cleared: stop its scripts while every entity still exists.
+	// (After a Clear() the listener is still registered: replace it rather than adding a second one.)
+	scene.RemoveShutdownListener(this);
 	scene.AddShutdownListener(this, [this, &scene]()
 	{
 		m_CurrentScene = &scene;

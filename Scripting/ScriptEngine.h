@@ -23,6 +23,7 @@ namespace TNgine
 		std::string Directory;         // folder containing the built library
 		std::string SourceDirectory;   // watched for edits (optional)
 		std::string BuildCommand;      // e.g. cmake --build <dir> --target SandboxScripts --config Debug
+		std::string BuildEnvironmentFile; // KEY=VALUE lines applied before building (MSVC + Ninja)
 	};
 
 	struct ScriptError
@@ -106,6 +107,7 @@ namespace TNgine
 		uint32 m_ModuleVersion = 0;
 		uint32 m_CopyCounter = 0;
 		std::string m_LoadedCopy;
+		std::string m_LoadedPdbCopy;
 
 		// Reload pipeline.
 		bool m_ReloadRequested = false;

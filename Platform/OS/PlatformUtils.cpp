@@ -82,6 +82,17 @@ std::string TNgine::Platform::GetEnv(const char* name)
 #endif
 }
 
+void TNgine::Platform::SetEnv(const char* name, const std::string& value)
+{
+#if defined(TNGINE_OS_WINDOWS)
+	_putenv_s(name, value.c_str());
+	// Child processes created with CreateProcess inherit the Win32 environment block.
+	SetEnvironmentVariableA(name, value.c_str());
+#else
+	setenv(name, value.c_str(), 1);
+#endif
+}
+
 int TNgine::Platform::RunProcess(const std::string& commandLine, std::string& output)
 {
 	output.clear();

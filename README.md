@@ -95,7 +95,42 @@ for (auto [handle, transform, mesh] : scene.View<TransformComponent, MeshRendere
   * Per-frame data (camera, light) and per-object data (matrices, colour, texture) go into bindless storage buffers, and each draw pushes only three indices.
   * It renders to the back buffer or to any texture (an editor viewport).
   * Its shaders are `Shaders/Engine/mesh.*`, hot reloadable.
-* **Primitives.** `MeshFactory::CreateCube / CreateSphere / CreatePlane`.
+* **Primitives.** `MeshFactory::CreateCube / CreateSphere / CreatePlane`. A `MeshLibrary` names meshes (`"cube"`) so scene files and scripts refer to them by name.
+
+**Saving and loading scenes.** Scenes are stored as readable JSON (`.tscene`), easy to edit by hand and to diff:
+
+```cpp
+SceneSerializerContext context;
+context.Meshes = &meshLibrary;                                   // resolves "mesh": "cube"
+
+SceneSerializer::SaveToFile(scene, "Content/Assets/Scenes/Level1.tscene", context);
+SceneSerializer::LoadFromFile(scene, path, context, &error);     // replaces the scene content
+```
+
+```json
+{
+  "format": "TNgine.Scene", "version": 1, "name": "Sandbox",
+  "entities": [
+    { "id": "3845381412832203514", "name": "Spinner",
+      "components": {
+        "Transform": { "position": [0.0, 1.2, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.4, 1.4, 1.4] },
+        "MeshRenderer": { "color": [0.95, 0.55, 0.25, 1.0], "mesh": "cube" },
+        "Script": { "class": "Rotator" } } },
+    { "id": "771625...", "name": "Moon", "parent": "3845381412832203514", "components": { "...": {} } }
+  ]
+}
+```
+
+* Entities keep their UUID, and the hierarchy is stored through `parent` ids. Rotations are written in degrees.
+* Built-in components are serialized out of the box. Register your own:
+  ```cpp
+  SceneSerializer::RegisterComponent<Health>("Health",
+      [](const Health& h, SceneSerializer::Json& j) { j["value"] = h.Value; },
+      [](Health& h, const SceneSerializer::Json& j, const SceneSerializerContext&) { h.Value = j.value("value", 100.0f); });
+  ```
+* Unknown components and missing meshes are skipped with a warning, comments are allowed, and saving goes through a temporary file, so a crash never leaves a half-written scene.
+* Running scripts get `OnDestroy` before a load, and the loaded scripts start with `OnCreate`.
+* `Scenes://` maps to `Content/Assets/Scenes`. `VirtualFileSystem::ResolveWritePath` gives the disk location to save a virtual file to.
 
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
@@ -124,7 +159,7 @@ scripts.Update(scene, dt);               // every frame
 * **Live coding.** Save a script `.cpp` while the game runs:
   * the module is rebuilt in the background (about 3 s here) and swapped in about 20 ms, without restarting;
   * compiler errors are shown in the UI and the previous code keeps running;
-  * builds launched from the IDE are detected too, and with Visual Studio each build gets its own PDB, so it works while debugging.
+  * builds launched from the IDE are detected too, and each loaded module gets its own PDB copy, so it works while debugging (any generator; with MSVC + Ninja the compiler environment is captured at configure time).
 * **State.** Components survive a reload. A script's member variables survive through `OnSaveState` / `OnHotReload`.
 * **Safety.** Exceptions thrown by a script are caught: only that script pauses.
 * **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
@@ -244,6 +279,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 `Sandbox/SandboxApp.cpp` is a complete example:
 * an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
 * an engine UI HUD and a hierarchy / inspector window;
+* the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
@@ -296,6 +332,6 @@ Application* TNgine::CreateApplication(int argc, char** argv)
   * UI loaded from files and a visual editor
 * Bindless storage/uniform buffers, texture loading from files (mipmaps, BCn)
 * D3D12 and OpenGL backends
-* Asset pipeline (glTF meshes, textures from files) and scene serialization (save / load)
+* Asset pipeline (glTF meshes, textures from files)
 * Visual editor built on the engine UI (viewport, hierarchy, inspector, gizmos)
 * Physics, audio

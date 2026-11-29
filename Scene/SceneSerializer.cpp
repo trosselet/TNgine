@@ -1,0 +1,419 @@
+#include "SceneSerializer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <mutex>
+#include <unordered_map>
+
+#include <Core/Utils/Utils.hpp>
+
+using namespace TNgine;
+using Json = SceneSerializer::Json;
+
+namespace
+{
+	// Rounds away float noise so files stay readable and diff-friendly (0.3, not 0.30000001192).
+	double Num(float value)
+	{
+		const double rounded = std::round(static_cast<double>(value) * 100000.0) / 100000.0;
+		return rounded == 0.0 ? 0.0 : rounded;   // no "-0.0"
+	}
+
+	Json Vec(const glm::vec3& v) { return Json::array({ Num(v.x), Num(v.y), Num(v.z) }); }
+	Json Vec(const glm::vec4& v) { return Json::array({ Num(v.x), Num(v.y), Num(v.z), Num(v.w) }); }
+
+	glm::vec3 ReadVec3(const Json& j, const char* key, const glm::vec3& fallback)
+	{
+		if (!j.contains(key) || !j[key].is_array() || j[key].size() < 3) return fallback;
+		const Json& a = j[key];
+		return { a[0].get<float>(), a[1].get<float>(), a[2].get<float>() };
+	}
+
+	glm::vec4 ReadVec4(const Json& j, const char* key, const glm::vec4& fallback)
+	{
+		if (!j.contains(key) || !j[key].is_array() || j[key].size() < 3) return fallback;
+		const Json& a = j[key];
+		return { a[0].get<float>(), a[1].get<float>(), a[2].get<float>(), a.size() > 3 ? a[3].get<float>() : 1.0f };
+	}
+
+	uint64 ParseId(const Json& j)
+	{
+		if (j.is_string()) return std::stoull(j.get<std::string>());
+		if (j.is_number_unsigned()) return j.get<uint64>();
+		return 0;
+	}
+
+	// Like dump(2), but arrays of plain values stay on one line: "position": [0.0, 1.2, 0.0].
+	void WritePretty(std::string& out, const Json& j, int indent)
+	{
+		const std::string pad(indent * 2, ' ');
+		const std::string padInner((indent + 1) * 2, ' ');
+
+		if (j.is_object() && !j.empty())
+		{
+			out += "{\n";
+			size_t i = 0;
+			for (auto it = j.begin(); it != j.end(); ++it, ++i)
+			{
+				out += padInner + Json(it.key()).dump() + ": ";
+				WritePretty(out, it.value(), indent + 1);
+				out += (i + 1 < j.size()) ? ",\n" : "\n";
+			}
+			out += pad + "}";
+		}
+		else if (j.is_array() && !j.empty())
+		{
+			const bool flat = std::all_of(j.begin(), j.end(), [](const Json& v) { return v.is_primitive(); });
+			if (flat)
+			{
+				out += "[";
+				for (size_t i = 0; i < j.size(); ++i)
+				{
+					out += (i ? ", " : "") + j[i].dump();
+				}
+				out += "]";
+				return;
+			}
+
+			out += "[\n";
+			for (size_t i = 0; i < j.size(); ++i)
+			{
+				out += padInner;
+				WritePretty(out, j[i], indent + 1);
+				out += (i + 1 < j.size()) ? ",\n" : "\n";
+			}
+			out += pad + "]";
+		}
+		else
+		{
+			out += j.dump();
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Component registry (built-ins registered on first use)
+// ------------------------------------------------------------------------------------------------
+
+std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
+{
+	static std::vector<ComponentHandler> handlers;
+	static std::once_flag builtins;
+
+	std::call_once(builtins, []()
+	{
+		auto add = [](ComponentHandler h) { handlers.push_back(std::move(h)); };
+
+		// Transform: rotation stored in degrees (human-editable files).
+		add({ "Transform",
+			[](Entity e) { return e.HasComponent<TransformComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& t = e.GetComponent<TransformComponent>();
+				j["position"] = Vec(t.Position);
+				j["rotation"] = Vec(glm::degrees(t.Rotation));
+				j["scale"] = Vec(t.Scale);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& t = e.GetComponent<TransformComponent>();
+				t.Position = ReadVec3(j, "position", glm::vec3(0.0f));
+				t.Rotation = glm::radians(ReadVec3(j, "rotation", glm::vec3(0.0f)));
+				t.Scale = ReadVec3(j, "scale", glm::vec3(1.0f));
+			} });
+
+		add({ "Camera",
+			[](Entity e) { return e.HasComponent<CameraComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<CameraComponent>();
+				j["fovY"] = Num(glm::degrees(c.FovY));
+				j["near"] = Num(c.Near);
+				j["far"] = Num(c.Far);
+				j["primary"] = c.Primary;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& c = e.SetComponent<CameraComponent>();
+				c.FovY = glm::radians(j.value("fovY", 60.0f));
+				c.Near = j.value("near", 0.1f);
+				c.Far = j.value("far", 500.0f);
+				c.Primary = j.value("primary", true);
+			} });
+
+		add({ "MeshRenderer",
+			[](Entity e) { return e.HasComponent<MeshRendererComponent>(); },
+			[](Entity e, Json& j)
+			{
+				// The mesh name needs the mesh library (context): Save() adds it.
+				const auto& m = e.GetComponent<MeshRendererComponent>();
+				j["color"] = Vec(m.Color);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext& context)
+			{
+				auto& m = e.SetComponent<MeshRendererComponent>();
+				m.Color = ReadVec4(j, "color", glm::vec4(1.0f));
+				const std::string mesh = j.value("mesh", std::string());
+				if (!mesh.empty())
+				{
+					m.MeshAsset = context.Meshes ? context.Meshes->Get(mesh) : nullptr;
+					if (!m.MeshAsset)
+					{
+						CLOG_WARN("[Scene] '{}': unknown mesh '{}'", e.GetName(), mesh);
+					}
+				}
+			} });
+
+		add({ "DirectionalLight",
+			[](Entity e) { return e.HasComponent<DirectionalLightComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& l = e.GetComponent<DirectionalLightComponent>();
+				j["color"] = Vec(l.Color);
+				j["intensity"] = Num(l.Intensity);
+				j["ambient"] = Num(l.Ambient);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& l = e.SetComponent<DirectionalLightComponent>();
+				l.Color = ReadVec3(j, "color", glm::vec3(1.0f));
+				l.Intensity = j.value("intensity", 1.0f);
+				l.Ambient = j.value("ambient", 0.18f);
+			} });
+
+		add({ "Script",
+			[](Entity e) { return e.HasComponent<ScriptComponent>(); },
+			[](Entity e, Json& j) { j["class"] = e.GetComponent<ScriptComponent>().ClassName; },
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				e.SetComponent<ScriptComponent>(j.value("class", std::string()));
+			} });
+	});
+
+	return handlers;
+}
+
+void SceneSerializer::Register(ComponentHandler handler)
+{
+	auto& handlers = Handlers();
+	for (ComponentHandler& existing : handlers)
+	{
+		if (existing.Name == handler.Name)
+		{
+			existing = std::move(handler);   // re-registration replaces
+			return;
+		}
+	}
+	handlers.push_back(std::move(handler));
+}
+
+std::vector<std::string> SceneSerializer::GetRegisteredComponents()
+{
+	std::vector<std::string> names;
+	for (const ComponentHandler& h : Handlers()) names.push_back(h.Name);
+	return names;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Save
+// ------------------------------------------------------------------------------------------------
+
+Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
+{
+	Json root;
+	root["format"] = "TNgine.Scene";
+	root["version"] = kFormatVersion;
+	root["name"] = scene.GetName();
+
+	Json entities = Json::array();
+
+	// Depth first from the roots: parents always come before their children.
+	std::function<void(Entity)> write = [&](Entity entity)
+	{
+		Json e;
+		e["id"] = std::to_string(entity.GetUUID());
+		e["name"] = entity.GetName();
+		if (Entity parent = entity.GetParent())
+		{
+			e["parent"] = std::to_string(parent.GetUUID());
+		}
+
+		Json components = Json::object();
+		for (const ComponentHandler& handler : Handlers())
+		{
+			if (!handler.Has(entity)) continue;
+
+			Json data = Json::object();
+			handler.Save(entity, data);
+
+			// Asset references need the context (mesh library).
+			if (handler.Name == "MeshRenderer")
+			{
+				const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
+				const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
+				if (!name.empty()) data["mesh"] = name;
+				else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
+			}
+
+			components[handler.Name] = std::move(data);
+		}
+		e["components"] = std::move(components);
+		entities.push_back(std::move(e));
+
+		for (entt::entity child : entity.GetChildren())
+		{
+			write(scene.Wrap(child));
+		}
+	};
+
+	for (Entity root : scene.GetRootEntities())
+	{
+		write(root);
+	}
+
+	root["entities"] = std::move(entities);
+	return root;
+}
+
+bool SceneSerializer::SaveToFile(Scene& scene, const std::filesystem::path& path, const SceneSerializerContext& context, std::string* error)
+{
+	const Json data = Save(scene, context);
+
+	std::error_code ec;
+	std::filesystem::create_directories(path.parent_path(), ec);
+
+	// Write next to the target then swap: a crash never leaves a half-written scene.
+	const std::filesystem::path temp = path.string() + ".tmp";
+	{
+		std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+		if (!file)
+		{
+			if (error) *error = "cannot write " + temp.generic_string();
+			return false;
+		}
+		std::string text;
+		WritePretty(text, data, 0);
+		file << text << '\n';
+		if (!file)
+		{
+			if (error) *error = "write failed: " + temp.generic_string();
+			return false;
+		}
+	}
+
+	std::filesystem::rename(temp, path, ec);
+	if (ec)
+	{
+		if (error) *error = "cannot replace " + path.generic_string() + ": " + ec.message();
+		return false;
+	}
+
+	CLOG_INFO("[Scene] saved '{}' ({} entities) to {}", scene.GetName(), data["entities"].size(), path.generic_string());
+	return true;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Load
+// ------------------------------------------------------------------------------------------------
+
+bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializerContext& context, std::string* error)
+{
+	try
+	{
+		if (data.value("format", std::string()) != "TNgine.Scene")
+		{
+			if (error) *error = "not a TNgine scene file";
+			return false;
+		}
+
+		const int version = data.value("version", 0);
+		if (version > kFormatVersion)
+		{
+			if (error) *error = "scene format v" + std::to_string(version) + " is newer than this engine (v" + std::to_string(kFormatVersion) + ")";
+			return false;
+		}
+
+		scene.Clear();
+		scene.SetName(data.value("name", std::string("Untitled")));
+
+		std::unordered_map<uint64, Entity> byId;
+		std::vector<std::pair<Entity, uint64>> parentLinks;
+
+		for (const Json& e : data.value("entities", Json::array()))
+		{
+			Entity entity = scene.CreateEntity(e.value("name", std::string("Entity")));
+
+			if (const uint64 id = e.contains("id") ? ParseId(e["id"]) : 0)
+			{
+				entity.GetComponent<IDComponent>().ID = Core::UUID(id);
+				byId[id] = entity;
+			}
+			if (e.contains("parent"))
+			{
+				parentLinks.emplace_back(entity, ParseId(e["parent"]));
+			}
+
+			const Json components = e.value("components", Json::object());
+			for (auto it = components.begin(); it != components.end(); ++it)
+			{
+				auto handler = std::find_if(Handlers().begin(), Handlers().end(), [&](const ComponentHandler& h) { return h.Name == it.key(); });
+				if (handler == Handlers().end())
+				{
+					CLOG_WARN("[Scene] '{}': unknown component '{}' skipped", entity.GetName(), it.key());
+					continue;
+				}
+				handler->Load(entity, it.value(), context);
+			}
+		}
+
+		// Hierarchy last: transforms in the file are already local to the parent.
+		for (auto& [child, parentId] : parentLinks)
+		{
+			auto parent = byId.find(parentId);
+			if (parent == byId.end())
+			{
+				CLOG_WARN("[Scene] '{}': parent {} not found", child.GetName(), parentId);
+				continue;
+			}
+			child.GetComponent<RelationshipComponent>().Parent = parent->second.GetHandle();
+			parent->second.GetComponent<RelationshipComponent>().Children.push_back(child.GetHandle());
+		}
+
+		return true;
+	}
+	catch (const std::exception& e)
+	{
+		if (error) *error = std::string("invalid scene data: ") + e.what();
+		return false;
+	}
+}
+
+bool SceneSerializer::LoadFromFile(Scene& scene, const std::filesystem::path& path, const SceneSerializerContext& context, std::string* error)
+{
+	std::ifstream file(path, std::ios::binary);
+	if (!file)
+	{
+		if (error) *error = "cannot open " + path.generic_string();
+		return false;
+	}
+
+	Json data;
+	try
+	{
+		data = Json::parse(file, nullptr, true, true);   // allow comments in hand-edited files
+	}
+	catch (const std::exception& e)
+	{
+		if (error) *error = path.filename().generic_string() + ": " + e.what();
+		return false;
+	}
+
+	if (!Load(scene, data, context, error))
+	{
+		return false;
+	}
+
+	CLOG_INFO("[Scene] loaded '{}' ({} entities) from {}", scene.GetName(), scene.GetEntityCount(), path.generic_string());
+	return true;
+}

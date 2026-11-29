@@ -120,6 +120,19 @@ std::optional<TNgine::FileSystem::Path> TNgine::FileSystem::VirtualFileSystem::R
 	return result;
 }
 
+std::optional<TNgine::FileSystem::Path> TNgine::FileSystem::VirtualFileSystem::ResolveWritePath(const Path& path) const
+{
+	std::optional<Path> result;
+
+	ForEachMatch(path, [&](IVirtualProvider& provider, const Path& local)
+	{
+		result = provider.ResolveDiskPath(local);
+		return result.has_value();
+	});
+
+	return result;
+}
+
 std::vector<TNgine::FileSystem::Path> TNgine::FileSystem::VirtualFileSystem::GetMountedDiskRoots() const
 {
 	std::lock_guard<std::mutex> lock(m_Mutex);

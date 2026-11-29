@@ -32,6 +32,12 @@ namespace TNgine
 		void DestroyEntity(Entity entity);
 		void FlushDestroyed();
 
+		// Destroys every entity now (systems are notified through component destruction).
+		void Clear();
+
+		const std::string& GetName() const { return m_Name; }
+		void SetName(const std::string& name) { m_Name = name; }
+
 		Entity FindEntityByName(std::string_view name);
 		Entity FindEntityByUUID(uint64 uuid);
 		Entity GetPrimaryCamera();
@@ -56,7 +62,8 @@ namespace TNgine
 		void AdvanceTime(float dt) { m_Time += dt; }
 
 		// Systems holding per-entity runtime state (scripting, physics, ...) register here
-		// to release it while the scene is still intact, before its registry is cleared.
+		// to release it while the scene is still intact, before its registry is cleared
+		// (on destruction and on Clear()).
 		void AddShutdownListener(const void* owner, std::function<void()> callback) { m_ShutdownListeners.push_back({ owner, std::move(callback) }); }
 		void RemoveShutdownListener(const void* owner) { std::erase_if(m_ShutdownListeners, [owner](const auto& l) { return l.first == owner; }); }
 
@@ -68,6 +75,7 @@ namespace TNgine
 		entt::registry m_Registry;
 		std::vector<entt::entity> m_PendingDestroy;
 		float m_Time = 0.0f;
+		std::string m_Name = "Untitled";
 	};
 
 	// ---- Entity template implementations ----

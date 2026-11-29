@@ -25,10 +25,19 @@ function(tngine_add_script_module TARGET)
     )
     source_group(TREE ${ARG_SOURCE_DIR} FILES ${_sources})
 
-    if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
-        # A debugger keeps the loaded module's PDB open: give every build its own PDB
-        # name (evaluated by MSBuild at build time) so hot reload works while debugging.
-        target_link_options(${TARGET} PRIVATE "/PDB:$(OutDir)$(TargetName)-$([System.DateTime]::Now.Ticks).pdb")
+    # Ninja / Makefiles + MSVC only work inside a Visual Studio developer environment
+    # (INCLUDE, LIB, ...). The game rebuilds its scripts from its own process, which may not
+    # have it: record the configure-time environment so the engine can restore it.
+    set(_build_env_file "")
+    if(MSVC AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+        set(_build_env_file "${CMAKE_BINARY_DIR}/ScriptBuildEnvironment.txt")
+        set(_env_content "")
+        foreach(_var INCLUDE LIB LIBPATH PATH)
+            if(DEFINED ENV{${_var}})
+                string(APPEND _env_content "${_var}=$ENV{${_var}}\n")
+            endif()
+        endforeach()
+        file(WRITE "${_build_env_file}" "${_env_content}")
     endif()
 
     # The game builds its scripts, and knows how to rebuild them at runtime.
@@ -39,5 +48,6 @@ function(tngine_add_script_module TARGET)
         TNGINE_CMAKE_COMMAND="${CMAKE_COMMAND}"
         TNGINE_BUILD_DIR="${CMAKE_BINARY_DIR}"
         TNGINE_BUILD_CONFIG="$<CONFIG>"
+        TNGINE_SCRIPT_BUILD_ENV="${_build_env_file}"
     )
 endfunction()

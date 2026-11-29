@@ -58,6 +58,22 @@ void Scene::DestroyEntity(Entity entity)
 	}
 }
 
+void Scene::Clear()
+{
+	m_PendingDestroy.clear();
+
+	// Systems release their runtime state first (scripts get OnDestroy while every component of
+	// their entity still exists); they stay registered and rebind on their next update.
+	auto listeners = m_ShutdownListeners;
+	for (auto& [owner, callback] : listeners)
+	{
+		callback();
+	}
+
+	m_Registry.clear();
+	m_Time = 0.0f;
+}
+
 void Scene::FlushDestroyed()
 {
 	// Destroying may queue nothing new, but copy anyway in case a destructor reacts.

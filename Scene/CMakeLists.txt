@@ -5,4 +5,5 @@ tngine_add_module(Scene
         TNgine::RHI
         EnTT::EnTT
         glm_headers
+        nlohmann_json_headers
 )

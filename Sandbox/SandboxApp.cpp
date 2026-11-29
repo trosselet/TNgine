@@ -1,6 +1,7 @@
 // Sandbox: a small game built on TNgine.
 // - ECS scene (entities + components) rendered by the SceneRenderer
-// - Behaviour written in Lua (Content/Assets/Scripts), hot reloaded on save
+// - Behaviour written in C++ scripts (Sandbox/Scripts), live coded on save
+// - Scene saved to / loaded from Content/Assets/Scenes/Sandbox.tscene (Ctrl+S / Ctrl+L)
 // - Engine UI: HUD, settings, scene hierarchy / inspector
 // - Dear ImGui debug tools (Windows menu)
 
@@ -8,11 +9,12 @@
 
 #include <Scene/Scene.h>
 #include <Scene/SceneRenderer.h>
+#include <Scene/SceneSerializer.h>
 #include <Scripting/ScriptEngine.h>
 #include <Platform/OS/PlatformUtils.h>
 
 #include <deque>
-#include <unordered_map>
+#include <filesystem>
 
 #include <glm/gtc/constants.hpp>
 
@@ -28,24 +30,23 @@ public:
 		Application& app = Application::Get();
 		RHIDevice& device = app.GetDevice();
 
-		m_Meshes["cube"] = MeshFactory::CreateCube(device);
-		m_Meshes["sphere"] = MeshFactory::CreateSphere(device);
-		m_Meshes["plane"] = MeshFactory::CreatePlane(device, 1.0f, 8);
+		m_Meshes.RegisterPrimitives(device);
 
 		m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
 
 		ScriptHostCallbacks host;
 		host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
 		host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
-		host.GetMesh = [this](std::string_view name) -> Ref<Mesh>
-		{
-			auto it = m_Meshes.find(std::string(name));
-			return it != m_Meshes.end() ? it->second : nullptr;
-		};
+		host.GetMesh = [this](std::string_view name) { return m_Meshes.Get(name); };
 		m_Scripts.SetCallbacks(host);
 		m_Scripts.LoadModule(GetScriptModuleDesc());
 
-		BuildScene();
+		// Saved scene if there is one, else the default one (written out so it can be edited).
+		if (!LoadScene())
+		{
+			ResetScene();
+			SaveScene();
+		}
 
 		m_ReloadListener = app.GetShaderLibrary().AddReloadListener([this](const ShaderReloadEvent& e)
 		{
@@ -71,6 +72,10 @@ public:
 
 		if (!typing && Input::IsKeyDown(Key::Escape)) app.Close();
 		if (!typing && Input::IsKeyDown(Key::F2)) m_ShowSettings = !m_ShowSettings;
+
+		const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+		if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
+		if (!typing && ctrl && Input::IsKeyDown(Key::L)) LoadScene();
 
 		if (!m_Paused)
 		{
@@ -136,6 +141,7 @@ private:
 		desc.SourceDirectory = TNGINE_SCRIPT_SOURCE_DIR;
 		desc.BuildCommand = std::string("\"") + TNGINE_CMAKE_COMMAND + "\" --build \"" + TNGINE_BUILD_DIR + "\" --target " +
 			TNGINE_SCRIPT_MODULE_NAME + " --config " + TNGINE_BUILD_CONFIG;
+		desc.BuildEnvironmentFile = TNGINE_SCRIPT_BUILD_ENV;   // empty except MSVC + Ninja
 #endif
 		return desc;
 	}
@@ -148,9 +154,65 @@ private:
 		Entity e = m_Scene.CreateEntity(name, parent);
 		e.GetTransform().Position = position;
 		auto& renderer = e.AddComponent<MeshRendererComponent>();
-		renderer.MeshAsset = m_Meshes[mesh];
+		renderer.MeshAsset = m_Meshes.Get(mesh);
 		renderer.Color = color;
 		return e;
+	}
+
+	// ------------------------------------------------------------------------------------------------
+	// Save / load (Scenes:// maps to Content/Assets/Scenes in development builds)
+	// ------------------------------------------------------------------------------------------------
+	static constexpr const char* kScenePath = "Scenes://Sandbox.tscene";
+
+	std::filesystem::path GetSceneFile() const
+	{
+		if (auto path = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(kScenePath)))
+		{
+			return std::filesystem::path(path->String());
+		}
+		// No Scenes folder mounted yet: next to the executable's assets.
+		return std::filesystem::path(Platform::GetExecutableDirectory().String()) / "Assets" / "Scenes" / "Sandbox.tscene";
+	}
+
+	SceneSerializerContext GetSerializerContext() const
+	{
+		SceneSerializerContext context;
+		context.Meshes = &m_Meshes;
+		return context;
+	}
+
+	bool SaveScene()
+	{
+		std::string error;
+		const bool ok = SceneSerializer::SaveToFile(m_Scene, GetSceneFile(), GetSerializerContext(), &error);
+		m_SceneStatus = ok ? "Saved " + GetSceneFile().filename().string() : "Save failed: " + error;
+		if (!ok) CLOG_ERROR("[Sandbox] {}", m_SceneStatus);
+		return ok;
+	}
+
+	bool LoadScene()
+	{
+		const std::filesystem::path file = GetSceneFile();
+		if (!std::filesystem::exists(file))
+		{
+			m_SceneStatus = "No saved scene";
+			return false;
+		}
+
+		std::string error;
+		const bool ok = SceneSerializer::LoadFromFile(m_Scene, file, GetSerializerContext(), &error);
+		m_SceneStatus = ok ? "Loaded " + file.filename().string() : "Load failed: " + error;
+		if (!ok) CLOG_ERROR("[Sandbox] {}", m_SceneStatus);
+		m_Selected = ok ? m_Scene.FindEntityByName("Player") : Entity();
+		return ok;
+	}
+
+	void ResetScene()
+	{
+		m_Scene.Clear();
+		m_Scene.SetName("Sandbox");
+		BuildScene();
+		m_SceneStatus = "Default scene";
 	}
 
 	void BuildScene()
@@ -287,6 +349,18 @@ private:
 		if (crates > 0)
 		{
 			ui.LabelDim(std::to_string(crates) + " crate(s) falling");
+		}
+
+		ui.Separator();
+
+		ui.BeginRow();
+		if (ui.Button("Save", { .Width = UI::Size::Grow(), .Primary = true })) SaveScene();
+		if (ui.Button("Load", { .Width = UI::Size::Grow() })) LoadScene();
+		if (ui.Button("Reset", { .Width = UI::Size::Grow() })) ResetScene();
+		ui.EndRow();
+		if (!m_SceneStatus.empty())
+		{
+			ui.LabelDim(m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 		}
 
 		ui.Separator();
@@ -514,11 +588,13 @@ private:
 
 private:
 	// Destruction order matters: the scene (declared after) is destroyed first, and
-	// stops its scripts while the Lua state of the ScriptEngine is still alive.
+	// stops its scripts while the script module of the ScriptEngine is still loaded.
 	ScriptEngine m_Scripts;
 	Scene m_Scene;
 	std::unique_ptr<SceneRenderer> m_Renderer;
-	std::unordered_map<std::string, Ref<Mesh>> m_Meshes;
+	MeshLibrary m_Meshes;
+
+	std::string m_SceneStatus;   // last save / load result, shown in the Scene window
 
 	Entity m_Selected;
 	Ref<RHITexture> m_Viewport;

@@ -5,10 +5,12 @@ add_executable(Sandbox ${SANDBOX_SOURCES})
 target_link_libraries(Sandbox PRIVATE TNgine::Engine)
 set_project_warnings(Sandbox)
 
+# No VS_DEBUGGER_WORKING_DIRECTORY: the engine resolves content, logs and imgui.ini from the
+# executable's folder, so any working directory works. (Visual Studio's Open Folder mode reads that
+# property without evaluating generator expressions and refuses to launch.)
 set_target_properties(Sandbox PROPERTIES
     OUTPUT_NAME "TNgine"
     FOLDER "Applications"
-    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:Sandbox>"
 )
 
 set(CONTENT_DIR "${PROJECT_SOURCE_DIR}/Content/Assets")

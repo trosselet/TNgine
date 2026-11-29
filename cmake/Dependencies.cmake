@@ -81,6 +81,21 @@ target_include_directories(glm_headers SYSTEM INTERFACE ${glm_SOURCE_DIR})
 target_compile_definitions(glm_headers INTERFACE GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_FORCE_RADIANS GLM_ENABLE_EXPERIMENTAL)
 
 # =========================================================
+# nlohmann/json (header only): scene files. Release archive = headers only (small).
+# =========================================================
+
+FetchContent_Declare(
+    nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR _no_cmake_
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+add_library(nlohmann_json_headers INTERFACE)
+target_include_directories(nlohmann_json_headers SYSTEM INTERFACE ${nlohmann_json_SOURCE_DIR}/include)
+
+# =========================================================
 # stb (header only): stb_truetype for the engine UI fonts.
 # No release tags upstream: pinned to a commit for reproducible builds.
 # =========================================================
