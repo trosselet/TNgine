@@ -456,6 +456,7 @@ bool EditorLayer::SavePrefab(Entity root, const std::string& path)
 	std::string error;
 	const bool ok = root.IsValid() && m_Prefabs.Save(m_Scene, root, path, &error);
 	if (ok && m_Thumbnails) m_Thumbnails->Invalidate(path);
+	if (ok) root.SetComponent<PrefabInstanceComponent>(path);   // it is now a copy of the prefab (like Unity)
 	m_BrowserValid = false;
 	m_SceneStatus = ok ? "Prefab saved: " + path : "Prefab not saved: " + (root.IsValid() ? error : std::string("nothing selected"));
 	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);

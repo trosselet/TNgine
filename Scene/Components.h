@@ -105,6 +105,13 @@ namespace TNgine
 		float OuterAngle = glm::radians(30.0f);   // dark outside (half angle)
 	};
 
+	// On the root of a prefab's copy: which prefab it comes from ("Prefabs://Crate.tprefab").
+	// Editors use it to apply changes back to the prefab, revert to it, or update the copies.
+	struct PrefabInstanceComponent
+	{
+		std::string Path;
+	};
+
 	// C++ script attached to the entity, by class name (TNGINE_SCRIPT(ClassName)).
 	// The name, not a pointer, is stored so the link survives a hot reload of the script module.
 	struct ScriptComponent

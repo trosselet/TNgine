@@ -569,6 +569,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.LabelDim("A parent is inactive: this entity is hidden too");
 	}
+	DrawPrefabHeader(ui);
 
 	// Transform (rotation edited in degrees).
 	if (ComponentHeader<TransformComponent>(ui, "Transform", false))   // false: folded
@@ -1235,4 +1236,55 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 	if (shown == 0) ui.LabelDim("No component matches");
 	ui.EndBox();
 	ui.EndPopup();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Prefab copy: where it comes from, Apply / Revert / Select / Unpack
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawPrefabHeader(UI::Context& ui)
+{
+	Entity root = PrefabRootOf(m_Selected);
+	if (!root)
+	{
+		return;
+	}
+	const UI::Theme& t = ui.GetTheme();
+	const std::string path = root.GetComponent<PrefabInstanceComponent>().Path;
+	const size_t slash = path.find_last_of("/:");
+	const std::string file = slash == std::string::npos ? path : path.substr(slash + 1);
+
+	UI::BoxStyle box;
+	box.Dir = UI::Direction::Column;
+	box.Width = UI::Size::Grow();
+	box.Pad = UI::Padding::All(8.0f);
+	box.Gap = 6.0f;
+	box.Radius = t.WidgetRadius;
+	box.Background = UI::Color::Hex(0x5CD6A9, 0.12f);
+	box.BorderColor = UI::Color::Hex(0x5CD6A9, 0.6f);
+	box.BorderWidth = 1.0f;
+	ui.BeginBox("##prefab_header", box);
+	ui.LabelColored(root == m_Selected ? "Prefab copy: " + file : "Part of the prefab copy " + root.GetName() + " (" + file + ")", UI::Color::Hex(0x5CD6A9));
+	ui.BeginRow();
+	if (ui.Button("Select", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+	{
+		// Show the prefab file in the content browser.
+		const size_t root_ = path.find("://");
+		const size_t lastSlash = path.find_last_of('/');
+		m_BrowserFolder = lastSlash != std::string::npos && lastSlash > root_ + 2 ? path.substr(0, lastSlash) : path.substr(0, root_ + 3);
+		m_BrowserSearch.clear();
+		m_BrowserSelected = path;
+		m_BrowserSelection = { path };
+		m_BottomTab = 0;
+		m_ViewportMaximized = false;
+	}
+	ui.SetTooltip("Show the prefab file in the content browser");
+	if (ui.Button("Apply", { .Width = UI::Size::Grow(), .Primary = true, .Height = 24.0f })) ApplyPrefab(root);
+	ui.SetTooltip("Save this copy as the prefab, and update every other copy in the scene");
+	if (ui.Button("Revert", { .Width = UI::Size::Grow(), .Height = 24.0f })) RevertPrefab(root);
+	ui.SetTooltip("Throw this copy's changes away: back to the prefab (same place)");
+	if (ui.Button("Unpack", { .Width = UI::Size::Grow(), .Height = 24.0f })) root.RemoveComponent<PrefabInstanceComponent>();
+	ui.SetTooltip("Keep the entities, forget the link to the prefab");
+	ui.EndRow();
+	ui.EndBox();
 }

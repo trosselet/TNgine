@@ -258,6 +258,14 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 			{
 				e.SetComponent<ScriptComponent>(j.value("class", std::string()));
 			} });
+
+		add({ "PrefabInstance",
+			[](Entity e) { return e.HasComponent<PrefabInstanceComponent>(); },
+			[](Entity e, Json& j) { j["path"] = e.GetComponent<PrefabInstanceComponent>().Path; },
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				e.SetComponent<PrefabInstanceComponent>(j.value("path", std::string()));
+			} });
 	});
 
 	return handlers;

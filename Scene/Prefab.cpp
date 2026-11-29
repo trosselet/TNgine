@@ -41,6 +41,7 @@ SceneSerializer::Json Prefab::Save(Scene& scene, Entity root, const SceneSeriali
 		// The root is placed by whoever instantiates it: no parent, no position.
 		SceneSerializer::Json& first = entities.front();
 		first.erase("parent");
+		if (first.contains("components")) first["components"].erase("PrefabInstance");
 		if (first.contains("components") && first["components"].contains("Transform"))
 		{
 			first["components"]["Transform"]["position"] = { 0.0, 0.0, 0.0 };
@@ -164,8 +165,20 @@ Entity PrefabLibrary::Instantiate(Scene& scene, const std::string& path, const g
 		CLOG_ERROR("[Prefab] '{}': {}", path, error);
 		m_Prefabs.erase(it);
 		m_Failed[path] = true;
+		return root;
 	}
+	root.SetComponent<PrefabInstanceComponent>(path);   // a linked copy
 	return root;
+}
+
+std::vector<Entity> PrefabLibrary::FindInstances(Scene& scene, const std::string& path)
+{
+	std::vector<Entity> instances;
+	for (auto [handle, instance] : scene.View<PrefabInstanceComponent>().each())
+	{
+		if (instance.Path == path) instances.push_back(scene.Wrap(handle));
+	}
+	return instances;
 }
 
 bool PrefabLibrary::Save(Scene& scene, Entity root, const std::string& path, std::string* error)

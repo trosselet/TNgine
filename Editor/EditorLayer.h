@@ -129,6 +129,12 @@ namespace TNgine
 		void PasteEntities();     // Ctrl+V
 		PrefabLibrary& GetPrefabs() { return m_Prefabs; }
 
+		// Prefab instances (roots with a PrefabInstanceComponent)
+		Entity PrefabRootOf(Entity entity) const;          // the entity or the parent that is a prefab copy
+		bool ApplyPrefab(Entity root);                     // save it as its prefab, then update the other copies
+		Entity RevertPrefab(Entity root);                  // replace it with a fresh copy (same place)
+		int UpdatePrefabInstances(const std::string& path, Entity except);   // fresh copies for every other one
+
 	private:
 		// Scene file, history
 		std::filesystem::path GetSceneFile() const;
@@ -174,6 +180,7 @@ namespace TNgine
 		void DrawSceneContents(UI::Context& ui, bool docked);
 		void DrawInspectorContents(UI::Context& ui);
 		void DrawMultiInspector(UI::Context& ui);
+		void DrawPrefabHeader(UI::Context& ui);
 		void DrawComponentMenu(UI::Context& ui);
 		void DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets);
 		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);

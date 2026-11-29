@@ -21,6 +21,7 @@ Scene::Scene()
 	m_Registry.storage<PointLightComponent>();
 	m_Registry.storage<SpotLightComponent>();
 	m_Registry.storage<ScriptComponent>();
+	m_Registry.storage<PrefabInstanceComponent>();
 }
 
 Scene::~Scene()

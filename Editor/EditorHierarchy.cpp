@@ -152,6 +152,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	{
 		std::string label = entity.GetName();
 		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
+		if (entity.HasComponent<PrefabInstanceComponent>()) label += "   [prefab]";
 		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true, .Dim = !m_Scene.IsActive(entity) }))
 		{
 			// Ctrl: add / remove, Shift: a range, plain click: only this one.
@@ -527,4 +528,66 @@ void EditorLayer::DropToFloor()
 		++dropped;
 	}
 	if (dropped > 0) m_SceneStatus = "Dropped " + std::to_string(dropped) + (dropped == 1 ? " entity" : " entities") + " to the floor";
+}
+
+// ------------------------------------------------------------------------------------------------
+// Prefab instances
+// ------------------------------------------------------------------------------------------------
+
+Entity EditorLayer::PrefabRootOf(Entity entity) const
+{
+	for (Entity e = entity; e; e = e.GetParent())
+	{
+		if (e.HasComponent<PrefabInstanceComponent>()) return e;
+	}
+	return {};
+}
+
+bool EditorLayer::ApplyPrefab(Entity root)
+{
+	if (!root || !root.HasComponent<PrefabInstanceComponent>()) return false;
+	const std::string path = root.GetComponent<PrefabInstanceComponent>().Path;
+	if (!SavePrefab(root, path)) return false;
+	const int updated = UpdatePrefabInstances(path, root);
+	m_SceneStatus = "Applied to " + path + (updated > 0 ? " (" + std::to_string(updated) + " other cop" + (updated > 1 ? "ies" : "y") + " updated)" : "");
+	return true;
+}
+
+Entity EditorLayer::RevertPrefab(Entity root)
+{
+	if (!root || !root.HasComponent<PrefabInstanceComponent>()) return {};
+	const std::string path = root.GetComponent<PrefabInstanceComponent>().Path;
+
+	// Same parent, same place, same name; the content comes from the prefab again.
+	const Entity parent = root.GetParent();
+	const TransformComponent transform = root.GetTransform();
+	const std::string name = root.GetName();
+	const bool wasSelected = IsSelected(root);
+	Entity copy = m_Prefabs.Instantiate(m_Scene, path, transform.Position, parent);
+	if (!copy)
+	{
+		m_SceneStatus = "Cannot revert: " + path + " cannot be loaded";
+		return {};
+	}
+	copy.GetTransform().Rotation = transform.Rotation;
+	copy.GetTransform().Scale = transform.Scale;
+	copy.GetComponent<TagComponent>().Name = name;
+	m_Scene.DestroyEntity(root);   // at the end of the frame
+	if (wasSelected)
+	{
+		m_Selected = m_SelectionPrimary = copy;
+		m_SelectionSet = { copy.GetUUID() };
+	}
+	return copy;
+}
+
+int EditorLayer::UpdatePrefabInstances(const std::string& path, Entity except)
+{
+	int updated = 0;
+	for (Entity instance : PrefabLibrary::FindInstances(m_Scene, path))
+	{
+		if (instance == except) continue;
+		if (RevertPrefab(instance)) ++updated;
+	}
+	return updated;
 }

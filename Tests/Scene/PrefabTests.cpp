@@ -123,4 +123,38 @@ TEST_SUITE("Prefabs")
 		CHECK_FALSE(library.Instantiate(scene, (dir.Path / "nope.tprefab").generic_string()));   // remembered, not retried
 		CHECK(scene.GetEntityCount() == count);
 	}
+
+	TEST_CASE("Prefab instances: linked to their prefab, saved, found")
+	{
+		const MeshLibrary meshes = Tests::MakeLibrary();
+		SceneSerializerContext context;
+		context.Meshes = &meshes;
+		Tests::TempDirectory dir;
+		const std::string path = (dir.Path / "LampPost.tprefab").generic_string();
+
+		Scene scene;
+		Entity original = BuildLampPost(scene, meshes);
+		PrefabLibrary library(context);
+		REQUIRE(library.Save(scene, original, path));
+
+		Entity a = library.Instantiate(scene, path, { 1, 0, 0 });
+		Entity b = library.Instantiate(scene, path, { 2, 0, 0 });
+		REQUIRE(a.HasComponent<PrefabInstanceComponent>());
+		CHECK(a.GetComponent<PrefabInstanceComponent>().Path == path);
+		CHECK_FALSE(scene.Wrap(a.GetChildren()[0]).HasComponent<PrefabInstanceComponent>());   // only the root
+		CHECK(PrefabLibrary::FindInstances(scene, path).size() == 2);
+
+		// Saving a prefab from one of its copies: the file's root does not point at itself.
+		REQUIRE(library.Save(scene, a, path));
+		SceneSerializer::Json data;
+		REQUIRE(Prefab::LoadFile(path, data));
+		CHECK_FALSE(data["entities"][0]["components"].contains("PrefabInstance"));
+
+		// The link survives a scene save / load.
+		const SceneSerializer::Json saved = SceneSerializer::Save(scene, context);
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, context));
+		CHECK(PrefabLibrary::FindInstances(loaded, path).size() == 2);
+		(void)b;
+	}
 }

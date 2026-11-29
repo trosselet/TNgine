@@ -26,6 +26,7 @@ namespace TNgine
 		static SceneSerializer::Json Save(Scene& scene, Entity root, const SceneSerializerContext& context);
 		// Creates the entities under `parent` (none: at the scene root), root at `position`
 		// (local to the parent). Returns the root, or an invalid entity when the data is not a prefab.
+		// PrefabLibrary::Instantiate also marks the root with a PrefabInstanceComponent.
 		static Entity Instantiate(Scene& scene, const SceneSerializer::Json& prefab, const SceneSerializerContext& context,
 			const glm::vec3& position = glm::vec3(0.0f), Entity parent = {}, std::string* error = nullptr);
 
@@ -47,6 +48,9 @@ namespace TNgine
 		bool Save(Scene& scene, Entity root, const std::string& path, std::string* error = nullptr);
 
 		void Forget(const std::string& path) { m_Prefabs.erase(path); m_Failed.erase(path); }
+
+		// The roots of the prefab's copies in a scene (PrefabInstanceComponent::Path == path).
+		static std::vector<Entity> FindInstances(Scene& scene, const std::string& path);
 		void Clear() { m_Prefabs.clear(); m_Failed.clear(); }
 
 	private:
