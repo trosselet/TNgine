@@ -162,6 +162,11 @@ namespace TNgine
 		bool DuplicateAsset(const std::string& path);
 		bool DeleteAsset(const std::string& path);
 		void DrawAssetTile(UI::Context& ui, const std::string& path);
+		void DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label);
+		void DrawBreadcrumbs(UI::Context& ui);
+		bool MoveAsset(const std::string& path, const std::string& folder);
+		bool CreateFolder();
+		void SaveEntityAsPrefabIn(Entity entity, const std::string& folder);
 		void RefreshBrowser();
 		void ActivateAsset(const std::string& path, const glm::vec3& position, Entity target);   // open / place / apply
 		void DropAssetInViewport(const std::string& path);
@@ -268,10 +273,15 @@ namespace TNgine
 
 		// Content browser actions
 		std::string m_ContextAsset;               // right-clicked tile
+		bool m_ContextIsFolder = false;
 		std::string m_RenamingAsset;
 		std::string m_AssetRenameBuffer;
 		bool m_AssetRenameFocusPending = false;
 		std::string m_PendingAssetDelete;         // second click confirms
+		std::string m_BrowserFolder;              // "" = the content roots, else e.g. "Models://Table"
+		std::vector<std::string> m_FolderFolders; // listing of m_BrowserFolder
+		std::vector<std::string> m_FolderFiles;
+		std::string m_ListedFolder;               // what m_FolderFolders / m_FolderFiles describe
 	};
 }
 

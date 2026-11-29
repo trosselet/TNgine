@@ -186,6 +186,15 @@ TEST_SUITE("Assets")
 		CHECK(ListAssetFiles(root).size() == 4);
 		CHECK(ListAssetFiles(root + "/missing").empty());
 
+		std::vector<std::string> folders, files;
+		REQUIRE(ListAssetFolder(root, folders, files));
+		CHECK(folders == std::vector<std::string>{ root + "/sub" });
+		CHECK(files == std::vector<std::string>{ root + "/a.gltf", root + "/notes.txt" });   // not recursive
+		REQUIRE(ListAssetFolder(root + "/sub", folders, files));
+		CHECK(folders.empty());
+		CHECK(files.size() == 2);
+		CHECK_FALSE(ListAssetFolder(root + "/missing", folders, files));
+
 		CHECK(AssetExtension("Models://Table/Table.GLTF") == ".gltf");
 		CHECK(AssetExtension("Models://a.b/file") == "");
 		CHECK(AssetExtension("noext") == "");

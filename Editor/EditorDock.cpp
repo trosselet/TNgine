@@ -368,40 +368,84 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	ui.EndBox();
 	ui.Separator();
 
+	// ---- Path: Content > Models > Table ----
+	DrawBreadcrumbs(ui);
+
 	// ---- Tiles ----
-	BeginPanelContent(ui, "##browser_content", height - 41.0f);
+	BeginPanelContent(ui, "##browser_content", height - 41.0f - 34.0f);
 	static const char* kFilterTypes[] = { nullptr, "Scene", "Prefab", "Model", "Texture" };
 	const std::string search = Lower(m_BrowserSearch);
-	std::vector<const std::string*> visible;
-	for (const std::string& path : m_BrowserItems)
+	auto passesFilter = [&](const std::string& path)
 	{
-		if (kFilterTypes[m_BrowserFilter] && std::string_view(TypeOf(path).Name) != kFilterTypes[m_BrowserFilter]) continue;
-		if (!search.empty() && Lower(FileName(path)).find(search) == std::string::npos) continue;
-		visible.push_back(&path);
+		const char* type = TypeOf(path).Name;
+		if (std::string_view(type) == "File") return false;   // only what the editor can use
+		return !kFilterTypes[m_BrowserFilter] || std::string_view(type) == kFilterTypes[m_BrowserFilter];
+	};
+
+	// What to show: search results (everywhere), the content roots, or one folder.
+	std::vector<std::pair<std::string, std::string>> folders;   // path, label
+	std::vector<const std::string*> files;
+	if (!search.empty())
+	{
+		for (const std::string& path : m_BrowserItems)
+		{
+			if (passesFilter(path) && Lower(FileName(path)).find(search) != std::string::npos) files.push_back(&path);
+		}
+	}
+	else if (m_BrowserFolder.empty())
+	{
+		std::vector<std::string> unusedFolders, unusedFiles;
+		for (const char* root : { "Scenes://", "Prefabs://", "Models://", "Textures://" })
+		{
+			if (ListAssetFolder(root, unusedFolders, unusedFiles)) folders.emplace_back(root, std::string(root).substr(0, std::string(root).size() - 3));
+		}
+		// A type filter at the top level: every file of that type, wherever it is.
+		if (m_BrowserFilter != 0)
+		{
+			for (const std::string& path : m_BrowserItems)
+			{
+				if (passesFilter(path)) files.push_back(&path);
+			}
+		}
+	}
+	else
+	{
+		if (m_ListedFolder != m_BrowserFolder || !m_BrowserValid)
+		{
+			ListAssetFolder(m_BrowserFolder, m_FolderFolders, m_FolderFiles);
+			m_ListedFolder = m_BrowserFolder;
+		}
+		for (const std::string& folder : m_FolderFolders) folders.emplace_back(folder, FileName(folder));
+		for (const std::string& path : m_FolderFiles)
+		{
+			if (passesFilter(path)) files.push_back(&path);
+		}
 	}
 
-	if (visible.empty())
+	if (folders.empty() && files.empty())
 	{
-		ui.LabelDim(m_BrowserItems.empty() ? "No assets found in Content/Assets" : "Nothing matches");
+		ui.LabelDim(!search.empty() ? "Nothing matches" : "Empty folder - drag an entity here to make a prefab");
 	}
 
 	UI::Rect area;
 	const float width = ui.GetBoxRect("##browser_content", area) ? area.W - 20.0f : 800.0f;
 	const float gap = 8.0f;
-	const int columns = std::max(1, static_cast<int>((width + gap) / (kTileWidth + gap)));
-
-	for (size_t i = 0; i < visible.size(); i += static_cast<size_t>(columns))
+	const size_t columns = static_cast<size_t>(std::max(1, static_cast<int>((width + gap) / (kTileWidth + gap))));
+	const size_t count = folders.size() + files.size();
+	for (size_t i = 0; i < count; i += columns)
 	{
 		ui.BeginRow(gap, UI::Align::Start);
-		for (size_t j = i; j < std::min(visible.size(), i + static_cast<size_t>(columns)); ++j)
+		for (size_t j = i; j < std::min(count, i + columns); ++j)
 		{
-			DrawAssetTile(ui, *visible[j]);
+			if (j < folders.size()) DrawFolderTile(ui, folders[j].first, folders[j].second);
+			else DrawAssetTile(ui, *files[j - folders.size()]);
 		}
 		ui.EndRow();
 	}
 
-	ui.LabelDim(ui.IsDragging("entity") ? "Drop here to save it as a prefab"
-		: "Drag a file into the view to place it - double-click to open / place - drag an entity here to make a prefab");
+	ui.LabelDim(ui.IsDragging("entity") ? "Drop here to save it as a prefab (in this folder)"
+		: ui.IsDragging("asset") ? "Drop on a folder to move the file there"
+		: "Double-click a folder to open it - drag a file into the view to place it - drag an entity here to make a prefab");
 	ui.EndBox();   // content
 	ui.EndBox();   // panel
 	DrawAssetMenu(ui);
@@ -409,17 +453,174 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	UI::DragPayload drop;
 	if (ui.AcceptDrop("##browser", "entity", &drop))
 	{
-		const uint64 uuid = std::strtoull(drop.Data.c_str(), nullptr, 10);
-		if (Entity entity = m_Scene.FindEntityByUUID(uuid))
+		if (Entity entity = m_Scene.FindEntityByUUID(std::strtoull(drop.Data.c_str(), nullptr, 10)))
 		{
-			const std::string path = "Prefabs://" + SafeFileName(entity.GetName()) + ".tprefab";
-			if (SavePrefab(entity, path))
+			SaveEntityAsPrefabIn(entity, m_BrowserFolder);
+		}
+	}
+}
+
+void EditorLayer::SaveEntityAsPrefabIn(Entity entity, const std::string& folder)
+{
+	// In the open folder; at the content roots, in Prefabs://.
+	const std::string directory = folder.empty() ? std::string("Prefabs://") : folder;
+	const std::string path = directory + (directory.ends_with("://") ? "" : "/") + SafeFileName(entity.GetName()) + ".tprefab";
+	if (SavePrefab(entity, path))
+	{
+		m_BrowserValid = false;
+		m_BrowserSelected = path;
+	}
+}
+
+void EditorLayer::DrawBreadcrumbs(UI::Context& ui)
+{
+	UI::BoxStyle bar;
+	bar.Dir = UI::Direction::Row;
+	bar.Width = UI::Size::Grow();
+	bar.Height = UI::Size::Fixed(34.0f);
+	bar.Pad = UI::Padding::XY(12.0f, 0.0f);
+	bar.Gap = 2.0f;
+	bar.CrossAlign = UI::Align::Center;
+	ui.BeginBox({}, bar);
+
+	if (ui.Button("Content###crumb_root", { .Primary = m_BrowserFolder.empty() && m_BrowserSearch.empty(), .Height = 24.0f }))
+	{
+		m_BrowserFolder.clear();
+		m_BrowserSearch.clear();
+	}
+	if (!m_BrowserFolder.empty())
+	{
+		// "Models://Table/Rocks" -> Models, Table, Rocks; each one opens its folder.
+		const size_t root = m_BrowserFolder.find("://");
+		std::string current = m_BrowserFolder.substr(0, root + 3);
+		std::vector<std::pair<std::string, std::string>> crumbs = { { current, m_BrowserFolder.substr(0, root) } };
+		std::string rest = m_BrowserFolder.substr(root + 3);
+		size_t pos = 0;
+		while (pos < rest.size())
+		{
+			size_t slash = rest.find('/', pos);
+			if (slash == std::string::npos) slash = rest.size();
+			const std::string part = rest.substr(pos, slash - pos);
+			if (!part.empty())
 			{
-				m_BrowserValid = false;
-				m_BrowserSelected = path;
-				if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+				current += (current.ends_with("://") ? "" : "/") + part;
+				crumbs.emplace_back(current, part);
+			}
+			pos = slash + 1;
+		}
+		for (size_t i = 0; i < crumbs.size(); ++i)
+		{
+			ui.Text(">", 13.0f, ui.GetTheme().TextDim);
+			if (ui.Button(crumbs[i].second + "###crumb" + std::to_string(i), { .Primary = i + 1 == crumbs.size(), .Height = 24.0f }))
+			{
+				m_BrowserFolder = crumbs[i].first;
+				m_BrowserSearch.clear();
 			}
 		}
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("New folder", { .Height = 24.0f })) CreateFolder();
+	}
+	ui.EndBox();
+}
+
+void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label)
+{
+	const UI::Theme& t = ui.GetTheme();
+	const UI::Color folderColor = UI::Color::Hex(0xE8C46A);
+	const std::string id = "##folder_" + path;
+	const bool dropHover = ui.IsDropHovered(id, "asset") || ui.IsDropHovered(id, "entity");
+
+	UI::BoxStyle tile;
+	tile.Dir = UI::Direction::Column;
+	tile.Width = UI::Size::Fixed(kTileWidth);
+	tile.Pad = UI::Padding::All(7.0f);
+	tile.Gap = 3.0f;
+	tile.Radius = 6.0f;
+	tile.ClipChildren = true;
+	tile.Background = dropHover ? t.Accent.WithAlpha(0.35f) : t.Widget.WithAlpha(0.55f);
+	tile.BorderColor = dropHover ? t.Accent : t.WidgetBorder.WithAlpha(0.6f);
+	tile.BorderWidth = 1.0f;
+	ui.BeginButtonBox(id, tile);
+
+	UI::BoxStyle icon;
+	icon.Width = UI::Size::Fixed(kThumbnailSize);
+	icon.Height = UI::Size::Fixed(kThumbnailSize);
+	icon.Radius = 4.0f;
+	icon.Background = folderColor.WithAlpha(0.16f);
+	icon.CrossAlign = UI::Align::Center;
+	icon.MainJustify = UI::Justify::Center;
+	ui.BeginBox({}, icon);
+	// A folder shape: a tab over a body.
+	UI::BoxStyle tab;
+	tab.Width = UI::Size::Fixed(30.0f);
+	tab.Height = UI::Size::Fixed(8.0f);
+	tab.Radius = 2.0f;
+	tab.Background = folderColor.WithAlpha(0.85f);
+	UI::BoxStyle body;
+	body.Width = UI::Size::Fixed(62.0f);
+	body.Height = UI::Size::Fixed(40.0f);
+	body.Radius = 4.0f;
+	body.Background = folderColor;
+	UI::BoxStyle tabRow;
+	tabRow.Width = UI::Size::Fixed(62.0f);
+	ui.BeginBox({}, tabRow);
+	ui.BeginBox({}, tab);
+	ui.EndBox();
+	ui.EndBox();
+	ui.BeginBox({}, body);
+	ui.EndBox();
+	ui.EndBox();
+
+	if (m_RenamingAsset == path)
+	{
+		if (m_AssetRenameFocusPending)
+		{
+			ui.SetKeyboardFocus("###asset_rename");
+			m_AssetRenameFocusPending = false;
+		}
+		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize), .MaxLength = 64 });
+		const bool escape = Input::IsKeyDown(Key::Escape);
+		if (ui.IsLastItemSubmitted() || (!ui.WantsKeyboard() && !escape))
+		{
+			const std::string target = m_AssetRenameBuffer;
+			m_RenamingAsset.clear();
+			if (!target.empty() && target != label) RenameAsset(path, target);
+		}
+		else if (escape)
+		{
+			m_RenamingAsset.clear();
+		}
+	}
+	else
+	{
+		ui.Text(label, 13.0f, t.Text);
+	}
+	ui.Text("Folder", 11.0f, folderColor);
+	ui.EndBox();
+
+	// Top-level content folders are mount points: they are not renamed or deleted.
+	const bool topLevel = path.ends_with("://");
+	if (ui.IsLastItemRightClicked() && !topLevel)
+	{
+		m_ContextAsset = path;
+		m_ContextIsFolder = true;
+		ui.OpenPopup("##asset_menu");
+	}
+
+	if (ui.IsLastItemDoubleClicked())
+	{
+		m_BrowserFolder = path;
+		m_BrowserSearch.clear();
+	}
+
+	UI::DragPayload drop;
+	if (ui.AcceptDrop(id, "asset", &drop))
+	{
+		MoveAsset(drop.Data, path);
+	}
+	else if (ui.AcceptDrop(id, "entity", &drop))
+	{
+		if (Entity entity = m_Scene.FindEntityByUUID(std::strtoull(drop.Data.c_str(), nullptr, 10))) SaveEntityAsPrefabIn(entity, path);
 	}
 }
 
@@ -497,6 +698,7 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 	if (ui.IsLastItemRightClicked())
 	{
 		m_ContextAsset = path;
+		m_ContextIsFolder = false;
 		m_BrowserSelected = path;
 		ui.OpenPopup("##asset_menu");
 	}
@@ -711,8 +913,15 @@ void EditorLayer::DrawAssetMenu(UI::Context& ui)
 	}
 	const std::string path = m_ContextAsset;
 	const std::string type = TypeOf(path).Name;
-	const char* open = type == "Scene" ? "Open" : type == "Texture" ? "Apply to selection" : "Place in scene";
-	if (ui.MenuItem(open, "Double-click")) ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+	if (m_ContextIsFolder)
+	{
+		if (ui.MenuItem("Open", "Double-click")) { m_BrowserFolder = path; m_BrowserSearch.clear(); }
+	}
+	else
+	{
+		const char* open = type == "Scene" ? "Open" : type == "Texture" ? "Apply to selection" : "Place in scene";
+		if (ui.MenuItem(open, "Double-click")) ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+	}
 	ui.MenuSeparator();
 	if (ui.MenuItem("Rename"))
 	{
@@ -720,7 +929,7 @@ void EditorLayer::DrawAssetMenu(UI::Context& ui)
 		m_AssetRenameBuffer = Stem(path);
 		m_AssetRenameFocusPending = true;
 	}
-	if (ui.MenuItem("Duplicate")) DuplicateAsset(path);
+	if (!m_ContextIsFolder && ui.MenuItem("Duplicate")) DuplicateAsset(path);
 	const bool confirming = m_PendingAssetDelete == path;
 	if (ui.MenuItem(confirming ? "Click again to delete###delete" : "Delete (to the recycle bin)###delete"))
 	{
@@ -817,4 +1026,62 @@ bool EditorLayer::DeleteAsset(const std::string& path)
 	m_BrowserValid = false;
 	m_SceneStatus = "Moved " + FileName(path) + " to the recycle bin";
 	return true;
+}
+
+bool EditorLayer::MoveAsset(const std::string& path, const std::string& folder)
+{
+	const std::filesystem::path from = DiskPathOf(path);
+	std::filesystem::path to;
+	if (auto resolved = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(folder)))
+	{
+		const std::string disk = resolved->String();
+		to = std::filesystem::path(std::u8string(disk.begin(), disk.end())) / from.filename();
+	}
+	std::error_code ec;
+	if (from.empty() || to.empty() || from.parent_path() == to.parent_path())
+	{
+		return false;
+	}
+	if (std::filesystem::exists(to, ec))
+	{
+		m_SceneStatus = "A file named " + Utf8(to.filename()) + " is already there";
+		return false;
+	}
+	std::filesystem::rename(from, to, ec);
+	if (ec)
+	{
+		m_SceneStatus = "Move failed: " + ec.message();
+		return false;
+	}
+
+	const std::string newPath = folder + (folder.ends_with("://") ? "" : "/") + Utf8(to.filename());
+	m_Prefabs.Forget(path);
+	if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+	if (m_Settings.ScenePath == path) m_Settings.ScenePath = newPath;
+	m_BrowserSelected = newPath;
+	m_BrowserValid = false;
+	m_SceneStatus = "Moved to " + newPath + (TypeOf(path).Name == std::string("Scene") ? "" : " (scenes using the old path keep it)");
+	return true;
+}
+
+bool EditorLayer::CreateFolder()
+{
+	if (m_BrowserFolder.empty()) return false;
+	auto resolved = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(m_BrowserFolder));
+	if (!resolved) return false;
+	const std::string disk = resolved->String();
+	const std::filesystem::path base(std::u8string(disk.begin(), disk.end()));
+	for (int i = 1; i < 100; ++i)
+	{
+		const std::string name = i == 1 ? "New Folder" : "New Folder " + std::to_string(i);
+		std::error_code ec;
+		const std::filesystem::path folder = base / std::filesystem::path(std::u8string(name.begin(), name.end()));
+		if (std::filesystem::exists(folder, ec)) continue;
+		if (!std::filesystem::create_directory(folder, ec)) break;
+		m_BrowserValid = false;
+		m_SceneStatus = "Created " + name + " (right-click to rename)";
+		return true;
+	}
+	m_SceneStatus = "Cannot create a folder in " + m_BrowserFolder;
+	return false;
 }

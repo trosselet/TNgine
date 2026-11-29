@@ -3,6 +3,7 @@
 #include "EditorLayer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 
@@ -19,6 +20,127 @@ namespace
 		ui.SliderFloat("Red", rgb[0], 0.0f, 1.0f);
 		ui.SliderFloat("Green", rgb[1], 0.0f, 1.0f);
 		ui.SliderFloat("Blue", rgb[2], 0.0f, 1.0f);
+	}
+
+	// HSV <-> RGB, all in [0, 1].
+	void RgbToHsv(const float* rgb, float& h, float& s, float& v)
+	{
+		const float maxC = std::max({ rgb[0], rgb[1], rgb[2] });
+		const float minC = std::min({ rgb[0], rgb[1], rgb[2] });
+		const float d = maxC - minC;
+		v = maxC;
+		s = maxC > 0.0f ? d / maxC : 0.0f;
+		if (d <= 0.0f) { return; }   // grey: keep the previous hue
+		if (maxC == rgb[0]) h = (rgb[1] - rgb[2]) / d + (rgb[1] < rgb[2] ? 6.0f : 0.0f);
+		else if (maxC == rgb[1]) h = (rgb[2] - rgb[0]) / d + 2.0f;
+		else h = (rgb[0] - rgb[1]) / d + 4.0f;
+		h /= 6.0f;
+	}
+
+	void HsvToRgb(float h, float s, float v, float* rgb)
+	{
+		const float i = std::floor(h * 6.0f);
+		const float f = h * 6.0f - i;
+		const float p = v * (1.0f - s), q = v * (1.0f - f * s), t = v * (1.0f - (1.0f - f) * s);
+		switch (static_cast<int>(i) % 6)
+		{
+		case 0: rgb[0] = v; rgb[1] = t; rgb[2] = p; break;
+		case 1: rgb[0] = q; rgb[1] = v; rgb[2] = p; break;
+		case 2: rgb[0] = p; rgb[1] = v; rgb[2] = t; break;
+		case 3: rgb[0] = p; rgb[1] = q; rgb[2] = v; break;
+		case 4: rgb[0] = t; rgb[1] = p; rgb[2] = v; break;
+		default: rgb[0] = v; rgb[1] = p; rgb[2] = q; break;
+		}
+	}
+
+	// Unity-style colour field: a label and a swatch; clicking the swatch opens a picker
+	// (hue / saturation / value and RGB sliders, hex code, presets). rgb: sRGB in [0, 1].
+	void ColorEdit(UI::Context& ui, std::string_view label, float* rgb)
+	{
+		const UI::Theme& t = ui.GetTheme();
+		const std::string popup = std::string("##colour_") + std::string(label);
+
+		ui.BeginRow();
+		ui.LabelDim(label);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		UI::BoxStyle swatch;
+		swatch.Width = UI::Size::Fixed(110.0f);
+		swatch.Height = UI::Size::Fixed(24.0f);
+		swatch.Radius = t.WidgetRadius;
+		swatch.Background = UI::Color(rgb[0], rgb[1], rgb[2], 1.0f);
+		swatch.BorderColor = t.WidgetBorder;
+		swatch.BorderWidth = 1.0f;
+		const UI::Interaction in = ui.BeginButtonBox(std::string("##swatch_") + std::string(label), swatch);
+		ui.EndBox();
+		ui.EndRow();
+		if (in.Clicked) ui.OpenPopup(popup);
+
+		if (!ui.BeginPopup(popup))
+		{
+			return;
+		}
+		UI::BoxStyle body;
+		body.Dir = UI::Direction::Column;
+		body.Width = UI::Size::Fixed(260.0f);
+		body.Pad = UI::Padding::All(6.0f);
+		body.Gap = t.Spacing;
+		ui.BeginBox({}, body);
+		ui.Label(label);
+
+		UI::BoxStyle preview = swatch;
+		preview.Width = UI::Size::Grow();
+		preview.Height = UI::Size::Fixed(36.0f);
+		ui.BeginBox({}, preview);
+		ui.EndBox();
+
+		// Hue / saturation / value: the way artists think about colour.
+		static float hue = 0.0f;
+		float h = hue, sat = 0.0f, val = 0.0f;
+		RgbToHsv(rgb, h, sat, val);
+		float hueDegrees = h * 360.0f, satPercent = sat * 100.0f, valPercent = val * 100.0f;
+		bool hsvChanged = ui.SliderFloat("Hue", hueDegrees, 0.0f, 360.0f, "%.0f");
+		hsvChanged |= ui.SliderFloat("Saturation", satPercent, 0.0f, 100.0f, "%.0f %%");
+		hsvChanged |= ui.SliderFloat("Value", valPercent, 0.0f, 100.0f, "%.0f %%");
+		if (hsvChanged)
+		{
+			hue = std::clamp(hueDegrees / 360.0f, 0.0f, 0.9999f);
+			HsvToRgb(hue, satPercent / 100.0f, valPercent / 100.0f, rgb);
+		}
+		else
+		{
+			hue = h;
+		}
+
+		ColorSliders(ui, rgb);
+
+		char hex[16];
+		std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", int(std::lround(rgb[0] * 255.0f)), int(std::lround(rgb[1] * 255.0f)), int(std::lround(rgb[2] * 255.0f)));
+		ui.LabelDim(std::string("Hex ") + hex);
+
+		// Presets.
+		static const float kPresets[][3] = {
+			{ 1.0f, 1.0f, 1.0f }, { 0.5f, 0.5f, 0.5f }, { 0.08f, 0.08f, 0.08f }, { 0.9f, 0.2f, 0.2f },
+			{ 1.0f, 0.6f, 0.2f }, { 1.0f, 0.85f, 0.3f }, { 0.3f, 0.8f, 0.4f }, { 0.25f, 0.55f, 1.0f },
+		};
+		ui.BeginRow(4.0f);
+		for (int i = 0; i < 8; ++i)
+		{
+			UI::BoxStyle chip;
+			chip.Width = UI::Size::Grow();
+			chip.Height = UI::Size::Fixed(22.0f);
+			chip.Radius = 4.0f;
+			chip.Background = UI::Color(kPresets[i][0], kPresets[i][1], kPresets[i][2], 1.0f);
+			chip.BorderColor = t.WidgetBorder;
+			chip.BorderWidth = 1.0f;
+			if (ui.BeginButtonBox("##preset" + std::to_string(i), chip).Clicked)
+			{
+				rgb[0] = kPresets[i][0]; rgb[1] = kPresets[i][1]; rgb[2] = kPresets[i][2];
+			}
+			ui.EndBox();
+		}
+		ui.EndRow();
+		ui.EndBox();
+		ui.EndPopup();
 	}
 }
 
@@ -288,14 +410,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		}
 		ui.EndRow();
 		if (current.find('#') != std::string::npos) ui.LabelDim(current);
-		ColorSliders(ui, &renderer.Color.r);
+		ColorEdit(ui, "Colour", &renderer.Color.r);
 
 		ui.SliderFloat("Metallic", renderer.Metallic, 0.0f, 1.0f);
 		ui.SliderFloat("Roughness", renderer.Roughness, 0.0f, 1.0f);
-		ui.LabelDim("Emissive");
-		ui.PushID("emissive");
-		ColorSliders(ui, &renderer.Emissive.r);
-		ui.PopID();
+		ColorEdit(ui, "Emissive", &renderer.Emissive.r);
 		ui.DragFloat("Emissive strength", renderer.EmissiveStrength, 0.05f, 0.0f, 100.0f);
 
 		// Textures: pick a slot, then any loaded texture of the right kind (colour or
@@ -394,7 +513,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.PushID("light");
 		auto& light = m_Selected.GetComponent<DirectionalLightComponent>();
-		ColorSliders(ui, &light.Color.r);
+		ColorEdit(ui, "Colour", &light.Color.r);
 		ui.DragFloat("Intensity", light.Intensity, 0.01f, 0.0f, 20.0f);
 		ui.SliderFloat("Ambient", light.Ambient, 0.0f, 1.0f);
 		ui.Checkbox("Cast shadows", light.CastShadows);
@@ -406,7 +525,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.PushID("point");
 		auto& light = m_Selected.GetComponent<PointLightComponent>();
-		ColorSliders(ui, &light.Color.r);
+		ColorEdit(ui, "Colour", &light.Color.r);
 		ui.DragFloat("Intensity", light.Intensity, 0.05f, 0.0f, 200.0f);
 		ui.DragFloat("Range", light.Range, 0.05f, 0.1f, 200.0f);
 		ui.PopID();
@@ -416,7 +535,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.PushID("spot");
 		auto& light = m_Selected.GetComponent<SpotLightComponent>();
-		ColorSliders(ui, &light.Color.r);
+		ColorEdit(ui, "Colour", &light.Color.r);
 		ui.DragFloat("Intensity", light.Intensity, 0.05f, 0.0f, 200.0f);
 		ui.DragFloat("Range", light.Range, 0.05f, 0.1f, 200.0f);
 		float inner = glm::degrees(light.InnerAngle);

@@ -138,3 +138,41 @@ std::string TNgine::AssetExtension(std::string_view path)
 	std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 	return extension;
 }
+
+bool TNgine::ListAssetFolder(const std::string& directory, std::vector<std::string>& folders, std::vector<std::string>& files)
+{
+	folders.clear();
+	files.clear();
+
+	std::filesystem::path disk;
+	if (IsVirtual(directory))
+	{
+		const auto resolved = FileSystem::VirtualFileSystem::Instance().ResolveWritePath(FileSystem::Path(directory));
+		if (!resolved) return false;
+		disk = ToPath(resolved->String());
+	}
+	else
+	{
+		disk = ToPath(directory);
+	}
+
+	std::error_code ec;
+	if (!std::filesystem::is_directory(disk, ec)) return false;
+
+	std::string prefix = directory;
+	const bool endsWithRoot = prefix.size() >= 3 && prefix.compare(prefix.size() - 3, 3, "://") == 0;
+	if (!prefix.empty() && !IsSeparator(prefix.back()) && !endsWithRoot) prefix += '/';
+
+	for (auto it = std::filesystem::directory_iterator(disk, std::filesystem::directory_options::skip_permission_denied, ec);
+		it != std::filesystem::directory_iterator(); it.increment(ec))
+	{
+		if (ec) break;
+		const std::u8string name = it->path().filename().u8string();
+		const std::string path = prefix + std::string(name.begin(), name.end());
+		if (it->is_directory(ec)) folders.push_back(path);
+		else if (it->is_regular_file(ec)) files.push_back(path);
+	}
+	std::sort(folders.begin(), folders.end());
+	std::sort(files.begin(), files.end());
+	return true;
+}
