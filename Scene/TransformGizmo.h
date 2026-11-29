@@ -32,6 +32,8 @@ namespace TNgine
 		float ScreenSize = 0.16f;    // handle length as a fraction of the camera distance
 		float SnapTranslate = 0.0f;  // > 0: snap moves to this step (world units)
 		float SnapRotate = 0.0f;     // > 0: snap rotations to this step (radians)
+		// Move / rotate along the entity's own axes instead of the world's (scale always is local).
+		bool LocalSpace = false;
 
 		// Returns true when the gizmo owns the mouse this frame (hovering a handle or dragging):
 		// the caller should not treat the click as a selection.
@@ -66,6 +68,7 @@ namespace TNgine
 		glm::vec3 m_StartPosition = {};      // world
 		glm::quat m_StartRotation = {};      // world
 		glm::vec3 m_StartScale = {};         // local
+		glm::vec3 m_DragAxis = { 1.0f, 0.0f, 0.0f };   // fixed for the whole drag (local axes turn while rotating)
 	};
 }
 

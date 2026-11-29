@@ -96,8 +96,11 @@ namespace TNgine
 		void Play();
 		void Stop();
 
+		// Selection: one primary entity (inspector, gizmo) and possibly more (Ctrl / Shift click).
 		Entity GetSelected() const { return m_Selected; }
 		void Select(Entity entity) { m_Selected = entity; }
+		std::vector<Entity> GetSelection() const;     // primary first
+		bool IsSelected(Entity entity) const;
 
 		bool SaveScene();
 		bool LoadScene();
@@ -131,6 +134,7 @@ namespace TNgine
 		void ResetHistory();
 		void CaptureHistoryWhenIdle(float dt);
 		void ApplyHistory(bool redo);
+		bool CaptureNamed();                          // Capture() + the step's name
 		void Undo() { ApplyHistory(false); }
 		void Redo() { ApplyHistory(true); }
 
@@ -143,6 +147,9 @@ namespace TNgine
 
 		// Editing
 		void CreateEntity();
+		void SyncSelection();                         // m_Selected set elsewhere: it becomes the only one
+		void ClickSelect(Entity entity, bool ctrl, bool shift);
+		void ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after);   // gizmo on several
 		void DuplicateSelected();
 		void DeleteSelected();
 
@@ -180,6 +187,7 @@ namespace TNgine
 		void DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label);
 		void DrawBreadcrumbs(UI::Context& ui);
 		void DrawToasts(UI::Context& ui);
+		void DrawHistoryMenu(UI::Context& ui);
 		void DrawAssetInspector(UI::Context& ui, const std::string& path);
 		void HandleNavigationKeys();
 		UI::BoxStyle TileStyle(UI::Context& ui, const std::string& id, bool selected, bool dropHover) const;
@@ -230,6 +238,8 @@ namespace TNgine
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)
+		std::vector<std::string> m_HistoryNames;  // what each undo step did (oldest first), parallel to the undo stack
+		std::vector<std::string> m_RedoNames;     // the redo stack's names (next first)
 		SceneSerializer::Json m_SavedState;       // last saved / loaded state, for the unsaved marker
 		float m_HistoryTimer = 0.0f;
 		bool m_Dirty = false;
@@ -253,6 +263,10 @@ namespace TNgine
 		bool m_ShowDemo = false;
 		bool m_RenderInViewport = false;
 		bool m_LightTheme = false;
+
+		// Multi-selection (UUIDs; m_Selected is the primary and is in the set)
+		std::vector<uint64> m_SelectionSet;
+		Entity m_SelectionPrimary;
 
 		// Play modes and views
 		enum class ViewMode { Scene, Game };
@@ -291,8 +305,7 @@ namespace TNgine
 		bool m_RenameFocusPending = false;
 		bool m_OpenEntityMenu = false;
 		std::string m_EntityClipboard;            // Ctrl+C: entity tree as prefab JSON
-		glm::vec3 m_ClipboardPosition = glm::vec3(0.0f);
-		uint64 m_ClipboardParent = 0;
+		float m_PasteOffset = 0.0f;
 
 		// Viewport and bottom panel
 		bool m_SnapAlways = false;                // snap without holding Ctrl

@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/matrix_decompose.hpp>
 
 #include <Engine/TNgine.h>
 #include <Platform/OS/PlatformUtils.h>
@@ -124,6 +125,7 @@ void EditorLayer::OnDetach()
 
 void EditorLayer::OnUpdate(Timestep dt)
 {
+	SyncSelection();
 	Application& app = Application::Get();
 	const bool typing = app.IsUIUsingKeyboard();
 
@@ -179,6 +181,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 			if (Input::IsLetterDown('w')) m_Gizmo.Mode = GizmoMode::Translate;
 			if (Input::IsLetterDown('e')) m_Gizmo.Mode = GizmoMode::Rotate;
 			if (Input::IsLetterDown('r')) m_Gizmo.Mode = GizmoMode::Scale;
+			if (Input::IsLetterDown('x')) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;   // like Unity's X
 		}
 
 		// Ctrl while dragging: snap (0.5 m, 15 degrees).
@@ -191,7 +194,13 @@ void EditorLayer::OnUpdate(Timestep dt)
 		Ray ray;
 		if (GetMouseRay(ray))
 		{
+			const glm::mat4 before = m_Selected ? m_Scene.GetWorldMatrix(m_Selected) : glm::mat4(1.0f);
 			gizmoUsed = m_Gizmo.Update(m_Scene, m_Selected, ray, m_EditorCamera.GetPosition(), held);
+			if (m_Selected && m_SelectionSet.size() > 1 && m_Gizmo.IsDragging())
+			{
+				const glm::mat4 after = m_Scene.GetWorldMatrix(m_Selected);
+				if (after != before) ApplyGroupTransform(before, after);
+			}
 		}
 	}
 
@@ -308,6 +317,7 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 
 void EditorLayer::OnUI(UI::Context& ui)
 {
+	SyncSelection();
 	// Selecting an entity (anywhere) brings the inspector back to entities.
 	if (m_Selected != m_LastSelected)
 	{
@@ -443,8 +453,8 @@ void EditorLayer::Play()
 {
 	if (m_Playing) return;
 
-	m_EditSnapshot = SceneSerializer::Save(m_Scene, GetSerializerContext());
-	m_History.Capture(m_EditSnapshot);   // pending edits become an undo step
+	CaptureNamed();   // pending edits become an undo step
+	m_EditSnapshot = m_History.GetCurrent();
 	m_Playing = true;
 	m_Paused = false;
 
@@ -511,7 +521,7 @@ bool EditorLayer::SaveScene()
 	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);
 	if (ok)
 	{
-		m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+		CaptureNamed();
 		m_SavedState = m_History.GetCurrent();
 		m_Dirty = false;
 		if (m_Thumbnails) m_Thumbnails->Invalidate(m_Settings.ScenePath);
@@ -563,6 +573,8 @@ void EditorLayer::ResetScene()
 
 void EditorLayer::ResetHistory()
 {
+	m_HistoryNames.clear();
+	m_RedoNames.clear();
 	m_History.Reset(SceneSerializer::Save(m_Scene, GetSerializerContext()));
 	m_SavedState = m_History.GetCurrent();
 	m_Dirty = false;
@@ -585,8 +597,24 @@ void EditorLayer::CaptureHistoryWhenIdle(float dt)
 	}
 	m_HistoryTimer = 0.0f;
 
-	m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+	CaptureNamed();
 	m_Dirty = m_History.GetCurrent() != m_SavedState;
+}
+
+bool EditorLayer::CaptureNamed()
+{
+	// The step's name comes from what changed (cheap enough: it runs a few times per second at most).
+	SceneSerializer::Json now = SceneSerializer::Save(m_Scene, GetSerializerContext());
+	const std::string name = now != m_History.GetCurrent() ? SceneHistory::Describe(m_History.GetCurrent(), now) : std::string();
+	const size_t undoBefore = m_History.GetUndoCount();
+	if (!m_History.Capture(std::move(now)))
+	{
+		return false;
+	}
+	m_RedoNames.clear();
+	if (m_History.GetUndoCount() <= undoBefore && !m_HistoryNames.empty()) m_HistoryNames.erase(m_HistoryNames.begin());   // oldest dropped
+	m_HistoryNames.push_back(name);
+	return true;
 }
 
 void EditorLayer::ApplyHistory(bool redo)
@@ -598,12 +626,22 @@ void EditorLayer::ApplyHistory(bool redo)
 	}
 
 	// Record what changed since the last check first, so it can be undone too.
-	m_History.Capture(SceneSerializer::Save(m_Scene, GetSerializerContext()));
+	CaptureNamed();
 
 	SceneSerializer::Json state;
 	if (!(redo ? m_History.Redo(state) : m_History.Undo(state)))
 	{
 		return;
+	}
+	if (redo && !m_RedoNames.empty())
+	{
+		m_HistoryNames.push_back(m_RedoNames.front());
+		m_RedoNames.erase(m_RedoNames.begin());
+	}
+	else if (!redo && !m_HistoryNames.empty())
+	{
+		m_RedoNames.insert(m_RedoNames.begin(), m_HistoryNames.back());
+		m_HistoryNames.pop_back();
 	}
 
 	const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
@@ -677,8 +715,11 @@ void EditorLayer::PickUnderCursor()
 	{
 		return;
 	}
-	// Children are picked directly; clicking empty sky clears the selection.
-	m_Selected = PickEntity(m_Scene, ray).Hit;
+	// Children are picked directly; clicking empty sky clears the selection (Ctrl: adds / removes).
+	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+	const Entity hit = PickEntity(m_Scene, ray).Hit;
+	if (ctrl && !hit) return;
+	ClickSelect(hit, ctrl, false);
 }
 
 void EditorLayer::DrawEditorOverlay(float aspect)
@@ -706,6 +747,10 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	}
 
 	// The selection follows the object's shape: mesh edges, camera frustum, light symbol.
+	for (const Entity& other : GetSelection())
+	{
+		if (other != m_Selected) m_Renderer->DrawEntityShape(m_Scene, other, { 1.0f, 0.78f, 0.45f, 0.85f }, aspect);
+	}
 	if (m_Selected)
 	{
 		m_Renderer->DrawEntityShape(m_Scene, m_Selected, { 1.0f, 0.62f, 0.15f, 1.0f }, aspect);
@@ -748,18 +793,148 @@ void EditorLayer::CreateEntity()
 
 void EditorLayer::DuplicateSelected()
 {
-	if (!m_Selected) return;
-	if (Entity copy = SceneSerializer::Duplicate(m_Scene, m_Selected, GetSerializerContext()))
+	std::vector<uint64> copies;
+	Entity primaryCopy;
+	for (const Entity& entity : GetSelection())
 	{
-		copy.GetComponent<TagComponent>().Name += " Copy";
-		copy.GetTransform().Position.x += 1.0f;   // side by side, not hidden inside the original
-		m_Selected = copy;
+		if (Entity copy = SceneSerializer::Duplicate(m_Scene, entity, GetSerializerContext()))
+		{
+			copy.GetComponent<TagComponent>().Name += " Copy";
+			copy.GetTransform().Position.x += 1.0f;   // side by side, not hidden inside the original
+			copies.push_back(copy.GetUUID());
+			if (!primaryCopy) primaryCopy = copy;
+		}
+	}
+	if (primaryCopy)
+	{
+		// The copies become the selection.
+		m_Selected = m_SelectionPrimary = primaryCopy;
+		m_SelectionSet = copies;
 	}
 }
 
 void EditorLayer::DeleteSelected()
 {
-	if (!m_Selected) return;
-	m_Scene.DestroyEntity(m_Selected);   // with its children, at the end of the frame
-	m_Selected = {};
+	for (const Entity& entity : GetSelection())
+	{
+		m_Scene.DestroyEntity(entity);   // with its children, at the end of the frame
+	}
+	m_Selected = m_SelectionPrimary = {};
+	m_SelectionSet.clear();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Multi-selection
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::SyncSelection()
+{
+	// Code that sets m_Selected directly (creation, picking a prefab...) selects only that.
+	if (m_Selected != m_SelectionPrimary)
+	{
+		m_SelectionSet.clear();
+		if (m_Selected) m_SelectionSet.push_back(m_Selected.GetUUID());
+		m_SelectionPrimary = m_Selected;
+	}
+	// Deleted entities leave the set.
+	std::erase_if(m_SelectionSet, [this](uint64 uuid) { return !m_Scene.FindEntityByUUID(uuid); });
+	if (m_Selected && !m_Selected.IsValid())
+	{
+		m_Selected = m_SelectionPrimary = {};
+	}
+}
+
+std::vector<Entity> EditorLayer::GetSelection() const
+{
+	std::vector<Entity> selection;
+	if (m_Selected) selection.push_back(m_Selected);
+	for (uint64 uuid : m_SelectionSet)
+	{
+		Entity entity = const_cast<Scene&>(m_Scene).FindEntityByUUID(uuid);
+		if (entity && entity != m_Selected) selection.push_back(entity);
+	}
+	return selection;
+}
+
+bool EditorLayer::IsSelected(Entity entity) const
+{
+	return entity && (entity == m_Selected || std::find(m_SelectionSet.begin(), m_SelectionSet.end(), entity.GetUUID()) != m_SelectionSet.end());
+}
+
+void EditorLayer::ClickSelect(Entity entity, bool ctrl, bool shift)
+{
+	if (!entity)
+	{
+		m_Selected = m_SelectionPrimary = {};
+		m_SelectionSet.clear();
+		return;
+	}
+	const uint64 uuid = entity.GetUUID();
+	if (ctrl)
+	{
+		// Toggle; the primary moves to what was clicked (or to another selected one).
+		auto it = std::find(m_SelectionSet.begin(), m_SelectionSet.end(), uuid);
+		if (it != m_SelectionSet.end())
+		{
+			m_SelectionSet.erase(it);
+			m_Selected = m_SelectionSet.empty() ? Entity() : m_Scene.FindEntityByUUID(m_SelectionSet.back());
+		}
+		else
+		{
+			m_SelectionSet.push_back(uuid);
+			m_Selected = entity;
+		}
+	}
+	else if (shift && m_Selected)
+	{
+		// Range in the hierarchy's visible order, from the primary to the clicked one.
+		auto a = std::find(m_VisibleEntities.begin(), m_VisibleEntities.end(), m_Selected.GetUUID());
+		auto b = std::find(m_VisibleEntities.begin(), m_VisibleEntities.end(), uuid);
+		if (a != m_VisibleEntities.end() && b != m_VisibleEntities.end())
+		{
+			if (a > b) std::swap(a, b);
+			m_SelectionSet.assign(a, b + 1);
+		}
+		else
+		{
+			m_SelectionSet = { m_Selected.GetUUID(), uuid };
+		}
+		m_Selected = entity;
+	}
+	else
+	{
+		m_SelectionSet = { uuid };
+		m_Selected = entity;
+	}
+	m_SelectionPrimary = m_Selected;
+}
+
+void EditorLayer::ApplyGroupTransform(const glm::mat4& before, const glm::mat4& after)
+{
+	// The primary's change, as a world transform, applied to every other selected entity
+	// (they move, turn and scale around the primary's pivot, as a group).
+	const glm::mat4 change = after * glm::inverse(before);
+	const std::vector<Entity> selection = GetSelection();
+	for (const Entity& entity : selection)
+	{
+		if (entity == m_Selected) continue;
+		// Children of another selected entity follow their parent already.
+		bool parentSelected = false;
+		for (Entity p = entity.GetParent(); p; p = p.GetParent()) parentSelected |= IsSelected(p);
+		if (parentSelected) continue;
+
+		const glm::mat4 world = change * m_Scene.GetWorldMatrix(entity);
+		const Entity parent = entity.GetParent();
+		const glm::mat4 local = parent ? glm::inverse(m_Scene.GetWorldMatrix(parent)) * world : world;
+		glm::vec3 scale, translation, skew;
+		glm::vec4 perspective;
+		glm::quat rotation;
+		if (glm::decompose(local, scale, rotation, translation, skew, perspective))
+		{
+			TransformComponent& t = entity.GetTransform();
+			t.Position = translation;
+			t.Rotation = glm::eulerAngles(glm::normalize(rotation));
+			t.Scale = scale;
+		}
+	}
 }

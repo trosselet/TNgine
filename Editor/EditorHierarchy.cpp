@@ -150,9 +150,12 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	{
 		std::string label = entity.GetName();
 		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
-		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = entity == m_Selected, .Height = 24.0f, .AlignLeft = true }))
+		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true }))
 		{
-			m_Selected = entity;
+			// Ctrl: add / remove, Shift: a range, plain click: only this one.
+			const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
+			const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+			ClickSelect(entity, ctrl, shift);
 			m_InspectAsset = false;
 			m_FocusPanel = Panel::Hierarchy;
 		}
@@ -161,14 +164,14 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 		if (entity.HasComponent<DirectionalLightComponent>() || entity.HasComponent<PointLightComponent>() || entity.HasComponent<SpotLightComponent>()) tip += "  -  light";
 		if (entity.HasComponent<CameraComponent>()) tip += "  -  camera";
 		if (!entity.GetChildren().empty()) tip += "  -  " + std::to_string(entity.GetChildren().size()) + " child(ren)";
-		ui.SetTooltip(tip + "\nDouble-click / F2 rename, drag to re-parent, right-click for more");
+		ui.SetTooltip(tip + "\nDouble-click / F2 rename, Ctrl / Shift click to select several, drag to re-parent");
 		if (ui.IsLastItemDoubleClicked())
 		{
 			BeginRename(entity);
 		}
 		if (ui.IsLastItemRightClicked())
 		{
-			m_Selected = entity;
+			if (!IsSelected(entity)) ClickSelect(entity, false, false);   // keeps a multi-selection
 			m_OpenEntityMenu = true;
 		}
 		// Drag onto another row (re-parent), the panel's empty part (un-parent) or the content
@@ -336,11 +339,26 @@ void EditorLayer::FocusSelected()
 
 void EditorLayer::CopySelected()
 {
-	if (!m_Selected) return;
-	m_EntityClipboard = Prefab::Save(m_Scene, m_Selected, GetSerializerContext()).dump();
-	m_ClipboardPosition = m_Selected.GetTransform().Position;
-	m_ClipboardParent = m_Selected.GetParent() ? m_Selected.GetParent().GetUUID() : 0;
-	m_SceneStatus = "Copied " + m_Selected.GetName();
+	const std::vector<Entity> selection = GetSelection();
+	if (selection.empty()) return;
+
+	// Each selected tree (without the ones under another selected entity) with where it was.
+	SceneSerializer::Json items = SceneSerializer::Json::array();
+	for (const Entity& entity : selection)
+	{
+		bool underSelected = false;
+		for (Entity p = entity.GetParent(); p; p = p.GetParent()) underSelected |= IsSelected(p);
+		if (underSelected) continue;
+		const glm::vec3 position = entity.GetTransform().Position;
+		items.push_back({
+			{ "prefab", Prefab::Save(m_Scene, entity, GetSerializerContext()) },
+			{ "position", { position.x, position.y, position.z } },
+			{ "parent", entity.GetParent() ? std::to_string(entity.GetParent().GetUUID()) : std::string() },
+		});
+	}
+	m_EntityClipboard = items.dump();
+	m_PasteOffset = 0.0f;
+	m_SceneStatus = "Copied " + std::to_string(items.size()) + (items.size() == 1 ? " entity" : " entities");
 }
 
 void EditorLayer::PasteEntities()
@@ -348,13 +366,26 @@ void EditorLayer::PasteEntities()
 	if (m_EntityClipboard.empty()) return;
 	try
 	{
-		const SceneSerializer::Json data = SceneSerializer::Json::parse(m_EntityClipboard);
-		Entity parent = m_ClipboardParent ? m_Scene.FindEntityByUUID(m_ClipboardParent) : Entity();
-		// Next to the original, so the copy is visible.
-		if (Entity copy = Prefab::Instantiate(m_Scene, data, GetSerializerContext(), m_ClipboardPosition + glm::vec3(1.0f, 0.0f, 0.0f), parent))
+		const SceneSerializer::Json items = SceneSerializer::Json::parse(m_EntityClipboard);
+		m_PasteOffset += 1.0f;   // each paste a step further, next to the originals
+		std::vector<uint64> pasted;
+		Entity first;
+		for (const auto& item : items)
 		{
-			m_ClipboardPosition = copy.GetTransform().Position;   // pasting again goes further
-			m_Selected = copy;
+			const auto& p = item["position"];
+			const glm::vec3 position = glm::vec3(p[0].get<float>(), p[1].get<float>(), p[2].get<float>()) + glm::vec3(m_PasteOffset, 0.0f, 0.0f);
+			const std::string parentId = item.value("parent", std::string());
+			Entity parent = parentId.empty() ? Entity() : m_Scene.FindEntityByUUID(std::strtoull(parentId.c_str(), nullptr, 10));
+			if (Entity copy = Prefab::Instantiate(m_Scene, item["prefab"], GetSerializerContext(), position, parent))
+			{
+				pasted.push_back(copy.GetUUID());
+				if (!first) first = copy;
+			}
+		}
+		if (first)
+		{
+			m_Selected = m_SelectionPrimary = first;
+			m_SelectionSet = pasted;
 		}
 	}
 	catch (const std::exception&)

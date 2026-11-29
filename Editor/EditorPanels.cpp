@@ -380,6 +380,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.LabelDim("Select an entity in the hierarchy or in the view");
 		return;
 	}
+	if (m_SelectionSet.size() > 1)
+	{
+		ui.LabelColored(std::to_string(m_SelectionSet.size()) + " entities selected  -  editing " + m_Selected.GetName()
+			+ " (the gizmo, Delete, Duplicate and Copy act on all)", ui.GetTheme().Accent);
+	}
 
 	// Per-entity widget ids: switching selection never carries a text edit over.
 	ui.PushID(static_cast<int32>(entt::to_integral(m_Selected.GetHandle())));

@@ -128,4 +128,26 @@ TEST_SUITE("Gizmo")
 		Drag(gizmo, scene, e, camera, { 0.8f, 0, 0 }, { -3.0f, 0, 0 });
 		CHECK(e.GetTransform().Scale.x > 0.0f);
 	}
+
+	TEST_CASE("Local space: move along the entity's own X axis")
+	{
+		Scene scene;
+		Entity e = scene.CreateEntity("Box");
+		e.GetTransform().Rotation = { 0.0f, glm::radians(90.0f), 0.0f };   // local X points to world -Z
+		TransformGizmo gizmo;
+		gizmo.LocalSpace = true;
+		const glm::vec3 camera(10, 10, 0);   // looking from the side: the -Z handle is visible
+
+		// The X handle now lies along world -Z (length 0.16 x distance).
+		const float length = glm::length(camera) * gizmo.ScreenSize;
+		Drag(gizmo, scene, e, camera, { 0, 0, -length * 0.5f }, { 0, 0, -length * 0.5f - 2.0f });
+		CHECK(Near(e.GetTransform().Position, { 0.0f, 0.0f, -2.0f }, 1e-2f));
+
+		// World space: the same handle is world X again.
+		gizmo.LocalSpace = false;
+		e.GetTransform().Position = glm::vec3(0.0f);
+		const glm::vec3 front(0, 0, 10);
+		Drag(gizmo, scene, e, front, { 0.8f, 0, 0 }, { 2.8f, 0, 0 });
+		CHECK(Near(e.GetTransform().Position, { 2.0f, 0.0f, 0.0f }, 1e-2f));
+	}
 }

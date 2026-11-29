@@ -93,11 +93,11 @@ float TransformGizmo::HandleLength(const glm::vec3& origin, const glm::vec3& cam
 
 glm::vec3 TransformGizmo::Axis(Entity entity, int axis) const
 {
-	if (Mode != GizmoMode::Scale)
+	if (Mode != GizmoMode::Scale && !LocalSpace)
 	{
 		return kWorldAxes[axis];
 	}
-	// Scale works on the entity's own axes.
+	// Scale (and local space) work on the entity's own axes.
 	const glm::mat4 world = entity.GetScene()->GetWorldMatrix(entity);
 	return glm::normalize(glm::vec3(world[axis]));
 }
@@ -184,6 +184,7 @@ bool TransformGizmo::Update(Scene& scene, Entity entity, const Ray& mouseRay, co
 
 		m_ActiveAxis = m_HoveredAxis;
 		const glm::vec3 axis = Axis(entity, m_ActiveAxis);
+		m_DragAxis = axis;
 		const Decomposed world = Decompose(scene.GetWorldMatrix(entity));
 		m_StartPosition = world.Position;
 		m_StartRotation = world.Rotation;
@@ -210,7 +211,7 @@ bool TransformGizmo::Update(Scene& scene, Entity entity, const Ray& mouseRay, co
 		return true;
 	}
 
-	const glm::vec3 axis = Axis(entity, m_ActiveAxis);
+	const glm::vec3 axis = m_DragAxis;
 	TransformComponent& transform = entity.GetTransform();
 
 	switch (Mode)

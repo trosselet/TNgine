@@ -304,6 +304,9 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 		ui.SetTooltip("Undo (Ctrl+Z)");
 		if (ui.Button(redo, { .Height = h })) Redo();
 		ui.SetTooltip("Redo (Ctrl+Y)");
+		if (ui.Button("History", { .Height = h })) ui.OpenPopup("##history_menu");
+		ui.SetTooltip("Every undo step: click one to go back (or forward) to it");
+		DrawHistoryMenu(ui);
 	}
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 
@@ -315,6 +318,8 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 		ui.SetTooltip("Rotate the selection around an axis (E)");
 		if (ui.Button("Scale (R)", { .Primary = m_Gizmo.Mode == GizmoMode::Scale, .Height = h })) m_Gizmo.Mode = GizmoMode::Scale;
 		ui.SetTooltip("Scale the selection along an axis (R)");
+		if (ui.Button(m_Gizmo.LocalSpace ? "Local###space" : "World###space", { .Height = h })) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;
+		ui.SetTooltip(m_Gizmo.LocalSpace ? "Move / rotate along the object's own axes (X: world axes)" : "Move / rotate along the world axes (X: the object's own axes)");
 	}
 
 	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
@@ -1442,4 +1447,37 @@ void EditorLayer::DrawGameWindow(UI::Context& ui)
 	{
 		SetGameFocus(true);
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+// Undo history: every step by name, click to jump there
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawHistoryMenu(UI::Context& ui)
+{
+	if (!ui.BeginPopup("##history_menu"))
+	{
+		return;
+	}
+	// Redo steps (future) on top, dimmed, then the current state, then the undo steps (past).
+	const size_t redoCount = m_History.GetRedoCount();
+	const size_t undoCount = m_History.GetUndoCount();
+	int jump = 0;   // > 0: redo that many, < 0: undo that many
+	for (size_t i = redoCount; i-- > 0;)
+	{
+		const std::string name = i < m_RedoNames.size() ? m_RedoNames[i] : std::string("Step");
+		if (ui.MenuItem("    " + name + "###redo" + std::to_string(i), "redo")) jump = static_cast<int>(i) + 1;
+	}
+	ui.MenuItem("> Current state###current", {}, false);
+	for (size_t i = 0; i < undoCount && i < 30; ++i)
+	{
+		const size_t index = m_HistoryNames.size() >= i + 1 ? m_HistoryNames.size() - 1 - i : SIZE_MAX;
+		const std::string name = index != SIZE_MAX ? m_HistoryNames[index] : std::string("Step");
+		if (ui.MenuItem("    " + name + "###undo" + std::to_string(i), i == 0 ? "Ctrl+Z" : "")) jump = -static_cast<int>(i) - 1;
+	}
+	if (undoCount == 0 && redoCount == 0) ui.MenuItem("Nothing to undo yet", {}, false);
+	ui.EndPopup();
+
+	for (; jump > 0; --jump) Redo();
+	for (; jump < 0; ++jump) Undo();
 }

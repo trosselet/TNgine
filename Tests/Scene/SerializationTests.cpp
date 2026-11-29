@@ -318,4 +318,36 @@ TEST_SUITE("SceneHistory")
 		REQUIRE(SceneSerializer::Load(scene, state, {}));
 		CHECK(scene.GetEntityCount() == 1);
 	}
+
+	TEST_CASE("Undo step names describe what changed")
+	{
+		const MeshLibrary meshes = Tests::MakeLibrary();
+		SceneSerializerContext context;
+		context.Meshes = &meshes;
+		Scene scene;
+		Entity box = scene.CreateEntity("Box");
+		const Json start = SceneSerializer::Save(scene, context);
+
+		box.GetTransform().Position.x = 3.0f;
+		const Json moved = SceneSerializer::Save(scene, context);
+		CHECK(SceneHistory::Describe(start, moved) == "Edit Box");
+
+		box.GetComponent<TagComponent>().Name = "Crate";
+		const Json renamed = SceneSerializer::Save(scene, context);
+		CHECK(SceneHistory::Describe(moved, renamed) == "Rename Box to Crate");
+
+		Entity lamp = scene.CreateEntity("Lamp");
+		const Json created = SceneSerializer::Save(scene, context);
+		CHECK(SceneHistory::Describe(renamed, created) == "Create Lamp");
+
+		scene.SetParent(lamp, box);
+		const Json parented = SceneSerializer::Save(scene, context);
+		CHECK(SceneHistory::Describe(created, parented) == "Re-parent Lamp");
+
+		scene.GetEnvironment().Exposure = 2.0f;
+		const Json lit = SceneSerializer::Save(scene, context);
+		CHECK(SceneHistory::Describe(parented, lit) == "Environment");
+
+		CHECK(SceneHistory::Describe(lit, renamed).rfind("Delete Lamp", 0) == 0);
+	}
 }
