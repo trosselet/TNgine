@@ -375,6 +375,7 @@ void SceneSerializer::WriteEntityTree(Scene& scene, Entity entity, const SceneSe
 	Json e;
 	e["id"] = std::to_string(entity.GetUUID());
 	e["name"] = entity.GetName();
+	if (!entity.GetComponent<TagComponent>().Active) e["active"] = false;   // written only when off
 	if (Entity parent = entity.GetParent())
 	{
 		e["parent"] = std::to_string(parent.GetUUID());
@@ -410,6 +411,7 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 	for (const Json& e : entities)
 	{
 		Entity entity = scene.CreateEntity(e.value("name", std::string("Entity")));
+		entity.GetComponent<TagComponent>().Active = e.value("active", true);
 		created.push_back(entity);
 
 		if (const uint64 id = e.contains("id") ? ParseId(e["id"]) : 0)

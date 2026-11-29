@@ -149,12 +149,22 @@ Entity Scene::GetPrimaryCamera()
 {
 	for (auto [handle, camera] : m_Registry.view<CameraComponent>().each())
 	{
-		if (camera.Primary)
+		if (camera.Primary && IsActive(Entity(handle, this)))
 		{
 			return Entity(handle, this);
 		}
 	}
 	return {};
+}
+
+bool Scene::IsActive(Entity entity) const
+{
+	for (Entity e = entity; e.IsValid(); e = e.GetParent())
+	{
+		const TagComponent* tag = m_Registry.try_get<TagComponent>(e.GetHandle());
+		if (tag && !tag->Active) return false;
+	}
+	return entity.IsValid();
 }
 
 glm::mat4 Scene::GetWorldMatrix(Entity entity) const

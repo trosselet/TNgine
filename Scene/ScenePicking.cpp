@@ -59,6 +59,7 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 
 	for (auto [handle, transform, renderer] : scene.View<TransformComponent, MeshRendererComponent>().each())
 	{
+		if (!scene.IsActive(scene.Wrap(handle))) continue;   // what is not drawn cannot be clicked
 		if (!renderer.MeshAsset)
 		{
 			continue;
@@ -96,9 +97,9 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 	auto testMarker = [&](entt::entity handle)
 	{
 		Entity entity = scene.Wrap(handle);
-		if (entity.HasComponent<MeshRendererComponent>())
+		if (entity.HasComponent<MeshRendererComponent>() || !scene.IsActive(entity))
 		{
-			return;   // already tested through its mesh
+			return;   // already tested through its mesh, or inactive
 		}
 		const glm::vec3 position = scene.GetWorldPosition(entity);
 		const float t = IntersectRayAABB(ray, position - glm::vec3(kMarkerPickRadius), position + glm::vec3(kMarkerPickRadius));

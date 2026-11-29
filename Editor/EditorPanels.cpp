@@ -563,6 +563,12 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	ui.PushID(static_cast<int32>(entt::to_integral(m_Selected.GetHandle())));
 
 	ui.InputText("Name", m_Selected.GetComponent<TagComponent>().Name, { .MaxLength = 48 });
+	ui.Checkbox("Active", m_Selected.GetComponent<TagComponent>().Active);
+	ui.SetTooltip("Off: not drawn, not clickable in the view, scripts paused - for its children too");
+	if (m_Selected.GetComponent<TagComponent>().Active && !m_Scene.IsActive(m_Selected))
+	{
+		ui.LabelDim("A parent is inactive: this entity is hidden too");
+	}
 
 	// Transform (rotation edited in degrees).
 	if (ComponentHeader<TransformComponent>(ui, "Transform", false))   // false: folded
@@ -745,35 +751,15 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
-	// Add the components the entity doesn't have yet.
+	// Add Component: a searchable menu of what the entity doesn't have yet.
 	ui.Separator();
-	ui.LabelDim("Add component");
-	ui.BeginRow();
-	if (!m_Selected.HasComponent<MeshRendererComponent>() && ui.Button("Mesh", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+	if (ui.Button("Add Component", { .Width = UI::Size::Grow(), .Primary = true, .Height = 30.0f }))
 	{
-		m_Selected.AddComponent<MeshRendererComponent>().MeshAsset = m_Assets->GetMeshes().Get("cube");
+		m_AddComponentSearch.clear();
+		m_AddComponentFocus = true;
+		ui.OpenPopup("##add_component");
 	}
-	if (!m_Selected.HasComponent<CameraComponent>() && ui.Button("Camera", { .Width = UI::Size::Grow(), .Height = 24.0f }))
-	{
-		m_Selected.AddComponent<CameraComponent>().Primary = false;   // don't steal the view
-	}
-	if (!m_Selected.HasComponent<DirectionalLightComponent>() && ui.Button("Sun", { .Width = UI::Size::Grow(), .Height = 24.0f }))
-	{
-		m_Selected.AddComponent<DirectionalLightComponent>();
-	}
-	if (!m_Selected.HasComponent<PointLightComponent>() && ui.Button("Point", { .Width = UI::Size::Grow(), .Height = 24.0f }))
-	{
-		m_Selected.AddComponent<PointLightComponent>();
-	}
-	if (!m_Selected.HasComponent<SpotLightComponent>() && ui.Button("Spot", { .Width = UI::Size::Grow(), .Height = 24.0f }))
-	{
-		m_Selected.AddComponent<SpotLightComponent>();
-	}
-	if (!IsPlaying() && !m_Selected.HasComponent<ScriptComponent>() && ui.Button("Script", { .Width = UI::Size::Grow(), .Height = 24.0f }))
-	{
-		m_Selected.AddComponent<ScriptComponent>("Rotator");
-	}
-	ui.EndRow();
+	DrawAddComponentMenu(ui, { m_Selected });
 
 	DrawComponentMenu(ui);
 
@@ -1043,6 +1029,8 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		}
 	}
 
+	MultiCheckbox(ui, CommonComponents<TagComponent>(selection), "Active", [](TagComponent& c) -> bool& { return c.Active; });
+
 	// Transform (every entity has one).
 	if (MultiComponentHeader<TransformComponent>(ui, "Transform", selection, false))
 	{
@@ -1172,6 +1160,79 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		ui.Separator();
 		ui.TextWrapped(std::to_string(partial) + " component type(s) only on some of them: select fewer to edit those.");
 	}
+	ui.Separator();
+	if (ui.Button("Add Component to all", { .Width = UI::Size::Grow(), .Primary = true, .Height = 30.0f }))
+	{
+		m_AddComponentSearch.clear();
+		m_AddComponentFocus = true;
+		ui.OpenPopup("##add_component");
+	}
+	DrawAddComponentMenu(ui, selection);
 	DrawComponentMenu(ui);
 	ui.PopID();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Add Component: searchable list (Unity's Add Component button)
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets)
+{
+	if (!ui.BeginPopup("##add_component"))
+	{
+		return;
+	}
+	if (m_AddComponentFocus)
+	{
+		ui.SetKeyboardFocus("###add_component_search");
+		m_AddComponentFocus = false;
+	}
+	UI::BoxStyle body;
+	body.Dir = UI::Direction::Column;
+	body.Width = UI::Size::Fixed(260.0f);
+	body.Gap = 2.0f;
+	ui.BeginBox({}, body);
+	ui.InputText("###add_component_search", m_AddComponentSearch, { .Placeholder = "Search components" });
+
+	struct Choice
+	{
+		const char* Name;
+		const char* Keywords;
+		std::function<bool(Entity)> Has;
+		std::function<void(Entity)> Add;
+	};
+	const Ref<Mesh> cube = m_Assets->GetMeshes().Get("cube");
+	const std::vector<Choice> choices = {
+		{ "Mesh Renderer", "mesh model render material pbr", [](Entity e) { return e.HasComponent<MeshRendererComponent>(); }, [cube](Entity e) { e.AddComponent<MeshRendererComponent>().MeshAsset = cube; } },
+		{ "Camera", "camera view", [](Entity e) { return e.HasComponent<CameraComponent>(); }, [](Entity e) { e.AddComponent<CameraComponent>().Primary = false; } },
+		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
+		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
+		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
+		{ "Script", "script code behaviour c++", [](Entity e) { return e.HasComponent<ScriptComponent>(); }, [](Entity e) { e.AddComponent<ScriptComponent>("Rotator"); } },
+	};
+
+	std::string search = m_AddComponentSearch;
+	std::transform(search.begin(), search.end(), search.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+	int shown = 0;
+	for (const Choice& choice : choices)
+	{
+		if (std::string_view(choice.Name) == "Script" && IsPlaying()) continue;   // scripts attach in edit mode
+		std::string haystack = std::string(choice.Name) + " " + choice.Keywords;
+		std::transform(haystack.begin(), haystack.end(), haystack.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+		if (!search.empty() && haystack.find(search) == std::string::npos) continue;
+
+		// Offered when at least one target lacks it; added to those.
+		size_t missing = 0;
+		for (const Entity& e : targets) missing += choice.Has(e) ? 0 : 1;
+		const std::string label = std::string(choice.Name) + (missing == 0 ? "  (already there)" : "");
+		if (ui.MenuItem(label + "###add_" + choice.Name, {}, missing > 0))
+		{
+			for (const Entity& e : targets) if (!choice.Has(e)) choice.Add(e);
+			m_CollapsedComponents.erase(choice.Name);
+		}
+		++shown;
+	}
+	if (shown == 0) ui.LabelDim("No component matches");
+	ui.EndBox();
+	ui.EndPopup();
 }

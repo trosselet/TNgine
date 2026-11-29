@@ -1115,7 +1115,7 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 		s.BorderWidth = t.BorderWidth;
 	}
 
-	AddText(DisplayText(label), t.FontSize, options.Primary ? t.AccentText : t.Text);
+	AddText(DisplayText(label), t.FontSize, options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text));
 	CloseNode();
 
 	return in.Clicked;

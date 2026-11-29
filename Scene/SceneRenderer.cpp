@@ -306,6 +306,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	float shadowDistance = 40.0f;
 	for (auto [handle, light] : scene.View<DirectionalLightComponent>().each())
 	{
+		if (!scene.IsActive(scene.Wrap(handle))) continue;   // inactive entities are not drawn
 		const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
 		const glm::vec3 direction = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
 		frameData.LightDirection = glm::vec4(direction, light.Intensity);
@@ -319,12 +320,14 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	m_LightData.clear();
 	for (auto [handle, light] : scene.View<PointLightComponent>().each())
 	{
+		if (!scene.IsActive(scene.Wrap(handle))) continue;   // inactive entities are not drawn
 		if (light.Range <= 0.0f || light.Intensity <= 0.0f) continue;
 		const glm::vec3 position = scene.GetWorldPosition(scene.Wrap(handle));
 		m_LightData.push_back({ glm::vec4(position, light.Range), glm::vec4(light.Color, light.Intensity), glm::vec4(0.0f), glm::vec4(0.0f) });
 	}
 	for (auto [handle, light] : scene.View<SpotLightComponent>().each())
 	{
+		if (!scene.IsActive(scene.Wrap(handle))) continue;   // inactive entities are not drawn
 		if (light.Range <= 0.0f || light.Intensity <= 0.0f) continue;
 		const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
 		const glm::vec3 direction = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
@@ -372,6 +375,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	for (auto [handle, transform, renderer] : scene.View<TransformComponent, MeshRendererComponent>().each())
 	{
+		if (!scene.IsActive(scene.Wrap(handle))) continue;   // inactive entities are not drawn
 		if (!renderer.MeshAsset || !renderer.MeshAsset->IsValid())
 		{
 			continue;

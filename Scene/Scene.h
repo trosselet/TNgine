@@ -46,7 +46,10 @@ namespace TNgine
 
 		Entity FindEntityByName(std::string_view name);
 		Entity FindEntityByUUID(uint64 uuid);
-		Entity GetPrimaryCamera();
+		Entity GetPrimaryCamera();   // the first active camera marked Primary
+
+		// Active in the hierarchy: the entity and every parent are active (TagComponent::Active).
+		bool IsActive(Entity entity) const;
 
 		Entity Wrap(entt::entity handle) { return Entity(handle, this); }
 

@@ -4,6 +4,7 @@
 #include "EditorLayer.h"
 
 #include <algorithm>
+#include <limits>
 #include <cctype>
 
 #include <Engine/TNgine.h>
@@ -151,7 +152,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	{
 		std::string label = entity.GetName();
 		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
-		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true }))
+		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true, .Dim = !m_Scene.IsActive(entity) }))
 		{
 			// Ctrl: add / remove, Shift: a range, plain click: only this one.
 			const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
@@ -252,6 +253,13 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 		if (ui.MenuItem("Delete", "Del", selected)) DeleteSelected();
 		ui.MenuSeparator();
 		if (ui.MenuItem("Focus", "F", selected)) FocusSelected();
+		{
+			const bool active = selected && m_Selected.GetComponent<TagComponent>().Active;
+			if (ui.MenuItem(active ? "Deactivate" : "Activate", {}, selected))
+			{
+				for (Entity e : GetSelection()) e.GetComponent<TagComponent>().Active = !active;
+			}
+		}
 		if (ui.MenuItem("Unparent", {}, selected && m_Selected.GetParent())) m_Scene.SetParent(m_Selected, {});
 		if (ui.MenuItem("Save as prefab", {}, selected)) SavePrefab(m_Selected, "Prefabs://" + m_Selected.GetName() + ".tprefab");
 		ui.MenuSeparator();
@@ -447,4 +455,31 @@ void EditorLayer::PlaceAssetsIn(const std::string& paths, Entity parent)
 	m_Selected = m_SelectionPrimary = first;
 	m_SelectionSet = placed;
 	m_SceneStatus = parent ? "Placed under " + parent.GetName() : "Placed in the scene";
+}
+
+void EditorLayer::FrameAll()
+{
+	glm::vec3 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+	bool any = false;
+	for (auto [handle, renderer] : m_Scene.View<MeshRendererComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		if (!renderer.MeshAsset || !m_Scene.IsActive(entity)) continue;
+		const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+		glm::vec3 a(std::numeric_limits<float>::max()), b(std::numeric_limits<float>::lowest());
+		for (int c = 0; c < 8; ++c)
+		{
+			const glm::vec3 l = renderer.MeshAsset->GetBoundsMin(), h = renderer.MeshAsset->GetBoundsMax();
+			const glm::vec3 p = glm::vec3(world * glm::vec4((c & 1) ? h.x : l.x, (c & 2) ? h.y : l.y, (c & 4) ? h.z : l.z, 1.0f));
+			a = glm::min(a, p);
+			b = glm::max(b, p);
+		}
+		const glm::vec3 size = b - a;
+		if (std::max(size.x, size.z) > 12.0f && size.y < 0.5f) continue;   // a ground: frame what stands on it
+		lo = glm::min(lo, a);
+		hi = glm::max(hi, b);
+		any = true;
+	}
+	if (!any) return;
+	m_EditorCamera.Focus((lo + hi) * 0.5f, std::max(glm::length(hi - lo) * 0.5f, 0.5f));
 }

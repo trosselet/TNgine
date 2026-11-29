@@ -106,4 +106,21 @@ TEST_SUITE("Picking")
 		empty.GetTransform().Position = { -60.0f, 2.0f, 0.0f };
 		CHECK_FALSE(PickEntity(scene, { { -60.0f, 2.0f, 10.0f }, { 0.0f, 0.0f, -1.0f } }).Hit.IsValid());
 	}
+
+	TEST_CASE("Inactive entities cannot be picked")
+	{
+		Scene scene;
+		Entity box = scene.CreateEntity("Box");
+		box.AddComponent<MeshRendererComponent>().MeshAsset = Tests::MakeCube();
+		Entity lamp = scene.CreateEntity("Lamp");
+		lamp.GetTransform().Position = { 3, 0, 0 };
+		lamp.AddComponent<PointLightComponent>();
+
+		CHECK(PickEntity(scene, { { 0, 0, 10 }, { 0, 0, -1 } }).Hit == box);
+		CHECK(PickEntity(scene, { { 3, 0, 10 }, { 0, 0, -1 } }).Hit == lamp);
+		box.GetComponent<TagComponent>().Active = false;
+		lamp.GetComponent<TagComponent>().Active = false;
+		CHECK_FALSE(PickEntity(scene, { { 0, 0, 10 }, { 0, 0, -1 } }).Hit);
+		CHECK_FALSE(PickEntity(scene, { { 3, 0, 10 }, { 0, 0, -1 } }).Hit);
+	}
 }

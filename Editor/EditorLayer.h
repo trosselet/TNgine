@@ -123,6 +123,7 @@ namespace TNgine
 		// "Empty", "Cube", "Sphere", "Plane", "Directional Light", "Point Light", "Spot Light", "Camera".
 		Entity CreatePrimitive(const std::string& kind, Entity parent = {});
 		void FocusSelected();     // F: the editor camera frames the selection
+		void FrameAll();          // Shift+F: frames every active mesh (big flat grounds left out)
 		void CopySelected();      // Ctrl+C (with its children)
 		void PasteEntities();     // Ctrl+V
 		PrefabLibrary& GetPrefabs() { return m_Prefabs; }
@@ -173,6 +174,7 @@ namespace TNgine
 		void DrawInspectorContents(UI::Context& ui);
 		void DrawMultiInspector(UI::Context& ui);
 		void DrawComponentMenu(UI::Context& ui);
+		void DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets);
 		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);
 		template<typename T> bool MultiComponentHeader(UI::Context& ui, const char* title, const std::vector<Entity>& selection, bool removable = true);
 
@@ -282,6 +284,8 @@ namespace TNgine
 		// Multi-selection (UUIDs; m_Selected is the primary and is in the set)
 		std::vector<uint64> m_SelectionSet;
 		std::string m_MultiNameBuffer;            // typed name for several entities with different names
+		std::string m_AddComponentSearch;         // Add Component menu filter
+		bool m_AddComponentFocus = false;
 
 		// Component values clipboard (header right-click: copy / paste / reset)
 		std::string m_ComponentClipboardName;     // serializer name ("MeshRenderer"...)

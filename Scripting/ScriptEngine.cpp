@@ -712,6 +712,10 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		}
 
 		Entity self = scene.Wrap(handle);
+		if (!scene.IsActive(self))
+		{
+			continue;   // inactive entities run no script (started when they become active)
+		}
 		const std::string className = registry.get<ScriptComponent>(handle).ClassName;
 
 		ScriptInstanceComponent* instance = registry.try_get<ScriptInstanceComponent>(handle);

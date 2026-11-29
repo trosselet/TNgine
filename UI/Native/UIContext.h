@@ -75,6 +75,7 @@ namespace TNgine::UI
 		bool Primary = false;               // accent coloured
 		float32 Height = 0.0f;              // 0 = Theme::WidgetHeight
 		bool AlignLeft = false;             // list rows, menus
+		bool Dim = false;                   // dimmed text (disabled-looking items, inactive entities)
 	};
 
 	// The mouse cursor the UI asks for this frame (the application shows it).

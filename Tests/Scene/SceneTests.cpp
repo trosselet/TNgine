@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <Scene/SceneSerializer.h>
+
 #include <glm/gtc/constants.hpp>
 
 #include <Scene/Scene.h>
@@ -166,5 +168,33 @@ TEST_SUITE("Scene")
 		Entity main = scene.CreateEntity("Main");
 		main.AddComponent<CameraComponent>();
 		CHECK(scene.GetPrimaryCamera() == main);
+	}
+
+	TEST_CASE("Active flag: inherited by children, saved, skipped by picking and the primary camera")
+	{
+		Scene scene;
+		Entity parent = scene.CreateEntity("Parent");
+		Entity child = scene.CreateEntity("Child", parent);
+		CHECK(scene.IsActive(child));
+
+		parent.GetComponent<TagComponent>().Active = false;
+		CHECK_FALSE(scene.IsActive(parent));
+		CHECK_FALSE(scene.IsActive(child));   // under an inactive parent
+		CHECK(child.GetComponent<TagComponent>().Active);   // its own flag is unchanged
+		CHECK_FALSE(scene.IsActive(Entity()));
+
+		// Saved only when off; loads back.
+		const SceneSerializer::Json saved = SceneSerializer::Save(scene, {});
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, {}));
+		CHECK_FALSE(loaded.FindEntityByName("Parent").GetComponent<TagComponent>().Active);
+		CHECK(loaded.FindEntityByName("Child").GetComponent<TagComponent>().Active);
+
+		// An inactive camera is not the primary one.
+		Entity camera = scene.CreateEntity("Camera");
+		camera.AddComponent<CameraComponent>();
+		CHECK(scene.GetPrimaryCamera() == camera);
+		camera.GetComponent<TagComponent>().Active = false;
+		CHECK_FALSE(scene.GetPrimaryCamera());
 	}
 }

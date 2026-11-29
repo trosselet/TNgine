@@ -26,6 +26,8 @@ namespace TNgine
 	struct TagComponent
 	{
 		std::string Name;
+		// Off: the entity and its children are not drawn, picked or scripted (Unity's SetActive).
+		bool Active = true;
 	};
 
 	struct TransformComponent

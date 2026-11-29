@@ -174,7 +174,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 		m_SelectionSet = m_VisibleEntities;
 		m_Selected = m_SelectionPrimary = m_Scene.FindEntityByUUID(m_VisibleEntities.front());
 	}
-	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) FocusSelected();
+	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) shift ? FrameAll() : FocusSelected();
 	if (!typing && !gameKeys && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
 
 	if (IsPlaying() && !m_Paused)
@@ -779,7 +779,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		auto drawSymbol = [&](entt::entity handle)
 		{
 			Entity entity = m_Scene.Wrap(handle);
-			if (entity != m_Selected) m_Renderer->DrawEntityShape(m_Scene, entity, dim, aspect);
+			if (entity != m_Selected && m_Scene.IsActive(entity)) m_Renderer->DrawEntityShape(m_Scene, entity, dim, aspect);
 		};
 		for (auto [handle, camera] : m_Scene.View<CameraComponent>().each()) drawSymbol(handle);
 		for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each()) drawSymbol(handle);
@@ -1090,6 +1090,7 @@ void EditorLayer::UpdateMarquee(bool pressedInView)
 	for (auto [handle, tag] : m_Scene.View<TagComponent>().each())
 	{
 		Entity entity = m_Scene.Wrap(handle);
+		if (!m_Scene.IsActive(entity)) continue;   // hidden things are not box-selected
 		// Things you can see: meshes (their centre), lights and cameras (their position).
 		glm::vec3 point;
 		if (auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
