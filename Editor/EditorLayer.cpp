@@ -130,15 +130,15 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
 	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
-	if (!typing && ctrl && Input::IsKeyDown(Key::S)) SaveScene();
-	if (!typing && ctrl && Input::IsKeyDown(Key::L) && ConfirmDiscard("load")) LoadScene();
-	if (!typing && ctrl && Input::IsKeyDown(Key::P)) IsPlaying() ? Stop() : Play();
-	if (!typing && ctrl && Input::IsKeyDown(Key::Z)) shift ? Redo() : Undo();
-	if (!typing && ctrl && Input::IsKeyDown(Key::Y)) Redo();
-	if (!typing && ctrl && Input::IsKeyDown(Key::D)) DuplicateSelected();
-	if (!typing && ctrl && Input::IsKeyDown(Key::C)) CopySelected();
-	if (!typing && ctrl && Input::IsKeyDown(Key::V)) PasteEntities();
-	if (!typing && !ctrl && Input::IsKeyDown(Key::F) && !IsPlaying()) FocusSelected();
+	if (!typing && ctrl && Input::IsLetterDown('s')) SaveScene();
+	if (!typing && ctrl && Input::IsLetterDown('l') && ConfirmDiscard("load")) LoadScene();
+	if (!typing && ctrl && Input::IsLetterDown('p')) IsPlaying() ? Stop() : Play();
+	if (!typing && ctrl && Input::IsLetterDown('z')) shift ? Redo() : Undo();
+	if (!typing && ctrl && Input::IsLetterDown('y')) Redo();
+	if (!typing && ctrl && Input::IsLetterDown('d')) DuplicateSelected();
+	if (!typing && ctrl && Input::IsLetterDown('c')) CopySelected();
+	if (!typing && ctrl && Input::IsLetterDown('v')) PasteEntities();
+	if (!typing && !ctrl && Input::IsLetterDown('f') && !IsPlaying()) FocusSelected();
 	if (!typing && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
 
 	if (IsPlaying() && !m_Paused)
@@ -164,9 +164,9 @@ void EditorLayer::OnUpdate(Timestep dt)
 		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
 		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
 		{
-			if (Input::IsKeyDown(Key::W)) m_Gizmo.Mode = GizmoMode::Translate;
-			if (Input::IsKeyDown(Key::E)) m_Gizmo.Mode = GizmoMode::Rotate;
-			if (Input::IsKeyDown(Key::R)) m_Gizmo.Mode = GizmoMode::Scale;
+			if (Input::IsLetterDown('w')) m_Gizmo.Mode = GizmoMode::Translate;
+			if (Input::IsLetterDown('e')) m_Gizmo.Mode = GizmoMode::Rotate;
+			if (Input::IsLetterDown('r')) m_Gizmo.Mode = GizmoMode::Scale;
 		}
 
 		// Ctrl while dragging: snap (0.5 m, 15 degrees).

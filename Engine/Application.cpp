@@ -457,11 +457,13 @@ void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
 		case Key::KPEnter:   code = UI::KeyCode::Enter; break;
 		case Key::Escape:    code = UI::KeyCode::Escape; break;
 		case Key::Tab:       code = UI::KeyCode::Tab; break;
-		case Key::A:         code = UI::KeyCode::A; break;
-		case Key::C:         code = UI::KeyCode::C; break;
-		case Key::V:         code = UI::KeyCode::V; break;
-		case Key::X:         code = UI::KeyCode::X; break;
-		default: break;
+		default:
+			// Letters as printed on the keyboard (Ctrl+A / C / V / X on any layout).
+			if (static_cast<Key>(event.Key) == Input::LetterKey('a')) code = UI::KeyCode::A;
+			else if (static_cast<Key>(event.Key) == Input::LetterKey('c')) code = UI::KeyCode::C;
+			else if (static_cast<Key>(event.Key) == Input::LetterKey('v')) code = UI::KeyCode::V;
+			else if (static_cast<Key>(event.Key) == Input::LetterKey('x')) code = UI::KeyCode::X;
+			break;
 		}
 
 		if (code != UI::KeyCode::None)

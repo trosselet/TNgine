@@ -144,7 +144,7 @@ public:
 		settings.SceneName = "Sandbox";
 		settings.SelectOnLoad = "Player";
 		settings.Scripts = GetScriptModuleDesc();
-		settings.PlayOnStart = true;   // it's a game: start playing (Ctrl+P / Stop returns to the edited scene)
+		settings.PlayOnStart = false;  // opens in edit mode, like Unity / Unreal: press Play (Ctrl+P) to run it
 		settings.PlayHint = "WASD move  -  Space jump  -  E crate  -  RMB orbit";
 		settings.BuildDefaultScene = BuildScene;
 		settings.DrawSettings = [this](EditorLayer&, UI::Context& ui) { m_Chat.Draw(ui); };

@@ -189,6 +189,14 @@ bool TNgine::GLFWWindow::Create(const WindowCreateInfo& info)
 	glfwSetWindowUserPointer(mp_Window, this);
 
 	glfwSetKeyCallback(mp_Window, KeyCallback);
+	// Shortcuts follow the letters printed on the keys (AZERTY, QWERTZ...).
+	Input::SetLayoutQuery([](Key key) -> char
+	{
+		const char* name = glfwGetKeyName(static_cast<int>(key), 0);
+		if (!name || !name[0] || name[1]) return 0;
+		const char c = name[0];
+		return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+	});
 	glfwSetCharCallback(mp_Window, CharCallback);
 	glfwSetMouseButtonCallback(mp_Window, MouseButtonCallback);
 	glfwSetCursorPosCallback(mp_Window, CursorPosCallback);

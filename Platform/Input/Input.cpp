@@ -93,8 +93,53 @@ void TNgine::Input::AddScroll(float32 delta)
 	s_Scroll += delta;
 }
 
+std::function<char(TNgine::Key)> TNgine::Input::s_LayoutQuery;
+TNgine::Key TNgine::Input::s_LetterKeys[26] = {};
+uint32 TNgine::Input::s_LayoutFrames = 0;
+
+void TNgine::Input::SetLayoutQuery(std::function<char(Key)> query)
+{
+	s_LayoutQuery = std::move(query);
+	RefreshLayout();
+}
+
+void TNgine::Input::RefreshLayout()
+{
+	// Default: the US layout (key A types 'a').
+	for (int i = 0; i < 26; ++i)
+	{
+		s_LetterKeys[i] = static_cast<Key>(static_cast<int>(Key::A) + i);
+	}
+	if (!s_LayoutQuery)
+	{
+		return;
+	}
+	for (int i = 0; i < 26; ++i)
+	{
+		const Key key = static_cast<Key>(static_cast<int>(Key::A) + i);
+		const char typed = s_LayoutQuery(key);
+		if (typed >= 'a' && typed <= 'z')
+		{
+			s_LetterKeys[typed - 'a'] = key;
+		}
+	}
+}
+
+TNgine::Key TNgine::Input::LetterKey(char letter)
+{
+	if (letter >= 'A' && letter <= 'Z') letter = static_cast<char>(letter - 'A' + 'a');
+	if (letter < 'a' || letter > 'z') return Key::Unknown;
+	return s_LetterKeys[letter - 'a'] == static_cast<Key>(0) ? static_cast<Key>(static_cast<int>(Key::A) + (letter - 'a')) : s_LetterKeys[letter - 'a'];
+}
+
 void TNgine::Input::Update()
 {
+	// The layout can change while running (Win+Space): look again now and then.
+	if (s_LayoutQuery && ++s_LayoutFrames % 120 == 0)
+	{
+		RefreshLayout();
+	}
+
 	std::memcpy(s_PreviousKeys, s_CurrentKeys, sizeof(s_CurrentKeys));
 	std::memcpy(s_PreviousMouse, s_CurrentMouse, sizeof(s_CurrentMouse));
 	s_PrevMouseX = s_MouseX;

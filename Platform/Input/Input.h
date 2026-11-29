@@ -1,6 +1,8 @@
 #ifndef INPUT_H__INCLUDED
 #define INPUT_H__INCLUDED
 
+#include <functional>
+
 #include <Core/PrimitivesTypes.h>
 #include "KeyCode.h"
 
@@ -32,6 +34,16 @@ namespace TNgine
 		static float32 GetMouseDeltaY();
 		static float32 GetScrollDelta();
 
+		// Keys are physical positions (named after the US layout): W A S D are the same four
+		// keys on any keyboard, which is what movement wants. Shortcuts want the *letter*
+		// printed on the key instead: on an AZERTY keyboard Ctrl+Z is the key named W here.
+		//   if (ctrl && Input::IsLetterDown('z')) Undo();
+		static Key LetterKey(char letter);          // the key that types `letter` on the current layout
+		static bool IsLetterPressed(char letter) { return IsKeyPressed(LetterKey(letter)); }
+		static bool IsLetterDown(char letter) { return IsKeyDown(LetterKey(letter)); }
+		// Backend side: which letter a key types on the current layout (0 if none).
+		static void SetLayoutQuery(std::function<char(Key)> query);
+
 		// --- Backend side ---
 		static void SetKey(Key key, bool pressed);
 		static void SetMouseButton(MouseButton button, bool pressed);
@@ -50,6 +62,11 @@ namespace TNgine
 		static float32 s_MouseX, s_MouseY;
 		static float32 s_PrevMouseX, s_PrevMouseY;
 		static float32 s_Scroll;
+
+		static std::function<char(Key)> s_LayoutQuery;
+		static Key s_LetterKeys[26];
+		static uint32 s_LayoutFrames;
+		static void RefreshLayout();
 	};
 }
 
