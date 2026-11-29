@@ -127,9 +127,9 @@ void EditorLayer::DrawAssetsWindow(UI::Context& ui)
 	}
 
 	// Listing walks the disk: refresh on demand and when the tab changes, not every frame.
-	static const char* kTabs[] = { "Scenes", "Models", "Textures" };
+	static const char* kTabs[] = { "Scenes", "Prefabs", "Models", "Textures" };
 	ui.BeginRow();
-	for (int i = 0; i < 3; ++i)
+	for (int i = 0; i < 4; ++i)
 	{
 		if (ui.Button(kTabs[i], { .Width = UI::Size::Grow(), .Primary = m_AssetTab == i, .Height = 24.0f }) && m_AssetTab != i)
 		{
@@ -145,7 +145,8 @@ void EditorLayer::DrawAssetsWindow(UI::Context& ui)
 		switch (m_AssetTab)
 		{
 		case 0: m_AssetList = ListAssetFiles("Scenes://", [](std::string_view p) { return AssetExtension(p) == ".tscene"; }); break;
-		case 1: m_AssetList = ListAssetFiles("Models://", [](std::string_view p) { return AssetManager::IsModelFile(p); }); break;
+		case 1: m_AssetList = ListAssetFiles("Prefabs://", [](std::string_view p) { return AssetExtension(p) == ".tprefab"; }); break;
+		case 2: m_AssetList = ListAssetFiles("Models://", [](std::string_view p) { return AssetManager::IsModelFile(p); }); break;
 		default: m_AssetList = ListAssetFiles("Textures://", [](std::string_view p) { return AssetManager::IsImageFile(p); }); break;
 		}
 		m_AssetListValid = true;
@@ -167,6 +168,19 @@ void EditorLayer::DrawAssetsWindow(UI::Context& ui)
 		ui.EndRow();
 	}
 	else if (m_AssetTab == 1)
+	{
+		// The selection (with its children) becomes a prefab named after it.
+		if (m_Selected)
+		{
+			const std::string path = "Prefabs://" + m_Selected.GetName() + ".tprefab";
+			if (ui.Button("Save \"" + m_Selected.GetName() + "\" as prefab###saveprefab", { .Width = UI::Size::Grow(), .Height = 26.0f }))
+			{
+				SavePrefab(m_Selected, path);
+			}
+		}
+		ui.LabelDim("Click to place at the camera target");
+	}
+	else if (m_AssetTab == 2)
 	{
 		ui.LabelDim("Click to place at the camera target");
 	}
@@ -195,6 +209,10 @@ void EditorLayer::DrawAssetsWindow(UI::Context& ui)
 			if (!current && ConfirmDiscard("open " + path)) OpenScene(path);
 		}
 		else if (m_AssetTab == 1)
+		{
+			InstantiatePrefab(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
+		}
+		else if (m_AssetTab == 2)
 		{
 			ImportModel(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
 		}

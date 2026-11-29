@@ -228,6 +228,19 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Per scene:** `Scene::GetEnvironment()` holds exposure, tone mapper and bloom settings; they are saved in the scene file (`"environment"`) and edited in the Scene window (Environment toggle). Debug lines and gizmos are drawn after tone mapping, so their colours stay exact.
 * **Anti-aliasing:** FXAA (`Shaders/Engine/fxaa.frag`, after FXAA 3.11 quality) on the tone-mapped image: edge search along the luma gradient plus sub-pixel blending. On by default (`SceneRenderSettings::AntiAliasing`, a checkbox in the Sandbox settings, F2).
 
+**Prefabs.** An entity with its children, saved as a reusable `.tprefab` file (`Scene/Prefab.h`) and placed as many times as needed, each copy with new UUIDs. The format is the scene format; the root's position is left out (a prefab goes where it is placed), its rotation and scale are kept.
+
+```cpp
+PrefabLibrary prefabs(context);                                     // cached by path
+prefabs.Save(scene, lampPost, "Prefabs://LampPost.tprefab");
+Entity copy = prefabs.Instantiate(scene, "Prefabs://LampPost.tprefab", { 4, 0, 2 });
+
+// In a script:
+Entity crate = SpawnPrefab("Prefabs://Crate.tprefab", { x, 7.0f, z });
+```
+
+`Prefabs://` maps to `Content/Assets/Prefabs`. In the editor, the Assets window's Prefabs tab saves the selection as a prefab and places prefabs in the scene.
+
 **C++ scripting with live coding.** A `ScriptComponent` names a `TNgine::Script` subclass. Scripts are compiled into a separate shared library that the engine loads at runtime:
 
 ```cpp
@@ -397,7 +410,7 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Edit mode:** free camera (RMB orbit, MMB pan, wheel zoom), click to select (shape outline), W / E / R gizmos (Ctrl snaps), grid and symbols for cameras and lights, hierarchy (runtime-spawned duplicates are summarised), inspector for every built-in component, glTF import, undo / redo, unsaved-changes marker.
 * **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
 * **Panels:** Scene (hierarchy, entity commands, import, undo, save / load / reset, Environment: exposure, tone mapping, bloom), Inspector, Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
-* **Assets window:** lists `Scenes://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a model to place it at the camera target, a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
+* **Assets window:** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
 * `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
 
 **Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:
@@ -409,7 +422,7 @@ TNgineEditor Level2                              # Scenes://Level2.tscene (a sta
 ```
 
 `Sandbox/SandboxApp.cpp` (about 170 lines: its default scene, its script module and a chat demo in the settings) is a complete example:
-* an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E);
+* an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E from the `Prefabs://Crate.tprefab` prefab);
 * the editor (`EditorLayer`), starting in play mode, with an engine UI HUD;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;

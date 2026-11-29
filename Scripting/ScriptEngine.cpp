@@ -215,6 +215,11 @@ public:
 		return m_Engine.GetCallbacks().GetMesh ? m_Engine.GetCallbacks().GetMesh(name) : nullptr;
 	}
 
+	Entity InstantiatePrefab(Scene& scene, std::string_view path, const glm::vec3& position) override
+	{
+		return m_Engine.GetCallbacks().InstantiatePrefab ? m_Engine.GetCallbacks().InstantiatePrefab(scene, path, position) : Entity();
+	}
+
 private:
 	bool KeyboardBlocked() const { return m_Engine.GetCallbacks().IsKeyboardBlocked && m_Engine.GetCallbacks().IsKeyboardBlocked(); }
 	bool MouseBlocked() const { return m_Engine.GetCallbacks().IsMouseBlocked && m_Engine.GetCallbacks().IsMouseBlocked(); }

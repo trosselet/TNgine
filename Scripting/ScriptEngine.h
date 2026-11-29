@@ -38,6 +38,7 @@ namespace TNgine
 		std::function<bool()> IsKeyboardBlocked;              // a UI text field has focus
 		std::function<bool()> IsMouseBlocked;                 // the cursor is over a UI
 		std::function<Ref<Mesh>(std::string_view)> GetMesh;   // "cube", "sphere", "plane", ...
+		std::function<Entity(Scene&, std::string_view, const glm::vec3&)> InstantiatePrefab;   // "Prefabs://Crate.tprefab"
 	};
 
 	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.

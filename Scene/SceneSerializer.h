@@ -72,6 +72,8 @@ namespace TNgine
 		static Entity Duplicate(Scene& scene, Entity entity, const SceneSerializerContext& context);
 
 	private:
+		friend class Prefab;   // writes / creates entity trees
+
 		struct ComponentHandler
 		{
 			std::string Name;

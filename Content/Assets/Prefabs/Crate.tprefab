@@ -1,0 +1,31 @@
+{
+  "format": "TNgine.Prefab",
+  "version": 1,
+  "name": "Crate",
+  "entities": [
+    {
+      "id": "1",
+      "name": "Crate",
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0],
+          "scale": [0.45, 0.45, 0.45]
+        },
+        "MeshRenderer": {
+          "color": [0.8, 0.6, 0.35, 1.0],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [0.0, 0.0, 0.0],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "Script": {
+          "class": "Falling"
+        }
+      }
+    }
+  ]
+}

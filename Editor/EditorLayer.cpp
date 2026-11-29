@@ -43,6 +43,11 @@ void EditorLayer::OnAttach()
 	host.IsKeyboardBlocked = []() { return Application::Get().IsUIUsingKeyboard(); };
 	host.IsMouseBlocked = []() { return Application::Get().IsUIUsingMouse(); };
 	host.GetMesh = [this](std::string_view name) { return m_Assets->GetMeshes().Get(name); };
+	host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
+	{
+		return m_Prefabs.Instantiate(scene, std::string(path), position);
+	};
+	m_Prefabs.SetContext(GetSerializerContext());
 	m_Scripts.SetCallbacks(host);
 	if (!m_Settings.Scripts.Name.empty())
 	{
@@ -248,6 +253,28 @@ Entity EditorLayer::ImportModel(const std::string& path, const glm::vec3& positi
 	root.GetTransform().Position = position;
 	m_Selected = root;
 	return root;
+}
+
+Entity EditorLayer::InstantiatePrefab(const std::string& path, const glm::vec3& position, Entity parent)
+{
+	Entity root = m_Prefabs.Instantiate(m_Scene, path, position, parent);
+	if (!root)
+	{
+		m_SceneStatus = "Cannot place " + path + " (see the log)";
+		return {};
+	}
+	m_Selected = root;
+	return root;
+}
+
+bool EditorLayer::SavePrefab(Entity root, const std::string& path)
+{
+	std::string error;
+	const bool ok = root.IsValid() && m_Prefabs.Save(m_Scene, root, path, &error);
+	m_SceneStatus = ok ? "Prefab saved: " + path : "Prefab not saved: " + (root.IsValid() ? error : std::string("nothing selected"));
+	if (!ok) CLOG_ERROR("[Editor] {}", m_SceneStatus);
+	m_AssetListValid = false;
+	return ok;
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -72,6 +72,9 @@ namespace TNgine
 		// Shared meshes: "cube", "sphere", "plane" (and whatever the game registers).
 		virtual Ref<Mesh> GetMesh(std::string_view name) = 0;
 
+		// A copy of a prefab ("Prefabs://Crate.tprefab"); invalid entity when it cannot be loaded.
+		virtual Entity InstantiatePrefab(Scene& scene, std::string_view path, const glm::vec3& position) = 0;
+
 	protected:
 		~IScriptHost() = default;
 	};
@@ -137,6 +140,13 @@ namespace TNgine
 			entity.GetTransform().Position = position;
 			entity.AddComponent<MeshRendererComponent>().MeshAsset = m_Host->GetMesh(mesh);
 			return entity;
+		}
+
+		// A copy of a prefab made in the editor ("Prefabs://Crate.tprefab"), with its children,
+		// components and scripts. Invalid entity when the prefab cannot be loaded (logged).
+		Entity SpawnPrefab(std::string_view path, const glm::vec3& position = glm::vec3(0.0f)) const
+		{
+			return m_Host->InstantiatePrefab(GetScene(), path, position);
 		}
 
 		void AttachScript(Entity entity, std::string_view className) const { entity.SetComponent<ScriptComponent>(std::string(className)); }

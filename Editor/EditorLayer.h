@@ -12,6 +12,7 @@
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/Prefab.h>
 #include <Scene/Scene.h>
 #include <Scene/SceneHistory.h>
 #include <Scene/ScenePicking.h>
@@ -96,6 +97,9 @@ namespace TNgine
 		// Helpers for building scenes.
 		Entity CreateMeshEntity(const std::string& name, const std::string& mesh, const glm::vec3& position, const glm::vec4& color, Entity parent = {});
 		Entity ImportModel(const std::string& path, const glm::vec3& position);   // glTF; invalid entity on failure
+		Entity InstantiatePrefab(const std::string& path, const glm::vec3& position, Entity parent = {});
+		bool SavePrefab(Entity root, const std::string& path);                    // "Prefabs://Name.tprefab"
+		PrefabLibrary& GetPrefabs() { return m_Prefabs; }
 
 	private:
 		// Scene file, history
@@ -147,6 +151,7 @@ namespace TNgine
 		Scene m_Scene;
 		std::unique_ptr<SceneRenderer> m_Renderer;
 		std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)
+		PrefabLibrary m_Prefabs;                  // .tprefab files, cached
 
 		std::string m_ImportPath = "Models://Table/table.gltf";
 		std::string m_TexturePath = "Textures://dwall.jpg";
