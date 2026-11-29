@@ -45,6 +45,11 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	lines.PushConstantSize = sizeof(PushConstants);
 	m_LinePipeline = shaders.CreatePipeline(lines, "Shaders://Engine/lines.vert", "Shaders://Engine/lines.frag");
 
+	// Same lines, always on top (gizmos, handles).
+	lines.DebugName = "Scene Overlay Lines";
+	lines.Depth = { false, false, CompareOp::Always };
+	m_OverlayLinePipeline = shaders.CreatePipeline(lines, "Shaders://Engine/lines.vert", "Shaders://Engine/lines.frag");
+
 	m_Frames.resize(std::max(1u, device.GetFramesInFlight()));
 	for (FrameResources& frame : m_Frames)
 	{
@@ -98,6 +103,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	if (size.Width == 0 || size.Height == 0)
 	{
 		m_Lines.clear();
+		m_OverlayLines.clear();
 		return;
 	}
 
@@ -185,7 +191,12 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		frame.Objects->Upload(m_Objects.data(), m_Objects.size() * sizeof(ObjectData));
 	}
 
+	// One buffer: depth-tested lines first, then the overlay lines (gizmos) drawn on top.
+	const uint32 depthLineVertices = static_cast<uint32>(m_Lines.size());
+	m_Lines.insert(m_Lines.end(), m_OverlayLines.begin(), m_OverlayLines.end());
+	m_OverlayLines.clear();
 	const uint32 lineVertices = static_cast<uint32>(m_Lines.size());
+	const uint32 overlayLineVertices = lineVertices - depthLineVertices;
 	if (lineVertices > 0)
 	{
 		if (!frame.Lines || frame.LineCapacity < lineVertices)
@@ -249,8 +260,19 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
 		constants.ObjectBuffer = frame.Lines->GetBindlessIndex();   // lines.vert reads its vertices here
 		cmd.PushConstants(constants);
-		cmd.Draw(lineVertices);
-		++m_Stats.DrawCalls;
+		if (depthLineVertices > 0)
+		{
+			cmd.Draw(depthLineVertices);
+			++m_Stats.DrawCalls;
+		}
+
+		if (overlayLineVertices > 0 && m_OverlayLinePipeline && m_OverlayLinePipeline->IsValid())
+		{
+			cmd.BindPipeline(m_OverlayLinePipeline->Get());
+			cmd.PushConstants(constants);
+			cmd.Draw(overlayLineVertices, 1, depthLineVertices);   // gl_VertexIndex includes the first vertex
+			++m_Stats.DrawCalls;
+		}
 	}
 
 	cmd.EndRendering();
@@ -263,8 +285,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 void SceneRenderer::DrawLine(const glm::vec3& a, const glm::vec3& b, const glm::vec4& color)
 {
-	m_Lines.push_back({ glm::vec4(a, 1.0f), color });
-	m_Lines.push_back({ glm::vec4(b, 1.0f), color });
+	auto& lines = m_Overlay ? m_OverlayLines : m_Lines;
+	lines.push_back({ glm::vec4(a, 1.0f), color });
+	lines.push_back({ glm::vec4(b, 1.0f), color });
 }
 
 void SceneRenderer::DrawBox(const glm::mat4& transform, const glm::vec3& boxMin, const glm::vec3& boxMax, const glm::vec4& color)
@@ -320,10 +343,11 @@ void SceneRenderer::DrawGrid(const glm::vec3& center, float halfSize, float step
 void SceneRenderer::DrawMeshOutline(const glm::mat4& transform, const Mesh& mesh, const glm::vec4& color)
 {
 	const std::vector<glm::vec3>& outline = mesh.GetOutline();
-	m_Lines.reserve(m_Lines.size() + outline.size());
+	auto& lines = m_Overlay ? m_OverlayLines : m_Lines;
+	lines.reserve(lines.size() + outline.size());
 	for (const glm::vec3& point : outline)
 	{
-		m_Lines.push_back({ transform * glm::vec4(point, 1.0f), color });
+		lines.push_back({ transform * glm::vec4(point, 1.0f), color });
 	}
 }
 

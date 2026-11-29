@@ -59,6 +59,10 @@ namespace TNgine
 		// aspect: of the view, for camera frustums.
 		void DrawEntityShape(Scene& scene, Entity entity, const glm::vec4& color, float aspect);
 
+		// While on, the Draw* calls above go to an overlay drawn over the scene without depth test
+		// (gizmos, handles). Turn it back off afterwards.
+		void SetLinesOverlay(bool overlay) { m_Overlay = overlay; }
+
 	private:
 		struct alignas(16) LineVertex
 		{
@@ -107,7 +111,10 @@ namespace TNgine
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
 		Ref<ReloadablePipeline> m_LinePipeline;
+		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;
+		std::vector<LineVertex> m_OverlayLines;
+		bool m_Overlay = false;
 		Ref<RHISampler> m_Sampler;
 		Ref<RHITexture> m_Depth;
 		std::vector<FrameResources> m_Frames;

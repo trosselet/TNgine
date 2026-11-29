@@ -13,6 +13,7 @@
 #include <Scene/SceneSerializer.h>
 #include <Scene/ScenePicking.h>
 #include <Scene/SceneHistory.h>
+#include <Scene/TransformGizmo.h>
 #include <Scripting/ScriptEngine.h>
 #include <Platform/OS/PlatformUtils.h>
 
@@ -107,8 +108,32 @@ public:
 			}
 		}
 
+		// Gizmo first (edit mode): a click on a handle drags it instead of selecting.
+		bool gizmoUsed = false;
+		if (!IsPlaying() && !m_RenderInViewport)
+		{
+			if (!typing)
+			{
+				if (Input::IsKeyDown(Key::W)) m_Gizmo.Mode = GizmoMode::Translate;
+				if (Input::IsKeyDown(Key::E)) m_Gizmo.Mode = GizmoMode::Rotate;
+				if (Input::IsKeyDown(Key::R)) m_Gizmo.Mode = GizmoMode::Scale;
+			}
+
+			// Ctrl while dragging: snap (0.5 m, 15 degrees).
+			m_Gizmo.SnapTranslate = ctrl ? 0.5f : 0.0f;
+			m_Gizmo.SnapRotate = ctrl ? glm::radians(15.0f) : 0.0f;
+
+			// A drag keeps going over UI windows; a new one only starts in the 3D view.
+			const bool held = Input::IsMouseButtonPressed(MouseButton::Left) && (m_Gizmo.IsDragging() || !app.IsUIUsingMouse());
+			Ray ray;
+			if (GetMouseRay(ray))
+			{
+				gizmoUsed = m_Gizmo.Update(m_Scene, m_Selected, ray, m_EditorCamera.GetPosition(), held);
+			}
+		}
+
 		// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
-		if (!m_RenderInViewport && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+		if (!gizmoUsed && !m_RenderInViewport && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 		{
 			PickUnderCursor();
 		}
@@ -455,6 +480,7 @@ private:
 		{
 			ui.Text("EDIT MODE  -  Ctrl+P to play", 14.0f, UI::Color::Hex(0x7FB8FF));
 			ui.Text("RMB orbit  -  MMB pan  -  wheel zoom", 13.0f, UI::Color::Hex(0xD0D6E2));
+			ui.Text("W move  -  E rotate  -  R scale  -  Ctrl snap", 13.0f, UI::Color::Hex(0xD0D6E2));
 		}
 		else if (m_Paused)
 		{
@@ -612,19 +638,29 @@ private:
 		}
 	}
 
-	void PickUnderCursor()
+	// Ray under the mouse cursor, from the camera the main view renders with.
+	bool GetMouseRay(Ray& ray)
 	{
 		IWindow& window = Application::Get().GetWindow();
 		const glm::vec2 viewport(static_cast<float>(window.GetWidth()), static_cast<float>(window.GetHeight()));   // cursor units
 		if (viewport.x <= 0.0f || viewport.y <= 0.0f)
 		{
-			return;
+			return false;
 		}
 
 		glm::mat4 view, projection;
 		GetViewCamera(viewport.x / viewport.y, view, projection);
+		ray = ScreenPointToRay({ Input::GetMouseX(), Input::GetMouseY() }, viewport, view, projection);
+		return true;
+	}
 
-		const Ray ray = ScreenPointToRay({ Input::GetMouseX(), Input::GetMouseY() }, viewport, view, projection);
+	void PickUnderCursor()
+	{
+		Ray ray;
+		if (!GetMouseRay(ray))
+		{
+			return;
+		}
 		const PickResult hit = PickEntity(m_Scene, ray);
 
 		// Children are picked directly; clicking empty sky clears the selection.
@@ -655,6 +691,11 @@ private:
 		if (m_Selected)
 		{
 			m_Renderer->DrawEntityShape(m_Scene, m_Selected, { 1.0f, 0.62f, 0.15f, 1.0f }, aspect);
+
+			if (!IsPlaying())
+			{
+				m_Gizmo.Draw(*m_Renderer, m_Scene, m_Selected, m_EditorCamera.GetPosition());
+			}
 		}
 	}
 
@@ -1034,6 +1075,7 @@ private:
 	float m_HistoryTimer = 0.0f;
 	bool m_Dirty = false;
 	EditorCamera m_EditorCamera;
+	TransformGizmo m_Gizmo;              // W move / E rotate / R scale (edit mode)
 
 	Entity m_Selected;
 	Ref<RHITexture> m_Viewport;

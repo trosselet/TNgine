@@ -167,7 +167,9 @@ renderer.DrawBox(world, mesh->GetBoundsMin(), mesh->GetBoundsMax(), orange);
 renderer.DrawLine(a, b, color);
 ```
 
+* `SetLinesOverlay(true)` sends the following lines to an overlay drawn without depth test (gizmos).
 * `DrawEntityShape(scene, entity, color, aspect)` draws an entity by what it is: mesh outline (`MeshUtils::ComputeOutlineEdges`: borders and creases, no face diagonals), camera frustum, light symbol. `DrawMeshOutline`, `DrawCameraFrustum`, `DrawDirectionalLight` and `DrawCircle` are available on their own.
+**Transform gizmo.** `TransformGizmo` moves (world axes), rotates (rings) or scales (local axes) an entity with the mouse. Handles keep a constant size on screen, snapping is optional, and parented entities get local values back.```cppbool used = gizmo.Update(scene, selected, mouseRay, cameraPosition, mouseHeld);   // true: the gizmo owns the clickgizmo.Draw(renderer, scene, selected, cameraPosition);```
 * Meshes keep their local bounds (`Mesh::GetBoundsMin / GetBoundsMax`).
 * Debug lines are depth tested and alpha blended. They need no vertex buffer: the vertices sit in a bindless buffer read with `gl_VertexIndex` (`Shaders/Engine/lines.*`, hot reloadable).
 
@@ -321,7 +323,7 @@ Application* TNgine::CreateApplication(int argc, char** argv)
 * an engine UI HUD and a hierarchy / inspector window;
 * the scene loaded from `Content/Assets/Scenes/Sandbox.tscene` (Save / Load / Reset buttons, Ctrl+S / Ctrl+L);
 * Play / Stop / Pause (Ctrl+P): Stop restores the edited scene, edit mode has a free camera, and saving is only allowed in edit mode;
-* scene editing: click an object in the view to select it (orange box), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
+* scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * ImGui debug panels and an offscreen viewport.
 
 ## Architecture
