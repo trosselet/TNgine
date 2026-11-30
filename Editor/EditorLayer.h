@@ -194,6 +194,9 @@ namespace TNgine
 		void DrawPrefabHeader(UI::Context& ui);
 		void DrawScriptFields(UI::Context& ui, Entity entity);
 		void UpdateAudio();
+		// Play mode: another scene replaces the running one (scripts' LoadScene); Stop still goes
+		// back to the scene being edited.
+		bool LoadGameScene(const std::string& path);
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
 		void DrawNewScriptPopup(UI::Context& ui);
@@ -285,6 +288,9 @@ namespace TNgine
 		bool m_Playing = false;
 		bool m_Paused = false;
 		bool m_StepFrame = false;                 // paused: run exactly one frame (Step button)
+		bool m_GameSceneRequested = false;        // a script asked for a scene (loaded at the start of the next frame)
+		std::string m_GameSceneRequest;           // empty: the running one again
+		std::string m_GameScenePath;              // the scene running in play mode
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)

@@ -25,6 +25,13 @@ public:
 		const bool grounded = Raycast(GetScene().GetWorldPosition(Self()), { 0.0f, -1.0f, 0.0f }, radius + 0.08f, ground);
 
 		if (glm::length(input) > 0.0f) AddForce(glm::normalize(input) * Force * (grounded ? 1.0f : AirControl));
+		// R, or falling off the world: the level starts again.
+		if (KeyDown(Key::R) || GetScene().GetWorldPosition(Self()).y < -20.0f)
+		{
+			ReloadScene();
+			return;
+		}
+
 		if (grounded && KeyDown(Key::Space))
 		{
 			Get<RigidbodyComponent>().Velocity.y = JumpSpeed;
@@ -44,7 +51,7 @@ public:
 		ui.BeginBox("##roller_hud", panel);
 		const float speed = Has<RigidbodyComponent>() ? glm::length(Get<RigidbodyComponent>().Velocity) : 0.0f;
 		ui.Text(std::format("Speed  {:.1f} m/s", speed), 22.0f, UI::Color::Hex(0xE8ECF4));
-		ui.Text("W A S D to roll, Space to jump", 14.0f, UI::Color::Hex(0x9AA3B5));
+		ui.Text("W A S D to roll, Space to jump, R to restart", 14.0f, UI::Color::Hex(0x9AA3B5));
 		ui.EndBox();
 	}
 

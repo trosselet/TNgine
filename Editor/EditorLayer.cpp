@@ -58,6 +58,11 @@ void EditorLayer::OnAttach()
 		return Application::Get().GetAudio().Play(std::string(path), params);
 	};
 	host.StopSound = [](uint32_t voice) { Application::Get().GetAudio().GetMixer().Stop(voice); };
+	host.LoadScene = [this](std::string_view path)
+	{
+		m_GameSceneRequested = true;
+		m_GameSceneRequest = std::string(path);
+	};
 	host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
 	{
 		return m_Prefabs.Instantiate(scene, std::string(path), position);
@@ -202,6 +207,13 @@ void EditorLayer::OnUpdate(Timestep dt)
 		if (Input::IsKeyDown(Key::KP1)) { m_EditorCamera.SetView(0.0f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
 		if (Input::IsKeyDown(Key::KP3)) { m_EditorCamera.SetView(1.5707963f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
 		if (Input::IsKeyDown(Key::KP5)) m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
+	}
+
+	// A level change asked by a script last frame, before anything runs this frame.
+	if (m_GameSceneRequested)
+	{
+		m_GameSceneRequested = false;
+		if (IsPlaying()) LoadGameScene(m_GameSceneRequest);
 	}
 
 	const bool step = IsPlaying() && m_Paused && m_StepFrame;
@@ -535,6 +547,8 @@ void EditorLayer::Play()
 
 	CaptureNamed();   // pending edits become an undo step
 	m_EditSnapshot = m_History.GetCurrent();
+	m_GameScenePath = m_Settings.ScenePath;
+	m_GameSceneRequested = false;
 	m_Physics.Reset();
 	Particles::RestartAll(m_Scene);   // the game starts its effects from the beginning
 	PreviewSound({});

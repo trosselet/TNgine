@@ -41,6 +41,7 @@ namespace TNgine
 		std::function<Entity(Scene&, std::string_view, const glm::vec3&)> InstantiatePrefab;   // "Prefabs://Crate.tprefab"
 		std::function<uint32_t(std::string_view, float, bool, const glm::vec3&)> PlaySound;    // path, volume, spatial, position
 		std::function<void(uint32_t)> StopSound;
+		std::function<void(std::string_view)> LoadScene;   // empty: reload the current one
 	};
 
 	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.

@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 6u   // 6: OnGUI
+#define TNGINE_SCRIPT_API_VERSION 7u   // 7: LoadScene
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -88,6 +88,10 @@ namespace TNgine
 		// Sounds ("Audio://bounce.wav"): a voice id (0 when it cannot play), flat or at a 3D position.
 		virtual uint32_t PlaySound(std::string_view path, float volume, bool spatial, const glm::vec3& position) = 0;
 		virtual void StopSound(uint32_t voice) = 0;
+
+		// Replaces the running scene at the end of the frame ("Level2", "Scenes://Menu.tscene";
+		// empty: the current one again).
+		virtual void LoadScene(std::string_view path) = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -274,6 +278,13 @@ namespace TNgine
 		uint32_t PlaySound(std::string_view path, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, false, glm::vec3(0.0f)); }
 		uint32_t PlaySoundAt(std::string_view path, const glm::vec3& position, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, true, position); }
 		void StopSound(uint32_t voice) const { m_Host->StopSound(voice); }
+
+		// ---- Scenes ----
+		// Another level at the end of this frame: "Level2" means Scenes://Level2.tscene. Every
+		// script of this scene stops (OnDestroy) and the new scene's start.
+		void LoadScene(std::string_view path) const { m_Host->LoadScene(path); }
+		// The current level from its start (a restart after a game over).
+		void ReloadScene() const { m_Host->LoadScene({}); }
 
 		// ---- Physics ----
 		// The closest collider along a ray (this entity and its children are skipped).

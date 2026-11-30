@@ -232,6 +232,11 @@ public:
 		if (m_Engine.GetCallbacks().StopSound) m_Engine.GetCallbacks().StopSound(voice);
 	}
 
+	void LoadScene(std::string_view path) override
+	{
+		if (m_Engine.GetCallbacks().LoadScene) m_Engine.GetCallbacks().LoadScene(path);
+	}
+
 private:
 	bool KeyboardBlocked() const { return m_Engine.GetCallbacks().IsKeyboardBlocked && m_Engine.GetCallbacks().IsKeyboardBlocked(); }
 	bool MouseBlocked() const { return m_Engine.GetCallbacks().IsMouseBlocked && m_Engine.GetCallbacks().IsMouseBlocked(); }

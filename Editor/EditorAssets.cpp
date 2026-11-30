@@ -235,3 +235,57 @@ void EditorLayer::DrawAssetsWindow(UI::Context& ui)
 	if (ui.Button("Refresh", { .Width = UI::Size::Grow(), .Height = 24.0f })) m_AssetListValid = false;   // files added outside
 	ui.EndWindow();
 }
+
+// ------------------------------------------------------------------------------------------------
+// Play mode: scripts change the level
+// ------------------------------------------------------------------------------------------------
+
+bool EditorLayer::LoadGameScene(const std::string& request)
+{
+	// The running level again, or another one (from its file, or the edited scene as it is now).
+	const std::string path = request.empty() ? m_GameScenePath : ScenePathFromInput(request);
+	SceneSerializer::Json data;
+	if (path == m_Settings.ScenePath)
+	{
+		data = m_EditSnapshot;   // the scene being edited, unsaved changes included
+	}
+	else
+	{
+		std::vector<byte> bytes;
+		if (!ReadAssetFile(path, bytes))
+		{
+			CLOG_ERROR("[Editor] LoadScene: cannot read {}", path);
+			m_SceneStatus = "LoadScene: " + path + " not found";
+			return false;
+		}
+		try
+		{
+			data = SceneSerializer::Json::parse(bytes.begin(), bytes.end());
+		}
+		catch (const std::exception& e)
+		{
+			CLOG_ERROR("[Editor] LoadScene: {}: {}", path, e.what());
+			return false;
+		}
+	}
+
+	// Everything of the old level ends: scripts (OnDestroy), sounds, contacts, selection.
+	m_Scripts.Stop(m_Scene);
+	Application::Get().GetAudio().GetMixer().StopAll();
+	m_SourceVoices.clear();
+	m_Physics.Reset();
+	m_Selected = m_SelectionPrimary = {};
+	m_SelectionSet.clear();
+
+	std::string error;
+	if (!SceneSerializer::Load(m_Scene, data, GetSerializerContext(), &error))
+	{
+		CLOG_ERROR("[Editor] LoadScene: {}: {}", path, error);
+		m_SceneStatus = "LoadScene: " + error;
+		return false;
+	}
+	m_GameScenePath = path;
+	m_SceneStatus = "Playing " + FileName(path) + " (Stop returns to " + FileName(m_Settings.ScenePath) + ")";
+	CLOG_INFO("[Editor] scene loaded by a script: {}", path);
+	return true;
+}
