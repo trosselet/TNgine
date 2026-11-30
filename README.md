@@ -351,7 +351,7 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
 * **Editor:**
   * Add Component → Particle System, and **Preset** for Fire, Smoke, Sparks, Fountain, Snow or Magic. Restart and Burst buttons, and a live count.
   * A selected emitter shows its cone. Particles move in edit mode too (a live preview), restart on Play and stop while the game is paused.
-* **Demo** (`Scenes://Physics.tscene`): a campfire (flames, smoke, sparks, a flickering light colour) and a glowing trail behind the ball.
+* **Demo** (`Scenes://Physics.tscene`): a campfire (flames, smoke, sparks, a warm point light) and a glowing trail behind the ball.
 
 ## Audio
 
