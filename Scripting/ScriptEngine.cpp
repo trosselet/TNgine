@@ -476,7 +476,7 @@ Script* ScriptEngine::CreateInstance(const std::string& className)
 	return it != m_Factories.end() ? it->second() : nullptr;
 }
 
-void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values)
+void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values, Scene* scene)
 {
 	for (const ScriptField& field : fields.Items())
 	{
@@ -491,6 +491,9 @@ void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_
 		case ScriptFieldType::Bool: *static_cast<bool*>(field.Value) = v.x != 0.0f; break;
 		case ScriptFieldType::Vec3:
 		case ScriptFieldType::Color: *static_cast<glm::vec3*>(field.Value) = glm::vec3(v); break;
+		case ScriptFieldType::Entity:
+			*static_cast<Entity*>(field.Value) = scene && it->second.Id != 0 ? scene->FindEntityByUUID(it->second.Id) : Entity();
+			break;
 		}
 	}
 }
@@ -499,20 +502,29 @@ ScriptValue::Kind ScriptEngine::KindOf(ScriptFieldType type)
 {
 	if (type == ScriptFieldType::Bool) return ScriptValue::Kind::Bool;
 	if (type == ScriptFieldType::Vec3 || type == ScriptFieldType::Color) return ScriptValue::Kind::Vector;
+	if (type == ScriptFieldType::Entity) return ScriptValue::Kind::Entity;
 	return ScriptValue::Kind::Number;
 }
 
-glm::vec4 ScriptEngine::ReadValue(const ScriptField& field)
+ScriptValue ScriptEngine::ReadValue(const ScriptField& field)
 {
+	ScriptValue value;
+	value.Type = KindOf(field.Type);
 	switch (field.Type)
 	{
-	case ScriptFieldType::Float: return glm::vec4(*static_cast<const float*>(field.Value), 0.0f, 0.0f, 0.0f);
-	case ScriptFieldType::Int: return glm::vec4(static_cast<float>(*static_cast<const int*>(field.Value)), 0.0f, 0.0f, 0.0f);
-	case ScriptFieldType::Bool: return glm::vec4(*static_cast<const bool*>(field.Value) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+	case ScriptFieldType::Float: value.Data.x = *static_cast<const float*>(field.Value); break;
+	case ScriptFieldType::Int: value.Data.x = static_cast<float>(*static_cast<const int*>(field.Value)); break;
+	case ScriptFieldType::Bool: value.Data.x = *static_cast<const bool*>(field.Value) ? 1.0f : 0.0f; break;
 	case ScriptFieldType::Vec3:
-	case ScriptFieldType::Color: return glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f);
+	case ScriptFieldType::Color: value.Data = glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f); break;
+	case ScriptFieldType::Entity:
+	{
+		const Entity& entity = *static_cast<const Entity*>(field.Value);
+		value.Id = entity.IsValid() ? entity.GetUUID() : 0;
+		break;
 	}
-	return glm::vec4(0.0f);
+	}
+	return value;
 }
 
 std::unordered_map<std::string, ScriptValue> ScriptEngine::ReadValues(const ScriptFields& fields)
@@ -520,7 +532,7 @@ std::unordered_map<std::string, ScriptValue> ScriptEngine::ReadValues(const Scri
 	std::unordered_map<std::string, ScriptValue> values;
 	for (const ScriptField& field : fields.Items())
 	{
-		if (field.Value) values[field.Name] = ScriptValue{ KindOf(field.Type), ReadValue(field) };
+		if (field.Value) values[field.Name] = ReadValue(field);
 	}
 	return values;
 }
@@ -540,7 +552,7 @@ bool ScriptEngine::DescribeFields(const std::string& className, std::vector<Fiel
 		info.Min = field.Min;
 		info.Max = field.Max;
 		info.Speed = field.Speed;
-		info.Default = ReadValue(field);
+		info.Default = ReadValue(field).Data;   // entities: none by default
 		out.push_back(std::move(info));
 	}
 	delete temporary;   // module code (virtual destructor); never started, so no OnDestroy
@@ -785,8 +797,8 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		{
 			ScriptFields fields;
 			instance.Instance->CollectFields(fields);
-			if (component) ApplyValues(fields, component->Values);
-			if (carried != m_SavedFields.end()) ApplyValues(fields, carried->second);
+			if (component) ApplyValues(fields, component->Values, self.GetScene());
+			if (carried != m_SavedFields.end()) ApplyValues(fields, carried->second, self.GetScene());
 		}
 
 		try

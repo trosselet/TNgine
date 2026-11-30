@@ -24,7 +24,7 @@ TNGINE_SCRIPT(Rotator)   // registered under its class name
 
 ### Variables in the editor
 
-Public `float`, `int`, `bool` and `glm::vec3` members show in the inspector. In edit mode their values are saved with the scene; in play mode you edit the running script. Use the macros for anything else:
+Public `float`, `int`, `bool`, `glm::vec3` and `Entity` members show in the inspector (drag an entity from the hierarchy onto an `Entity` field). In edit mode their values are saved with the scene; in play mode you edit the running script. Use the macros for anything else:
 
 ```cpp
 public:

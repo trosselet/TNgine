@@ -154,13 +154,66 @@ namespace
 	}
 
 	// One script field (Script::OnFields) on a vec4 copy: number in x, vector in xyz.
-	bool ScriptFieldWidget(UI::Context& ui, std::string_view label, ScriptFieldType type, glm::vec4& v, float min, float max, float speed)
+	// ping: set to the referenced entity when its slot is clicked (the caller selects it).
+	bool ScriptFieldWidget(UI::Context& ui, std::string_view label, ScriptFieldType type, ScriptValue& value, float min, float max, float speed,
+		Scene& scene, Entity& ping)
 	{
+		glm::vec4& v = value.Data;
 		switch (type)
 		{
+		case ScriptFieldType::Entity:
+		{
+			// A slot like Unity's object fields: drop an entity from the hierarchy, click to select
+			// it, x to clear. Ids come from the label ("Name###key"), unique per field.
+			const UI::Theme& t = ui.GetTheme();
+			const std::string id(label);
+			const std::string slotId = "##slot" + id;
+			const Entity target = value.Id != 0 ? scene.FindEntityByUUID(value.Id) : Entity();
+			const bool hover = ui.IsDropHovered(slotId, "entity");
+
+			UI::BoxStyle box;
+			box.Dir = UI::Direction::Row;
+			box.Width = UI::Size::Grow();
+			box.Gap = 4.0f;
+			box.CrossAlign = UI::Align::Center;
+			box.Radius = t.WidgetRadius;
+			box.Background = hover ? t.Accent.WithAlpha(0.25f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+			box.BorderColor = hover ? t.Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+			box.BorderWidth = 1.0f;
+			ui.BeginBox(slotId, box);
+			ui.LabelDim(label.substr(0, label.find("###")));
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			const std::string text = target ? target.GetName() :value.Id != 0 ? "Missing entity" : "None (Entity)";
+			if (ui.Button(text + "###target" + id, { .Width = UI::Size::Fixed(150.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target }) && target)
+			{
+				ping = target;
+			}
+			ui.SetTooltip(target ? "Click to select it. Drag another entity here to change it" :
+				value.Id != 0 ? "The entity it pointed at is gone: drag another one here" : "Drag an entity from the hierarchy here");
+			bool changed = false;
+			if (value.Id != 0 && ui.Button("x###clear" + id, { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f }))
+			{
+				value.Id = 0;
+				changed = true;
+			}
+			ui.SetTooltip("None");
+			ui.EndBox();
+
+			UI::DragPayload dropped;
+			if (ui.AcceptDrop(slotId, "entity", &dropped))
+			{
+				value.Id = std::strtoull(dropped.Data.c_str(), nullptr, 10);
+				changed = true;
+			}
+			return changed;
+		}
 		case ScriptFieldType::Float:
-			if (max > min) return ui.SliderFloat(label, v.x, min, max);
-			return ui.DragFloat(label, v.x, speed);
+		{
+			// Enough decimals for the drag step (Sensitivity = 0.005 must not read 0.00).
+			const char* format = speed < 0.001f ? "%.4f" : speed < 0.01f ? "%.3f" : "%.2f";
+			if (max > min) return ui.SliderFloat(label, v.x, min, max, (max - min) <= 0.1f ? "%.3f" : "%.2f");
+			return ui.DragFloat(label, v.x, speed, 0.0f, 0.0f, format);
+		}
 		case ScriptFieldType::Int:
 		{
 			float value = v.x;
@@ -178,7 +231,7 @@ namespace
 		case ScriptFieldType::Vec3:
 		{
 			float values[3] = { v.x, v.y, v.z };
-			if (!ui.DragFloat3(label, values, speed)) return false;
+			if (!ui.DragFloat3(label, values, speed, speed < 0.001f ? "%.4f" : speed < 0.01f ? "%.3f" : "%.2f")) return false;
 			v = glm::vec4(values[0], values[1], values[2], 0.0f);
 			return true;
 		}
@@ -1346,15 +1399,23 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 			ui.LabelDim("Not running");
 			return;
 		}
+		Entity ping;
 		for (const ScriptField& field : live.Items())
 		{
-			glm::vec4 value = ScriptEngine::ReadValue(field);
-			if (ScriptFieldWidget(ui, ScriptFieldLabel(field.Name) + "###" + field.Name, field.Type, value, field.Min, field.Max, field.Speed))
+			ScriptValue value = ScriptEngine::ReadValue(field);
+			if (ScriptFieldWidget(ui, ScriptFieldLabel(field.Name) + "###" + field.Name, field.Type, value, field.Min, field.Max, field.Speed, m_Scene, ping))
 			{
-				ScriptEngine::ApplyValues(live, { { field.Name, ScriptValue{ ScriptEngine::KindOf(field.Type), value } } });
+				ScriptEngine::ApplyValues(live, { { field.Name, value } }, &m_Scene);
 			}
 		}
 		if (!live.Items().empty()) ui.LabelDim("Live values: lost when the game stops");
+		if (ping)
+		{
+			// Select the referenced entity and open its parents in the hierarchy.
+			m_Selected = m_SelectionPrimary = ping;
+			m_SelectionSet = { ping.GetUUID() };
+			for (Entity p = ping.GetParent(); p; p = p.GetParent()) m_CollapsedEntities.erase(p.GetUUID());
+		}
 		return;
 	}
 
@@ -1366,20 +1427,29 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 	}
 
 	bool anyOverride = false;
+	Entity ping;
 	for (const ScriptEngine::FieldInfo& field : fields)
 	{
 		auto it = script.Values.find(field.Name);
 		const bool overridden = it != script.Values.end() && it->second.Type == ScriptEngine::KindOf(field.Type);
-		glm::vec4 value = overridden ? it->second.Data : field.Default;
+		ScriptValue value = overridden ? it->second : ScriptValue{ ScriptEngine::KindOf(field.Type), field.Default };
 		anyOverride |= overridden;
 
 		// Overridden values are marked like Unity's prefab overrides: a bullet before the name.
 		const std::string label = (overridden ? "\xE2\x80\xA2 " : "") + ScriptFieldLabel(field.Name) + "###" + field.Name;
-		if (ScriptFieldWidget(ui, label, field.Type, value, field.Min, field.Max, field.Speed))
+		if (ScriptFieldWidget(ui, label, field.Type, value, field.Min, field.Max, field.Speed, m_Scene, ping))
 		{
-			script.Values[field.Name] = ScriptValue{ ScriptEngine::KindOf(field.Type), value };
+			value.Type = ScriptEngine::KindOf(field.Type);
+			script.Values[field.Name] = value;
 		}
-		if (overridden) ui.SetTooltip("Set for this entity (the script's default is used otherwise)");
+		if (overridden && field.Type != ScriptFieldType::Entity) ui.SetTooltip("Set for this entity (the script's default is used otherwise)");
+	}
+	if (ping)
+	{
+		// Select the referenced entity and open its parents in the hierarchy.
+		m_Selected = m_SelectionPrimary = ping;
+		m_SelectionSet = { ping.GetUUID() };
+		for (Entity p = ping.GetParent(); p; p = p.GetParent()) m_CollapsedEntities.erase(p.GetUUID());
 	}
 	if (fields.empty()) ui.LabelDim("No fields: public variables (or TNGINE_FIELD ones) show here");
 

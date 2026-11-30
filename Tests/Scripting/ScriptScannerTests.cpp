@@ -37,6 +37,8 @@ public:
 	bool Grounded = false;
 	glm::vec3 Target = glm::vec3(1.0f, 2.0f, 3.0f);
 	glm::vec3 TrailColor = { 1, 0, 0 };
+	Entity Follow;
+	TNgine::Entity Other;
 	TNGINE_HIDE() float Debug = 0.0f;
 	static float Shared;
 	const float Max = 1.0f;
@@ -89,7 +91,7 @@ TEST_SUITE("Scripting")
 		const ScannedClass* player = Find(result, "Player");
 		REQUIRE(player);
 		CHECK(player->Base == "Script");
-		CHECK(Keys(*player) == std::vector<std::string>{ "Speed", "Jump", "Lives", "Coins", "Grounded", "Target", "TrailColor", "Tint", "Health" });
+		CHECK(Keys(*player) == std::vector<std::string>{ "Speed", "Jump", "Lives", "Coins", "Grounded", "Target", "TrailColor", "Follow", "Other", "Tint", "Health" });
 
 		auto field = [&](const std::string& key) { return *std::find_if(player->Fields.begin(), player->Fields.end(), [&](const ScannedField& f) { return f.Key == key; }); };
 		CHECK(field("Speed").Kind == "Float");
@@ -100,6 +102,8 @@ TEST_SUITE("Scripting")
 		CHECK(field("Target").Kind == "Vec3");
 		CHECK(field("TrailColor").Kind == "Color");   // by its name
 		CHECK(field("Tint").Kind == "Color");         // by the option
+		CHECK(field("Follow").Kind == "Entity");
+		CHECK(field("Other").Kind == "Entity");
 		CHECK(field("Tint").Member == "m_Tint");
 		CHECK(field("Health").Speed == "0.5f");
 		CHECK(field("Health").Line > 0);
@@ -134,6 +138,7 @@ TEST_SUITE("Scripting")
 		CHECK(header.find("fields.Float(\"Jump\", self.Jump, static_cast<float>(0), static_cast<float>(20));") != std::string::npos);
 		CHECK(header.find("fields.Float(\"Health\", self.m_Health, static_cast<float>(0), static_cast<float>(0), static_cast<float>(0.5f));") != std::string::npos);
 		CHECK(header.find("fields.Color(\"Tint\", self.m_Tint);") != std::string::npos);
+		CHECK(header.find("fields.EntityRef(\"Follow\", self.Follow);") != std::string::npos);
 		// Enemy expands Player's fields first.
 		CHECK(header.find("#define TNGINE_GENERATED_FIELDS_Enemy(self, fields) \\\n\tTNGINE_GENERATED_FIELDS_Player(self, fields)") != std::string::npos);
 		// A registered class that was not found still gets its (empty) macro.

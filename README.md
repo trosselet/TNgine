@@ -287,7 +287,8 @@ scripts.Update(scene, dt);               // every frame
   };
   ```
 
-  * Supported types are `float`, `int`, `bool` and `glm::vec3`. A `glm::vec3` gets a colour picker with `TNGINE_FIELD(Color)`, or when its name ends in `Color`. The other options are `Range(min, max)` and `Speed(drag speed)`.
+  * Supported types are `float`, `int`, `bool`, `glm::vec3` and `Entity`. A `glm::vec3` gets a colour picker with `TNGINE_FIELD(Color)`, or when its name ends in `Color`. The other options are `Range(min, max)` and `Speed(drag speed)`.
+  * **Entity references**, like Unity's object fields. An `Entity Follow;` member gets a slot in the inspector: drag an entity from the hierarchy onto it, click it to select that entity, or clear it with x. It is saved by UUID (`"Follow": { "entity": "<uuid>" }`) and resolved when the script starts. In copies (duplicate, paste, prefab), a reference to an entity inside the copy points at the copied entity; references to anything else are kept. The Sandbox's OrbitCamera has a `Follow` field, set to the Player in the default scene.
   * C++ has no reflection, so **TNgineHeaderTool** (`Tools/ScriptHeaderTool`) reads the module's sources before each build. That includes live-coding rebuilds, so a variable added while the editor runs shows up as soon as the module reloads. It writes one macro per script into a header that is force-included in the module; `TNGINE_SCRIPT` uses it. `OnFields` can still add fields by hand.
   * In edit mode, a value you change is saved with the scene (`"fields"` in the Script component). Every new instance gets it before `OnCreate`. A bullet marks the values set on the entity, and **Reset to defaults** goes back to the script's own values.
   * In play mode, the inspector edits the running instance directly; those changes end when the game stops.

@@ -208,6 +208,7 @@ namespace TNgine::HeaderTool
 			if (type == "int") return "Int";
 			if (type == "bool") return "Bool";
 			if (type == "glm::vec3" || type == "::glm::vec3" || type == "vec3") return "Vec3";
+			if (type == "Entity" || type == "TNgine::Entity" || type == "::TNgine::Entity") return "Entity";
 			return {};
 		}
 
@@ -266,7 +267,7 @@ namespace TNgine::HeaderTool
 					if (options.Field)
 					{
 						result.Warnings.push_back(file + "(" + std::to_string(part[cut - 1].Line) + "): warning: TNGINE_FIELD on '" + name +
-							"': type '" + type + "' is not supported (float, int, bool, glm::vec3)");
+							"': type '" + type + "' is not supported (float, int, bool, glm::vec3, Entity)");
 					}
 					continue;
 				}
@@ -470,7 +471,8 @@ namespace TNgine::HeaderTool
 			if (cls->Base != "Script" && byName.count(cls->Base)) lines.push_back("TNGINE_GENERATED_FIELDS_" + cls->Base + "(self, fields)");
 			for (const ScannedField& f : cls->Fields)
 			{
-				const std::string head = "fields." + f.Kind + "(\"" + Escape(f.Key) + "\", self." + f.Member;
+				const std::string method = f.Kind == "Entity" ? "EntityRef" : f.Kind;
+				const std::string head = "fields." + method + "(\"" + Escape(f.Key) + "\", self." + f.Member;
 				std::string line;
 				if (f.Kind == "Float")
 				{

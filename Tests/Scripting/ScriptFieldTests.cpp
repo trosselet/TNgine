@@ -107,4 +107,63 @@ TEST_SUITE("Scripting")
 		bare.CreateEntity("Plain").AddComponent<ScriptComponent>("Rotator");
 		CHECK_FALSE(SceneSerializer::Save(bare, context)["entities"][0]["components"]["Script"].contains("fields"));
 	}
+
+	TEST_CASE("Script fields: entity references (applied by UUID, saved, follow copies)")
+	{
+		class Door : public Script
+		{
+		public:
+			Entity Handle;
+			Entity Key;
+			void OnFields(ScriptFields& fields) override
+			{
+				fields.EntityRef("Handle", Handle);
+				fields.EntityRef("Key", Key);
+			}
+		};
+
+		SceneSerializerContext context;
+		Scene scene;
+		Entity door = scene.CreateEntity("Door");
+		Entity handle = scene.CreateEntity("Handle", door);
+		Entity key = scene.CreateEntity("Key");
+		auto& script = door.AddComponent<ScriptComponent>("Door");
+		ScriptValue toHandle;
+		toHandle.Type = ScriptValue::Kind::Entity;
+		toHandle.Id = handle.GetUUID();
+		ScriptValue toKey = toHandle;
+		toKey.Id = key.GetUUID();
+		script.Values["Handle"] = toHandle;
+		script.Values["Key"] = toKey;
+
+		// Applied by UUID; read back as UUIDs.
+		Door instance;
+		ScriptFields fields;
+		instance.OnFields(fields);
+		ScriptEngine::ApplyValues(fields, script.Values, &scene);
+		CHECK(instance.Handle == handle);
+		CHECK(instance.Key == key);
+		CHECK(ScriptEngine::ReadValue(fields.Items()[0]).Id == handle.GetUUID());
+		ScriptEngine::ApplyValues(fields, script.Values);   // no scene: none
+		CHECK_FALSE(instance.Handle.IsValid());
+
+		// Saved as { "entity": "<uuid>" }.
+		const Json saved = SceneSerializer::Save(scene, context);
+		const Json& json = saved["entities"][0]["components"]["Script"]["fields"]["Key"];
+		CHECK(json["entity"] == std::to_string(key.GetUUID()));
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, context));
+		const auto& values = loaded.FindEntityByName("Door").GetComponent<ScriptComponent>().Values;
+		CHECK(values.at("Key").Type == ScriptValue::Kind::Entity);
+		CHECK(values.at("Key").Id == key.GetUUID());
+
+		// A copy's references to its own entities follow the copy; others stay.
+		Entity copy = SceneSerializer::Duplicate(scene, door, context);
+		REQUIRE(copy);
+		const auto& copied = copy.GetComponent<ScriptComponent>().Values;
+		REQUIRE(copy.GetChildren().size() == 1);
+		CHECK(copied.at("Handle").Id == scene.Wrap(copy.GetChildren()[0]).GetUUID());
+		CHECK(copied.at("Handle").Id != handle.GetUUID());
+		CHECK(copied.at("Key").Id == key.GetUUID());
+	}
 }

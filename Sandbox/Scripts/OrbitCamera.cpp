@@ -5,11 +5,12 @@
 
 using namespace TNgine;
 
-// Orbit camera: hold the right mouse button to rotate, scroll to zoom.
+// Orbit camera: hold the right mouse button to rotate, scroll to zoom. Follow: an entity to orbit.
 class OrbitCamera : public Script
 {
 public:
 	glm::vec3 Target = { 0.0f, 1.0f, 0.0f };
+	Entity Follow;   // when set (drag an entity onto it in the inspector), the camera orbits around it
 	TNGINE_FIELD(Speed(0.0005f)) float Sensitivity = 0.005f;
 	float ZoomSpeed = 0.8f;
 
@@ -21,6 +22,8 @@ public:
 			m_Yaw -= delta.x * Sensitivity;
 			m_Pitch = std::clamp(m_Pitch + delta.y * Sensitivity, -1.2f, 1.45f);
 		}
+
+		if (Follow.IsValid()) Target = GetScene().GetWorldPosition(Follow);
 
 		m_Distance = std::clamp(m_Distance - Scroll() * ZoomSpeed, 2.0f, 40.0f);
 

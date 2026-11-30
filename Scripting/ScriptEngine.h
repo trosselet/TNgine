@@ -93,9 +93,10 @@ namespace TNgine
 		// The running instance's fields (pointers into it: edit them live). False when not running.
 		bool GetLiveFields(Scene& scene, Entity entity, ScriptFields& out);
 		// Writes saved values into a script's fields (by name and type).
-		static void ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values);
+		// Entity fields are looked up in `scene` by UUID (none without a scene).
+		static void ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values, Scene* scene = nullptr);
 		static std::unordered_map<std::string, ScriptValue> ReadValues(const ScriptFields& fields);
-		static glm::vec4 ReadValue(const ScriptField& field);
+		static ScriptValue ReadValue(const ScriptField& field);
 		static ScriptValue::Kind KindOf(ScriptFieldType type);
 		size_t GetRunningScriptCount() const { return m_RunningScripts; }
 

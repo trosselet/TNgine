@@ -15,7 +15,7 @@
 //       float m_Timer = 0.0f;                        // private: not shown
 //   };
 //
-// Supported types: float, int, bool, glm::vec3 (a colour with Color, or a name ending in Color).
+// Supported types: float, int, bool, glm::vec3 (a colour with Color, or a name ending in Color), Entity.
 // The result is one macro per script class (TNGINE_GENERATED_FIELDS_<Class>), used by TNGINE_SCRIPT.
 
 #include <string>
@@ -28,7 +28,7 @@ namespace TNgine::HeaderTool
 	{
 		std::string Member;     // m_Health
 		std::string Key;        // Health: saved values and labels (m_ / _ prefixes dropped)
-		std::string Kind;       // Float, Int, Bool, Vec3, Color
+		std::string Kind;       // Float, Int, Bool, Vec3, Color, Entity
 		std::string Min, Max;   // C++ expressions, empty: none
 		std::string Speed;
 		int Line = 0;

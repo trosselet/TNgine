@@ -20,7 +20,7 @@
 //
 // and once per module:  TNGINE_SCRIPT_MODULE()
 //
-// Inspector fields: public float / int / bool / glm::vec3 members are shown automatically;
+// Inspector fields: public float / int / bool / glm::vec3 / Entity members are shown automatically;
 // private and protected ones with TNGINE_FIELD(); TNGINE_HIDE() hides a public one. Options:
 //   TNGINE_FIELD(Range(0, 20))   a slider          TNGINE_FIELD(Speed(0.1f))   drag speed
 //   TNGINE_FIELD(Color)          a colour picker (also any glm::vec3 whose name ends in Color)
@@ -118,7 +118,7 @@ namespace TNgine
 	//   void OnFields(ScriptFields& fields) override { fields.Float("Speed", m_Speed, 0.0f, 10.0f); }
 	// Values set in edit mode are saved with the scene and given to every new instance;
 	// in play mode the inspector edits the running instance.
-	enum class ScriptFieldType : uint8_t { Float, Int, Bool, Vec3, Color };
+	enum class ScriptFieldType : uint8_t { Float, Int, Bool, Vec3, Color, Entity };
 
 	// The inspector label of a field: "JumpSpeed" -> "Jump Speed", "HDRColor" -> "HDR Color".
 	inline std::string ScriptFieldLabel(std::string_view key)
@@ -164,6 +164,8 @@ namespace TNgine
 		void Bool(std::string name, bool& value) { Add(std::move(name), ScriptFieldType::Bool, &value, 0.0f, 0.0f, 0.0f); }
 		void Vec3(std::string name, glm::vec3& value, float speed = 0.01f) { Add(std::move(name), ScriptFieldType::Vec3, &value, 0.0f, 0.0f, speed); }
 		void Color(std::string name, glm::vec3& value) { Add(std::move(name), ScriptFieldType::Color, &value, 0.0f, 1.0f, 0.01f); }
+		// Another entity of the scene, set by dragging it onto the field (invalid: none).
+		void EntityRef(std::string name, ::TNgine::Entity& value) { Add(std::move(name), ScriptFieldType::Entity, &value, 0.0f, 0.0f, 0.0f); }
 
 		const std::vector<ScriptField>& Items() const { return m_Items; }
 

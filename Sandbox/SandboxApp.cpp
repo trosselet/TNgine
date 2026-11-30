@@ -63,6 +63,12 @@ namespace
 		Entity player = editor.CreateMeshEntity("Player", "cube", { 3.0f, 0.5f, 1.5f }, { 0.35f, 0.85f, 0.45f, 1.0f });
 		player.AddComponent<ScriptComponent>("Player");
 
+		// The camera orbits around the player (the OrbitCamera script's Follow field).
+		ScriptValue follow;
+		follow.Type = ScriptValue::Kind::Entity;
+		follow.Id = player.GetUUID();
+		camera.GetComponent<ScriptComponent>().Values["Follow"] = follow;
+
 		// Imported glTF model: a hierarchy of plain entities (Content/Assets/Models/Table).
 		if (Entity table = editor.ImportModel("Models://Table/table.gltf", { -2.5f, 0.0f, 2.5f }))
 		{

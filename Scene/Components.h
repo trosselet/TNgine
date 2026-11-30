@@ -119,9 +119,10 @@ namespace TNgine
 	// A value set in the editor for one of the script's fields (Script::OnFields).
 	struct ScriptValue
 	{
-		enum class Kind : uint8 { Number, Bool, Vector };
+		enum class Kind : uint8 { Number, Bool, Vector, Entity };
 		Kind Type = Kind::Number;
 		glm::vec4 Data = glm::vec4(0.0f);   // number: x, bool: x != 0, vector: xyz
+		uint64 Id = 0;                      // entity: its UUID (0: none)
 	};
 
 	struct ScriptComponent
