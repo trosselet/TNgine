@@ -37,10 +37,11 @@
 #include <glm/glm.hpp>
 
 #include <Platform/Input/KeyCode.h>
+#include <Scene/Physics.h>
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 3u   // 3: fields generated from the sources
+#define TNGINE_SCRIPT_API_VERSION 4u   // 4: collision / trigger callbacks
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -208,6 +209,13 @@ namespace TNgine
 		// Variables added by hand to the ones found in the sources (see ScriptFields).
 		virtual void OnFields(ScriptFields& /*fields*/) {}
 
+		// Physics (Scene/Physics.h), after each physics step, before OnUpdate. `other` is the entity
+		// touched; a trigger only reports OnTrigger*, without any collision response.
+		virtual void OnCollisionEnter(Entity /*other*/) {}
+		virtual void OnCollisionExit(Entity /*other*/) {}
+		virtual void OnTriggerEnter(Entity /*other*/) {}
+		virtual void OnTriggerExit(Entity /*other*/) {}
+
 		// Every field: those found in the sources, then OnFields.
 		void CollectFields(ScriptFields& fields)
 		{
@@ -248,6 +256,23 @@ namespace TNgine
 
 		// Removed at the end of the frame (with its children).
 		void Destroy(Entity entity) const { GetScene().DestroyEntity(entity); }
+
+		// ---- Physics ----
+		// The closest collider along a ray (this entity and its children are skipped).
+		bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, Physics::RaycastHit& hit) const
+		{
+			return Physics::Raycast(GetScene(), origin, direction, maxDistance, hit, false, m_Entity);
+		}
+		// Pushes this entity's dynamic rigidbody during the next physics step (newtons).
+		void AddForce(const glm::vec3& force) const
+		{
+			if (auto* body = m_Entity.TryGetComponent<RigidbodyComponent>()) body->Force += force;
+		}
+		// Changes its velocity at once (m/s), whatever its mass: a jump, a hit.
+		void AddImpulse(const glm::vec3& velocityChange) const
+		{
+			if (auto* body = m_Entity.TryGetComponent<RigidbodyComponent>()) body->Velocity += velocityChange;
+		}
 
 		// ---- Input / time ----
 		bool KeyHeld(Key key) const { return m_Host->KeyHeld(key); }

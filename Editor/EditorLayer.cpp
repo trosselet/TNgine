@@ -189,6 +189,9 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	if (IsPlaying() && !m_Paused)
 	{
+		// Physics first (fixed steps), its contact events to the scripts, then their OnUpdate.
+		m_Physics.Step(m_Scene, dt);
+		m_Scripts.DispatchCollisions(m_Scene, m_Physics.GetEvents());
 		m_Scripts.Update(m_Scene, dt);
 	}
 	else
@@ -507,6 +510,7 @@ void EditorLayer::Play()
 
 	CaptureNamed();   // pending edits become an undo step
 	m_EditSnapshot = m_History.GetCurrent();
+	m_Physics.Reset();
 	m_Playing = true;
 	m_Paused = false;
 
@@ -532,6 +536,7 @@ void EditorLayer::Stop()
 	const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
 
 	std::string error;
+	m_Physics.Reset();
 	if (!SceneSerializer::Load(m_Scene, m_EditSnapshot, GetSerializerContext(), &error))
 	{
 		CLOG_ERROR("[Editor] cannot restore the scene: {}", error);
@@ -796,6 +801,38 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each()) drawSymbol(handle);
 		for (auto [handle, light] : m_Scene.View<PointLightComponent>().each()) drawSymbol(handle);
 		for (auto [handle, light] : m_Scene.View<SpotLightComponent>().each()) drawSymbol(handle);
+	}
+
+	// Colliders in green (triggers in blue): the selection's, or all of them (Settings).
+	auto drawColliders = [&](Entity entity)
+	{
+		for (const Physics::Shape& shape : Physics::GetShapes(m_Scene, entity))
+		{
+			const glm::vec4 color = shape.IsTrigger ? glm::vec4(0.35f, 0.75f, 1.0f, 0.9f) : glm::vec4(0.35f, 1.0f, 0.45f, 0.9f);
+			if (shape.Type == Physics::Shape::Kind::Box)
+			{
+				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), shape.Center) * glm::mat4(shape.Axes);
+				m_Renderer->DrawBox(transform, -shape.HalfExtents, shape.HalfExtents, color);
+			}
+			else
+			{
+				m_Renderer->DrawCircle(shape.Center, shape.Axes[0], shape.Axes[1], shape.Radius, color);
+				m_Renderer->DrawCircle(shape.Center, shape.Axes[1], shape.Axes[2], shape.Radius, color);
+				m_Renderer->DrawCircle(shape.Center, shape.Axes[2], shape.Axes[0], shape.Radius, color);
+			}
+		}
+	};
+	if (m_ShowColliders)
+	{
+		for (auto handle : m_Scene.View<BoxColliderComponent>()) if (m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
+		for (auto handle : m_Scene.View<SphereColliderComponent>())
+		{
+			if (!m_Scene.GetRegistry().all_of<BoxColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
+		}
+	}
+	else
+	{
+		for (const Entity& entity : GetSelection()) drawColliders(entity);
 	}
 
 	// The selection follows the object's shape: mesh edges, camera frustum, light symbol.

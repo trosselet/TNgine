@@ -69,6 +69,9 @@ namespace TNgine
 		// For frames where the simulation is stopped or paused (edit mode).
 		void UpdateModule(Scene& scene);
 
+		// Physics events to the scripts of both entities (OnCollisionEnter / Exit, OnTriggerEnter / Exit).
+		void DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events);
+
 		// Calls OnDestroy on every running script of the scene and deletes them.
 		void Stop(Scene& scene);
 

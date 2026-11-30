@@ -296,6 +296,43 @@ scripts.Update(scene, dt);               // every frame
 * **Safety.** Exceptions thrown by a script are caught: only that script pauses.
 * **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
 
+## Physics
+
+TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), driven by components:
+
+| Component | What it does |
+|-----------|--------------|
+| `RigidbodyComponent` | **Dynamic**: falls, gets pushed. **Kinematic**: moved by its `Velocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness, friction, damping and a starting velocity. |
+| `BoxColliderComponent` | An oriented box (the entity's rotation and scale apply), with size and offset. |
+| `SphereColliderComponent` | A sphere, with radius and offset. |
+
+A collider without a rigidbody is a static obstacle (ground, walls, ramps). **Is trigger** makes a collider report overlaps without blocking anything.
+
+```cpp
+Physics::PhysicsWorld physics;                    // the editor owns one (EditorLayer::GetPhysics)
+physics.Step(scene, dt);                          // fixed 60 Hz steps, Begin / End events
+for (const auto& e : physics.GetEvents()) { ... } // contacts and trigger overlaps
+Physics::RaycastHit hit;
+Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collider
+```
+
+* **How it works:**
+  * a sweep-and-prune broad phase;
+  * exact contacts for box / box (separating axes, oriented boxes), box / sphere and sphere / sphere;
+  * sequential impulses with bounce and friction, then a position correction;
+  * stacks stand still and resting bodies do not creep.
+* **Limit (for now):** motion is linear only. Contacts push and slide bodies but never make them spin.
+* **Scripts** get `OnCollisionEnter / Exit(Entity other)` and `OnTriggerEnter / Exit(Entity other)` after each physics step, before `OnUpdate`. Helpers: `Raycast(origin, direction, distance, hit)` (skips the entity itself), `AddForce(newtons)` and `AddImpulse(velocity change)`.
+* **Editor:**
+  * Add Component offers Rigidbody, Box Collider and Sphere Collider, sized to the entity's mesh. A plane gets a solid slab under it, and a rigidbody brings a collider with it.
+  * The inspector has their sections (also for multi-selection), plus Fit to mesh.
+  * The selection's colliders are drawn in green (triggers in blue); Settings has **Show all colliders**.
+  * The physics runs while playing, and Stop puts everything back.
+* **Demo:** open `Scenes://Physics.tscene` (content browser, Scenes) and press Play.
+  * Roll the blue ball with W A S D and jump with Space (the `Roller` script, with a ground check by ray cast). The camera follows it through its `Follow` field.
+  * Knock the crate stacks over, watch the bouncy balls and the kinematic `Pusher` (`Mover` script).
+  * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
+
 ## Engine UI (native)
 
 TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`:
@@ -559,4 +596,5 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics, audio
+* Physics: rotation (angular velocity, inertia), capsules and mesh colliders, joints, continuous collision for fast bodies
+* Audio

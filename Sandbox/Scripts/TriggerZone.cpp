@@ -1,0 +1,26 @@
+#include <ScriptAPI/Script.h>
+
+using namespace TNgine;
+
+// On an entity with a collider marked Is trigger: paints what enters, counts what is inside.
+class TriggerZone : public Script
+{
+public:
+	glm::vec3 TintColor = { 1.0f, 0.75f, 0.2f };
+	int Inside = 0;   // shown live in the inspector while playing
+
+	void OnTriggerEnter(Entity other) override
+	{
+		++Inside;
+		if (auto* renderer = other.TryGetComponent<MeshRendererComponent>()) renderer->Color = glm::vec4(TintColor, 1.0f);
+		Log("{} entered {} ({} inside)", other.GetName(), Self().GetName(), Inside);
+	}
+
+	void OnTriggerExit(Entity other) override
+	{
+		--Inside;
+		Log("{} left {} ({} inside)", other.GetName(), Self().GetName(), Inside);
+	}
+};
+
+TNGINE_SCRIPT(TriggerZone)

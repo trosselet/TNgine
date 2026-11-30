@@ -13,6 +13,7 @@
 // stacks and characters stable. Fixed time step (60 Hz by default), several solver iterations.
 
 #include <cstdint>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 

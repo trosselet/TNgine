@@ -568,6 +568,33 @@ bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
 	return true;
 }
 
+void ScriptEngine::DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events)
+{
+	auto& registry = scene.GetRegistry();
+	auto send = [&](Entity self, Entity other, const Physics::CollisionEvent& e)
+	{
+		if (!self.IsValid() || self.GetScene() != &scene) return;
+		ScriptInstanceComponent* instance = registry.try_get<ScriptInstanceComponent>(self.GetHandle());
+		if (!instance || !instance->Instance || instance->Failed) return;
+		const bool begin = e.Type == Physics::CollisionEvent::Phase::Begin;
+		try
+		{
+			if (e.Trigger) begin ? instance->Instance->OnTriggerEnter(other) : instance->Instance->OnTriggerExit(other);
+			else begin ? instance->Instance->OnCollisionEnter(other) : instance->Instance->OnCollisionExit(other);
+		}
+		catch (const std::exception& error)
+		{
+			ReportError(instance->ClassName, error.what());
+			if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(self.GetHandle())) current->Failed = true;
+		}
+	};
+	for (const Physics::CollisionEvent& e : events)
+	{
+		send(e.A, e.B, e);
+		send(e.B, e.A, e);
+	}
+}
+
 bool ScriptEngine::IsValidClassName(const std::string& name)
 {
 	if (name.empty() || name.size() > 64 || !(std::isalpha(static_cast<unsigned char>(name[0])) || name[0] == '_')) return false;

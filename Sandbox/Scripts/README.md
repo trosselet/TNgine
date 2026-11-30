@@ -77,6 +77,8 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnUpdate(float dt)` | every frame |
 | `OnDestroy()` | entity destroyed or script removed |
 | `OnSaveState(ScriptState&)` / `OnHotReload(const ScriptState&)` | hot reload, see above |
+| `OnCollisionEnter / OnCollisionExit(Entity other)` | a contact with another collider began / ended (after the physics step) |
+| `OnTriggerEnter / OnTriggerExit(Entity other)` | an overlap with a trigger collider began / ended |
 | `OnFields(ScriptFields&)` | extra inspector variables added by hand; public members and `TNGINE_FIELD` ones are found without it |
 
 | Helpers (protected members of `Script`) | |

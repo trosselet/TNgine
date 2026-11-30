@@ -15,6 +15,7 @@
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/Physics.h>
 #include <Scene/Prefab.h>
 #include <Scene/Scene.h>
 #include <Scene/SceneHistory.h>
@@ -82,6 +83,7 @@ namespace TNgine
 		AssetManager& GetAssets() { return *m_Assets; }
 		SceneRenderer& GetRenderer() { return *m_Renderer; }
 		ScriptEngine& GetScripts() { return m_Scripts; }
+		Physics::PhysicsWorld& GetPhysics() { return m_Physics; }
 		const EditorSettings& GetSettings() const { return m_Settings; }
 
 		// How Play shows the game (Unity / Unreal): in the viewport (Game tab), with the panels
@@ -245,6 +247,8 @@ namespace TNgine
 		// Destruction order matters: the scene (declared after) is destroyed first, and
 		// stops its scripts while the script module of the ScriptEngine is still loaded.
 		ScriptEngine m_Scripts;
+		Physics::PhysicsWorld m_Physics;          // steps while playing (before the scripts' OnUpdate)
+		bool m_ShowColliders = false;             // every collider, not only the selection's
 		Scene m_Scene;
 		std::unique_ptr<SceneRenderer> m_Renderer;
 		std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)

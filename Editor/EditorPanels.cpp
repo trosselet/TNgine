@@ -248,6 +248,41 @@ namespace
 		return false;
 	}
 
+	// A collider sized to the entity's mesh (unit size without one). sphere: -1 = by the mesh's shape.
+	void AddFittedCollider(Entity e, int sphere = -1)
+	{
+		glm::vec3 lo(-0.5f), hi(0.5f);
+		bool round = false;
+		if (auto* renderer = e.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+		{
+			lo = renderer->MeshAsset->GetBoundsMin();
+			hi = renderer->MeshAsset->GetBoundsMax();
+			const glm::vec3 size = hi - lo;
+			// Round when the mesh is about as wide as it is deep and high, and is not a cube.
+			const float spread = std::max({ size.x, size.y, size.z }) - std::min({ size.x, size.y, size.z });
+			round = renderer->MeshAsset->GetIndexCount() > 36 && spread < 0.05f * std::max(size.x, 1e-3f);
+		}
+		const bool useSphere = sphere == 1 || (sphere == -1 && round);
+		if (useSphere)
+		{
+			auto& collider = e.AddComponent<SphereColliderComponent>();
+			collider.Radius = std::max({ hi.x - lo.x, hi.y - lo.y, hi.z - lo.z }) * 0.5f;
+			collider.Offset = (lo + hi) * 0.5f;
+		}
+		else
+		{
+			auto& collider = e.AddComponent<BoxColliderComponent>();
+			collider.Size = glm::max(hi - lo, glm::vec3(0.01f));
+			collider.Offset = (lo + hi) * 0.5f;
+			if (hi.y - lo.y < 0.01f)
+			{
+				// A plane: a solid slab under it (a thin box lets fast things through).
+				collider.Size.y = 1.0f;
+				collider.Offset.y = lo.y - 0.5f;
+			}
+		}
+	}
+
 	// ---- Multi-object fields: show the first object's value, a dash where the others differ,
 	// and write an edit to all of them. Get returns a reference to the field. ----
 
@@ -530,6 +565,9 @@ namespace
 		else if constexpr (std::is_same_v<T, PointLightComponent>) return "PointLight";
 		else if constexpr (std::is_same_v<T, SpotLightComponent>) return "SpotLight";
 		else if constexpr (std::is_same_v<T, ScriptComponent>) return "Script";
+		else if constexpr (std::is_same_v<T, RigidbodyComponent>) return "Rigidbody";
+		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
+		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else return "";
 	}
 
@@ -831,6 +869,68 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<RigidbodyComponent>() && ComponentHeader<RigidbodyComponent>(ui, "Rigidbody"))
+	{
+		ui.PushID("rigidbody");
+		auto& body = m_Selected.GetComponent<RigidbodyComponent>();
+		ui.BeginRow();
+		const char* names[] = { "Static", "Dynamic", "Kinematic" };
+		const BodyType types[] = { BodyType::Static, BodyType::Dynamic, BodyType::Kinematic };
+		for (int i = 0; i < 3; ++i)
+		{
+			if (ui.Button(names[i], { .Width = UI::Size::Grow(), .Primary = body.Type == types[i], .Height = 24.0f })) body.Type = types[i];
+		}
+		ui.EndRow();
+		ui.SetTooltip("Dynamic: falls and gets pushed. Kinematic: moved by its velocity (scripts), pushes others. Static: never moves");
+		if (body.Type == BodyType::Dynamic)
+		{
+			ui.DragFloat("Mass", body.Mass, 0.05f, 0.01f, 10000.0f);
+			ui.DragFloat("Gravity scale", body.GravityScale, 0.02f, -10.0f, 10.0f);
+			ui.DragFloat("Damping", body.LinearDamping, 0.01f, 0.0f, 10.0f);
+		}
+		if (body.Type != BodyType::Static)
+		{
+			ui.SliderFloat("Bounciness", body.Restitution, 0.0f, 1.0f);
+			ui.SliderFloat("Friction", body.Friction, 0.0f, 2.0f);
+			float velocity[3] = { body.Velocity.x, body.Velocity.y, body.Velocity.z };
+			if (ui.DragFloat3(IsPlaying() ? "Velocity" : "Start velocity", velocity, 0.05f)) body.Velocity = { velocity[0], velocity[1], velocity[2] };
+		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<BoxColliderComponent>() && ComponentHeader<BoxColliderComponent>(ui, "Box Collider"))
+	{
+		ui.PushID("box_collider");
+		auto& collider = m_Selected.GetComponent<BoxColliderComponent>();
+		float size[3] = { collider.Size.x, collider.Size.y, collider.Size.z };
+		if (ui.DragFloat3("Size", size, 0.01f)) collider.Size = glm::max(glm::vec3(size[0], size[1], size[2]), glm::vec3(0.0f));
+		float offset[3] = { collider.Offset.x, collider.Offset.y, collider.Offset.z };
+		if (ui.DragFloat3("Offset", offset, 0.01f)) collider.Offset = { offset[0], offset[1], offset[2] };
+		ui.Checkbox("Is trigger", collider.IsTrigger);
+		ui.SetTooltip("A trigger reports overlaps (OnTriggerEnter / Exit) and lets things through");
+		if (auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+		{
+			if (ui.Button("Fit to mesh", { .Width = UI::Size::Grow(), .Height = 22.0f }))
+			{
+				collider.Size = renderer->MeshAsset->GetBoundsMax() - renderer->MeshAsset->GetBoundsMin();
+				collider.Offset = (renderer->MeshAsset->GetBoundsMax() + renderer->MeshAsset->GetBoundsMin()) * 0.5f;
+			}
+		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<SphereColliderComponent>() && ComponentHeader<SphereColliderComponent>(ui, "Sphere Collider"))
+	{
+		ui.PushID("sphere_collider");
+		auto& collider = m_Selected.GetComponent<SphereColliderComponent>();
+		ui.DragFloat("Radius", collider.Radius, 0.01f, 0.0f, 1000.0f);
+		float offset[3] = { collider.Offset.x, collider.Offset.y, collider.Offset.z };
+		if (ui.DragFloat3("Offset", offset, 0.01f)) collider.Offset = { offset[0], offset[1], offset[2] };
+		ui.Checkbox("Is trigger", collider.IsTrigger);
+		ui.SetTooltip("A trigger reports overlaps (OnTriggerEnter / Exit) and lets things through");
+		ui.PopID();
+	}
+
 	// Scripts are attached / renamed in edit mode only: running instances are tied to their class.
 	if (m_Selected.HasComponent<ScriptComponent>() && ComponentHeader<ScriptComponent>(ui, "Script", !IsPlaying()))
 	{
@@ -884,6 +984,8 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 	{
 		device.SetVSync(vsync);
 	}
+	ui.Toggle("Show all colliders", m_ShowColliders);
+	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
 
 	if (m_Docked)
 	{
@@ -1226,6 +1328,29 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiDrag(ui, items, "Range", [](SpotLightComponent& c) -> float& { return c.Range; }, 0.05f, 0.1f, 200.0f);
 		ui.PopID();
 	}
+	if (auto items = CommonComponents<RigidbodyComponent>(selection); !items.empty() && MultiComponentHeader<RigidbodyComponent>(ui, "Rigidbody", selection))
+	{
+		ui.PushID("rigidbody");
+		MultiDrag(ui, items, "Mass", [](RigidbodyComponent& c) -> float& { return c.Mass; }, 0.05f, 0.01f, 10000.0f);
+		MultiDrag(ui, items, "Gravity scale", [](RigidbodyComponent& c) -> float& { return c.GravityScale; }, 0.02f, -10.0f, 10.0f);
+		MultiSlider(ui, items, "Bounciness", [](RigidbodyComponent& c) -> float& { return c.Restitution; }, 0.0f, 1.0f);
+		MultiSlider(ui, items, "Friction", [](RigidbodyComponent& c) -> float& { return c.Friction; }, 0.0f, 2.0f);
+		ui.PopID();
+	}
+	if (auto items = CommonComponents<BoxColliderComponent>(selection); !items.empty() && MultiComponentHeader<BoxColliderComponent>(ui, "Box Collider", selection))
+	{
+		ui.PushID("box_collider");
+		MultiDrag3(ui, items, "Size", [](BoxColliderComponent& c) -> glm::vec3& { return c.Size; }, 0.01f);
+		MultiCheckbox(ui, items, "Is trigger", [](BoxColliderComponent& c) -> bool& { return c.IsTrigger; });
+		ui.PopID();
+	}
+	if (auto items = CommonComponents<SphereColliderComponent>(selection); !items.empty() && MultiComponentHeader<SphereColliderComponent>(ui, "Sphere Collider", selection))
+	{
+		ui.PushID("sphere_collider");
+		MultiDrag(ui, items, "Radius", [](SphereColliderComponent& c) -> float& { return c.Radius; }, 0.01f, 0.0f, 1000.0f);
+		MultiCheckbox(ui, items, "Is trigger", [](SphereColliderComponent& c) -> bool& { return c.IsTrigger; });
+		ui.PopID();
+	}
 
 	if (auto items = CommonComponents<ScriptComponent>(selection); !items.empty() && MultiComponentHeader<ScriptComponent>(ui, "Script", selection, !IsPlaying()))
 	{
@@ -1306,6 +1431,14 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
 		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
 		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
+		{ "Rigidbody", "physics body gravity mass dynamic kinematic", [](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
+			[](Entity e)
+			{
+				e.AddComponent<RigidbodyComponent>();
+				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
+			} },
+		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
+		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
 	};
 	std::vector<Choice> scriptChoices;   // one entry per script class of the module (Unity lists them too)
 	std::vector<std::string> scriptNames;
