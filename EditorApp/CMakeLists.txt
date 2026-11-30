@@ -14,3 +14,8 @@ tngine_compile_shaders(TNgineEditor SOURCE_DIR "${CONTENT_DIR}/Shaders")
 if(TARGET Sandbox)
     add_dependencies(TNgineEditor Sandbox)
 endif()
+
+# The Sandbox's scripts, loaded and live-coded by default (--scripts picks another module).
+if(TARGET SandboxScripts)
+    tngine_use_script_module(TNgineEditor SandboxScripts SOURCE_DIR "${PROJECT_SOURCE_DIR}/Sandbox/Scripts")
+endif()

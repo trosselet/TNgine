@@ -452,6 +452,11 @@ void ScriptEngine::UnloadModule(Scene* scene, bool saveState)
 						ReportError(instance.ClassName, std::string("OnSaveState: ") + e.what());
 					}
 					m_SavedState[scene->Wrap(handle).GetUUID()] = std::move(state);
+
+					// Field values survive the reload without any code in the script.
+					ScriptFields fields;
+					instance.Instance->CollectFields(fields);
+					m_SavedFields[scene->Wrap(handle).GetUUID()] = ReadValues(fields);
 				}
 
 				delete instance.Instance;   // virtual destructor: runs the module's code
@@ -477,6 +482,7 @@ void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_
 	{
 		auto it = values.find(field.Name);
 		if (it == values.end() || !field.Value) continue;
+		if (it->second.Type != KindOf(field.Type)) continue;   // the field changed type: keep its default
 		const glm::vec4& v = it->second.Data;
 		switch (field.Type)
 		{
@@ -489,13 +495,43 @@ void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_
 	}
 }
 
+ScriptValue::Kind ScriptEngine::KindOf(ScriptFieldType type)
+{
+	if (type == ScriptFieldType::Bool) return ScriptValue::Kind::Bool;
+	if (type == ScriptFieldType::Vec3 || type == ScriptFieldType::Color) return ScriptValue::Kind::Vector;
+	return ScriptValue::Kind::Number;
+}
+
+glm::vec4 ScriptEngine::ReadValue(const ScriptField& field)
+{
+	switch (field.Type)
+	{
+	case ScriptFieldType::Float: return glm::vec4(*static_cast<const float*>(field.Value), 0.0f, 0.0f, 0.0f);
+	case ScriptFieldType::Int: return glm::vec4(static_cast<float>(*static_cast<const int*>(field.Value)), 0.0f, 0.0f, 0.0f);
+	case ScriptFieldType::Bool: return glm::vec4(*static_cast<const bool*>(field.Value) ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+	case ScriptFieldType::Vec3:
+	case ScriptFieldType::Color: return glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f);
+	}
+	return glm::vec4(0.0f);
+}
+
+std::unordered_map<std::string, ScriptValue> ScriptEngine::ReadValues(const ScriptFields& fields)
+{
+	std::unordered_map<std::string, ScriptValue> values;
+	for (const ScriptField& field : fields.Items())
+	{
+		if (field.Value) values[field.Name] = ScriptValue{ KindOf(field.Type), ReadValue(field) };
+	}
+	return values;
+}
+
 bool ScriptEngine::DescribeFields(const std::string& className, std::vector<FieldInfo>& out)
 {
 	out.clear();
 	Script* temporary = CreateInstance(className);
 	if (!temporary) return false;
 	ScriptFields fields;
-	temporary->OnFields(fields);
+	temporary->CollectFields(fields);
 	for (const ScriptField& field : fields.Items())
 	{
 		FieldInfo info;
@@ -504,14 +540,7 @@ bool ScriptEngine::DescribeFields(const std::string& className, std::vector<Fiel
 		info.Min = field.Min;
 		info.Max = field.Max;
 		info.Speed = field.Speed;
-		switch (field.Type)
-		{
-		case ScriptFieldType::Float: info.Default.x = *static_cast<const float*>(field.Value); break;
-		case ScriptFieldType::Int: info.Default.x = static_cast<float>(*static_cast<const int*>(field.Value)); break;
-		case ScriptFieldType::Bool: info.Default.x = *static_cast<const bool*>(field.Value) ? 1.0f : 0.0f; break;
-		case ScriptFieldType::Vec3:
-		case ScriptFieldType::Color: info.Default = glm::vec4(*static_cast<const glm::vec3*>(field.Value), 0.0f); break;
-		}
+		info.Default = ReadValue(field);
 		out.push_back(std::move(info));
 	}
 	delete temporary;   // module code (virtual destructor); never started, so no OnDestroy
@@ -523,7 +552,7 @@ bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
 	if (!entity.IsValid() || entity.GetScene() != &scene) return false;
 	const ScriptInstanceComponent* instance = scene.GetRegistry().try_get<ScriptInstanceComponent>(entity.GetHandle());
 	if (!instance || !instance->Instance) return false;
-	instance->Instance->OnFields(out);
+	instance->Instance->CollectFields(out);
 	return true;
 }
 
@@ -748,12 +777,16 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		instance.Instance->m_Entity = self;
 		instance.Instance->m_Host = m_Host.get();
 
-		// Values set in the editor (saved with the scene) before the script starts.
-		if (const ScriptComponent* component = self.TryGetComponent<ScriptComponent>(); component && !component->Values.empty())
+		// Values set in the editor (saved with the scene) before the script starts; after a hot
+		// reload, the values the fields had (edited live, or changed by the script) win.
+		const ScriptComponent* component = self.TryGetComponent<ScriptComponent>();
+		auto carried = state ? m_SavedFields.find(self.GetUUID()) : m_SavedFields.end();
+		if ((component && !component->Values.empty()) || carried != m_SavedFields.end())
 		{
 			ScriptFields fields;
-			instance.Instance->OnFields(fields);
-			ApplyValues(fields, component->Values);
+			instance.Instance->CollectFields(fields);
+			if (component) ApplyValues(fields, component->Values);
+			if (carried != m_SavedFields.end()) ApplyValues(fields, carried->second);
 		}
 
 		try
@@ -829,6 +862,7 @@ void ScriptEngine::Update(Scene& scene, float dt)
 	}
 
 	m_SavedState.clear();
+	m_SavedFields.clear();
 
 	// Script removed from an entity: stop it.
 	std::vector<entt::entity> orphans;

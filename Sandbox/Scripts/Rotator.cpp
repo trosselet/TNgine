@@ -11,11 +11,6 @@ class Rotator : public Script
 public:
 	float Speed = 0.8f;
 
-	void OnFields(ScriptFields& fields) override
-	{
-		fields.Float("Speed", Speed, -10.0f, 10.0f);
-	}
-
 	void OnUpdate(float dt) override
 	{
 		// Keep the angle within one turn: an ever-growing float loses precision and freezes.

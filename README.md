@@ -272,18 +272,26 @@ scripts.Update(scene, dt);               // every frame
   * compiler errors are shown in the UI and the previous code keeps running;
   * builds launched from the IDE are detected too, and each loaded module gets its own PDB copy, so it works while debugging (any generator; with MSVC + Ninja the compiler environment is captured at configure time).
 * **State.** Components survive a reload. A script's member variables survive through `OnSaveState` / `OnHotReload`.
-* **Inspector fields.** A script lists the variables the editor shows, like Unity's public fields:
+* **Inspector fields.** A script's public variables show in the editor's inspector, as in Unity. A macro shows private ones, as with Unreal's `UPROPERTY`:
 
   ```cpp
-  void OnFields(ScriptFields& fields) override
+  class Player : public Script
   {
-      fields.Float("Speed", Speed, 0.0f, 20.0f);   // a slider (a drag field without a range)
-      fields.Vec3("Target", Target);               // also Int, Bool and Color
-  }
+  public:
+      float Speed = 4.0f;                               // public: shown
+      TNGINE_FIELD(Range(0, 20)) float JumpSpeed = 6.5f; // options: a slider here
+      TNGINE_HIDE() bool DebugDraw = false;              // public, not shown
+  private:
+      TNGINE_FIELD() float m_Health = 100.0f;            // private, shown as "Health"
+      float m_Timer = 0.0f;                              // private, not shown
+  };
   ```
 
+  * Supported types are `float`, `int`, `bool` and `glm::vec3`. A `glm::vec3` gets a colour picker with `TNGINE_FIELD(Color)`, or when its name ends in `Color`. The other options are `Range(min, max)` and `Speed(drag speed)`.
+  * C++ has no reflection, so **TNgineHeaderTool** (`Tools/ScriptHeaderTool`) reads the module's sources before each build. That includes live-coding rebuilds, so a variable added while the editor runs shows up as soon as the module reloads. It writes one macro per script into a header that is force-included in the module; `TNGINE_SCRIPT` uses it. `OnFields` can still add fields by hand.
   * In edit mode, a value you change is saved with the scene (`"fields"` in the Script component). Every new instance gets it before `OnCreate`. A bullet marks the values set on the entity, and **Reset to defaults** goes back to the script's own values.
   * In play mode, the inspector edits the running instance directly; those changes end when the game stops.
+  * Hot reload keeps every field's value, with no `OnSaveState` code. A value changed in play mode survives a recompile, even if the default in the source changed.
 * **Safety.** Exceptions thrown by a script are caught: only that script pauses.
 * **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
 
@@ -472,10 +480,12 @@ PushLayer<EditorLayer>(std::move(settings));
 **Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:
 
 ```
-TNgineEditor [scene] [--scripts <module>]
-TNgineEditor Sandbox --scripts SandboxScripts    # the Sandbox scene, its scripts running in play mode
+TNgineEditor [scene] [--scripts <module>] [--no-scripts]
+TNgineEditor Sandbox                             # the Sandbox scene with its scripts (live coded)
 TNgineEditor Level2                              # Scenes://Level2.tscene (a starter scene if it does not exist)
 ```
+
+The project's script module (`SandboxScripts`) is loaded by default, with live coding. Saving a script rebuilds and reloads it, in edit mode as well as in play mode. `--scripts` loads another built module as it is (no live coding), and `--no-scripts` loads none.
 
 `Sandbox/SandboxApp.cpp` (about 170 lines: its default scene, its script module and a chat demo in the settings) is a complete example:
 * an ECS scene driven by C++ scripts with live coding (orbit camera, WASD player, spinning parent with an orbiting child, crates spawned with E from the `Prefabs://Crate.tprefab` prefab);

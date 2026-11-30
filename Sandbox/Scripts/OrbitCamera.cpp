@@ -10,15 +10,8 @@ class OrbitCamera : public Script
 {
 public:
 	glm::vec3 Target = { 0.0f, 1.0f, 0.0f };
-	float Sensitivity = 0.005f;
+	TNGINE_FIELD(Speed(0.0005f)) float Sensitivity = 0.005f;
 	float ZoomSpeed = 0.8f;
-
-	void OnFields(ScriptFields& fields) override
-	{
-		fields.Vec3("Target", Target);
-		fields.Float("Sensitivity", Sensitivity, 0.0f, 0.0f, 0.0005f);
-		fields.Float("Zoom speed", ZoomSpeed, 0.0f, 5.0f);
-	}
 
 	void OnUpdate(float /*dt*/) override
 	{
@@ -55,7 +48,7 @@ public:
 private:
 	float m_Yaw = 0.55f;
 	float m_Pitch = 0.42f;
-	float m_Distance = 10.0f;
+	TNGINE_FIELD() float m_Distance = 10.0f;   // private, shown in the inspector
 };
 
 TNGINE_SCRIPT(OrbitCamera)

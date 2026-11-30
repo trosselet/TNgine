@@ -3,6 +3,14 @@
 # Builds the game's C++ scripts (every .cpp under SOURCE_DIR) as a shared library next
 # to the executable. The engine loads it at runtime and, in development builds, rebuilds
 # and hot reloads it when a script source changes (live coding).
+#
+# Before each build, TNgineHeaderTool reads the sources and writes the fields every script
+# shows in the editor (public variables, TNGINE_FIELD ones) to a header force-included in
+# the module's files (see Tools/ScriptHeaderTool).
+#
+# tngine_use_script_module(<executable> <module target> SOURCE_DIR <dir>)
+#
+# Another executable (the standalone editor) that loads and live-codes the same module.
 
 function(tngine_add_script_module TARGET)
     cmake_parse_arguments(ARG "" "HOST;SOURCE_DIR" "" ${ARGN})
@@ -13,8 +21,26 @@ function(tngine_add_script_module TARGET)
         ${ARG_SOURCE_DIR}/*.hpp
     )
 
-    add_library(${TARGET} SHARED ${_sources})
+    # Script fields, generated from the sources (re-run whenever a source changes).
+    set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}_generated")
+    set(_gen_header "${_gen_dir}/ScriptFields.generated.h")
+    set(_gen_stamp "${_gen_dir}/ScriptFields.stamp")
+    add_custom_command(
+        OUTPUT "${_gen_stamp}"
+        BYPRODUCTS "${_gen_header}"
+        COMMAND TNgineHeaderTool "${ARG_SOURCE_DIR}" "${_gen_header}" "${_gen_stamp}"
+        DEPENDS TNgineHeaderTool ${_sources}
+        COMMENT "Scanning ${TARGET} script fields"
+        VERBATIM
+    )
+
+    add_library(${TARGET} SHARED ${_sources} "${_gen_stamp}")
     target_link_libraries(${TARGET} PRIVATE TNgine::ScriptAPI)
+    if(MSVC)
+        target_compile_options(${TARGET} PRIVATE "/FI${_gen_header}")
+    else()
+        target_compile_options(${TARGET} PRIVATE -include "${_gen_header}")
+    endif()
     set_project_warnings(${TARGET})
 
     set_target_properties(${TARGET} PROPERTIES
@@ -40,10 +66,22 @@ function(tngine_add_script_module TARGET)
         file(WRITE "${_build_env_file}" "${_env_content}")
     endif()
 
+    set_target_properties(${TARGET} PROPERTIES TNGINE_SCRIPT_BUILD_ENV "${_build_env_file}")
+
     # The game builds its scripts, and knows how to rebuild them at runtime.
-    add_dependencies(${ARG_HOST} ${TARGET})
-    target_compile_definitions(${ARG_HOST} PRIVATE
-        TNGINE_SCRIPT_MODULE_NAME="${TARGET}"
+    tngine_use_script_module(${ARG_HOST} ${TARGET} SOURCE_DIR "${ARG_SOURCE_DIR}")
+endfunction()
+
+function(tngine_use_script_module HOST MODULE)
+    cmake_parse_arguments(ARG "" "SOURCE_DIR" "" ${ARGN})
+    get_target_property(_build_env_file ${MODULE} TNGINE_SCRIPT_BUILD_ENV)
+    if(NOT _build_env_file)
+        set(_build_env_file "")
+    endif()
+
+    add_dependencies(${HOST} ${MODULE})
+    target_compile_definitions(${HOST} PRIVATE
+        TNGINE_SCRIPT_MODULE_NAME="${MODULE}"
         TNGINE_SCRIPT_SOURCE_DIR="${ARG_SOURCE_DIR}"
         TNGINE_CMAKE_COMMAND="${CMAKE_COMMAND}"
         TNGINE_BUILD_DIR="${CMAKE_BINARY_DIR}"

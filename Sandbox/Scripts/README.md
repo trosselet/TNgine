@@ -22,6 +22,21 @@ public:
 TNGINE_SCRIPT(Rotator)   // registered under its class name
 ```
 
+### Variables in the editor
+
+Public `float`, `int`, `bool` and `glm::vec3` members show in the inspector. In edit mode their values are saved with the scene; in play mode you edit the running script. Use the macros for anything else:
+
+```cpp
+public:
+    float Speed = 0.8f;                          // shown
+    TNGINE_FIELD(Range(0, 5)) int Turns = 2;     // a slider (also Speed(x) and Color)
+    TNGINE_HIDE() bool DebugDraw = false;        // not shown
+private:
+    TNGINE_FIELD() float m_Wobble = 0.2f;        // private, shown as "Wobble"
+```
+
+TNgineHeaderTool reads this folder before each build of the module (live-coding rebuilds too), so new variables show up as soon as the module reloads. Field values survive hot reloads on their own.
+
 Attach it to an entity (from the game or from another script):
 
 ```cpp
@@ -60,7 +75,7 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnUpdate(float dt)` | every frame |
 | `OnDestroy()` | entity destroyed or script removed |
 | `OnSaveState(ScriptState&)` / `OnHotReload(const ScriptState&)` | hot reload, see above |
-| `OnFields(ScriptFields&)` | variables shown in the editor inspector (`Float`, `Int`, `Bool`, `Vec3`, `Color`); values set in edit mode are saved with the scene and applied before `OnCreate` |
+| `OnFields(ScriptFields&)` | extra inspector variables added by hand; public members and `TNGINE_FIELD` ones are found without it |
 
 | Helpers (protected members of `Script`) | |
 |-----------------------------------------|-|

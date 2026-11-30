@@ -52,6 +52,7 @@ add_subdirectory(Render)
 add_subdirectory(UI)
 add_subdirectory(ScriptAPI)
 add_subdirectory(Scripting)
+add_subdirectory(Tools/ScriptHeaderTool)
 
 # =========================================================
 # Graphics backends (several can be compiled in; chosen at runtime)

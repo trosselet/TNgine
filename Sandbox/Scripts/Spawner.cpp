@@ -11,11 +11,6 @@ class Spawner : public Script
 public:
 	float SpawnHeight = 7.0f;
 
-	void OnFields(ScriptFields& fields) override
-	{
-		fields.Float("Spawn height", SpawnHeight, 0.0f, 30.0f);
-	}
-
 	void OnUpdate(float /*dt*/) override
 	{
 		if (!KeyDown(Key::E))

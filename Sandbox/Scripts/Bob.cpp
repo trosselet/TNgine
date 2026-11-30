@@ -11,12 +11,6 @@ public:
 	float Amplitude = 0.5f;
 	float Frequency = 2.0f;
 
-	void OnFields(ScriptFields& fields) override
-	{
-		fields.Float("Amplitude", Amplitude, 0.0f, 3.0f);
-		fields.Float("Frequency", Frequency, 0.0f, 10.0f);
-	}
-
 	void OnCreate() override
 	{
 		m_BaseY = Transform().Position.y;

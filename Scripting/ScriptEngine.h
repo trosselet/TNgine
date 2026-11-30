@@ -94,6 +94,9 @@ namespace TNgine
 		bool GetLiveFields(Scene& scene, Entity entity, ScriptFields& out);
 		// Writes saved values into a script's fields (by name and type).
 		static void ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values);
+		static std::unordered_map<std::string, ScriptValue> ReadValues(const ScriptFields& fields);
+		static glm::vec4 ReadValue(const ScriptField& field);
+		static ScriptValue::Kind KindOf(ScriptFieldType type);
 		size_t GetRunningScriptCount() const { return m_RunningScripts; }
 
 		const std::deque<ScriptError>& GetErrors() const { return m_Errors; }
@@ -133,6 +136,7 @@ namespace TNgine
 		bool m_ReloadRequested = false;
 		uint32 m_ReloadAttempts = 0;
 		std::unordered_map<uint64, ScriptState> m_SavedState;      // entity UUID -> state
+		std::unordered_map<uint64, std::unordered_map<std::string, ScriptValue>> m_SavedFields;   // entity UUID -> field values (hot reload)
 		std::future<std::pair<int, std::string>> m_Build;
 		bool m_BuildQueued = false;
 		bool m_SourcesDirty = false;
