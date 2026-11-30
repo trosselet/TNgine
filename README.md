@@ -339,6 +339,18 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * Knock the crate stacks over, and watch the bouncy balls, the logs (capsules) rolling down the ramp and the kinematic `Pusher` (`Mover` script).
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
+## Animation
+
+`AnimationComponent` animates an entity's transform with keyframes (`Scene/Animation.h`): doors, lifts, platforms, spinning signs.
+
+* **Keys:** each one holds a time, position, rotation and scale (local to the parent). In between, positions and scales are blended and rotations take the shortest arc, at constant speed or eased in and out (**Smooth**).
+* **Playback:** **Once** (stops on the last key), **Loop** or **Ping-pong**, at any speed. It plays on start or when a script calls `Get<AnimationComponent>().Play()` / `Stop()`. Animations run before the physics and the scripts each frame.
+* **Editor (inspector):**
+  * Scrub the **Time** slider to preview. Place, turn or scale the entity, then **Key** records it at that time and moves the slider on by one second.
+  * Each key can be jumped to, retimed or removed, and the play mode and speed are set here.
+  * A selected animation shows its path, with dots at the keys.
+* **Saved** with the scene (rotations in degrees). The demo's Beacon flies over the paint zone and back.
+
 ## Particles
 
 `ParticleEmitterComponent` makes fire, smoke, sparks, fountains, snow or magic (`Scene/Particles.h`).

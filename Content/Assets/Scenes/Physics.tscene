@@ -1805,6 +1805,175 @@
     },
     {
       "id": "605241711206538925",
+      "name": "Beacon",
+      "components": {
+        "Transform": {
+          "position": [
+            3.5,
+            2.5,
+            2.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.4,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            1.0,
+            0.7,
+            0.3
+          ],
+          "emissiveStrength": 6.0,
+          "mesh": "sphere"
+        },
+        "Animation": {
+          "mode": "pingpong",
+          "speed": 1.0,
+          "smooth": true,
+          "playOnStart": true,
+          "keys": [
+            {
+              "time": 0.0,
+              "position": [
+                3.5,
+                2.5,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ]
+            },
+            {
+              "time": 1.5,
+              "position": [
+                6.5,
+                3.5,
+                2.5
+              ],
+              "rotation": [
+                0.0,
+                180.0,
+                0.0
+              ],
+              "scale": [
+                0.6,
+                0.6,
+                0.6
+              ]
+            },
+            {
+              "time": 3.0,
+              "position": [
+                6.5,
+                2.5,
+                5.5
+              ],
+              "rotation": [
+                0.0,
+                360.0,
+                0.0
+              ],
+              "scale": [
+                0.4,
+                0.4,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8908853483829286424",
+      "name": "Beacon trail",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "ParticleEmitter": {
+          "playing": true,
+          "loop": true,
+          "duration": 5.0,
+          "rate": 40,
+          "burst": 0,
+          "maxParticles": 500,
+          "lifetime": [
+            0.8,
+            1.2
+          ],
+          "speed": [
+            0.0,
+            0.2
+          ],
+          "coneAngle": 180,
+          "spawnRadius": 0.2,
+          "size": [
+            0.25,
+            0.0
+          ],
+          "sizeRandom": 0.4,
+          "spin": 0.0,
+          "colorStart": [
+            1.0,
+            0.8,
+            0.4,
+            1.0
+          ],
+          "colorEnd": [
+            1.0,
+            0.4,
+            0.8,
+            0.0
+          ],
+          "intensity": 4.0,
+          "gravity": -0.05,
+          "drag": 0.3,
+          "additive": true,
+          "worldSpace": true
+        }
+      },
+      "parent": "605241711206538925"
+    },
+    {
+      "id": "1845517744020193344",
       "name": "Ambience",
       "components": {
         "Transform": {

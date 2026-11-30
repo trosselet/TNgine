@@ -260,6 +260,44 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.MaxDistance = j.value("maxDistance", defaults.MaxDistance);
 			} });
 
+		add({ "Animation",
+			[](Entity e) { return e.HasComponent<AnimationComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& a = e.GetComponent<AnimationComponent>();
+				j["mode"] = a.Mode == AnimationComponent::PlayMode::Once ? "once" : a.Mode == AnimationComponent::PlayMode::PingPong ? "pingpong" : "loop";
+				j["speed"] = Num(a.Speed);
+				j["smooth"] = a.Smooth;
+				j["playOnStart"] = a.PlayOnStart;
+				Json keys = Json::array();
+				for (const auto& k : a.Keys)
+				{
+					keys.push_back({ { "time", Num(k.Time) }, { "position", Vec(k.Position) },
+						{ "rotation", Vec(glm::degrees(k.Rotation)) }, { "scale", Vec(k.Scale) } });
+				}
+				j["keys"] = std::move(keys);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const AnimationComponent d;
+				auto& a = e.SetComponent<AnimationComponent>();
+				const std::string mode = j.value("mode", std::string("loop"));
+				a.Mode = mode == "once" ? AnimationComponent::PlayMode::Once : mode == "pingpong" ? AnimationComponent::PlayMode::PingPong : AnimationComponent::PlayMode::Loop;
+				a.Speed = j.value("speed", d.Speed);
+				a.Smooth = j.value("smooth", d.Smooth);
+				a.PlayOnStart = j.value("playOnStart", d.PlayOnStart);
+				for (const Json& k : j.value("keys", Json::array()))
+				{
+					AnimationComponent::Key key;
+					key.Time = k.value("time", 0.0f);
+					key.Position = ReadVec3(k, "position", glm::vec3(0.0f));
+					key.Rotation = glm::radians(ReadVec3(k, "rotation", glm::vec3(0.0f)));
+					key.Scale = ReadVec3(k, "scale", glm::vec3(1.0f));
+					a.Keys.push_back(key);
+				}
+				std::sort(a.Keys.begin(), a.Keys.end(), [](const auto& x, const auto& y) { return x.Time < y.Time; });
+			} });
+
 		add({ "ParticleEmitter",
 			[](Entity e) { return e.HasComponent<ParticleEmitterComponent>(); },
 			[](Entity e, Json& j)

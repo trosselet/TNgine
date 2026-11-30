@@ -16,6 +16,7 @@
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/Animation.h>
 #include <Scene/Particles.h>
 #include <Scene/Physics.h>
 #include <Scene/Prefab.h>
@@ -305,6 +306,7 @@ namespace TNgine
 			float DirtyFor = -1.0f;                // seconds since the last unsaved edit (< 0: saved)
 		};
 		std::unordered_map<std::string, MaterialEntry> m_Materials;
+		float m_AnimationPreview = 0.0f;          // inspector timeline position (edit mode)
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)

@@ -594,6 +594,7 @@ namespace
 		else if constexpr (std::is_same_v<T, RigidbodyComponent>) return "Rigidbody";
 		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
 		else if constexpr (std::is_same_v<T, ParticleEmitterComponent>) return "ParticleEmitter";
+		else if constexpr (std::is_same_v<T, AnimationComponent>) return "Animation";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
@@ -949,6 +950,86 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		float outer = glm::degrees(light.OuterAngle);
 		if (ui.SliderFloat("Inner angle", inner, 0.0f, 89.0f, "%.0f")) light.InnerAngle = glm::radians(std::min(inner, outer));
 		if (ui.SliderFloat("Outer angle", outer, 1.0f, 89.0f, "%.0f")) light.OuterAngle = glm::radians(std::max(outer, inner));
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<AnimationComponent>() && ComponentHeader<AnimationComponent>(ui, "Animation"))
+	{
+		ui.PushID("animation");
+		auto& a = m_Selected.GetComponent<AnimationComponent>();
+		const float length = Animation::Length(a);
+		// Timeline: scrub to preview (edit mode); "Key" stores the current transform at that time.
+		if (IsPlaying())
+		{
+			ui.LabelDim(std::string(a.Playing ? "Playing" : "Stopped") + std::format("  {:.2f} s / {:.2f} s", Animation::ClipTime(a, a.Time), length));
+			ui.BeginRow();
+			if (ui.Button(a.Playing ? "Stop###anim_play" : "Play###anim_play", { .Width = UI::Size::Grow(), .Height = 24.0f })) a.Playing ? a.Stop() : a.Play();
+			ui.EndRow();
+		}
+		else
+		{
+			const float timelineEnd = std::max(length + 1.0f, 2.0f);
+			if (ui.SliderFloat("Time", m_AnimationPreview, 0.0f, timelineEnd, "%.2f s"))
+			{
+				TransformComponent sampled;
+				if (Animation::Sample(a, m_AnimationPreview, sampled))
+				{
+					auto& t = m_Selected.GetTransform();
+					t.Position = sampled.Position;
+					t.Rotation = sampled.Rotation;
+					t.Scale = sampled.Scale;
+				}
+			}
+			ui.SetTooltip("Scrub to preview; move / turn / scale the entity, then Key to record it at this time");
+			ui.BeginRow();
+			if (ui.Button("Key###anim_key", { .Width = UI::Size::Grow(), .Primary = true, .Height = 24.0f }))
+			{
+				Animation::AddKey(a, m_AnimationPreview, m_Selected.GetTransform());
+				m_AnimationPreview = std::min(m_AnimationPreview + 1.0f, 600.0f);   // ready for the next key
+			}
+			ui.SetTooltip("Record the current transform at this time (replaces a key at the same time)");
+			if (ui.Button("Clear###anim_clear", { .Width = UI::Size::Grow(), .Height = 24.0f }) && !a.Keys.empty()) a.Keys.clear();
+			ui.EndRow();
+		}
+		// The keys: jump to one, change its time, remove it.
+		for (size_t i = 0; i < a.Keys.size(); ++i)
+		{
+			auto& key = a.Keys[i];
+			ui.PushID(static_cast<int32>(i));
+			ui.BeginRow();
+			if (ui.Button(std::format("Key {}###go", i + 1), { .Width = UI::Size::Fixed(70.0f), .Height = 22.0f }) && !IsPlaying())
+			{
+				m_AnimationPreview = key.Time;
+				auto& t = m_Selected.GetTransform();
+				t.Position = key.Position;
+				t.Rotation = key.Rotation;
+				t.Scale = key.Scale;
+			}
+			ui.SetTooltip("Go to this key");
+			if (ui.DragFloat("###time", key.Time, 0.01f, 0.0f, 600.0f, "%.2f s"))
+			{
+				std::sort(a.Keys.begin(), a.Keys.end(), [](const auto& x, const auto& y) { return x.Time < y.Time; });
+			}
+			const bool remove = ui.Button("x###remove", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f });
+			ui.EndRow();
+			ui.PopID();
+			if (remove)
+			{
+				a.Keys.erase(a.Keys.begin() + static_cast<std::ptrdiff_t>(i));
+				break;
+			}
+		}
+		if (a.Keys.empty()) ui.LabelDim("No keys yet: place the entity, then Key");
+		ui.BeginRow();
+		const char* modes[] = { "Once", "Loop", "Ping-pong" };
+		for (int m = 0; m < 3; ++m)
+		{
+			if (ui.Button(modes[m], { .Width = UI::Size::Grow(), .Primary = static_cast<int>(a.Mode) == m, .Height = 22.0f })) a.Mode = static_cast<AnimationComponent::PlayMode>(m);
+		}
+		ui.EndRow();
+		ui.DragFloat("Speed", a.Speed, 0.01f, 0.0f, 20.0f);
+		ui.Checkbox("Smooth (ease in / out)", a.Smooth);
+		ui.Checkbox("Play on start", a.PlayOnStart);
 		ui.PopID();
 	}
 
@@ -1666,6 +1747,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
 		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
 		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
+		{ "Animation", "animation keyframe tween move timeline", [](Entity e) { return e.HasComponent<AnimationComponent>(); },
+			[](Entity e) { Animation::AddKey(e.AddComponent<AnimationComponent>(), 0.0f, e.GetTransform()); } },
 		{ "Particle System", "particles effect fx fire smoke sparks emitter", [](Entity e) { return e.HasComponent<ParticleEmitterComponent>(); },
 			[](Entity e) { Particles::ApplyPreset(e.AddComponent<ParticleEmitterComponent>(), "Sparks"); } },
 		{ "Audio Source", "sound audio music wav speaker", [](Entity e) { return e.HasComponent<AudioSourceComponent>(); }, [](Entity e) { e.AddComponent<AudioSourceComponent>(); } },

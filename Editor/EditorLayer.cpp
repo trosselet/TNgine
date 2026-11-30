@@ -225,6 +225,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 		// One frame at 60 Hz when stepping, whatever the real frame time.
 		if (step) dt = Timestep(1.0f / 60.0f);
 		// Physics first (fixed steps), its contact events to the scripts, then their OnUpdate.
+		Animation::Update(m_Scene, dt);   // keyframed transforms first: physics and scripts see them
 		m_Physics.Step(m_Scene, dt);
 		m_Scripts.DispatchCollisions(m_Scene, m_Physics.GetEvents());
 		m_Scripts.Update(m_Scene, dt);
@@ -554,6 +555,7 @@ void EditorLayer::Play()
 	m_GameSceneRequested = false;
 	m_Physics.Reset();
 	Particles::RestartAll(m_Scene);   // the game starts its effects from the beginning
+	Animation::StartAll(m_Scene);
 	PreviewSound({});
 	Application::Get().GetAudio().GetMixer().StopAll();
 	m_SourceVoices.clear();
@@ -900,6 +902,32 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	{
 		for (const Entity& entity : GetSelection()) drawColliders(entity);
 	}
+	// A selected animation: its path through the keys (dots at the keys).
+	for (const Entity& entity : GetSelection())
+	{
+		const auto* animation = entity.TryGetComponent<AnimationComponent>();
+		if (!animation || animation->Keys.empty()) continue;
+		const glm::mat4 parent = entity.GetParent() ? m_Scene.GetWorldMatrix(entity.GetParent()) : glm::mat4(1.0f);
+		const glm::vec4 color(1.0f, 0.55f, 0.85f, 0.9f);
+		glm::vec3 previous(0.0f);
+		const float length = Animation::Length(*animation);
+		const int steps = std::max(2, static_cast<int>(animation->Keys.size()) * 12);
+		for (int i = 0; i <= steps; ++i)
+		{
+			TransformComponent sampled;
+			Animation::Sample(*animation, length * static_cast<float>(i) / static_cast<float>(steps), sampled);
+			const glm::vec3 point(parent * glm::vec4(sampled.Position, 1.0f));
+			if (i > 0) m_Renderer->DrawLine(previous, point, color);
+			previous = point;
+		}
+		for (const auto& key : animation->Keys)
+		{
+			const glm::vec3 point(parent * glm::vec4(key.Position, 1.0f));
+			m_Renderer->DrawCircle(point, { 1, 0, 0 }, { 0, 0, 1 }, 0.08f, color, 12);
+			m_Renderer->DrawCircle(point, { 1, 0, 0 }, { 0, 1, 0 }, 0.08f, color, 12);
+		}
+	}
+
 	// A selected particle emitter: its cone (where particles leave).
 	for (const Entity& entity : GetSelection())
 	{

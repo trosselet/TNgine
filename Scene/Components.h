@@ -124,6 +124,30 @@ namespace TNgine
 		float MaxDistance = 30.0f;       // silent beyond this
 	};
 
+	// Keyframe animation of the entity's transform (Scene/Animation.h).
+	struct AnimationComponent
+	{
+		struct Key
+		{
+			float Time = 0.0f;                       // seconds
+			glm::vec3 Position = glm::vec3(0.0f);    // local, like TransformComponent
+			glm::vec3 Rotation = glm::vec3(0.0f);    // Euler angles in radians
+			glm::vec3 Scale = glm::vec3(1.0f);
+		};
+		enum class PlayMode : uint8 { Once, Loop, PingPong };
+
+		std::vector<Key> Keys;           // sorted by time
+		PlayMode Mode = PlayMode::Loop;
+		float Speed = 1.0f;
+		bool Smooth = true;              // ease in and out between keys (off: constant speed)
+		bool PlayOnStart = true;
+
+		bool Playing = false;            // runtime (not saved)
+		float Time = 0.0f;               // runtime (not saved)
+		void Play(float from = 0.0f) { Playing = true; Time = from; }
+		void Stop() { Playing = false; }
+	};
+
 	// A particle system (Scene/Particles.h): particles leave the entity along its up axis (Y) in a
 	// cone, live a while, change size and colour, fall or rise, and fade out.
 	struct ParticleEmitterComponent
