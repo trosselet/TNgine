@@ -104,6 +104,7 @@ namespace TNgine
 			std::string Name;
 			ScriptFieldType Type = ScriptFieldType::Float;
 			glm::vec4 Default = glm::vec4(0.0f);
+			std::string DefaultText;
 			float Min = 0.0f, Max = 0.0f, Speed = 0.01f;
 		};
 		bool DescribeFields(const std::string& className, std::vector<FieldInfo>& out);

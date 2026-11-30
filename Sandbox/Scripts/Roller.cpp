@@ -10,6 +10,7 @@ public:
 	float Force = 14.0f;
 	float JumpSpeed = 5.5f;
 	TNGINE_FIELD(Range(0, 1)) float AirControl = 0.3f;
+	std::string JumpSound = "Audio://jump.wav";   // drop another .wav on it in the inspector
 
 	void OnUpdate(float /*dt*/) override
 	{
@@ -27,7 +28,7 @@ public:
 		if (grounded && KeyDown(Key::Space))
 		{
 			Get<RigidbodyComponent>().Velocity.y = JumpSpeed;
-			PlaySoundAt("Audio://jump.wav", GetScene().GetWorldPosition(Self()), 0.6f);
+			if (!JumpSound.empty()) PlaySoundAt(JumpSound, GetScene().GetWorldPosition(Self()), 0.6f);
 		}
 	}
 

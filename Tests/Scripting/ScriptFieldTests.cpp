@@ -166,4 +166,34 @@ TEST_SUITE("Scripting")
 		CHECK(copied.at("Handle").Id != handle.GetUUID());
 		CHECK(copied.at("Key").Id == key.GetUUID());
 	}
+
+	TEST_CASE("Script fields: text (asset paths), saved as JSON strings")
+	{
+		class Speaker : public Script
+		{
+		public:
+			std::string Sound = "Audio://a.wav";
+			void OnFields(ScriptFields& fields) override { fields.String("Sound", Sound); }
+		};
+		Speaker speaker;
+		ScriptFields fields;
+		speaker.OnFields(fields);
+		CHECK(ScriptEngine::ReadValue(fields.Items()[0]).Text == "Audio://a.wav");
+		ScriptValue value;
+		value.Type = ScriptValue::Kind::Text;
+		value.Text = "Audio://b.wav";
+		ScriptEngine::ApplyValues(fields, { { "Sound", value } });
+		CHECK(speaker.Sound == "Audio://b.wav");
+
+		SceneSerializerContext context;
+		Scene scene;
+		scene.CreateEntity("S").AddComponent<ScriptComponent>("Speaker").Values["Sound"] = value;
+		const Json saved = SceneSerializer::Save(scene, context);
+		CHECK(saved["entities"][0]["components"]["Script"]["fields"]["Sound"] == "Audio://b.wav");
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, context));
+		const auto& values = loaded.FindEntityByName("S").GetComponent<ScriptComponent>().Values;
+		CHECK(values.at("Sound").Type == ScriptValue::Kind::Text);
+		CHECK(values.at("Sound").Text == "Audio://b.wav");
+	}
 }

@@ -364,6 +364,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					{
 						const ScriptValue& value = script.Values.at(name);
 						if (value.Type == ScriptValue::Kind::Entity) fields[name] = Json::object({ { "entity", std::to_string(value.Id) } });
+						else if (value.Type == ScriptValue::Kind::Text) fields[name] = value.Text;
 						else if (value.Type == ScriptValue::Kind::Bool) fields[name] = value.Data.x != 0.0f;
 						else if (value.Type == ScriptValue::Kind::Vector) fields[name] = Vec(glm::vec3(value.Data));
 						else fields[name] = Num(value.Data.x);
@@ -379,6 +380,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				{
 					ScriptValue value;
 					if (it->is_object() && it->contains("entity")) { value.Type = ScriptValue::Kind::Entity; value.Id = ParseId((*it)["entity"]); }
+					else if (it->is_string()) { value.Type = ScriptValue::Kind::Text; value.Text = it->get<std::string>(); }
 					else if (it->is_boolean()) { value.Type = ScriptValue::Kind::Bool; value.Data.x = it->get<bool>() ? 1.0f : 0.0f; }
 					else if (it->is_array() && it->size() >= 3) { value.Type = ScriptValue::Kind::Vector; value.Data = glm::vec4((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(), 0.0f); }
 					else if (it->is_number()) { value.Type = ScriptValue::Kind::Number; value.Data.x = it->get<float>(); }

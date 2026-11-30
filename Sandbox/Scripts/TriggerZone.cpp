@@ -7,13 +7,14 @@ class TriggerZone : public Script
 {
 public:
 	glm::vec3 TintColor = { 1.0f, 0.75f, 0.2f };
+	std::string EnterSound = "Audio://chime.wav";
 	int Inside = 0;   // shown live in the inspector while playing
 
 	void OnTriggerEnter(Entity other) override
 	{
 		++Inside;
 		if (auto* renderer = other.TryGetComponent<MeshRendererComponent>()) renderer->Color = glm::vec4(TintColor, 1.0f);
-		PlaySoundAt("Audio://chime.wav", GetScene().GetWorldPosition(other), 0.7f);
+		if (!EnterSound.empty()) PlaySoundAt(EnterSound, GetScene().GetWorldPosition(other), 0.7f);
 		Log("{} entered {} ({} inside)", other.GetName(), Self().GetName(), Inside);
 	}
 

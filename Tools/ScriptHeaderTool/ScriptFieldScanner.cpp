@@ -209,6 +209,7 @@ namespace TNgine::HeaderTool
 			if (type == "bool") return "Bool";
 			if (type == "glm::vec3" || type == "::glm::vec3" || type == "vec3") return "Vec3";
 			if (type == "Entity" || type == "TNgine::Entity" || type == "::TNgine::Entity") return "Entity";
+			if (type == "std::string" || type == "::std::string" || type == "string") return "String";
 			return {};
 		}
 
@@ -267,7 +268,7 @@ namespace TNgine::HeaderTool
 					if (options.Field)
 					{
 						result.Warnings.push_back(file + "(" + std::to_string(part[cut - 1].Line) + "): warning: TNGINE_FIELD on '" + name +
-							"': type '" + type + "' is not supported (float, int, bool, glm::vec3, Entity)");
+							"': type '" + type + "' is not supported (float, int, bool, glm::vec3, Entity, std::string)");
 					}
 					continue;
 				}

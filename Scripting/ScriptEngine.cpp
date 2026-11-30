@@ -504,6 +504,7 @@ void ScriptEngine::ApplyValues(const ScriptFields& fields, const std::unordered_
 		case ScriptFieldType::Entity:
 			*static_cast<Entity*>(field.Value) = scene && it->second.Id != 0 ? scene->FindEntityByUUID(it->second.Id) : Entity();
 			break;
+		case ScriptFieldType::String: *static_cast<std::string*>(field.Value) = it->second.Text; break;
 		}
 	}
 }
@@ -513,6 +514,7 @@ ScriptValue::Kind ScriptEngine::KindOf(ScriptFieldType type)
 	if (type == ScriptFieldType::Bool) return ScriptValue::Kind::Bool;
 	if (type == ScriptFieldType::Vec3 || type == ScriptFieldType::Color) return ScriptValue::Kind::Vector;
 	if (type == ScriptFieldType::Entity) return ScriptValue::Kind::Entity;
+	if (type == ScriptFieldType::String) return ScriptValue::Kind::Text;
 	return ScriptValue::Kind::Number;
 }
 
@@ -533,6 +535,7 @@ ScriptValue ScriptEngine::ReadValue(const ScriptField& field)
 		value.Id = entity.IsValid() ? entity.GetUUID() : 0;
 		break;
 	}
+	case ScriptFieldType::String: value.Text = *static_cast<const std::string*>(field.Value); break;
 	}
 	return value;
 }
@@ -562,7 +565,9 @@ bool ScriptEngine::DescribeFields(const std::string& className, std::vector<Fiel
 		info.Min = field.Min;
 		info.Max = field.Max;
 		info.Speed = field.Speed;
-		info.Default = ReadValue(field).Data;   // entities: none by default
+		const ScriptValue value = ReadValue(field);
+		info.Default = value.Data;   // entities: none by default
+		info.DefaultText = value.Text;
 		out.push_back(std::move(info));
 	}
 	delete temporary;   // module code (virtual destructor); never started, so no OnDestroy

@@ -70,7 +70,7 @@ protected:
 private:
 	TNGINE_FIELD(Speed(0.5f)) float m_Health = 100.0f;
 	float m_Timer = 0.0f;
-	TNGINE_FIELD() std::string m_Unsupported;
+	TNGINE_FIELD() double m_Unsupported;
 };
 TNGINE_SCRIPT(Player)
 
@@ -96,7 +96,7 @@ TEST_SUITE("Scripting")
 		const ScannedClass* player = Find(result, "Player");
 		REQUIRE(player);
 		CHECK(player->Base == "Script");
-		CHECK(Keys(*player) == std::vector<std::string>{ "Speed", "Jump", "Lives", "Coins", "Grounded", "Target", "TrailColor", "Follow", "Other", "Tint", "Health" });
+		CHECK(Keys(*player) == std::vector<std::string>{ "Speed", "Jump", "Lives", "Coins", "Grounded", "Target", "TrailColor", "Follow", "Other", "Name", "Tint", "Health" });
 
 		auto field = [&](const std::string& key) { return *std::find_if(player->Fields.begin(), player->Fields.end(), [&](const ScannedField& f) { return f.Key == key; }); };
 		CHECK(field("Speed").Kind == "Float");
@@ -109,6 +109,7 @@ TEST_SUITE("Scripting")
 		CHECK(field("Tint").Kind == "Color");         // by the option
 		CHECK(field("Follow").Kind == "Entity");
 		CHECK(field("Other").Kind == "Entity");
+		CHECK(field("Name").Kind == "String");
 		CHECK(field("Tint").Member == "m_Tint");
 		CHECK(field("Health").Speed == "0.5f");
 		CHECK(field("Health").Line > 0);

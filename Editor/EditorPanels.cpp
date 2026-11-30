@@ -163,6 +163,30 @@ namespace
 		glm::vec4& v = value.Data;
 		switch (type)
 		{
+		case ScriptFieldType::String:
+		{
+			// Text; a file dragged from the content browser writes its path.
+			const UI::Theme& t = ui.GetTheme();
+			const std::string slotId = "##text" + std::string(label);
+			const bool hover = ui.IsDropHovered(slotId, "asset");
+			UI::BoxStyle box;
+			box.Dir = UI::Direction::Row;
+			box.Width = UI::Size::Grow();
+			box.CrossAlign = UI::Align::Center;
+			box.Radius = t.WidgetRadius;
+			box.BorderWidth = 1.0f;
+			box.BorderColor = hover ? t.Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+			ui.BeginBox(slotId, box);
+			bool changed = ui.InputText(label, value.Text, { .MaxLength = 256 });
+			ui.EndBox();
+			UI::DragPayload dropped;
+			if (ui.AcceptDrop(slotId, "asset", &dropped))
+			{
+				value.Text = dropped.Data.substr(0, dropped.Data.find('\n'));
+				changed = true;
+			}
+			return changed;
+		}
 		case ScriptFieldType::Entity:
 		{
 			// A slot like Unity's object fields: drop an entity from the hierarchy, click to select
@@ -1808,7 +1832,7 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 	{
 		auto it = script.Values.find(field.Name);
 		const bool overridden = it != script.Values.end() && it->second.Type == ScriptEngine::KindOf(field.Type);
-		ScriptValue value = overridden ? it->second : ScriptValue{ ScriptEngine::KindOf(field.Type), field.Default };
+		ScriptValue value = overridden ? it->second : ScriptValue{ ScriptEngine::KindOf(field.Type), field.Default, 0, field.DefaultText };
 		anyOverride |= overridden;
 
 		// Overridden values are marked like Unity's prefab overrides: a bullet before the name.
