@@ -9,9 +9,11 @@
 //   BoxColliderComponent      oriented box (the entity's rotation and scale apply)
 //   SphereColliderComponent   sphere
 //
-// Linear motion only for now: contacts push and slide bodies but never rotate them, which keeps
-// stacks and characters stable. Fixed time step (60 Hz by default), several solver iterations.
+// Bodies move and turn: boxes tip over edges and tumble, balls roll (FreezeRotation keeps a body
+// upright). Box contacts have up to 4 points (face clipping), so stacks stand; impulses are kept
+// from one step to the next (warm starting). Fixed time step (60 Hz by default).
 
+#include <array>
 #include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
@@ -42,8 +44,12 @@ namespace TNgine::Physics
 	struct Contact
 	{
 		glm::vec3 Normal = glm::vec3(0.0f, 1.0f, 0.0f);   // from the first shape to the second
-		float Depth = 0.0f;                                 // penetration, > 0
-		glm::vec3 Point = glm::vec3(0.0f);
+		float Depth = 0.0f;                                 // deepest penetration, > 0
+		glm::vec3 Point = glm::vec3(0.0f);                  // the points' average
+		// The contact manifold: 1 point (spheres, edge against edge) to 4 (a face on a face).
+		int Count = 0;
+		std::array<glm::vec3, 4> Points{};
+		std::array<float, 4> Depths{};
 	};
 
 	// The entity's colliders in world space (none when it has none).
@@ -79,8 +85,10 @@ namespace TNgine::Physics
 	public:
 		glm::vec3 Gravity = glm::vec3(0.0f, -9.81f, 0.0f);
 		float FixedStep = 1.0f / 60.0f;
-		int Iterations = 8;
+		int Iterations = 40;   // solver passes per step (more: steadier stacks)
 		int MaxSubSteps = 5;   // a slow frame does not make the physics spiral
+		float RestSpeed = 0.04f;     // below this (m/s and rad/s) for RestDelay seconds, a body is at rest:
+		float RestDelay = 0.5f;      // its leftover speeds are dropped, so stacks do not creep
 
 		// Advances the simulation by dt (in fixed steps) and records this frame's events.
 		void Step(Scene& scene, float dt);
@@ -108,11 +116,19 @@ namespace TNgine::Physics
 			bool Trigger = false;
 			Contact First;
 		};
+		// Impulses of last step's contact points, reused when a point is found again (stability).
+		struct CachedPoint
+		{
+			glm::vec3 Point = glm::vec3(0.0f);
+			float Normal = 0.0f, Tangent1 = 0.0f, Tangent2 = 0.0f;
+		};
 
 		void Simulate(Scene& scene, float dt, std::unordered_map<PairKey, Touch, PairHash>& touching);
 
 		float m_Accumulator = 0.0f;
 		std::unordered_set<PairKey, PairHash> m_Touching;   // pairs in contact at the end of the last Step
+		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
+		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
 		std::vector<CollisionEvent> m_Events;
 	};
 }

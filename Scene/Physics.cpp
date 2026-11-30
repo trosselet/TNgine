@@ -5,13 +5,17 @@
 #include <cmath>
 #include <unordered_map>
 
+#include <glm/gtc/quaternion.hpp>
+
 namespace TNgine::Physics
 {
 	namespace
 	{
 		constexpr float kSlop = 0.005f;              // penetration left alone (no jitter at rest)
-		constexpr float kCorrection = 0.8f;          // share of the remaining penetration removed per step
+		constexpr float kCorrection = 0.6f;          // share of the remaining penetration removed per step
 		constexpr float kBounceThreshold = 1.0f;     // slower impacts do not bounce (resting contacts stay put)
+		constexpr float kMatchDistance = 0.05f;      // a contact point this close to last step's is the same one
+		constexpr float kWarmStart = 0.85f;          // share of last step's impulses applied first
 
 		glm::mat3 Abs(const glm::mat3& m)
 		{
@@ -32,14 +36,138 @@ namespace TNgine::Physics
 			}
 		}
 
+		glm::quat RotationOf(const glm::mat4& world)
+		{
+			glm::mat3 r(world);
+			for (int i = 0; i < 3; ++i)
+			{
+				const float length = glm::length(r[i]);
+				r[i] = length > 1e-6f ? r[i] / length : glm::vec3(i == 0, i == 1, i == 2);
+			}
+			return glm::normalize(glm::quat_cast(r));
+		}
+
+		// Gives an entity a world orientation (through its parent's).
+		void SetWorldRotation(Scene& scene, Entity entity, const glm::quat& world)
+		{
+			glm::quat local = world;
+			if (Entity parent = entity.GetParent()) local = glm::inverse(RotationOf(scene.GetWorldMatrix(parent))) * world;
+			entity.GetTransform().Rotation = glm::eulerAngles(glm::normalize(local));
+		}
+
+		void AddPoint(Contact& contact, const glm::vec3& point, float depth)
+		{
+			if (contact.Count < 4)
+			{
+				contact.Points[static_cast<size_t>(contact.Count)] = point;
+				contact.Depths[static_cast<size_t>(contact.Count)] = depth;
+				++contact.Count;
+			}
+		}
+
+		void Finish(Contact& contact)
+		{
+			contact.Depth = 0.0f;
+			contact.Point = glm::vec3(0.0f);
+			for (int i = 0; i < contact.Count; ++i)
+			{
+				contact.Depth = std::max(contact.Depth, contact.Depths[static_cast<size_t>(i)]);
+				contact.Point += contact.Points[static_cast<size_t>(i)];
+			}
+			if (contact.Count > 0) contact.Point /= static_cast<float>(contact.Count);
+		}
+
+		// Keeps the points of `in` on the inner side of the plane dot(p, n) <= d (Sutherland-Hodgman).
+		int ClipPolygon(const glm::vec3* in, int count, const glm::vec3& n, float d, glm::vec3* out)
+		{
+			int written = 0;
+			for (int i = 0; i < count; ++i)
+			{
+				const glm::vec3& a = in[i];
+				const glm::vec3& b = in[(i + 1) % count];
+				const float da = glm::dot(a, n) - d;
+				const float db = glm::dot(b, n) - d;
+				if (da <= 0.0f) out[written++] = a;
+				if ((da < 0.0f && db > 0.0f) || (da > 0.0f && db < 0.0f)) out[written++] = a + (b - a) * (da / (da - db));
+			}
+			return written;
+		}
+
+		// Closest points of segments p1-q1 and p2-q2 (Ericson, Real-Time Collision Detection 5.1.9).
+		void ClosestPoints(const glm::vec3& p1, const glm::vec3& q1, const glm::vec3& p2, const glm::vec3& q2, glm::vec3& c1, glm::vec3& c2)
+		{
+			const glm::vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+			const float a = glm::dot(d1, d1), e = glm::dot(d2, d2), f = glm::dot(d2, r);
+			float s = 0.0f, t = 0.0f;
+			if (a <= 1e-9f && e <= 1e-9f) { c1 = p1; c2 = p2; return; }
+			if (a <= 1e-9f) t = std::clamp(f / e, 0.0f, 1.0f);
+			else
+			{
+				const float c = glm::dot(d1, r);
+				if (e <= 1e-9f) s = std::clamp(-c / a, 0.0f, 1.0f);
+				else
+				{
+					const float b = glm::dot(d1, d2);
+					const float denominator = a * e - b * b;
+					s = denominator > 1e-9f ? std::clamp((b * f - c * e) / denominator, 0.0f, 1.0f) : 0.0f;
+					t = (b * s + f) / e;
+					if (t < 0.0f) { t = 0.0f; s = std::clamp(-c / a, 0.0f, 1.0f); }
+					else if (t > 1.0f) { t = 1.0f; s = std::clamp((b - c) / a, 0.0f, 1.0f); }
+				}
+			}
+			c1 = p1 + d1 * s;
+			c2 = p2 + d2 * t;
+		}
+
+		// Up to 4 points of a larger set: the deepest, the farthest from it, then the widest spread.
+		void ReduceTo4(const glm::vec3* points, const float* depths, int count, Contact& contact)
+		{
+			if (count <= 4)
+			{
+				for (int i = 0; i < count; ++i) AddPoint(contact, points[i], depths[i]);
+				return;
+			}
+			int chosen[4] = { 0, 0, 0, 0 };
+			for (int i = 1; i < count; ++i) if (depths[i] > depths[chosen[0]]) chosen[0] = i;
+			float best = -1.0f;
+			for (int i = 0; i < count; ++i)
+			{
+				const float d = glm::length(points[i] - points[chosen[0]]);
+				if (d > best) { best = d; chosen[1] = i; }
+			}
+			const glm::vec3 edge = points[chosen[1]] - points[chosen[0]];
+			best = -1.0f;
+			glm::vec3 side(0.0f);
+			for (int i = 0; i < count; ++i)
+			{
+				const glm::vec3 c = glm::cross(edge, points[i] - points[chosen[0]]);
+				if (glm::length(c) > best) { best = glm::length(c); chosen[2] = i; side = c; }
+			}
+			best = -1.0f;
+			for (int i = 0; i < count; ++i)
+			{
+				// The other side of the first edge, as far as possible.
+				const float d = -glm::dot(glm::cross(edge, points[i] - points[chosen[0]]), side);
+				if (d > best) { best = d; chosen[3] = i; }
+			}
+			for (int k = 0; k < 4; ++k)
+			{
+				bool repeated = false;
+				for (int m = 0; m < k; ++m) repeated |= chosen[m] == chosen[k];
+				if (!repeated) AddPoint(contact, points[chosen[k]], depths[chosen[k]]);
+			}
+		}
+
 		bool BoxBox(const Shape& a, const Shape& b, Contact& contact)
 		{
 			const glm::vec3 d = b.Center - a.Center;
 			float best = FLT_MAX;
 			float bestOverlap = 0.0f;
 			glm::vec3 bestAxis(0.0f, 1.0f, 0.0f);
+			int bestKind = 0;   // 0: face of A, 1: face of B, 2: edge of A x edge of B
+			int bestI = 0, bestJ = 0;
 
-			auto test = [&](glm::vec3 axis, bool face) -> bool
+			auto test = [&](glm::vec3 axis, int kind, int i, int j) -> bool
 			{
 				const float length = glm::length(axis);
 				if (length < 1e-5f) return true;   // parallel edges: no separating axis here
@@ -51,36 +179,108 @@ namespace TNgine::Physics
 				const float distance = glm::dot(d, axis);
 				const float overlap = ra + rb - std::abs(distance);
 				if (overlap < 0.0f) return false;
-				const float biased = face ? overlap : overlap * 1.05f + 1e-4f;   // faces win ties: steadier normals
+				const float biased = kind < 2 ? overlap : overlap * 1.05f + 1e-3f;   // faces win ties: steadier contacts
 				if (biased < best)
 				{
 					best = biased;
 					bestOverlap = overlap;
 					bestAxis = distance < 0.0f ? -axis : axis;
+					bestKind = kind;
+					bestI = i;
+					bestJ = j;
 				}
 				return true;
 			};
 
-			for (int i = 0; i < 3; ++i) if (!test(a.Axes[i], true)) return false;
-			for (int i = 0; i < 3; ++i) if (!test(b.Axes[i], true)) return false;
+			for (int i = 0; i < 3; ++i) if (!test(a.Axes[i], 0, i, 0)) return false;
+			for (int i = 0; i < 3; ++i) if (!test(b.Axes[i], 1, i, 0)) return false;
 			for (int i = 0; i < 3; ++i)
 			{
 				for (int j = 0; j < 3; ++j)
 				{
-					if (!test(glm::cross(a.Axes[i], b.Axes[j]), false)) return false;
+					if (!test(glm::cross(a.Axes[i], b.Axes[j]), 2, i, j)) return false;
 				}
 			}
 
 			contact.Normal = bestAxis;
-			contact.Depth = bestOverlap;
-			// B's deepest corner into A, moved half-way back: a point between the two surfaces.
-			glm::vec3 corner = b.Center;
+			contact.Count = 0;
+
+			if (bestKind == 2)
+			{
+				// Edge against edge: one point between the two closest edges.
+				auto supportEdge = [](const Shape& box, int axis, const glm::vec3& direction, glm::vec3& p, glm::vec3& q)
+				{
+					glm::vec3 center = box.Center;
+					for (int k = 0; k < 3; ++k)
+					{
+						if (k == axis) continue;
+						center += box.Axes[k] * (glm::dot(box.Axes[k], direction) > 0.0f ? box.HalfExtents[k] : -box.HalfExtents[k]);
+					}
+					p = center - box.Axes[axis] * box.HalfExtents[axis];
+					q = center + box.Axes[axis] * box.HalfExtents[axis];
+				};
+				glm::vec3 p1, q1, p2, q2, c1, c2;
+				supportEdge(a, bestI, bestAxis, p1, q1);
+				supportEdge(b, bestJ, -bestAxis, p2, q2);
+				ClosestPoints(p1, q1, p2, q2, c1, c2);
+				AddPoint(contact, (c1 + c2) * 0.5f, bestOverlap);
+				Finish(contact);
+				return true;
+			}
+
+			// A face against a face: the incident face clipped by the reference face's sides.
+			const Shape& ref = bestKind == 0 ? a : b;
+			const Shape& inc = bestKind == 0 ? b : a;
+			const glm::vec3 refNormal = bestKind == 0 ? bestAxis : -bestAxis;   // out of the reference face, towards the other box
+			const int k = bestI;
+			const int u = (k + 1) % 3, v = (k + 2) % 3;
+			const glm::vec3 faceCenter = ref.Center + refNormal * ref.HalfExtents[k];
+
+			int m = 0;
+			float most = -1.0f;
 			for (int i = 0; i < 3; ++i)
 			{
-				const float side = glm::dot(b.Axes[i], bestAxis) > 0.0f ? -1.0f : 1.0f;
-				corner += b.Axes[i] * (side * b.HalfExtents[i]);
+				const float alignment = std::abs(glm::dot(inc.Axes[i], refNormal));
+				if (alignment > most) { most = alignment; m = i; }
 			}
-			contact.Point = corner + bestAxis * (bestOverlap * 0.5f);
+			const glm::vec3 incNormal = inc.Axes[m] * (glm::dot(inc.Axes[m], refNormal) > 0.0f ? -1.0f : 1.0f);
+			const glm::vec3 incCenter = inc.Center + incNormal * inc.HalfExtents[m];
+			const int iu = (m + 1) % 3, iv = (m + 2) % 3;
+			const glm::vec3 eu = inc.Axes[iu] * inc.HalfExtents[iu];
+			const glm::vec3 ev = inc.Axes[iv] * inc.HalfExtents[iv];
+
+			glm::vec3 polygon[16] = { incCenter + eu + ev, incCenter - eu + ev, incCenter - eu - ev, incCenter + eu - ev };
+			glm::vec3 scratch[16];
+			int count = 4;
+			const glm::vec3 sides[4] = { ref.Axes[u], -ref.Axes[u], ref.Axes[v], -ref.Axes[v] };
+			const float limits[4] = { ref.HalfExtents[u], ref.HalfExtents[u], ref.HalfExtents[v], ref.HalfExtents[v] };
+			for (int s = 0; s < 4 && count > 0; ++s)
+			{
+				count = ClipPolygon(polygon, count, sides[s], glm::dot(faceCenter, sides[s]) + limits[s], scratch);
+				std::copy(scratch, scratch + count, polygon);
+			}
+
+			glm::vec3 points[16];
+			float depths[16];
+			int kept = 0;
+			for (int i = 0; i < count; ++i)
+			{
+				const float separation = glm::dot(polygon[i] - faceCenter, refNormal);
+				if (separation > 0.0f) continue;   // in front of the reference face: not touching
+				points[kept] = polygon[i] - refNormal * (separation * 0.5f);   // half-way between the surfaces
+				depths[kept] = -separation;
+				++kept;
+			}
+			if (kept == 0)
+			{
+				// Rounding: the SAT says they overlap; fall back to one point.
+				AddPoint(contact, faceCenter, bestOverlap);
+			}
+			else
+			{
+				ReduceTo4(points, depths, kept, contact);
+			}
+			Finish(contact);
 			return true;
 		}
 
@@ -91,8 +291,9 @@ namespace TNgine::Physics
 			const float overlap = a.Radius + b.Radius - distance;
 			if (overlap < 0.0f) return false;
 			contact.Normal = distance > 1e-6f ? d / distance : glm::vec3(0.0f, 1.0f, 0.0f);
-			contact.Depth = overlap;
-			contact.Point = a.Center + contact.Normal * (a.Radius - overlap * 0.5f);
+			contact.Count = 0;
+			AddPoint(contact, a.Center + contact.Normal * (a.Radius - overlap * 0.5f), overlap);
+			Finish(contact);
 			return true;
 		}
 
@@ -105,12 +306,13 @@ namespace TNgine::Physics
 			const glm::vec3 diff = local - clamped;
 			const float distance2 = glm::dot(diff, diff);
 
+			float depth = 0.0f;
 			if (distance2 > 1e-12f)
 			{
 				if (distance2 > sphere.Radius * sphere.Radius) return false;
 				const float distance = std::sqrt(distance2);
 				contact.Normal = box.Axes * (diff / distance);
-				contact.Depth = sphere.Radius - distance;
+				depth = sphere.Radius - distance;
 			}
 			else
 			{
@@ -124,9 +326,11 @@ namespace TNgine::Physics
 				}
 				const float side = local[axis] < 0.0f ? -1.0f : 1.0f;
 				contact.Normal = box.Axes[axis] * side;
-				contact.Depth = sphere.Radius + nearest;
+				depth = sphere.Radius + nearest;
 			}
-			contact.Point = box.Center + box.Axes * clamped;
+			contact.Count = 0;
+			AddPoint(contact, box.Center + box.Axes * clamped, depth);
+			Finish(contact);
 			return true;
 		}
 
@@ -134,24 +338,63 @@ namespace TNgine::Physics
 		{
 			Entity Owner;
 			RigidbodyComponent* Rigidbody = nullptr;   // null: a static collider
-			float InverseMass = 0.0f;
 			bool Moves = false;                        // dynamic or kinematic
+			float InverseMass = 0.0f;
+			glm::vec3 InverseInertiaLocal = glm::vec3(0.0f);
+			glm::mat3 InverseInertia = glm::mat3(0.0f);   // world space
+			glm::vec3 Position = glm::vec3(0.0f);         // centre of rotation: the entity's origin
+			glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 			float Restitution = 0.0f;
 			float Friction = 0.5f;
 		};
 
-		struct ContactConstraint
+		glm::vec3 LinearOf(const Body& body) { return body.Rigidbody && body.Moves ? body.Rigidbody->Velocity : glm::vec3(0.0f); }
+		glm::vec3 AngularOf(const Body& body) { return body.Rigidbody && body.Moves ? body.Rigidbody->AngularVelocity : glm::vec3(0.0f); }
+
+		glm::vec3 PointVelocity(const Body& body, const glm::vec3& r)
 		{
-			int A = 0, B = 0;          // bodies
-			Contact Data;
-			bool Trigger = false;
-			float Bounce = 0.0f;       // target separating speed
-			float NormalImpulse = 0.0f;
+			return LinearOf(body) + glm::cross(AngularOf(body), r);
+		}
+
+		void ApplyImpulse(Body& body, const glm::vec3& r, const glm::vec3& impulse)
+		{
+			if (body.InverseMass <= 0.0f) return;   // static, kinematic
+			body.Rigidbody->Velocity += impulse * body.InverseMass;
+			body.Rigidbody->AngularVelocity += body.InverseInertia * glm::cross(r, impulse);
+		}
+
+		void TangentBasis(const glm::vec3& n, glm::vec3& t1, glm::vec3& t2)
+		{
+			t1 = std::abs(n.x) > 0.57f ? glm::vec3(n.y, -n.x, 0.0f) : glm::vec3(0.0f, n.z, -n.y);
+			t1 = glm::normalize(t1);
+			t2 = glm::cross(n, t1);
+		}
+
+		struct PointConstraint
+		{
+			glm::vec3 Point;
+			glm::vec3 RA, RB;
+			float Depth = 0.0f;
+			float MassNormal = 0.0f, MassT1 = 0.0f, MassT2 = 0.0f;
+			float Bounce = 0.0f;
+			float Normal = 0.0f, Tangent1 = 0.0f, Tangent2 = 0.0f;   // accumulated impulses
 		};
 
-		glm::vec3 VelocityOf(const Body& body)
+		struct ContactConstraint
 		{
-			return body.Rigidbody && body.Moves ? body.Rigidbody->Velocity : glm::vec3(0.0f);
+			int A = 0, B = 0;
+			glm::vec3 Normal, T1, T2;
+			float Friction = 0.5f;
+			float Depth = 0.0f;
+			std::vector<PointConstraint> Points;
+			uint64 KeyA = 0, KeyB = 0;   // the pair, ordered like the cache
+		};
+
+		float EffectiveMass(const Body& a, const Body& b, const glm::vec3& ra, const glm::vec3& rb, const glm::vec3& direction)
+		{
+			const glm::vec3 ca = glm::cross(ra, direction), cb = glm::cross(rb, direction);
+			const float k = a.InverseMass + b.InverseMass + glm::dot(ca, a.InverseInertia * ca) + glm::dot(cb, b.InverseInertia * cb);
+			return k > 1e-9f ? 1.0f / k : 0.0f;
 		}
 	}
 
@@ -313,6 +556,8 @@ namespace TNgine::Physics
 	{
 		m_Accumulator = 0.0f;
 		m_Touching.clear();
+		m_Cache.clear();
+		m_RestTime.clear();
 		m_Events.clear();
 	}
 
@@ -343,6 +588,12 @@ namespace TNgine::Physics
 			e.Point = touch.First.Point;
 			m_Events.push_back(e);
 		}
+		auto isTrigger = [](Entity e)
+		{
+			const auto* box = e.TryGetComponent<BoxColliderComponent>();
+			const auto* sphere = e.TryGetComponent<SphereColliderComponent>();
+			return (box && box->IsTrigger) || (sphere && sphere->IsTrigger);
+		};
 		for (const PairKey& key : m_Touching)
 		{
 			if (touching.count(key)) continue;
@@ -351,11 +602,7 @@ namespace TNgine::Physics
 			e.A = scene.FindEntityByUUID(key.A);
 			e.B = scene.FindEntityByUUID(key.B);
 			if (!e.A || !e.B) continue;   // destroyed meanwhile
-			const bool triggerA = (e.A.HasComponent<BoxColliderComponent>() && e.A.GetComponent<BoxColliderComponent>().IsTrigger) ||
-				(e.A.HasComponent<SphereColliderComponent>() && e.A.GetComponent<SphereColliderComponent>().IsTrigger);
-			const bool triggerB = (e.B.HasComponent<BoxColliderComponent>() && e.B.GetComponent<BoxColliderComponent>().IsTrigger) ||
-				(e.B.HasComponent<SphereColliderComponent>() && e.B.GetComponent<SphereColliderComponent>().IsTrigger);
-			e.Trigger = triggerA || triggerB;
+			e.Trigger = isTrigger(e.A) || isTrigger(e.B);
 			m_Events.push_back(e);
 		}
 
@@ -382,13 +629,40 @@ namespace TNgine::Physics
 			Body body;
 			body.Owner = entity;
 			body.Rigidbody = entity.TryGetComponent<RigidbodyComponent>();
+			const glm::mat4 world = scene.GetWorldMatrix(entity);
+			body.Position = glm::vec3(world[3]);
+			body.Rotation = RotationOf(world);
 			if (body.Rigidbody)
 			{
-				body.Moves = body.Rigidbody->Type != BodyType::Static;
-				body.InverseMass = body.Rigidbody->Type == BodyType::Dynamic && body.Rigidbody->Mass > 0.0f ? 1.0f / body.Rigidbody->Mass : 0.0f;
-				body.Restitution = std::clamp(body.Rigidbody->Restitution, 0.0f, 1.0f);
-				body.Friction = std::max(body.Rigidbody->Friction, 0.0f);
+				RigidbodyComponent& rb = *body.Rigidbody;
+				body.Moves = rb.Type != BodyType::Static;
+				body.Restitution = std::clamp(rb.Restitution, 0.0f, 1.0f);
+				body.Friction = std::max(rb.Friction, 0.0f);
+				if (rb.Type == BodyType::Dynamic && rb.Mass > 0.0f)
+				{
+					body.InverseMass = 1.0f / rb.Mass;
+					if (!rb.FreezeRotation)
+					{
+						// Inertia of the first collider, around the entity's origin.
+						glm::vec3 inertia(0.0f);
+						const std::vector<Shape> shapes = GetShapes(scene, entity);
+						if (!shapes.empty() && shapes[0].Type == Shape::Kind::Box)
+						{
+							const glm::vec3 h = shapes[0].HalfExtents;
+							inertia = rb.Mass / 3.0f * glm::vec3(h.y * h.y + h.z * h.z, h.x * h.x + h.z * h.z, h.x * h.x + h.y * h.y);
+						}
+						else if (!shapes.empty())
+						{
+							inertia = glm::vec3(0.4f * rb.Mass * shapes[0].Radius * shapes[0].Radius);
+						}
+						if (inertia.x > 1e-9f && inertia.y > 1e-9f && inertia.z > 1e-9f) body.InverseInertiaLocal = 1.0f / inertia;
+					}
+				}
+				if (rb.FreezeRotation && rb.Type == BodyType::Dynamic) rb.AngularVelocity = glm::vec3(0.0f);
 			}
+			const glm::mat3 r = glm::mat3_cast(body.Rotation);
+			body.InverseInertia = r * glm::mat3(glm::vec3(body.InverseInertiaLocal.x, 0, 0), glm::vec3(0, body.InverseInertiaLocal.y, 0),
+				glm::vec3(0, 0, body.InverseInertiaLocal.z)) * glm::transpose(r);
 			bodyOf[handle] = static_cast<int>(bodies.size());
 			bodies.push_back(body);
 		};
@@ -403,6 +677,7 @@ namespace TNgine::Physics
 			RigidbodyComponent& rb = *body.Rigidbody;
 			rb.Velocity += (Gravity * rb.GravityScale + rb.Force * body.InverseMass) * dt;
 			rb.Velocity /= 1.0f + std::max(rb.LinearDamping, 0.0f) * dt;
+			rb.AngularVelocity /= 1.0f + std::max(rb.AngularDamping, 0.0f) * dt;
 			rb.Force = glm::vec3(0.0f);
 		}
 
@@ -428,96 +703,183 @@ namespace TNgine::Physics
 		{
 			for (size_t j = i + 1; j < items.size() && items[j].Min.x <= items[i].Max.x; ++j)
 			{
-				const Item& a = items[i];
-				const Item& b = items[j];
-				if (a.Body == b.Body) continue;
-				const Body& bodyA = bodies[static_cast<size_t>(a.Body)];
-				const Body& bodyB = bodies[static_cast<size_t>(b.Body)];
+				const Item* first = &items[i];
+				const Item* second = &items[j];
+				if (first->Body == second->Body) continue;
+				// Same order every step (by UUID): the cache and the normals stay consistent.
+				if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
+				const Body& bodyA = bodies[static_cast<size_t>(first->Body)];
+				const Body& bodyB = bodies[static_cast<size_t>(second->Body)];
 				if (!bodyA.Moves && !bodyB.Moves) continue;   // two static things never meet
-				if (a.Min.y > b.Max.y || b.Min.y > a.Max.y || a.Min.z > b.Max.z || b.Min.z > a.Max.z) continue;
+				if (first->Min.y > second->Max.y || second->Min.y > first->Max.y || first->Min.z > second->Max.z || second->Min.z > first->Max.z) continue;
 
-				ContactConstraint c;
-				if (!Collide(a.Data, b.Data, c.Data)) continue;
-				c.A = a.Body;
-				c.B = b.Body;
-				c.Trigger = a.Data.IsTrigger || b.Data.IsTrigger;
+				Contact data;
+				if (!Collide(first->Data, second->Data, data)) continue;
+				const bool trigger = first->Data.IsTrigger || second->Data.IsTrigger;
 
-				// Remembered once per entity pair, ordered by UUID (stable across frames).
-				const uint64 idA = bodyA.Owner.GetUUID(), idB = bodyB.Owner.GetUUID();
-				PairKey key{ std::min(idA, idB), std::max(idA, idB) };
+				const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
 				auto [it, inserted] = touching.try_emplace(key);
 				if (inserted)
 				{
-					const bool flip = idA > idB;
-					it->second.A = flip ? bodyB.Owner : bodyA.Owner;
-					it->second.B = flip ? bodyA.Owner : bodyB.Owner;
-					it->second.First = c.Data;
-					if (flip) it->second.First.Normal = -it->second.First.Normal;
+					it->second.A = bodyA.Owner;
+					it->second.B = bodyB.Owner;
+					it->second.First = data;
 				}
-				it->second.Trigger = it->second.Trigger || c.Trigger;
+				it->second.Trigger = it->second.Trigger || trigger;
+				if (trigger || bodyA.InverseMass + bodyB.InverseMass <= 0.0f) continue;
 
-				if (!c.Trigger && bodyA.InverseMass + bodyB.InverseMass > 0.0f) contacts.push_back(c);
+				ContactConstraint c;
+				c.A = first->Body;
+				c.B = second->Body;
+				c.KeyA = key.A;
+				c.KeyB = key.B;
+				c.Normal = data.Normal;
+				TangentBasis(c.Normal, c.T1, c.T2);
+				c.Friction = std::sqrt(bodyA.Friction * bodyB.Friction);
+				c.Depth = data.Depth;
+				for (int p = 0; p < data.Count; ++p)
+				{
+					PointConstraint point;
+					point.Point = data.Points[static_cast<size_t>(p)];
+					point.Depth = data.Depths[static_cast<size_t>(p)];
+					c.Points.push_back(point);
+				}
+				contacts.push_back(std::move(c));
+			}
+		}
+
+		// ---- Prepare: lever arms, masses, bounce, warm starting ----
+		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> cache;
+		for (ContactConstraint& c : contacts)
+		{
+			Body& a = bodies[static_cast<size_t>(c.A)];
+			Body& b = bodies[static_cast<size_t>(c.B)];
+			const float restitution = std::max(a.Restitution, b.Restitution);
+			// One bounce for the whole manifold, measured at its centre: per-point targets would make
+			// a flat landing uneven (the first point solved takes the impact and the box spins).
+			glm::vec3 centre(0.0f);
+			for (const PointConstraint& p : c.Points) centre += p.Point;
+			centre /= static_cast<float>(std::max<size_t>(c.Points.size(), 1));
+			const float approach = glm::dot(PointVelocity(b, centre - b.Position) - PointVelocity(a, centre - a.Position), c.Normal);
+			const float bounce = approach < -kBounceThreshold ? -approach * restitution : 0.0f;
+			const auto previous = m_Cache.find(PairKey{ c.KeyA, c.KeyB });
+			for (PointConstraint& p : c.Points)
+			{
+				p.RA = p.Point - a.Position;
+				p.RB = p.Point - b.Position;
+				p.MassNormal = EffectiveMass(a, b, p.RA, p.RB, c.Normal);
+				p.MassT1 = EffectiveMass(a, b, p.RA, p.RB, c.T1);
+				p.MassT2 = EffectiveMass(a, b, p.RA, p.RB, c.T2);
+				p.Bounce = bounce;
+
+				if (previous != m_Cache.end())
+				{
+					for (const CachedPoint& old : previous->second)
+					{
+						if (glm::length(old.Point - p.Point) > kMatchDistance) continue;
+						p.Normal = old.Normal * kWarmStart;
+						p.Tangent1 = old.Tangent1 * kWarmStart;
+						p.Tangent2 = old.Tangent2 * kWarmStart;
+						const glm::vec3 impulse = c.Normal * p.Normal + c.T1 * p.Tangent1 + c.T2 * p.Tangent2;
+						ApplyImpulse(a, p.RA, -impulse);
+						ApplyImpulse(b, p.RB, impulse);
+						break;
+					}
+				}
 			}
 		}
 
 		// ---- Velocities: sequential impulses ----
-		for (ContactConstraint& c : contacts)
-		{
-			const Body& a = bodies[static_cast<size_t>(c.A)];
-			const Body& b = bodies[static_cast<size_t>(c.B)];
-			const float approach = glm::dot(VelocityOf(b) - VelocityOf(a), c.Data.Normal);
-			const float restitution = std::max(a.Restitution, b.Restitution);
-			c.Bounce = approach < -kBounceThreshold ? -approach * restitution : 0.0f;
-		}
 		for (int iteration = 0; iteration < Iterations; ++iteration)
 		{
 			for (ContactConstraint& c : contacts)
 			{
 				Body& a = bodies[static_cast<size_t>(c.A)];
 				Body& b = bodies[static_cast<size_t>(c.B)];
-				const float k = a.InverseMass + b.InverseMass;
-				const glm::vec3& n = c.Data.Normal;
-
-				glm::vec3 relative = VelocityOf(b) - VelocityOf(a);
-				const float vn = glm::dot(relative, n);
-				float impulse = (c.Bounce - vn) / k;
-				const float previous = c.NormalImpulse;
-				c.NormalImpulse = std::max(previous + impulse, 0.0f);
-				impulse = c.NormalImpulse - previous;
-				if (a.InverseMass > 0.0f) a.Rigidbody->Velocity -= n * (impulse * a.InverseMass);
-				if (b.InverseMass > 0.0f) b.Rigidbody->Velocity += n * (impulse * b.InverseMass);
-
-				// Friction: against the sliding, at most mu times the push.
-				relative = VelocityOf(b) - VelocityOf(a);
-				glm::vec3 tangent = relative - n * glm::dot(relative, n);
-				const float slide = glm::length(tangent);
-				if (slide > 1e-5f)
+				// Alternate the order of the points each pass: no point gets all of an impact.
+				const int count = static_cast<int>(c.Points.size());
+				for (int n = 0; n < count; ++n)
 				{
-					tangent /= slide;
-					const float mu = std::sqrt(a.Friction * b.Friction);
-					const float friction = std::min(slide / k, mu * c.NormalImpulse);
-					if (a.InverseMass > 0.0f) a.Rigidbody->Velocity += tangent * (friction * a.InverseMass);
-					if (b.InverseMass > 0.0f) b.Rigidbody->Velocity -= tangent * (friction * b.InverseMass);
+					PointConstraint& p = c.Points[static_cast<size_t>(iteration % 2 == 0 ? n : count - 1 - n)];
+					// Friction first (it uses last iteration's push), then the push itself.
+					glm::vec3 relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
+					const float limit = c.Friction * p.Normal;
+					auto friction = [&](const glm::vec3& tangent, float mass, float& accumulated)
+					{
+						float impulse = -glm::dot(relative, tangent) * mass;
+						const float previous = accumulated;
+						accumulated = std::clamp(previous + impulse, -limit, limit);
+						impulse = accumulated - previous;
+						ApplyImpulse(a, p.RA, -tangent * impulse);
+						ApplyImpulse(b, p.RB, tangent * impulse);
+						relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
+					};
+					friction(c.T1, p.MassT1, p.Tangent1);
+					friction(c.T2, p.MassT2, p.Tangent2);
+
+					const float vn = glm::dot(relative, c.Normal);
+					float impulse = (p.Bounce - vn) * p.MassNormal;
+					const float previous = p.Normal;
+					p.Normal = std::max(previous + impulse, 0.0f);
+					impulse = p.Normal - previous;
+					ApplyImpulse(a, p.RA, -c.Normal * impulse);
+					ApplyImpulse(b, p.RB, c.Normal * impulse);
 				}
 			}
 		}
 
-		// ---- Positions ----
+		// Remember the impulses for the next step.
+		for (const ContactConstraint& c : contacts)
+		{
+			auto& points = cache[PairKey{ c.KeyA, c.KeyB }];
+			for (const PointConstraint& p : c.Points) points.push_back({ p.Point, p.Normal, p.Tangent1, p.Tangent2 });
+		}
+		m_Cache = std::move(cache);
+
+		// ---- Rest: a body that has stayed almost still keeps still (no slow creep of stacks). A real
+		// speed (a hit, its support gone, a script) is above the threshold and wakes it at once. ----
+		std::unordered_map<uint64, float> rest;
+		for (Body& body : bodies)
+		{
+			if (!body.Rigidbody || body.Rigidbody->Type != BodyType::Dynamic) continue;
+			RigidbodyComponent& rb = *body.Rigidbody;
+			const uint64 id = body.Owner.GetUUID();
+			const bool slow = glm::length(rb.Velocity) < RestSpeed && glm::length(rb.AngularVelocity) < RestSpeed && rb.GravityScale != 0.0f;
+			float& time = rest[id];
+			time = slow ? (m_RestTime.count(id) ? m_RestTime[id] : 0.0f) + dt : 0.0f;
+			if (time >= RestDelay)
+			{
+				rb.Velocity = glm::vec3(0.0f);
+				rb.AngularVelocity = glm::vec3(0.0f);
+			}
+		}
+		m_RestTime = std::move(rest);
+
+		// ---- Positions and rotations ----
 		for (Body& body : bodies)
 		{
 			if (!body.Moves || !body.Rigidbody) continue;
-			const glm::vec3 delta = body.Rigidbody->Velocity * dt;
+			RigidbodyComponent& rb = *body.Rigidbody;
+			const glm::vec3 delta = rb.Velocity * dt;
 			if (glm::dot(delta, delta) > 0.0f) MoveWorld(scene, body.Owner, delta);
+			const glm::vec3 w = rb.AngularVelocity;
+			if (glm::dot(w, w) > 1e-12f && !(rb.Type == BodyType::Dynamic && rb.FreezeRotation))
+			{
+				const glm::quat spin(0.0f, w.x, w.y, w.z);
+				const glm::quat turned = glm::normalize(body.Rotation + (spin * body.Rotation) * (0.5f * dt));
+				SetWorldRotation(scene, body.Owner, turned);
+			}
 		}
+		// Penetration left: moved apart along the normal (translation only, by inverse mass).
 		for (const ContactConstraint& c : contacts)
 		{
 			const Body& a = bodies[static_cast<size_t>(c.A)];
 			const Body& b = bodies[static_cast<size_t>(c.B)];
 			const float k = a.InverseMass + b.InverseMass;
-			const float push = std::max(c.Data.Depth - kSlop, 0.0f) * kCorrection / k;
+			const float push = std::max(c.Depth - kSlop, 0.0f) * kCorrection / k;
 			if (push <= 0.0f) continue;
-			if (a.InverseMass > 0.0f) MoveWorld(scene, a.Owner, -c.Data.Normal * (push * a.InverseMass));
-			if (b.InverseMass > 0.0f) MoveWorld(scene, b.Owner, c.Data.Normal * (push * b.InverseMass));
+			if (a.InverseMass > 0.0f) MoveWorld(scene, a.Owner, -c.Normal * (push * a.InverseMass));
+			if (b.InverseMass > 0.0f) MoveWorld(scene, b.Owner, c.Normal * (push * b.InverseMass));
 		}
 	}
 }

@@ -116,16 +116,20 @@ namespace TNgine
 		Kinematic    // moved by its Velocity only (scripts), pushes dynamic bodies, is never pushed
 	};
 
-	// A body moved by the physics. Linear motion only: collisions do not rotate it.
+	// A body moved by the physics: it slides, falls, tips over and spins (FreezeRotation: never turns,
+	// for characters).
 	struct RigidbodyComponent
 	{
 		BodyType Type = BodyType::Dynamic;
 		float Mass = 1.0f;
 		float GravityScale = 1.0f;
-		float Restitution = 0.2f;     // bounciness, 0..1
+		float Restitution = 0.0f;     // bounciness, 0..1 (0 like Unity: stacks settle; balls set more)
 		float Friction = 0.5f;
 		float LinearDamping = 0.05f;  // air drag
-		glm::vec3 Velocity = glm::vec3(0.0f);   // m/s, world space
+		float AngularDamping = 0.05f;
+		bool FreezeRotation = false;
+		glm::vec3 Velocity = glm::vec3(0.0f);          // m/s, world space
+		glm::vec3 AngularVelocity = glm::vec3(0.0f);   // rad/s around world axes
 		glm::vec3 Force = glm::vec3(0.0f);      // accumulated until the next physics step, then cleared
 	};
 

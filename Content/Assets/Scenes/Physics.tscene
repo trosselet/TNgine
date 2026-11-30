@@ -1046,6 +1046,130 @@
           "class": "TriggerZone"
         }
       }
+    },
+    {
+      "id": "3482497412138552291",
+      "name": "Tumbler 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -8.0,
+            4.0,
+            3.8
+          ],
+          "rotation": [
+            20.0,
+            15.0,
+            30.0
+          ],
+          "scale": [
+            0.7,
+            0.7,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.35,
+            0.25,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "682324344303696402",
+      "name": "Tumbler 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -7.4,
+            5.2,
+            5.2
+          ],
+          "rotation": [
+            -35.0,
+            40.0,
+            10.0
+          ],
+          "scale": [
+            0.7,
+            0.7,
+            0.7
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.35,
+            0.25,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
     }
   ]
 }

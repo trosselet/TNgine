@@ -324,4 +324,104 @@ TEST_SUITE("Physics")
 		CHECK(Near(copy.GetComponent<BoxColliderComponent>().Size, { 2, 1, 1 }));
 		CHECK(loaded.FindEntityByName("Ball").GetComponent<SphereColliderComponent>().Radius == doctest::Approx(0.25f));
 	}
+
+	TEST_CASE("Rotation: manifolds, settling flat, tipping over an edge, rolling, frozen rotation")
+	{
+		// A face on a face: 4 contact points.
+		Contact c;
+		REQUIRE(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Box({ 0.2f, 1.95f, 0.1f }, { 0.5f, 1, 0.5f }), c));
+		CHECK(c.Count == 4);
+		CHECK(c.Depth == doctest::Approx(0.05f).epsilon(0.01));
+		for (int i = 0; i < c.Count; ++i) CHECK(c.Points[static_cast<size_t>(i)].y == doctest::Approx(0.975f).epsilon(0.01));
+
+		// A tower of 6 crates placed on each other stands still.
+		{
+			Scene scene;
+			Ground(scene);
+			std::vector<Entity> tower;
+			for (int i = 0; i < 6; ++i) tower.push_back(Crate(scene, "Level " + std::to_string(i), { (i % 2) * 0.08f, 0.5f + i * 1.0f, 0 }));
+			PhysicsWorld world;
+			Run(world, scene, 5.0f);
+			for (int i = 0; i < 6; ++i)
+			{
+				const glm::vec3 p = tower[static_cast<size_t>(i)].GetTransform().Position;
+				CHECK(p.y == doctest::Approx(0.5f + i * 1.0f).epsilon(0.01));
+				CHECK(std::abs(p.x - (i % 2) * 0.08f) < 0.02f);
+				CHECK(glm::length(tower[static_cast<size_t>(i)].GetTransform().Rotation) < 0.02f);
+			}
+		}
+
+		// Dropped tilted on a corner: ends up flat on a face.
+		{
+			Scene scene;
+			Ground(scene);
+			Entity crate = Crate(scene, "Tilted", { 0, 2, 0 });
+			crate.GetTransform().Rotation = { glm::radians(25.0f), glm::radians(10.0f), glm::radians(35.0f) };
+			PhysicsWorld world;
+			Run(world, scene, 5.0f);
+			const glm::mat3 r = glm::mat3_cast(crate.GetTransform().GetRotationQuat());
+			float upright = 0.0f;   // one of its axes points up
+			for (int k = 0; k < 3; ++k) upright = std::max(upright, std::abs(r[k].y));
+			CHECK(upright > 0.995f);
+			CHECK(crate.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.03));
+			CHECK(glm::length(crate.GetComponent<RigidbodyComponent>().AngularVelocity) < 0.05f);
+		}
+
+		// Mostly past a ledge: it tips over and falls; frozen, it cannot turn and stays.
+		for (bool frozen : { false, true })
+		{
+			Scene scene;
+			Ground(scene);
+			Entity ledge = scene.CreateEntity("Ledge");
+			ledge.GetTransform().Position = { -2, 1, 0 };
+			ledge.GetTransform().Scale = { 4, 2, 4 };   // top at y = 2, edge at x = 0
+			ledge.AddComponent<BoxColliderComponent>();
+			Entity crate = Crate(scene, "Crate", { 0.3f, 2.5f, 0 });   // 80% past the edge
+			crate.GetComponent<RigidbodyComponent>().FreezeRotation = frozen;
+			PhysicsWorld world;
+			float spin = 0.0f;
+			for (int i = 0; i < 180; ++i)
+			{
+				world.StepOnce(scene);
+				spin = std::max(spin, glm::length(crate.GetComponent<RigidbodyComponent>().AngularVelocity));
+			}
+			if (frozen)
+			{
+				// It cannot turn: it stays on the 20% that is still supported, upright.
+				CHECK(crate.GetTransform().Position.y == doctest::Approx(2.5f).epsilon(0.01));
+				CHECK(spin == doctest::Approx(0.0f));
+				CHECK(Near(crate.GetTransform().Rotation, { 0, 0, 0 }));
+			}
+			else
+			{
+				CHECK(crate.GetTransform().Position.y < 1.0f);   // tipped over the edge and fell
+				CHECK(spin > 1.0f);
+			}
+		}
+
+		// A ball on a slope rolls: its spin matches its speed (no sliding), around the right axis.
+		{
+			Scene scene;
+			Entity slope = scene.CreateEntity("Slope");
+			slope.GetTransform().Rotation = { 0, 0, glm::radians(-20.0f) };   // going down towards +X
+			slope.GetTransform().Scale = { 60, 1, 10 };
+			slope.AddComponent<BoxColliderComponent>();
+			Entity ball = Ball(scene, "Ball", { -10.0f, 0.0f, 0.0f }, 0.5f);
+			ball.GetTransform().Position.y = 10.0f * std::tan(glm::radians(20.0f)) + 0.5f / std::cos(glm::radians(20.0f)) + 0.53f;
+			auto& body = ball.GetComponent<RigidbodyComponent>();
+			body.Friction = 0.9f;
+			body.LinearDamping = 0.0f;
+			body.AngularDamping = 0.0f;
+			body.Restitution = 0.0f;
+			PhysicsWorld world;
+			Run(world, scene, 1.5f);
+			const float speed = glm::length(body.Velocity);
+			CHECK(speed > 2.0f);
+			CHECK(body.Velocity.x > 0.0f);
+			CHECK(glm::length(body.AngularVelocity) * 0.5f == doctest::Approx(speed).epsilon(0.1));
+			CHECK(body.AngularVelocity.z < 0.0f);   // rolling towards +X turns around -Z
+			// Rolling (5/7 g sin) is slower than sliding (g sin): a = v / t.
+			CHECK(speed / 1.5f < 9.81f * std::sin(glm::radians(20.0f)) * 0.85f);
+		}
+	}
 }

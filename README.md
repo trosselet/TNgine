@@ -302,7 +302,7 @@ TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), 
 
 | Component | What it does |
 |-----------|--------------|
-| `RigidbodyComponent` | **Dynamic**: falls, gets pushed. **Kinematic**: moved by its `Velocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness, friction, damping and a starting velocity. |
+| `RigidbodyComponent` | **Dynamic**: falls, gets pushed, tips over and spins. **Kinematic**: moved by its `Velocity` / `AngularVelocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness (0 by default, like Unity), friction, damping, **Freeze rotation** (characters stay upright) and a starting velocity and spin. |
 | `BoxColliderComponent` | An oriented box (the entity's rotation and scale apply), with size and offset. |
 | `SphereColliderComponent` | A sphere, with radius and offset. |
 
@@ -317,11 +317,11 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
 ```
 
 * **How it works:**
-  * a sweep-and-prune broad phase;
-  * exact contacts for box / box (separating axes, oriented boxes), box / sphere and sphere / sphere;
-  * sequential impulses with bounce and friction, then a position correction;
-  * stacks stand still and resting bodies do not creep.
-* **Limit (for now):** motion is linear only. Contacts push and slide bodies but never make them spin.
+  * a sweep-and-prune broad phase, then exact contacts for box / box (separating axes; up to 4 points from face clipping, so a box rests on a whole face), box / sphere and sphere / sphere;
+  * rigid body rotation: inertia from the collider, angular velocity, contact torques, so boxes tip over edges and tumble and balls roll without sliding;
+  * sequential impulses with friction and one bounce per contact, kept from step to step (warm starting), then a position correction;
+  * bodies that stay almost still for half a second rest, so their leftover speeds are dropped and stacks do not creep. A hit, a lost support or a script wakes them at once.
+  * Tests check that a 6-crate tower stands for 5 s, a crate past a ledge tips over, a tilted crate settles flat, and a ball rolling down a slope spins as fast as it moves.
 * **Scripts** get `OnCollisionEnter / Exit(Entity other)` and `OnTriggerEnter / Exit(Entity other)` after each physics step, before `OnUpdate`. Helpers: `Raycast(origin, direction, distance, hit)` (skips the entity itself), `AddForce(newtons)` and `AddImpulse(velocity change)`.
 * **Editor:**
   * Add Component offers Rigidbody, Box Collider and Sphere Collider, sized to the entity's mesh. A plane gets a solid slab under it, and a rigidbody brings a collider with it.
@@ -596,5 +596,5 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics: rotation (angular velocity, inertia), capsules and mesh colliders, joints, continuous collision for fast bodies
+* Physics: capsules and mesh colliders, joints, continuous collision for fast bodies, islands and sleeping for large scenes
 * Audio

@@ -241,7 +241,10 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["restitution"] = Num(r.Restitution);
 				j["friction"] = Num(r.Friction);
 				j["linearDamping"] = Num(r.LinearDamping);
+				j["angularDamping"] = Num(r.AngularDamping);
+				if (r.FreezeRotation) j["freezeRotation"] = true;
 				if (r.Velocity != glm::vec3(0.0f)) j["velocity"] = Vec(r.Velocity);   // a starting speed
+				if (r.AngularVelocity != glm::vec3(0.0f)) j["angularVelocity"] = Vec(r.AngularVelocity);
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -254,7 +257,10 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				r.Restitution = j.value("restitution", defaults.Restitution);
 				r.Friction = j.value("friction", defaults.Friction);
 				r.LinearDamping = j.value("linearDamping", defaults.LinearDamping);
+				r.AngularDamping = j.value("angularDamping", defaults.AngularDamping);
+				r.FreezeRotation = j.value("freezeRotation", false);
 				r.Velocity = ReadVec3(j, "velocity", glm::vec3(0.0f));
+				r.AngularVelocity = ReadVec3(j, "angularVelocity", glm::vec3(0.0f));
 			} });
 
 		add({ "BoxCollider",

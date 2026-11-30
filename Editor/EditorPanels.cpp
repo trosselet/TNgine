@@ -887,6 +887,9 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Mass", body.Mass, 0.05f, 0.01f, 10000.0f);
 			ui.DragFloat("Gravity scale", body.GravityScale, 0.02f, -10.0f, 10.0f);
 			ui.DragFloat("Damping", body.LinearDamping, 0.01f, 0.0f, 10.0f);
+			ui.DragFloat("Angular damping", body.AngularDamping, 0.01f, 0.0f, 10.0f);
+			ui.Checkbox("Freeze rotation", body.FreezeRotation);
+			ui.SetTooltip("Never turns (characters): collisions only push and slide it");
 		}
 		if (body.Type != BodyType::Static)
 		{
@@ -894,6 +897,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.SliderFloat("Friction", body.Friction, 0.0f, 2.0f);
 			float velocity[3] = { body.Velocity.x, body.Velocity.y, body.Velocity.z };
 			if (ui.DragFloat3(IsPlaying() ? "Velocity" : "Start velocity", velocity, 0.05f)) body.Velocity = { velocity[0], velocity[1], velocity[2] };
+			float spin[3] = { body.AngularVelocity.x, body.AngularVelocity.y, body.AngularVelocity.z };
+			if (ui.DragFloat3(IsPlaying() ? "Spin (rad/s)" : "Start spin (rad/s)", spin, 0.05f)) body.AngularVelocity = { spin[0], spin[1], spin[2] };
 		}
 		ui.PopID();
 	}
@@ -1335,6 +1340,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiDrag(ui, items, "Gravity scale", [](RigidbodyComponent& c) -> float& { return c.GravityScale; }, 0.02f, -10.0f, 10.0f);
 		MultiSlider(ui, items, "Bounciness", [](RigidbodyComponent& c) -> float& { return c.Restitution; }, 0.0f, 1.0f);
 		MultiSlider(ui, items, "Friction", [](RigidbodyComponent& c) -> float& { return c.Friction; }, 0.0f, 2.0f);
+		MultiCheckbox(ui, items, "Freeze rotation", [](RigidbodyComponent& c) -> bool& { return c.FreezeRotation; });
 		ui.PopID();
 	}
 	if (auto items = CommonComponents<BoxColliderComponent>(selection); !items.empty() && MultiComponentHeader<BoxColliderComponent>(ui, "Box Collider", selection))
