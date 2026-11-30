@@ -37,11 +37,12 @@
 #include <glm/glm.hpp>
 
 #include <Platform/Input/KeyCode.h>
+#include <UI/Native/UIContext.h>
 #include <Scene/Physics.h>
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 5u   // 5: sounds
+#define TNGINE_SCRIPT_API_VERSION 6u   // 6: OnGUI
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -221,6 +222,11 @@ namespace TNgine
 		virtual void OnCollisionExit(Entity /*other*/) {}
 		virtual void OnTriggerEnter(Entity /*other*/) {}
 		virtual void OnTriggerExit(Entity /*other*/) {}
+
+		// The game's interface (score, health, hints, menus), drawn over the game view each frame while
+		// playing, with the engine UI: ui.Text("Score: 3", 24.0f), ui.Button("Restart"), boxes...
+		// Scripts draw one after the other, top to bottom.
+		virtual void OnGUI(UI::Context& /*ui*/) {}
 
 		// Every field: those found in the sources, then OnFields.
 		void CollectFields(ScriptFields& fields)

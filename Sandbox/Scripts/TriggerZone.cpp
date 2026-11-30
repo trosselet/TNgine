@@ -18,6 +18,17 @@ public:
 		Log("{} entered {} ({} inside)", other.GetName(), Self().GetName(), Inside);
 	}
 
+	void OnGUI(UI::Context& ui) override
+	{
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::XY(14.0f, 8.0f);
+		panel.Radius = 8.0f;
+		panel.Background = UI::Color::Hex(0x0B0D12, 0.6f);
+		ui.BeginBox("##zone_hud", panel);
+		ui.Text(std::format("{}: {} inside", Self().GetName(), Inside), 16.0f, Inside > 0 ? UI::Color(TintColor.r, TintColor.g, TintColor.b, 1.0f) : UI::Color::Hex(0x9AA3B5));
+		ui.EndBox();
+	}
+
 	void OnTriggerExit(Entity other) override
 	{
 		--Inside;

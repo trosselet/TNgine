@@ -32,6 +32,22 @@ public:
 		}
 	}
 
+	// A small panel: speed and controls.
+	void OnGUI(UI::Context& ui) override
+	{
+		UI::BoxStyle panel;
+		panel.Dir = UI::Direction::Column;
+		panel.Pad = UI::Padding::XY(14.0f, 10.0f);
+		panel.Gap = 4.0f;
+		panel.Radius = 8.0f;
+		panel.Background = UI::Color::Hex(0x0B0D12, 0.6f);
+		ui.BeginBox("##roller_hud", panel);
+		const float speed = Has<RigidbodyComponent>() ? glm::length(Get<RigidbodyComponent>().Velocity) : 0.0f;
+		ui.Text(std::format("Speed  {:.1f} m/s", speed), 22.0f, UI::Color::Hex(0xE8ECF4));
+		ui.Text("W A S D to roll, Space to jump", 14.0f, UI::Color::Hex(0x9AA3B5));
+		ui.EndBox();
+	}
+
 	void OnCollisionEnter(Entity other) override
 	{
 		if (other.GetName() != "Ground") Log("{} bumped into {}", Self().GetName(), other.GetName());

@@ -78,6 +78,7 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnDestroy()` | entity destroyed or script removed |
 | `OnSaveState(ScriptState&)` / `OnHotReload(const ScriptState&)` | hot reload, see above |
 | `PlaySound(path, volume)` / `PlaySoundAt(path, position, volume)` / `StopSound(id)` | sounds from `Audio://`, flat or in 3D |
+| `OnGUI(UI::Context& ui)` | the game's interface (score, hints, menus) over the game view while playing, with the engine UI (`ui.Text`, `ui.Button`, boxes) |
 | `OnCollisionEnter / OnCollisionExit(Entity other)` | a contact with another collider began / ended (after the physics step) |
 | `OnTriggerEnter / OnTriggerExit(Entity other)` | an overlap with a trigger collider began / ended |
 | `OnFields(ScriptFields&)` | extra inspector variables added by hand; public members and `TNGINE_FIELD` ones are found without it |

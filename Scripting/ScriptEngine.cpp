@@ -583,6 +583,27 @@ bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
 	return true;
 }
 
+void ScriptEngine::DrawGUI(Scene& scene, UI::Context& ui)
+{
+	auto& registry = scene.GetRegistry();
+	for (auto [handle, instance] : registry.view<ScriptInstanceComponent>().each())
+	{
+		if (!instance.Instance || instance.Failed || !scene.IsActive(scene.Wrap(handle))) continue;
+		try
+		{
+			ui.PushID(static_cast<int32>(entt::to_integral(handle)));   // two copies of a script: separate widget ids
+			instance.Instance->OnGUI(ui);
+			ui.PopID();
+		}
+		catch (const std::exception& e)
+		{
+			ui.PopID();
+			ReportError(instance.ClassName, std::string("OnGUI: ") + e.what());
+			instance.Failed = true;
+		}
+	}
+}
+
 void ScriptEngine::DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events)
 {
 	auto& registry = scene.GetRegistry();

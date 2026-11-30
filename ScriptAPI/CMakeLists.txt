@@ -2,4 +2,5 @@
 tngine_add_module(ScriptAPI
     PUBLIC_DEPS
         TNgine::Scene
+        TNgine::UI
 )

@@ -71,6 +71,9 @@ namespace TNgine
 		// For frames where the simulation is stopped or paused (edit mode).
 		void UpdateModule(Scene& scene);
 
+		// Calls OnGUI on every running script (the editor's game view, a game's HUD layer).
+		void DrawGUI(Scene& scene, UI::Context& ui);
+
 		// Physics events to the scripts of both entities (OnCollisionEnter / Exit, OnTriggerEnter / Exit).
 		void DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events);
 

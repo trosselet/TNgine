@@ -194,6 +194,7 @@ namespace TNgine
 		void DrawPrefabHeader(UI::Context& ui);
 		void DrawScriptFields(UI::Context& ui, Entity entity);
 		void UpdateAudio();
+		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
 		void DrawNewScriptPopup(UI::Context& ui);
 		void OpenNewScript(const std::vector<Entity>& targets);

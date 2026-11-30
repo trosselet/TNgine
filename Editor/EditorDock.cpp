@@ -195,6 +195,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		ui.Image(m_Viewport->GetBindlessIndex(), { m_ViewportRect.W, m_ViewportRect.H });
 		ui.EndBox();
 	}
+	if (IsPlaying() && !ShowsSceneView()) DrawGameGUI(ui, m_ViewportRect);   // the scripts' interface over the game
 	DrawViewportOverlay(ui);
 	DrawHud(ui, true);
 	DrawToasts(ui);
@@ -1640,6 +1641,7 @@ void EditorLayer::DrawGameWindow(UI::Context& ui)
 	image.BorderWidth = 2.0f;
 	ui.BeginBox("##game_image", image);
 	if (m_GameTexture) ui.Image(m_GameTexture->GetBindlessIndex(), { width, height });
+	DrawGameGUI(ui, { 0.0f, 0.0f, width, height });
 	ui.EndBox();
 	ui.GetBoxRect("##game_image", m_GameRect);
 	ui.LabelDim(m_GameFocus ? "The game has the input  -  Esc gives it back to the editor" : "Click in the image to give the game the keyboard and mouse");
@@ -1744,4 +1746,25 @@ std::string EditorLayer::DragData(const std::string& path) const
 	std::string data = path;
 	for (const std::string& item : SelectedAssets()) if (item != path) data += "\n" + item;
 	return data;
+}
+
+// ------------------------------------------------------------------------------------------------
+// The game's own interface: scripts' OnGUI over the game view
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawGameGUI(UI::Context& ui, const UI::Rect& area)
+{
+	if (area.W <= 0.0f || area.H <= 0.0f) return;
+	UI::BoxStyle layer;
+	layer.Floating = true;   // over the image, not pushing anything
+	layer.Width = UI::Size::Fixed(area.W);
+	layer.Height = UI::Size::Fixed(area.H);
+	layer.Dir = UI::Direction::Column;
+	layer.Pad = UI::Padding::All(16.0f);
+	if (area.Y > 0.0f) layer.Pad.Top = 60.0f;   // in the viewport: below its Scene / Game tabs
+	layer.Gap = 6.0f;
+	layer.ClipChildren = true;
+	ui.BeginBox("##game_gui", layer);
+	m_Scripts.DrawGUI(m_Scene, ui);
+	ui.EndBox();
 }
