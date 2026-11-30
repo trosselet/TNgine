@@ -166,7 +166,14 @@ void EditorLayer::OnUpdate(Timestep dt)
 	const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
 	if (!typing && ctrl && Input::IsLetterDown('s')) SaveScene();
 	if (!typing && ctrl && Input::IsLetterDown('l') && ConfirmDiscard("load")) LoadScene();
-	if (!typing && ctrl && Input::IsLetterDown('p')) IsPlaying() ? Stop() : Play();
+	if (!typing && ctrl && Input::IsLetterDown('p'))
+	{
+		// Unity's shortcuts: Ctrl+P play / stop, Ctrl+Shift+P pause, Ctrl+Alt+P one frame.
+		const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);
+		if (alt && IsPlaying()) { m_Paused = true; m_StepFrame = true; }
+		else if (shift && IsPlaying()) m_Paused = !m_Paused;
+		else if (!alt && !shift) IsPlaying() ? Stop() : Play();
+	}
 	if (!typing && ctrl && Input::IsLetterDown('z')) shift ? Redo() : Undo();
 	if (!typing && ctrl && Input::IsLetterDown('y')) Redo();
 	if (!typing && ctrl && Input::IsLetterDown('d')) DuplicateSelected();
@@ -197,8 +204,12 @@ void EditorLayer::OnUpdate(Timestep dt)
 		if (Input::IsKeyDown(Key::KP5)) m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
 	}
 
-	if (IsPlaying() && !m_Paused)
+	const bool step = IsPlaying() && m_Paused && m_StepFrame;
+	m_StepFrame = false;
+	if (IsPlaying() && (!m_Paused || step))
 	{
+		// One frame at 60 Hz when stepping, whatever the real frame time.
+		if (step) dt = Timestep(1.0f / 60.0f);
 		// Physics first (fixed steps), its contact events to the scripts, then their OnUpdate.
 		m_Physics.Step(m_Scene, dt);
 		m_Scripts.DispatchCollisions(m_Scene, m_Physics.GetEvents());

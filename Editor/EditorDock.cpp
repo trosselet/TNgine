@@ -307,6 +307,16 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	{
 		m_Paused = !m_Paused;
 	}
+	if (IsPlaying())
+	{
+		ui.SetTooltip("Pause / resume the game (Ctrl+Shift+P)");
+		if (ui.Button("Step###step", { .Height = h }))
+		{
+			m_Paused = true;
+			m_StepFrame = true;
+		}
+		ui.SetTooltip("Pause and advance the game by one frame: physics, scripts, sound (Ctrl+Alt+P)");
+	}
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 
 	if (ui.Button("Save", { .Height = h }) ) SaveScene();

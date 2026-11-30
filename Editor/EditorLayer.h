@@ -282,6 +282,7 @@ namespace TNgine
 
 		bool m_Playing = false;
 		bool m_Paused = false;
+		bool m_StepFrame = false;                 // paused: run exactly one frame (Step button)
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)
