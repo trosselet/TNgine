@@ -1,4 +1,5 @@
 #include "SceneRenderer.h"
+#include "Particles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,6 +104,19 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	lines.DepthFormat = kDepthFormat;
 	lines.PushConstantSize = sizeof(PushConstants);
 	m_LinePipeline = shaders.CreatePipeline(lines, "Shaders://Engine/lines.vert", "Shaders://Engine/lines.frag");
+
+	// Particles: camera-facing quads from a bindless buffer, in the HDR pass, depth tested without
+	// writing, premultiplied blending (alpha-blended and additive particles in one sorted draw).
+	GraphicsPipelineDesc particles;
+	particles.DebugName = "Scene Particles";
+	particles.Topology = PrimitiveTopology::TriangleList;
+	particles.Rasterizer.Cull = CullMode::None;
+	particles.Depth = { true, false, CompareOp::LessEqual };
+	particles.Blend = BlendMode::Premultiplied;
+	particles.ColorFormats = { kHdrFormat };
+	particles.DepthFormat = kDepthFormat;
+	particles.PushConstantSize = sizeof(PushConstants);
+	m_ParticlePipeline = shaders.CreatePipeline(particles, "Shaders://Engine/particles.vert", "Shaders://Engine/particles.frag");
 
 	// Same lines, always on top (gizmos, handles).
 	lines.DebugName = "Scene Overlay Lines";
@@ -456,6 +470,45 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 	m_Lines.clear();
 
+	// ---- Particles: gathered from every emitter, sorted back to front ----
+	m_Particles.clear();
+	for (auto [handle, emitter, state] : scene.View<ParticleEmitterComponent, ParticleStateComponent>().each())
+	{
+		if (state.Particles.empty()) continue;
+		const glm::mat4 world = emitter.WorldSpace ? glm::mat4(1.0f) : scene.GetWorldMatrix(scene.Wrap(handle));
+		for (const Particle& particle : state.Particles)
+		{
+			ParticleData data;
+			const glm::vec3 position = emitter.WorldSpace ? particle.Position : glm::vec3(world * glm::vec4(particle.Position, 1.0f));
+			data.PositionSize = glm::vec4(position, Particles::SizeAt(emitter, particle));
+			data.Color = Particles::ColorAt(emitter, particle);
+			data.Params = glm::vec4(particle.Rotation, std::max(emitter.Intensity, 0.0f), emitter.Additive ? 1.0f : 0.0f, 0.0f);
+			if (data.Color.a > 0.001f && data.PositionSize.w > 0.0f) m_Particles.push_back(data);
+		}
+	}
+	std::sort(m_Particles.begin(), m_Particles.end(), [&](const ParticleData& a, const ParticleData& b)
+	{
+		const glm::vec3 da = glm::vec3(a.PositionSize) - cameraPosition, db = glm::vec3(b.PositionSize) - cameraPosition;
+		return glm::dot(da, da) > glm::dot(db, db);
+	});
+	const uint32 particleCount = static_cast<uint32>(m_Particles.size());
+	if (particleCount > 0)
+	{
+		if (!frame.Particles || frame.ParticleCapacity < particleCount)
+		{
+			const uint32 capacity = std::max(1024u, particleCount + particleCount / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(ParticleData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Particles";
+			frame.Particles = m_Device.CreateBuffer(desc);
+			frame.ParticleCapacity = frame.Particles ? capacity : 0;
+		}
+		if (frame.Particles) frame.Particles->Upload(m_Particles.data(), m_Particles.size() * sizeof(ParticleData));
+	}
+	m_Stats.Particles = particleCount;
+
 	// ---- Shadow pass: every caster into each cascade's quarter of the atlas ----
 	if (drawShadows && frame.Frame && frame.Objects && !draws.empty())
 	{
@@ -539,6 +592,16 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
 			++m_Stats.DrawCalls;
 		}
+	}
+	if (particleCount > 0 && frame.Particles && frame.Frame && m_ParticlePipeline && m_ParticlePipeline->IsValid())
+	{
+		cmd.BindPipeline(m_ParticlePipeline->Get());
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Particles->GetBindlessIndex();   // particles.vert reads them here
+		cmd.PushConstants(constants);
+		cmd.Draw(particleCount * 6);
+		++m_Stats.DrawCalls;
 	}
 	cmd.EndRendering();
 

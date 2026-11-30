@@ -258,6 +258,63 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.MaxDistance = j.value("maxDistance", defaults.MaxDistance);
 			} });
 
+		add({ "ParticleEmitter",
+			[](Entity e) { return e.HasComponent<ParticleEmitterComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& p = e.GetComponent<ParticleEmitterComponent>();
+				j["playing"] = p.Playing;
+				j["loop"] = p.Loop;
+				j["duration"] = Num(p.Duration);
+				j["rate"] = Num(p.Rate);
+				j["burst"] = p.Burst;
+				j["maxParticles"] = p.MaxParticles;
+				j["lifetime"] = Json::array({ Num(p.LifetimeMin), Num(p.LifetimeMax) });
+				j["speed"] = Json::array({ Num(p.SpeedMin), Num(p.SpeedMax) });
+				j["coneAngle"] = Num(p.ConeAngle);
+				j["spawnRadius"] = Num(p.SpawnRadius);
+				j["size"] = Json::array({ Num(p.SizeStart), Num(p.SizeEnd) });
+				j["sizeRandom"] = Num(p.SizeRandom);
+				j["spin"] = Num(p.Spin);
+				j["colorStart"] = Vec(p.ColorStart);
+				j["colorEnd"] = Vec(p.ColorEnd);
+				j["intensity"] = Num(p.Intensity);
+				j["gravity"] = Num(p.Gravity);
+				j["drag"] = Num(p.Drag);
+				j["additive"] = p.Additive;
+				j["worldSpace"] = p.WorldSpace;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const ParticleEmitterComponent d;
+				auto& p = e.SetComponent<ParticleEmitterComponent>();
+				auto pair = [&](const char* key, float& a, float& b, float da, float db)
+				{
+					a = da; b = db;
+					if (j.contains(key) && j[key].is_array() && j[key].size() >= 2) { a = j[key][0].get<float>(); b = j[key][1].get<float>(); }
+				};
+				p.Playing = j.value("playing", d.Playing);
+				p.Loop = j.value("loop", d.Loop);
+				p.Duration = j.value("duration", d.Duration);
+				p.Rate = j.value("rate", d.Rate);
+				p.Burst = j.value("burst", d.Burst);
+				p.MaxParticles = j.value("maxParticles", d.MaxParticles);
+				pair("lifetime", p.LifetimeMin, p.LifetimeMax, d.LifetimeMin, d.LifetimeMax);
+				pair("speed", p.SpeedMin, p.SpeedMax, d.SpeedMin, d.SpeedMax);
+				p.ConeAngle = j.value("coneAngle", d.ConeAngle);
+				p.SpawnRadius = j.value("spawnRadius", d.SpawnRadius);
+				pair("size", p.SizeStart, p.SizeEnd, d.SizeStart, d.SizeEnd);
+				p.SizeRandom = j.value("sizeRandom", d.SizeRandom);
+				p.Spin = j.value("spin", d.Spin);
+				p.ColorStart = ReadVec4(j, "colorStart", d.ColorStart);
+				p.ColorEnd = ReadVec4(j, "colorEnd", d.ColorEnd);
+				p.Intensity = j.value("intensity", d.Intensity);
+				p.Gravity = j.value("gravity", d.Gravity);
+				p.Drag = j.value("drag", d.Drag);
+				p.Additive = j.value("additive", d.Additive);
+				p.WorldSpace = j.value("worldSpace", d.WorldSpace);
+			} });
+
 		add({ "Rigidbody",
 			[](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e, Json& j)

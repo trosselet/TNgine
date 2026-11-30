@@ -1486,6 +1486,317 @@
     },
     {
       "id": "5745389827465930063",
+      "name": "Campfire",
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            0.05,
+            8.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            0.1,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.25,
+            0.18,
+            0.12,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.9,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "ParticleEmitter": {
+          "playing": true,
+          "loop": true,
+          "duration": 5.0,
+          "rate": 60,
+          "burst": 0,
+          "maxParticles": 500,
+          "lifetime": [
+            0.5,
+            1.0
+          ],
+          "speed": [
+            0.6,
+            1.4
+          ],
+          "coneAngle": 15,
+          "spawnRadius": 0.25,
+          "size": [
+            0.45,
+            0.1
+          ],
+          "sizeRandom": 0.3,
+          "spin": 1.0,
+          "colorStart": [
+            1.0,
+            0.75,
+            0.3,
+            1.0
+          ],
+          "colorEnd": [
+            0.9,
+            0.15,
+            0.02,
+            0.0
+          ],
+          "intensity": 4.0,
+          "gravity": -0.3,
+          "drag": 0.0,
+          "additive": true,
+          "worldSpace": true
+        }
+      }
+    },
+    {
+      "id": "235889903066204419",
+      "name": "Smoke",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            8.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.25,
+            10.0,
+            1.25
+          ]
+        },
+        "ParticleEmitter": {
+          "playing": true,
+          "loop": true,
+          "duration": 5.0,
+          "rate": 12,
+          "burst": 0,
+          "maxParticles": 500,
+          "lifetime": [
+            3.0,
+            4.5
+          ],
+          "speed": [
+            0.4,
+            0.8
+          ],
+          "coneAngle": 12,
+          "spawnRadius": 0.2,
+          "size": [
+            0.4,
+            1.8
+          ],
+          "sizeRandom": 0.3,
+          "spin": 0.5,
+          "colorStart": [
+            0.35,
+            0.35,
+            0.36,
+            0.55
+          ],
+          "colorEnd": [
+            0.6,
+            0.6,
+            0.62,
+            0.0
+          ],
+          "intensity": 1.0,
+          "gravity": -0.05,
+          "drag": 0.3,
+          "additive": false,
+          "worldSpace": true
+        }
+      },
+      "parent": "5745389827465930063"
+    },
+    {
+      "id": "1854563953850478029",
+      "name": "Sparks",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.25,
+            10.0,
+            1.25
+          ]
+        },
+        "ParticleEmitter": {
+          "playing": true,
+          "loop": true,
+          "duration": 5.0,
+          "rate": 8,
+          "burst": 0,
+          "maxParticles": 500,
+          "lifetime": [
+            0.6,
+            1.4
+          ],
+          "speed": [
+            2.0,
+            4.0
+          ],
+          "coneAngle": 25,
+          "spawnRadius": 0.2,
+          "size": [
+            0.06,
+            0.02
+          ],
+          "sizeRandom": 0.4,
+          "spin": 0.0,
+          "colorStart": [
+            1.0,
+            0.85,
+            0.45,
+            1.0
+          ],
+          "colorEnd": [
+            1.0,
+            0.35,
+            0.05,
+            0.0
+          ],
+          "intensity": 8.0,
+          "gravity": 0.6,
+          "drag": 0.0,
+          "additive": true,
+          "worldSpace": true
+        }
+      },
+      "parent": "5745389827465930063"
+    },
+    {
+      "id": "7218543972648936639",
+      "name": "Fire light",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            8.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.25,
+            10.0,
+            1.25
+          ]
+        },
+        "PointLight": {
+          "color": [
+            1.0,
+            0.55,
+            0.2
+          ],
+          "intensity": 3.0,
+          "range": 7.0
+        }
+      },
+      "parent": "5745389827465930063"
+    },
+    {
+      "id": "1863663865364482678",
+      "name": "Trail",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "ParticleEmitter": {
+          "playing": true,
+          "loop": true,
+          "duration": 5.0,
+          "rate": 45,
+          "burst": 0,
+          "maxParticles": 500,
+          "lifetime": [
+            0.6,
+            0.9
+          ],
+          "speed": [
+            0.0,
+            0.15
+          ],
+          "coneAngle": 180,
+          "spawnRadius": 0.15,
+          "size": [
+            0.18,
+            0.0
+          ],
+          "sizeRandom": 0.3,
+          "spin": 0.0,
+          "colorStart": [
+            0.4,
+            0.7,
+            1.0,
+            0.9
+          ],
+          "colorEnd": [
+            0.6,
+            0.4,
+            1.0,
+            0.0
+          ],
+          "intensity": 3.0,
+          "gravity": 0.0,
+          "drag": 0.0,
+          "additive": true,
+          "worldSpace": true
+        }
+      },
+      "parent": "3221047500916291397"
+    },
+    {
+      "id": "605241711206538925",
       "name": "Ambience",
       "components": {
         "Transform": {

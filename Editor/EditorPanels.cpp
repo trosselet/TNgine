@@ -591,6 +591,7 @@ namespace
 		else if constexpr (std::is_same_v<T, ScriptComponent>) return "Script";
 		else if constexpr (std::is_same_v<T, RigidbodyComponent>) return "Rigidbody";
 		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
+		else if constexpr (std::is_same_v<T, ParticleEmitterComponent>) return "ParticleEmitter";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
@@ -892,6 +893,67 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		float outer = glm::degrees(light.OuterAngle);
 		if (ui.SliderFloat("Inner angle", inner, 0.0f, 89.0f, "%.0f")) light.InnerAngle = glm::radians(std::min(inner, outer));
 		if (ui.SliderFloat("Outer angle", outer, 1.0f, 89.0f, "%.0f")) light.OuterAngle = glm::radians(std::max(outer, inner));
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<ParticleEmitterComponent>() && ComponentHeader<ParticleEmitterComponent>(ui, "Particle System"))
+	{
+		ui.PushID("particles");
+		auto& e = m_Selected.GetComponent<ParticleEmitterComponent>();
+		const auto* state = m_Selected.TryGetComponent<ParticleStateComponent>();
+		ui.BeginRow();
+		if (ui.Button("Preset  v###particle_preset", { .Width = UI::Size::Grow(), .Height = 24.0f })) ui.OpenPopup("##particle_presets");
+		ui.SetTooltip("Start from ready-made settings");
+		if (ui.Button("Restart###particle_restart", { .Width = UI::Size::Grow(), .Height = 24.0f })) Particles::Restart(m_Selected);
+		if (ui.Button("Burst###particle_burst", { .Width = UI::Size::Grow(), .Height = 24.0f })) e.Emit(std::max(e.Burst, 20));
+		ui.SetTooltip("Emit a burst now (scripts: Emit(count))");
+		ui.EndRow();
+		if (ui.BeginPopup("##particle_presets"))
+		{
+			for (const char* name : Particles::PresetNames())
+			{
+				if (ui.MenuItem(name))
+				{
+					Particles::ApplyPreset(e, name);
+					Particles::Restart(m_Selected);
+					ui.CloseCurrentPopup();
+				}
+			}
+			ui.EndPopup();
+		}
+		ui.LabelDim(std::to_string(state ? state->Particles.size() : 0) + " particles");
+
+		ui.Checkbox("Playing", e.Playing);
+		ui.Checkbox("Loop", e.Loop);
+		ui.DragFloat("Duration", e.Duration, 0.05f, 0.0f, 600.0f);
+		ui.DragFloat("Rate (/s)", e.Rate, 0.5f, 0.0f, 10000.0f);
+		float burst = static_cast<float>(e.Burst);
+		if (ui.DragFloat("Burst", burst, 0.5f, 0.0f, 10000.0f, "%.0f")) e.Burst = static_cast<int>(burst);
+		float maximum = static_cast<float>(e.MaxParticles);
+		if (ui.DragFloat("Max particles", maximum, 5.0f, 1.0f, 100000.0f, "%.0f")) e.MaxParticles = static_cast<int>(maximum);
+		ui.DragFloat("Lifetime min", e.LifetimeMin, 0.02f, 0.01f, 120.0f);
+		ui.DragFloat("Lifetime max", e.LifetimeMax, 0.02f, 0.01f, 120.0f);
+		ui.DragFloat("Speed min", e.SpeedMin, 0.05f, 0.0f, 500.0f);
+		ui.DragFloat("Speed max", e.SpeedMax, 0.05f, 0.0f, 500.0f);
+		ui.SliderFloat("Cone angle", e.ConeAngle, 0.0f, 180.0f, "%.0f");
+		ui.DragFloat("Spawn radius", e.SpawnRadius, 0.01f, 0.0f, 500.0f);
+		ui.DragFloat("Size start", e.SizeStart, 0.005f, 0.0f, 100.0f, "%.3f");
+		ui.DragFloat("Size end", e.SizeEnd, 0.005f, 0.0f, 100.0f, "%.3f");
+		ui.SliderFloat("Size random", e.SizeRandom, 0.0f, 1.0f);
+		ui.DragFloat("Spin", e.Spin, 0.05f, 0.0f, 50.0f);
+		ColorEdit(ui, "Colour start", &e.ColorStart.r);
+		ui.SliderFloat("Alpha start", e.ColorStart.a, 0.0f, 1.0f);
+		ColorEdit(ui, "Colour end", &e.ColorEnd.r);
+		ui.SliderFloat("Alpha end", e.ColorEnd.a, 0.0f, 1.0f);
+		ui.DragFloat("Intensity", e.Intensity, 0.05f, 0.0f, 100.0f);
+		ui.SetTooltip("Above 1 the particles glow through the bloom (fire, sparks)");
+		ui.DragFloat("Gravity", e.Gravity, 0.01f, -10.0f, 10.0f);
+		ui.SetTooltip("Share of the world's gravity; negative: they rise");
+		ui.DragFloat("Drag", e.Drag, 0.01f, 0.0f, 50.0f);
+		ui.Checkbox("Additive (light)", e.Additive);
+		ui.SetTooltip("On: they add light (fire, sparks, magic). Off: they cover what is behind (smoke, water, snow)");
+		ui.Checkbox("World space", e.WorldSpace);
+		ui.SetTooltip("On: particles stay where they were emitted when the entity moves (trails). Off: they move with it");
 		ui.PopID();
 	}
 
@@ -1548,6 +1610,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
 		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
 		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
+		{ "Particle System", "particles effect fx fire smoke sparks emitter", [](Entity e) { return e.HasComponent<ParticleEmitterComponent>(); },
+			[](Entity e) { Particles::ApplyPreset(e.AddComponent<ParticleEmitterComponent>(), "Sparks"); } },
 		{ "Audio Source", "sound audio music wav speaker", [](Entity e) { return e.HasComponent<AudioSourceComponent>(); }, [](Entity e) { e.AddComponent<AudioSourceComponent>(); } },
 		{ "Rigidbody", "physics body gravity mass dynamic kinematic", [](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e)

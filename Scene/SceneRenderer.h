@@ -39,6 +39,7 @@ namespace TNgine
 		uint32 ShadowDrawCalls = 0;
 		uint32 Lights = 0;              // point + spot lights shaded this frame
 		uint32 PostPasses = 0;          // bloom + tone mapping
+		uint32 Particles = 0;           // drawn this frame
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
@@ -153,6 +154,16 @@ namespace TNgine
 			uint32 LightCapacity = 0;
 			Ref<RHIBuffer> Lines;
 			uint32 LineCapacity = 0;   // in vertices
+			Ref<RHIBuffer> Particles;
+			uint32 ParticleCapacity = 0;
+		};
+
+		// Mirror of particles.vert.
+		struct alignas(16) ParticleData
+		{
+			glm::vec4 PositionSize;
+			glm::vec4 Color;
+			glm::vec4 Params;   // rotation, intensity, additive
 		};
 
 		void EnsureDepth(Extent2D size);
@@ -177,6 +188,8 @@ namespace TNgine
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
 		Ref<ReloadablePipeline> m_LinePipeline;
+		Ref<ReloadablePipeline> m_ParticlePipeline;
+		std::vector<ParticleData> m_Particles;
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;
 		std::vector<LineVertex> m_OverlayLines;

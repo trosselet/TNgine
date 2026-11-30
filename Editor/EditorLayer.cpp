@@ -226,6 +226,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 		}
 	}
 	UpdateAudio();
+	// Particles move in edit mode too (a live preview, like Unity's), not while the game is paused.
+	if (!(IsPlaying() && m_Paused) || step) Particles::Update(m_Scene, dt);
 
 	// The editor camera moves whenever the viewport shows the scene view (also while playing).
 	if (ShowsSceneView() && !gameKeys)
@@ -534,6 +536,7 @@ void EditorLayer::Play()
 	CaptureNamed();   // pending edits become an undo step
 	m_EditSnapshot = m_History.GetCurrent();
 	m_Physics.Reset();
+	Particles::RestartAll(m_Scene);   // the game starts its effects from the beginning
 	PreviewSound({});
 	Application::Get().GetAudio().GetMixer().StopAll();
 	m_SourceVoices.clear();
@@ -880,6 +883,36 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	{
 		for (const Entity& entity : GetSelection()) drawColliders(entity);
 	}
+	// A selected particle emitter: its cone (where particles leave).
+	for (const Entity& entity : GetSelection())
+	{
+		const auto* emitter = entity.TryGetComponent<ParticleEmitterComponent>();
+		if (!emitter) continue;
+		const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+		const glm::vec3 origin(world[3]);
+		glm::vec3 axes[3];
+		for (int i = 0; i < 3; ++i) axes[i] = glm::length(glm::vec3(world[i])) > 1e-6f ? glm::normalize(glm::vec3(world[i])) : glm::vec3(i == 0, i == 1, i == 2);
+		const glm::vec4 color(0.6f, 0.85f, 1.0f, 0.8f);
+		const float angle = glm::radians(std::clamp(emitter->ConeAngle, 0.0f, 180.0f));
+		if (angle > glm::radians(89.0f))
+		{
+			m_Renderer->DrawCircle(origin, axes[0], axes[2], std::max(emitter->SpawnRadius, 0.5f), color);
+			m_Renderer->DrawCircle(origin, axes[0], axes[1], std::max(emitter->SpawnRadius, 0.5f), color);
+		}
+		else
+		{
+			const float length = 1.0f;
+			const glm::vec3 top = origin + axes[1] * length;
+			const float radius = std::tan(angle) * length + emitter->SpawnRadius;
+			m_Renderer->DrawCircle(top, axes[0], axes[2], radius, color);
+			if (emitter->SpawnRadius > 0.0f) m_Renderer->DrawCircle(origin, axes[0], axes[2], emitter->SpawnRadius, color);
+			for (const glm::vec3& side : { axes[0], -axes[0], axes[2], -axes[2] })
+			{
+				m_Renderer->DrawLine(origin + side * emitter->SpawnRadius, top + side * radius, color);
+			}
+		}
+	}
+
 	// A selected 3D sound: its full-volume and silent distances (yellow rings).
 	for (const Entity& entity : GetSelection())
 	{

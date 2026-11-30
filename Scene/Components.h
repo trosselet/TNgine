@@ -121,6 +121,35 @@ namespace TNgine
 		float MaxDistance = 30.0f;       // silent beyond this
 	};
 
+	// A particle system (Scene/Particles.h): particles leave the entity along its up axis (Y) in a
+	// cone, live a while, change size and colour, fall or rise, and fade out.
+	struct ParticleEmitterComponent
+	{
+		bool Playing = true;             // emitting (from the start)
+		bool Loop = true;
+		float Duration = 5.0f;           // one cycle: emission stops after it unless looping (bursts repeat)
+		float Rate = 20.0f;              // particles per second
+		int Burst = 0;                   // particles at the start of each cycle
+		int MaxParticles = 500;
+		float LifetimeMin = 1.0f, LifetimeMax = 2.0f;
+		float SpeedMin = 1.0f, SpeedMax = 2.0f;
+		float ConeAngle = 25.0f;         // degrees around +Y; 180: every direction
+		float SpawnRadius = 0.0f;        // start anywhere in this sphere
+		float SizeStart = 0.2f, SizeEnd = 0.05f;
+		float SizeRandom = 0.2f;         // +- share of the size per particle
+		float Spin = 0.0f;               // rad/s, random either way
+		glm::vec4 ColorStart = { 1.0f, 0.8f, 0.35f, 1.0f };   // sRGB + alpha
+		glm::vec4 ColorEnd = { 1.0f, 0.25f, 0.05f, 0.0f };
+		float Intensity = 2.0f;          // brightness (> 1 glows through the bloom)
+		float Gravity = 0.0f;            // share of the world's gravity (negative: rises)
+		float Drag = 0.0f;
+		bool Additive = true;            // light (fire, sparks) or alpha blended (smoke)
+		bool WorldSpace = true;          // off: particles move with the entity
+
+		int EmitRequest = 0;             // particles to emit at the next update (not saved)
+		void Emit(int count) { EmitRequest += count; }
+	};
+
 	// ---- Physics (Scene/Physics.h) ----
 
 	enum class BodyType : uint8

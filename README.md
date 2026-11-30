@@ -337,6 +337,22 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * Knock the crate stacks over, and watch the bouncy balls, the logs (capsules) rolling down the ramp and the kinematic `Pusher` (`Mover` script).
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
+## Particles
+
+`ParticleEmitterComponent` makes fire, smoke, sparks, fountains, snow or magic (`Scene/Particles.h`).
+
+* **Emission:** particles leave the entity along its up axis, in a cone, from a spawn sphere, at a rate per second, with bursts at each cycle, looping or once, up to a maximum count.
+* **Each particle:** a lifetime, a speed, and a size that changes from start to end with random variation. Its colour and alpha change from start to end, with a short fade-in. It can spin, and gravity (negative: it rises) and drag apply.
+* **World space or local:** in world space, particles stay where they were emitted when the entity moves (trails); in local space they move with it.
+* **Look:**
+  * camera-facing soft discs, drawn in the HDR pass after the opaque objects in one sorted draw, with premultiplied blending;
+  * **Additive** particles add light (above intensity 1 they glow through the bloom), and the others cover what is behind them (smoke).
+* **Scripts:** `Get<ParticleEmitterComponent>().Emit(30)` makes a burst now. `Particles::Restart(entity)` starts over.
+* **Editor:**
+  * Add Component → Particle System, and **Preset** for Fire, Smoke, Sparks, Fountain, Snow or Magic. Restart and Burst buttons, and a live count.
+  * A selected emitter shows its cone. Particles move in edit mode too (a live preview), restart on Play and stop while the game is paused.
+* **Demo** (`Scenes://Physics.tscene`): a campfire (flames, smoke, sparks, a flickering light colour) and a glowing trail behind the ball.
+
 ## Audio
 
 TNgine plays sound with its own mixer (`Audio/`, no external library). Output goes through WASAPI on Windows; on other platforms it is silent for now.

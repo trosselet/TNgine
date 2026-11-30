@@ -16,6 +16,7 @@
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/Particles.h>
 #include <Scene/Physics.h>
 #include <Scene/Prefab.h>
 #include <Scene/Scene.h>
