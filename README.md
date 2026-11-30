@@ -305,6 +305,7 @@ TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), 
 | `RigidbodyComponent` | **Dynamic**: falls, gets pushed, tips over and spins. **Kinematic**: moved by its `Velocity` / `AngularVelocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness (0 by default, like Unity), friction, damping, **Freeze rotation** (characters stay upright) and a starting velocity and spin. |
 | `BoxColliderComponent` | An oriented box (the entity's rotation and scale apply), with size and offset. |
 | `SphereColliderComponent` | A sphere, with radius and offset. |
+| `CapsuleColliderComponent` | A capsule along the entity's Y axis, with radius, end-to-end height and offset: characters (with Freeze rotation) and rolling logs. |
 
 A collider without a rigidbody is a static obstacle (ground, walls, ramps). **Is trigger** makes a collider report overlaps without blocking anything.
 
@@ -317,7 +318,10 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
 ```
 
 * **How it works:**
-  * a sweep-and-prune broad phase, then exact contacts for box / box (separating axes; up to 4 points from face clipping, so a box rests on a whole face), box / sphere and sphere / sphere;
+  * a sweep-and-prune broad phase, then exact contacts:
+    * box / box: separating axes, up to 4 points from face clipping, so a box rests on a whole face;
+    * box / sphere and sphere / sphere;
+    * capsules against everything: closest points between segments, and both round ends against boxes, so a lying capsule rests on its length.
   * rigid body rotation: inertia from the collider, angular velocity, contact torques, so boxes tip over edges and tumble and balls roll without sliding;
   * sequential impulses with friction and one bounce per contact, kept from step to step (warm starting), then a position correction;
   * bodies that stay almost still for half a second rest, so their leftover speeds are dropped and stacks do not creep. A hit, a lost support or a script wakes them at once.
@@ -330,7 +334,7 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * The physics runs while playing, and Stop puts everything back.
 * **Demo:** open `Scenes://Physics.tscene` (content browser, Scenes) and press Play.
   * Roll the blue ball with W A S D and jump with Space (the `Roller` script, with a ground check by ray cast). The camera follows it through its `Follow` field.
-  * Knock the crate stacks over, watch the bouncy balls and the kinematic `Pusher` (`Mover` script).
+  * Knock the crate stacks over, and watch the bouncy balls, the logs (capsules) rolling down the ramp and the kinematic `Pusher` (`Mover` script).
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
 ## Audio
@@ -629,5 +633,5 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics: capsules and mesh colliders, joints, continuous collision for fast bodies, islands and sleeping for large scenes
+* Physics: mesh colliders, joints, continuous collision for fast bodies, islands and sleeping for large scenes
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, effects (reverb, low-pass)

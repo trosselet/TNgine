@@ -155,6 +155,15 @@ namespace TNgine
 		bool IsTrigger = false;             // reports overlaps, does not collide
 	};
 
+	// A capsule standing along the entity's Y axis (characters): a cylinder with round ends.
+	struct CapsuleColliderComponent
+	{
+		float Radius = 0.5f;                // before the entity's scale (largest of X and Z)
+		float Height = 2.0f;                // end to end, round ends included (scaled by Y)
+		glm::vec3 Offset = glm::vec3(0.0f);
+		bool IsTrigger = false;
+	};
+
 	struct SphereColliderComponent
 	{
 		float Radius = 0.5f;                // before the entity's scale (largest axis)

@@ -842,6 +842,20 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), shape.Center) * glm::mat4(shape.Axes);
 				m_Renderer->DrawBox(transform, -shape.HalfExtents, shape.HalfExtents, color);
 			}
+			else if (shape.Type == Physics::Shape::Kind::Capsule)
+			{
+				// Two rings at the ends of the body, four lines, and the round ends.
+				const glm::vec3 a = shape.SegmentA(), b = shape.SegmentB();
+				const glm::vec3 x = shape.Axes[0], y = shape.Axes[1], z = shape.Axes[2];
+				m_Renderer->DrawCircle(a, x, z, shape.Radius, color);
+				m_Renderer->DrawCircle(b, x, z, shape.Radius, color);
+				for (const glm::vec3& side : { x, -x, z, -z }) m_Renderer->DrawLine(a + side * shape.Radius, b + side * shape.Radius, color);
+				for (const glm::vec3& end : { a, b })
+				{
+					m_Renderer->DrawCircle(end, x, y, shape.Radius, color);
+					m_Renderer->DrawCircle(end, z, y, shape.Radius, color);
+				}
+			}
 			else
 			{
 				m_Renderer->DrawCircle(shape.Center, shape.Axes[0], shape.Axes[1], shape.Radius, color);
@@ -856,6 +870,10 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		for (auto handle : m_Scene.View<SphereColliderComponent>())
 		{
 			if (!m_Scene.GetRegistry().all_of<BoxColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
+		}
+		for (auto handle : m_Scene.View<CapsuleColliderComponent>())
+		{
+			if (!m_Scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
 		}
 	}
 	else

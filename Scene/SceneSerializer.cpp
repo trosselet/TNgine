@@ -308,6 +308,26 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "CapsuleCollider",
+			[](Entity e) { return e.HasComponent<CapsuleColliderComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<CapsuleColliderComponent>();
+				j["radius"] = Num(c.Radius);
+				j["height"] = Num(c.Height);
+				j["offset"] = Vec(c.Offset);
+				if (c.IsTrigger) j["trigger"] = true;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const CapsuleColliderComponent defaults;
+				auto& c = e.SetComponent<CapsuleColliderComponent>();
+				c.Radius = j.value("radius", defaults.Radius);
+				c.Height = j.value("height", defaults.Height);
+				c.Offset = ReadVec3(j, "offset", glm::vec3(0.0f));
+				c.IsTrigger = j.value("trigger", false);
+			} });
+
 		add({ "SphereCollider",
 			[](Entity e) { return e.HasComponent<SphereColliderComponent>(); },
 			[](Entity e, Json& j)

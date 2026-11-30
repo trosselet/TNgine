@@ -424,4 +424,74 @@ TEST_SUITE("Physics")
 			CHECK(speed / 1.5f < 9.81f * std::sin(glm::radians(20.0f)) * 0.85f);
 		}
 	}
+
+	TEST_CASE("Capsules: contacts with every shape, ray casts, a standing character, a lying capsule")
+	{
+		Shape capsule;
+		capsule.Type = Shape::Kind::Capsule;
+		capsule.Center = { 0, 1, 0 };
+		capsule.Radius = 0.5f;
+		capsule.HalfSegment = 0.5f;   // 2 m end to end
+
+		Contact c;
+		CHECK(Collide(capsule, Sphere({ 0.9f, 1.4f, 0 }, 0.5f), c));   // beside the body
+		CHECK(Near(c.Normal, { 1, 0, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.1f).epsilon(0.01));
+		CHECK(Collide(Sphere({ 0, 2.4f, 0 }, 0.5f), capsule, c));      // on its top end
+		CHECK(Near(c.Normal, { 0, -1, 0 }));
+		CHECK_FALSE(Collide(capsule, Sphere({ 0, 2.6f, 0 }, 0.5f), c));
+		CHECK(Collide(Box({ 0, -0.45f, 0 }, { 5, 0.5f, 5 }), capsule, c));   // standing on a floor
+		CHECK(Near(c.Normal, { 0, 1, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.05f).epsilon(0.01));
+		CHECK(Collide(capsule, Box({ 0, -0.45f, 0 }, { 5, 0.5f, 5 }), c));
+		CHECK(Near(c.Normal, { 0, -1, 0 }));
+		Shape other = capsule;
+		other.Center = { 0.9f, 1.0f, 0 };
+		CHECK(Collide(capsule, other, c));                               // side by side: a line of contact
+		CHECK(Near(c.Normal, { 1, 0, 0 }));
+		CHECK(c.Count >= 2);
+
+		// Lying down on a floor: both round ends touch.
+		Shape lying = capsule;
+		lying.Center = { 0, 0.45f, 0 };
+		lying.Axes = glm::mat3(glm::vec3(0, -1, 0), glm::vec3(1, 0, 0), glm::vec3(0, 0, 1));
+		CHECK(Collide(Box({ 0, -0.5f, 0 }, { 5, 0.5f, 5 }), lying, c));
+		CHECK(c.Count == 2);
+
+		// Rays: the body, a round end, a miss.
+		float t = 0.0f;
+		glm::vec3 n;
+		REQUIRE(RaycastShape(capsule, { 5, 1, 0 }, { -1, 0, 0 }, 100.0f, t, n));
+		CHECK(t == doctest::Approx(4.5f));
+		CHECK(Near(n, { 1, 0, 0 }));
+		REQUIRE(RaycastShape(capsule, { 0, 10, 0 }, { 0, -1, 0 }, 100.0f, t, n));
+		CHECK(t == doctest::Approx(8.0f));
+		CHECK(Near(n, { 0, 1, 0 }));
+		CHECK_FALSE(RaycastShape(capsule, { 5, 3, 0 }, { -1, 0, 0 }, 100.0f, t, n));
+
+		// A character: a capsule with frozen rotation stands on the ground.
+		Scene scene;
+		Ground(scene);
+		Entity hero = scene.CreateEntity("Hero");
+		hero.GetTransform().Position = { 0, 3, 0 };
+		hero.AddComponent<CapsuleColliderComponent>();   // radius 0.5, height 2
+		hero.AddComponent<RigidbodyComponent>().FreezeRotation = true;
+		// A capsule lying on its side settles on its length.
+		Entity log = scene.CreateEntity("Log");
+		log.GetTransform().Position = { 4, 2, 0 };
+		log.GetTransform().Rotation = { 0, 0, glm::half_pi<float>() };
+		log.AddComponent<CapsuleColliderComponent>();
+		log.AddComponent<RigidbodyComponent>().Friction = 0.8f;
+		PhysicsWorld world;
+		Run(world, scene, 3.0f);
+		CHECK(hero.GetTransform().Position.y == doctest::Approx(1.0f).epsilon(0.02));
+		CHECK(Near(hero.GetTransform().Rotation, { 0, 0, 0 }));
+		CHECK(log.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.03));
+		const glm::vec3 axis = glm::mat3_cast(log.GetTransform().GetRotationQuat())[1];
+		CHECK(std::abs(axis.y) < 0.05f);   // still lying
+
+		RaycastHit hit;
+		REQUIRE(Raycast(scene, { 0, 1, -10 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == hero);
+	}
 }

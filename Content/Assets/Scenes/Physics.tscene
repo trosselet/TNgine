@@ -1342,6 +1342,150 @@
     },
     {
       "id": "7722332724743808222",
+      "name": "Log 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -9.0,
+            2.0,
+            3.7
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            1.4,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.55,
+            0.36,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "CapsuleCollider": {
+          "radius": 0.5,
+          "height": 1.0,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.5,
+          "gravityScale": 1.0,
+          "restitution": 0.05,
+          "friction": 0.8,
+          "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.6,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
+        }
+      }
+    },
+    {
+      "id": "4751022495235705241",
+      "name": "Log 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -9.0,
+            2.8,
+            5.3
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            1.4,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.55,
+            0.36,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "CapsuleCollider": {
+          "radius": 0.5,
+          "height": 1.0,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.5,
+          "gravityScale": 1.0,
+          "restitution": 0.05,
+          "friction": 0.8,
+          "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.6,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
+        }
+      }
+    },
+    {
+      "id": "5745389827465930063",
       "name": "Ambience",
       "components": {
         "Transform": {

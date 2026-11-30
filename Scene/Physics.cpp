@@ -334,6 +334,87 @@ namespace TNgine::Physics
 			return true;
 		}
 
+		glm::vec3 ClosestOnSegment(const glm::vec3& a, const glm::vec3& b, const glm::vec3& p)
+		{
+			const glm::vec3 ab = b - a;
+			const float length2 = glm::dot(ab, ab);
+			const float t = length2 > 1e-12f ? std::clamp(glm::dot(p - a, ab) / length2, 0.0f, 1.0f) : 0.0f;
+			return a + ab * t;
+		}
+
+		Shape SphereAt(const Shape& capsule, const glm::vec3& center)
+		{
+			Shape sphere;
+			sphere.Type = Shape::Kind::Sphere;
+			sphere.Owner = capsule.Owner;
+			sphere.Center = center;
+			sphere.Radius = capsule.Radius;
+			sphere.IsTrigger = capsule.IsTrigger;
+			return sphere;
+		}
+
+		// Capsule against sphere / capsule: their closest points as two spheres.
+		bool CapsuleSphere(const Shape& capsule, const Shape& sphere, Contact& contact)
+		{
+			return SphereSphere(SphereAt(capsule, ClosestOnSegment(capsule.SegmentA(), capsule.SegmentB(), sphere.Center)), sphere, contact);
+		}
+
+		bool CapsuleCapsule(const Shape& a, const Shape& b, Contact& contact)
+		{
+			glm::vec3 ca, cb;
+			ClosestPoints(a.SegmentA(), a.SegmentB(), b.SegmentA(), b.SegmentB(), ca, cb);
+			if (!SphereSphere(SphereAt(a, ca), SphereAt(b, cb), contact)) return false;
+			// Lying side by side: also their ends, so they rest on a line, not a point.
+			const glm::vec3 ends[2][2] = { { a.SegmentA(), a.SegmentB() }, { b.SegmentA(), b.SegmentB() } };
+			for (int i = 0; i < 2 && contact.Count < 4; ++i)
+			{
+				Contact extra;
+				const glm::vec3 onB = ClosestOnSegment(b.SegmentA(), b.SegmentB(), ends[0][i]);
+				if (glm::length(ends[0][i] - ca) > 1e-3f && SphereSphere(SphereAt(a, ends[0][i]), SphereAt(b, onB), extra) && glm::dot(extra.Normal, contact.Normal) > 0.95f)
+				{
+					AddPoint(contact, extra.Points[0], extra.Depths[0]);
+				}
+			}
+			Finish(contact);
+			return true;
+		}
+
+		// Capsule against box: the end spheres touching the box (a lying capsule rests on two points),
+		// else the segment's closest point to the box.
+		bool BoxCapsule(const Shape& box, const Shape& capsule, Contact& contact)
+		{
+			Contact best;
+			bool any = false;
+			contact.Count = 0;
+			auto consider = [&](const glm::vec3& center)
+			{
+				Contact c;
+				if (!BoxSphere(box, SphereAt(capsule, center), c)) return;
+				if (!any || c.Depth > best.Depth) best = c;
+				if (!any) contact.Normal = c.Normal;
+				any = true;
+				if (glm::dot(c.Normal, contact.Normal) > 0.9f) AddPoint(contact, c.Points[0], c.Depths[0]);
+			};
+			consider(capsule.SegmentA());
+			consider(capsule.SegmentB());
+			if (contact.Count == 0)
+			{
+				// Neither end touches: the segment's point closest to the box (alternating projections).
+				glm::vec3 p = capsule.Center;
+				const glm::mat3 toLocal = glm::transpose(box.Axes);
+				for (int i = 0; i < 8; ++i)
+				{
+					const glm::vec3 local = glm::clamp(toLocal * (p - box.Center), -box.HalfExtents, box.HalfExtents);
+					p = ClosestOnSegment(capsule.SegmentA(), capsule.SegmentB(), box.Center + box.Axes * local);
+				}
+				consider(p);
+			}
+			if (!any || contact.Count == 0) return false;
+			contact.Normal = best.Normal;
+			Finish(contact);
+			return true;
+		}
+
 		struct Body
 		{
 			Entity Owner;
@@ -401,12 +482,14 @@ namespace TNgine::Physics
 	glm::vec3 Shape::BoundsMin() const
 	{
 		if (Type == Kind::Sphere) return Center - glm::vec3(Radius);
+		if (Type == Kind::Capsule) return glm::min(SegmentA(), SegmentB()) - glm::vec3(Radius);
 		return Center - Abs(Axes) * HalfExtents;
 	}
 
 	glm::vec3 Shape::BoundsMax() const
 	{
 		if (Type == Kind::Sphere) return Center + glm::vec3(Radius);
+		if (Type == Kind::Capsule) return glm::max(SegmentA(), SegmentB()) + glm::vec3(Radius);
 		return Center + Abs(Axes) * HalfExtents;
 	}
 
@@ -415,7 +498,8 @@ namespace TNgine::Physics
 		std::vector<Shape> shapes;
 		auto* box = entity.TryGetComponent<BoxColliderComponent>();
 		auto* sphere = entity.TryGetComponent<SphereColliderComponent>();
-		if (!box && !sphere) return shapes;
+		auto* capsule = entity.TryGetComponent<CapsuleColliderComponent>();
+		if (!box && !sphere && !capsule) return shapes;
 
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		glm::vec3 scale;
@@ -449,22 +533,86 @@ namespace TNgine::Physics
 			shape.IsTrigger = sphere->IsTrigger;
 			shapes.push_back(shape);
 		}
+		if (capsule)
+		{
+			Shape shape;
+			shape.Type = Shape::Kind::Capsule;
+			shape.Owner = entity;
+			shape.Center = glm::vec3(world * glm::vec4(capsule->Offset, 1.0f));
+			shape.Axes = axes;
+			shape.Radius = std::abs(capsule->Radius) * std::max(scale.x, scale.z);
+			shape.HalfSegment = std::max(std::abs(capsule->Height) * scale.y * 0.5f - shape.Radius, 0.0f);
+			shape.IsTrigger = capsule->IsTrigger;
+			shapes.push_back(shape);
+		}
 		return shapes;
 	}
 
 	bool Collide(const Shape& a, const Shape& b, Contact& contact)
 	{
 		using Kind = Shape::Kind;
+		// Each pair has one routine; the other order flips the normal.
+		auto flipped = [&](bool hit) { if (hit) contact.Normal = -contact.Normal; return hit; };
 		if (a.Type == Kind::Box && b.Type == Kind::Box) return BoxBox(a, b, contact);
 		if (a.Type == Kind::Sphere && b.Type == Kind::Sphere) return SphereSphere(a, b, contact);
-		if (a.Type == Kind::Box) return BoxSphere(a, b, contact);
-		if (!BoxSphere(b, a, contact)) return false;
-		contact.Normal = -contact.Normal;   // computed from the box (b) to the sphere (a)
-		return true;
+		if (a.Type == Kind::Capsule && b.Type == Kind::Capsule) return CapsuleCapsule(a, b, contact);
+		if (a.Type == Kind::Box && b.Type == Kind::Sphere) return BoxSphere(a, b, contact);
+		if (a.Type == Kind::Sphere && b.Type == Kind::Box) return flipped(BoxSphere(b, a, contact));
+		if (a.Type == Kind::Box && b.Type == Kind::Capsule) return BoxCapsule(a, b, contact);
+		if (a.Type == Kind::Capsule && b.Type == Kind::Box) return flipped(BoxCapsule(b, a, contact));
+		if (a.Type == Kind::Capsule && b.Type == Kind::Sphere) return CapsuleSphere(a, b, contact);
+		return flipped(CapsuleSphere(b, a, contact));   // sphere, capsule
 	}
 
 	bool RaycastShape(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
 	{
+		if (shape.Type == Shape::Kind::Capsule)
+		{
+			// Ray against a capsule (cylinder body, then the round end it would hit).
+			const glm::vec3 pa = shape.SegmentA(), pb = shape.SegmentB();
+			const glm::vec3 ba = pb - pa, oa = origin - pa;
+			const float baba = glm::dot(ba, ba), bard = glm::dot(ba, direction), baoa = glm::dot(ba, oa);
+			const float rdoa = glm::dot(direction, oa), oaoa = glm::dot(oa, oa);
+			const float r = shape.Radius;
+			float t = -1.0f;
+			if (baba < 1e-10f)
+			{
+				const float b = rdoa, c = oaoa - r * r, h = b * b - c;
+				if (h >= 0.0f && c > 0.0f) t = -b - std::sqrt(h);
+			}
+			else
+			{
+				const float a = baba - bard * bard;
+				const float b = baba * rdoa - baoa * bard;
+				const float c = baba * oaoa - baoa * baoa - r * r * baba;
+				const float h = b * b - a * c;
+				if (h >= 0.0f && std::abs(a) > 1e-10f)
+				{
+					const float tc = (-b - std::sqrt(h)) / a;
+					const float y = baoa + tc * bard;
+					if (y > 0.0f && y < baba) t = tc;
+					else
+					{
+						const glm::vec3 oc = y <= 0.0f ? oa : origin - pb;
+						const float b2 = glm::dot(direction, oc), c2 = glm::dot(oc, oc) - r * r, h2 = b2 * b2 - c2;
+						if (h2 > 0.0f && c2 > 0.0f) t = -b2 - std::sqrt(h2);
+					}
+				}
+				else if (std::abs(a) <= 1e-10f)
+				{
+					// Along the axis: the nearer end sphere.
+					const glm::vec3 end = glm::dot(oa, ba) < 0.0f ? pa : pb;
+					const glm::vec3 m = origin - end;
+					const float b2 = glm::dot(m, direction), c2 = glm::dot(m, m) - r * r, h2 = b2 * b2 - c2;
+					if (h2 >= 0.0f && c2 > 0.0f) t = -b2 - std::sqrt(h2);
+				}
+			}
+			if (t < 0.0f || t > maxDistance) return false;
+			distance = t;
+			const glm::vec3 p = origin + direction * t;
+			normal = glm::normalize(p - ClosestOnSegment(pa, pb, p));
+			return true;
+		}
 		if (shape.Type == Shape::Kind::Sphere)
 		{
 			const glm::vec3 m = origin - shape.Center;
@@ -545,6 +693,10 @@ namespace TNgine::Physics
 		{
 			if (!scene.GetRegistry().all_of<BoxColliderComponent>(handle)) consider(handle);   // both: already done
 		}
+		for (auto handle : scene.View<CapsuleColliderComponent>())
+		{
+			if (!scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle)) consider(handle);
+		}
 		return found;
 	}
 
@@ -592,7 +744,8 @@ namespace TNgine::Physics
 		{
 			const auto* box = e.TryGetComponent<BoxColliderComponent>();
 			const auto* sphere = e.TryGetComponent<SphereColliderComponent>();
-			return (box && box->IsTrigger) || (sphere && sphere->IsTrigger);
+			const auto* capsule = e.TryGetComponent<CapsuleColliderComponent>();
+			return (box && box->IsTrigger) || (sphere && sphere->IsTrigger) || (capsule && capsule->IsTrigger);
 		};
 		for (const PairKey& key : m_Touching)
 		{
@@ -651,6 +804,13 @@ namespace TNgine::Physics
 							const glm::vec3 h = shapes[0].HalfExtents;
 							inertia = rb.Mass / 3.0f * glm::vec3(h.y * h.y + h.z * h.z, h.x * h.x + h.z * h.z, h.x * h.x + h.y * h.y);
 						}
+						else if (!shapes.empty() && shapes[0].Type == Shape::Kind::Capsule)
+						{
+							// A solid cylinder of the full height (close enough for a capsule).
+							const float r = shapes[0].Radius, h = 2.0f * (shapes[0].HalfSegment + r);
+							const float side = rb.Mass * (3.0f * r * r + h * h) / 12.0f;
+							inertia = glm::vec3(side, 0.5f * rb.Mass * r * r, side);
+						}
 						else if (!shapes.empty())
 						{
 							inertia = glm::vec3(0.4f * rb.Mass * shapes[0].Radius * shapes[0].Radius);
@@ -669,6 +829,7 @@ namespace TNgine::Physics
 		for (auto handle : scene.View<RigidbodyComponent>()) addBody(handle);
 		for (auto handle : scene.View<BoxColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<SphereColliderComponent>()) addBody(handle);
+		for (auto handle : scene.View<CapsuleColliderComponent>()) addBody(handle);
 
 		// ---- Forces ----
 		for (Body& body : bodies)

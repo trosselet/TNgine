@@ -593,6 +593,7 @@ namespace
 		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
+		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
 		else return "";
 	}
 
@@ -999,6 +1000,19 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 				collider.Offset = (renderer->MeshAsset->GetBoundsMax() + renderer->MeshAsset->GetBoundsMin()) * 0.5f;
 			}
 		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<CapsuleColliderComponent>() && ComponentHeader<CapsuleColliderComponent>(ui, "Capsule Collider"))
+	{
+		ui.PushID("capsule_collider");
+		auto& collider = m_Selected.GetComponent<CapsuleColliderComponent>();
+		ui.DragFloat("Radius", collider.Radius, 0.01f, 0.0f, 1000.0f);
+		ui.DragFloat("Height", collider.Height, 0.01f, 0.0f, 1000.0f);
+		ui.SetTooltip("End to end, round ends included (along the entity's Y axis)");
+		float offset[3] = { collider.Offset.x, collider.Offset.y, collider.Offset.z };
+		if (ui.DragFloat3("Offset", offset, 0.01f)) collider.Offset = { offset[0], offset[1], offset[2] };
+		ui.Checkbox("Is trigger", collider.IsTrigger);
 		ui.PopID();
 	}
 
@@ -1439,6 +1453,14 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiCheckbox(ui, items, "Is trigger", [](BoxColliderComponent& c) -> bool& { return c.IsTrigger; });
 		ui.PopID();
 	}
+	if (auto items = CommonComponents<CapsuleColliderComponent>(selection); !items.empty() && MultiComponentHeader<CapsuleColliderComponent>(ui, "Capsule Collider", selection))
+	{
+		ui.PushID("capsule_collider");
+		MultiDrag(ui, items, "Radius", [](CapsuleColliderComponent& c) -> float& { return c.Radius; }, 0.01f, 0.0f, 1000.0f);
+		MultiDrag(ui, items, "Height", [](CapsuleColliderComponent& c) -> float& { return c.Height; }, 0.01f, 0.0f, 1000.0f);
+		MultiCheckbox(ui, items, "Is trigger", [](CapsuleColliderComponent& c) -> bool& { return c.IsTrigger; });
+		ui.PopID();
+	}
 	if (auto items = CommonComponents<SphereColliderComponent>(selection); !items.empty() && MultiComponentHeader<SphereColliderComponent>(ui, "Sphere Collider", selection))
 	{
 		ui.PushID("sphere_collider");
@@ -1531,10 +1553,23 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			[](Entity e)
 			{
 				e.AddComponent<RigidbodyComponent>();
-				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
+				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>() && !e.HasComponent<CapsuleColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
+		{ "Capsule Collider", "physics collision capsule character pill trigger", [](Entity e) { return e.HasComponent<CapsuleColliderComponent>(); },
+			[](Entity e)
+			{
+				// Fitted to the mesh: its height, the larger of its width and depth.
+				auto& collider = e.AddComponent<CapsuleColliderComponent>();
+				if (auto* renderer = e.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset)
+				{
+					const glm::vec3 lo = renderer->MeshAsset->GetBoundsMin(), hi = renderer->MeshAsset->GetBoundsMax();
+					collider.Radius = std::max(hi.x - lo.x, hi.z - lo.z) * 0.5f;
+					collider.Height = std::max(hi.y - lo.y, collider.Radius * 2.0f);
+					collider.Offset = (lo + hi) * 0.5f;
+				}
+			} },
 	};
 	std::vector<Choice> scriptChoices;   // one entry per script class of the module (Unity lists them too)
 	std::vector<std::string> scriptNames;

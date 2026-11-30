@@ -8,6 +8,7 @@
 //                             Static (or no rigidbody: a collider alone never moves)
 //   BoxColliderComponent      oriented box (the entity's rotation and scale apply)
 //   SphereColliderComponent   sphere
+//   CapsuleColliderComponent  capsule along the entity's Y axis (characters)
 //
 // Bodies move and turn: boxes tip over edges and tumble, balls roll (FreezeRotation keeps a body
 // upright). Box contacts have up to 4 points (face clipping), so stacks stand; impulses are kept
@@ -28,13 +29,17 @@ namespace TNgine::Physics
 	// A collider in world space.
 	struct Shape
 	{
-		enum class Kind : uint8 { Box, Sphere };
+		enum class Kind : uint8 { Box, Sphere, Capsule };
 		Kind Type = Kind::Box;
 		Entity Owner;
 		glm::vec3 Center = glm::vec3(0.0f);
 		glm::mat3 Axes = glm::mat3(1.0f);        // box: unit axes (columns)
 		glm::vec3 HalfExtents = glm::vec3(0.5f); // box
-		float Radius = 0.5f;                     // sphere
+		float Radius = 0.5f;                     // sphere, capsule
+		float HalfSegment = 0.5f;                // capsule: half the distance between its end centres, along Axes[1]
+
+		glm::vec3 SegmentA() const { return Center - Axes[1] * HalfSegment; }
+		glm::vec3 SegmentB() const { return Center + Axes[1] * HalfSegment; }
 		bool IsTrigger = false;
 
 		glm::vec3 BoundsMin() const;
