@@ -42,7 +42,7 @@ Entity Scene::CreateEntity(const std::string& name, Entity parent)
 	entity.AddComponent<IDComponent>();
 	entity.AddComponent<TagComponent>(name);
 	entity.AddComponent<TransformComponent>();
-	entity.AddComponent<RelationshipComponent>();
+	entity.AddComponent<RelationshipComponent>().Order = m_NextOrder++;
 
 	if (parent.IsValid())
 	{
@@ -243,9 +243,63 @@ std::vector<Entity> Scene::GetRootEntities()
 			roots.emplace_back(handle, this);
 		}
 	}
-	// Stable, creation-ordered listing for UIs.
-	std::sort(roots.begin(), roots.end(), [](const Entity& a, const Entity& b) { return a.GetHandle() < b.GetHandle(); });
+	// Hierarchy order (creation order unless moved), stable for equal orders.
+	std::sort(roots.begin(), roots.end(), [this](const Entity& a, const Entity& b)
+	{
+		const uint64 oa = m_Registry.get<RelationshipComponent>(a.GetHandle()).Order;
+		const uint64 ob = m_Registry.get<RelationshipComponent>(b.GetHandle()).Order;
+		return oa != ob ? oa < ob : a.GetHandle() < b.GetHandle();
+	});
 	return roots;
+}
+
+std::vector<Entity> Scene::GetSiblings(Entity entity)
+{
+	if (!entity.IsValid()) return {};
+	if (Entity parent = entity.GetParent())
+	{
+		std::vector<Entity> siblings;
+		for (entt::entity child : parent.GetChildren()) siblings.emplace_back(child, this);
+		return siblings;
+	}
+	return GetRootEntities();
+}
+
+Entity Scene::GetNextSibling(Entity entity)
+{
+	const std::vector<Entity> siblings = GetSiblings(entity);
+	auto it = std::find(siblings.begin(), siblings.end(), entity);
+	return it != siblings.end() && it + 1 != siblings.end() ? *(it + 1) : Entity();
+}
+
+bool Scene::MoveEntity(Entity entity, Entity parent, Entity before)
+{
+	if (!entity.IsValid() || entity == before) return entity.IsValid();
+	for (Entity p = parent; p.IsValid(); p = p.GetParent())
+	{
+		if (p == entity) return false;   // under itself or one of its children
+	}
+
+	if (entity.GetParent() != parent) SetParent(entity, parent);   // keeps the world position
+
+	if (parent.IsValid())
+	{
+		auto& children = parent.GetComponent<RelationshipComponent>().Children;
+		std::erase(children, entity.GetHandle());
+		auto at = before.IsValid() ? std::find(children.begin(), children.end(), before.GetHandle()) : children.end();
+		children.insert(at, entity.GetHandle());
+		return true;
+	}
+
+	// Roots: renumber them in their new order.
+	std::vector<Entity> roots = GetRootEntities();
+	std::erase(roots, entity);
+	auto at = before.IsValid() ? std::find(roots.begin(), roots.end(), before) : roots.end();
+	roots.insert(at, entity);
+	uint64 order = 1;
+	for (Entity root : roots) root.GetComponent<RelationshipComponent>().Order = order++;
+	m_NextOrder = std::max(m_NextOrder, order);
+	return true;
 }
 
 // ---- Entity (non-template) ----

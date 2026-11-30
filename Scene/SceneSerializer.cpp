@@ -517,6 +517,7 @@ Entity SceneSerializer::Duplicate(Scene& scene, Entity entity, const SceneSerial
 			copy.GetComponent<RelationshipComponent>().Parent = parent.GetHandle();
 			parent.GetComponent<RelationshipComponent>().Children.push_back(copy.GetHandle());
 		}
+		scene.MoveEntity(copy, entity.GetParent(), scene.GetNextSibling(entity));   // right after the original
 		return copy;
 	}
 	catch (const std::exception& e)

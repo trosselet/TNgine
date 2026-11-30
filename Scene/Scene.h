@@ -57,7 +57,14 @@ namespace TNgine
 		void SetParent(Entity child, Entity parent);   // parent may be invalid (detach); keeps the world position
 		glm::mat4 GetWorldMatrix(Entity entity) const;
 		glm::vec3 GetWorldPosition(Entity entity) const { return glm::vec3(GetWorldMatrix(entity)[3]); }
-		std::vector<Entity> GetRootEntities();
+		std::vector<Entity> GetRootEntities();   // in hierarchy order
+
+		// Hierarchy order: moves `entity` under `parent` (invalid: a root) right before its
+		// sibling `before` (invalid: last). Keeps the world position. False for a cycle.
+		bool MoveEntity(Entity entity, Entity parent, Entity before = {});
+		// The entity and its siblings, in order (the roots for a root).
+		std::vector<Entity> GetSiblings(Entity entity);
+		Entity GetNextSibling(Entity entity);
 
 		template<typename... Components>
 		auto View() { return m_Registry.view<Components...>(); }
@@ -83,6 +90,7 @@ namespace TNgine
 		std::vector<std::pair<const void*, std::function<void()>>> m_ShutdownListeners;
 		entt::registry m_Registry;
 		std::vector<entt::entity> m_PendingDestroy;
+		uint64 m_NextOrder = 1;   // RelationshipComponent::Order of new entities: last
 		float m_Time = 0.0f;
 		std::string m_Name = "Untitled";
 		SceneEnvironment m_Environment;

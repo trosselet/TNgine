@@ -101,9 +101,20 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 
 	ui.PushID(static_cast<int32>(entt::to_integral(entity.GetHandle())));
 
-	// The row is a drop target: an entity dropped on it becomes its child.
+	// The row is a drop target. An entity dropped on its top edge goes before it, on its bottom
+	// edge after it (first child when the row is open), in the middle: becomes its child.
+	enum class DropZone { None, Before, Inside, After };
 	const UI::DragPayload* drag = ui.GetDragPayload();
-	const bool dropHover = (ui.IsDropHovered("##row", "entity") && drag && drag->Data != std::to_string(uuid)) || ui.IsDropHovered("##row", "asset");
+	const bool entityHover = ui.IsDropHovered("##row", "entity") && drag && drag->Data != std::to_string(uuid);
+	DropZone zone = DropZone::None;
+	UI::Rect rowRect;
+	if (entityHover && ui.GetBoxRect("##row", rowRect) && rowRect.H > 0.0f)
+	{
+		const float f = (ui.GetMousePosition().Y - rowRect.Y) / rowRect.H;
+		zone = f < 0.3f ? DropZone::Before : f > 0.7f ? DropZone::After : DropZone::Inside;
+	}
+	const bool afterAsFirstChild = hasChildren && !collapsed;
+	const bool dropHover = zone == DropZone::Inside || ui.IsDropHovered("##row", "asset");
 	UI::BoxStyle row;
 	row.Dir = UI::Direction::Row;
 	row.Width = UI::Size::Grow();
@@ -112,6 +123,23 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	row.Radius = t.WidgetRadius;
 	row.Background = dropHover ? t.Accent.WithAlpha(0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 	ui.BeginBox("##row", row);
+
+	if (zone == DropZone::Before || zone == DropZone::After)
+	{
+		// Insertion line, at the depth the entity will have.
+		const int lineDepth = zone == DropZone::After && afterAsFirstChild ? depth + 1 : depth;
+		UI::BoxStyle line;
+		line.Floating = true;
+		line.Anchor = { 0.0f, zone == DropZone::Before ? 0.0f : 1.0f };
+		line.Pivot = { 0.0f, 0.5f };
+		line.Offset = { 14.0f * lineDepth + 22.0f, 0.0f };
+		line.Width = UI::Size::Fixed(std::max(rowRect.W - line.Offset.X, 8.0f));   // ends with the row
+		line.Height = UI::Size::Fixed(3.0f);
+		line.Radius = 1.5f;
+		line.Background = t.Accent;
+		ui.BeginBox("##insert", line);
+		ui.EndBox();
+	}
 
 	if (depth > 0) ui.Spacer(UI::Size::Fixed(14.0f * depth), UI::Size::Fixed(1.0f));
 	if (hasChildren)
@@ -167,7 +195,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 		if (entity.HasComponent<DirectionalLightComponent>() || entity.HasComponent<PointLightComponent>() || entity.HasComponent<SpotLightComponent>()) tip += "  -  light";
 		if (entity.HasComponent<CameraComponent>()) tip += "  -  camera";
 		if (!entity.GetChildren().empty()) tip += "  -  " + std::to_string(entity.GetChildren().size()) + " child(ren)";
-		ui.SetTooltip(tip + "\nDouble-click / F2 rename, Ctrl / Shift click to select several, drag to re-parent");
+		ui.SetTooltip(tip + "\nDouble-click / F2 rename, Ctrl / Shift click to select several\nDrag onto a row: child; onto its top / bottom edge: reorder");
 		if (ui.IsLastItemDoubleClicked())
 		{
 			BeginRename(entity);
@@ -192,11 +220,25 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	else if (ui.AcceptDrop("##row", "entity", &dropped))
 	{
 		Entity child = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10));
-		if (child && !IsSelfOrDescendant(entity, child))
+		bool moved = false;
+		if (child && zone == DropZone::Before)
 		{
-			m_Scene.SetParent(child, entity);   // keeps its place in the world
-			m_CollapsedEntities.erase(uuid);      // show where it went
-			m_Selected = child;
+			moved = m_Scene.MoveEntity(child, entity.GetParent(), entity);
+		}
+		else if (child && zone == DropZone::After)
+		{
+			moved = afterAsFirstChild ? m_Scene.MoveEntity(child, entity, m_Scene.Wrap(entity.GetChildren().front()))
+			                          : m_Scene.MoveEntity(child, entity.GetParent(), m_Scene.GetNextSibling(entity));
+		}
+		else if (child)
+		{
+			moved = m_Scene.MoveEntity(child, entity);   // last child; keeps its place in the world
+			if (moved) m_CollapsedEntities.erase(uuid);   // show where it went
+		}
+		if (moved)
+		{
+			m_Selected = m_SelectionPrimary = child;
+			m_SelectionSet = { child.GetUUID() };
 		}
 		else if (child)
 		{
@@ -262,6 +304,18 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 			}
 		}
 		if (ui.MenuItem("Unparent", {}, selected && m_Selected.GetParent())) m_Scene.SetParent(m_Selected, {});
+		{
+			// Order among its siblings.
+			const std::vector<Entity> siblings = selected ? m_Scene.GetSiblings(m_Selected) : std::vector<Entity>();
+			const auto at = std::find(siblings.begin(), siblings.end(), m_Selected);
+			const size_t index = static_cast<size_t>(at - siblings.begin());
+			const bool found = at != siblings.end();
+			if (ui.MenuItem("Move up", {}, found && index > 0)) m_Scene.MoveEntity(m_Selected, m_Selected.GetParent(), siblings[index - 1]);
+			if (ui.MenuItem("Move down", {}, found && index + 1 < siblings.size()))
+			{
+				m_Scene.MoveEntity(m_Selected, m_Selected.GetParent(), index + 2 < siblings.size() ? siblings[index + 2] : Entity());
+			}
+		}
 		if (ui.MenuItem("Save as prefab", {}, selected)) SavePrefab(m_Selected, "Prefabs://" + m_Selected.GetName() + ".tprefab");
 		ui.MenuSeparator();
 		if (ui.MenuItem("Add child: empty", {}, selected)) CreatePrimitive("Empty", m_Selected);

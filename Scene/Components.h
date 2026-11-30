@@ -59,7 +59,8 @@ namespace TNgine
 	struct RelationshipComponent
 	{
 		entt::entity Parent = entt::null;
-		std::vector<entt::entity> Children;
+		std::vector<entt::entity> Children;   // in hierarchy order
+		uint64 Order = 0;                     // place among the scene's roots (Scene::GetRootEntities)
 	};
 
 	// Optional components.

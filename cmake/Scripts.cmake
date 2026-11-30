@@ -21,20 +21,22 @@ function(tngine_add_script_module TARGET)
         ${ARG_SOURCE_DIR}/*.hpp
     )
 
-    # Script fields, generated from the sources (re-run whenever a source changes).
+    # Script fields, generated from the sources. Runs on every build (a few milliseconds): file
+    # dates can lie (a file restored with its old date), and the header is only rewritten when
+    # its content changes, so nothing recompiles needlessly.
     set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}_generated")
     set(_gen_header "${_gen_dir}/ScriptFields.generated.h")
     set(_gen_stamp "${_gen_dir}/ScriptFields.stamp")
-    add_custom_command(
-        OUTPUT "${_gen_stamp}"
-        BYPRODUCTS "${_gen_header}"
+    add_custom_target(${TARGET}Fields
         COMMAND TNgineHeaderTool "${ARG_SOURCE_DIR}" "${_gen_header}" "${_gen_stamp}"
-        DEPENDS TNgineHeaderTool ${_sources}
+        BYPRODUCTS "${_gen_header}"
         COMMENT "Scanning ${TARGET} script fields"
         VERBATIM
     )
+    set_target_properties(${TARGET}Fields PROPERTIES FOLDER "Scripts")
 
-    add_library(${TARGET} SHARED ${_sources} "${_gen_stamp}")
+    add_library(${TARGET} SHARED ${_sources})
+    add_dependencies(${TARGET} ${TARGET}Fields)
     target_link_libraries(${TARGET} PRIVATE TNgine::ScriptAPI)
     if(MSVC)
         target_compile_options(${TARGET} PRIVATE "/FI${_gen_header}")

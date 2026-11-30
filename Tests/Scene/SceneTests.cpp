@@ -197,4 +197,65 @@ TEST_SUITE("Scene")
 		camera.GetComponent<TagComponent>().Active = false;
 		CHECK_FALSE(scene.GetPrimaryCamera());
 	}
+
+	TEST_CASE("Hierarchy order: move among roots and children, saved, duplicates after the original")
+	{
+		auto names = [](const std::vector<Entity>& entities)
+		{
+			std::vector<std::string> out;
+			for (Entity e : entities) out.push_back(e.GetName());
+			return out;
+		};
+
+		Scene scene;
+		Entity a = scene.CreateEntity("A");
+		Entity b = scene.CreateEntity("B");
+		Entity c = scene.CreateEntity("C");
+		CHECK(names(scene.GetRootEntities()) == std::vector<std::string>{ "A", "B", "C" });
+
+		// Roots: C before A, then A last.
+		REQUIRE(scene.MoveEntity(c, {}, a));
+		CHECK(names(scene.GetRootEntities()) == std::vector<std::string>{ "C", "A", "B" });
+		REQUIRE(scene.MoveEntity(a, {}));
+		CHECK(names(scene.GetRootEntities()) == std::vector<std::string>{ "C", "B", "A" });
+		CHECK(scene.GetNextSibling(c) == b);
+		CHECK_FALSE(scene.GetNextSibling(a));
+		Entity d = scene.CreateEntity("D");   // new entities go last
+		CHECK(names(scene.GetRootEntities()).back() == "D");
+
+		// Into a parent at a given place, keeping the world position.
+		b.GetTransform().Position = { 10.0f, 0.0f, 0.0f };
+		a.GetTransform().Position = { 1.0f, 0.0f, 0.0f };
+		Entity x = scene.CreateEntity("X", b);
+		Entity y = scene.CreateEntity("Y", b);
+		REQUIRE(scene.MoveEntity(a, b, y));
+		CHECK(names(scene.GetSiblings(x)) == std::vector<std::string>{ "X", "A", "Y" });
+		CHECK(Near(scene.GetWorldPosition(a), { 1.0f, 0.0f, 0.0f }));
+		REQUIRE(scene.MoveEntity(y, b, x));
+		CHECK(names(scene.GetSiblings(x)) == std::vector<std::string>{ "Y", "X", "A" });
+		CHECK(scene.MoveEntity(x, b, x));   // before itself: nothing changes
+		CHECK(names(scene.GetSiblings(x)) == std::vector<std::string>{ "Y", "X", "A" });
+
+		// No cycles.
+		CHECK_FALSE(scene.MoveEntity(b, x));
+		CHECK_FALSE(scene.MoveEntity(b, b));
+		CHECK(b.GetParent() == Entity());
+
+		// The order survives a save / load.
+		SceneSerializerContext context;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+		CHECK(names(loaded.GetRootEntities()) == std::vector<std::string>{ "C", "B", "D" });
+		CHECK(names(loaded.GetSiblings(loaded.FindEntityByName("X"))) == std::vector<std::string>{ "Y", "X", "A" });
+
+		// A duplicate lands right after its original.
+		Entity copy = SceneSerializer::Duplicate(scene, c, context);
+		REQUIRE(copy);
+		CHECK(names(scene.GetRootEntities()) == std::vector<std::string>{ "C", "C", "B", "D" });
+		CHECK(scene.GetNextSibling(c) == copy);
+		Entity childCopy = SceneSerializer::Duplicate(scene, y, context);
+		CHECK(names(scene.GetSiblings(y)) == std::vector<std::string>{ "Y", "Y", "X", "A" });
+		CHECK(scene.GetNextSibling(y) == childCopy);
+		(void)d;
+	}
 }
