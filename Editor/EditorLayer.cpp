@@ -224,11 +224,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 	{
 		// One frame at 60 Hz when stepping, whatever the real frame time.
 		if (step) dt = Timestep(1.0f / 60.0f);
-		// Physics first (fixed steps), its contact events to the scripts, then their OnUpdate.
-		Animation::Update(m_Scene, dt);   // keyframed transforms first: physics and scripts see them
-		m_Physics.Step(m_Scene, dt);
-		m_Scripts.DispatchCollisions(m_Scene, m_Physics.GetEvents());
-		m_Scripts.Update(m_Scene, dt);
+		// Animations, physics (fixed steps) and its contact events, then the scripts' OnUpdate.
+		m_Runtime.Simulate(m_Scene, m_Scripts, dt);
 	}
 	else
 	{
@@ -243,7 +240,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	UpdateAudio();
 	SyncMaterials(dt);
 	// Particles move in edit mode too (a live preview, like Unity's), not while the game is paused.
-	if (!(IsPlaying() && m_Paused) || step) Particles::Update(m_Scene, dt);
+	if (!(IsPlaying() && m_Paused) || step) m_Runtime.UpdateParticles(m_Scene, dt);
 
 	// The editor camera moves whenever the viewport shows the scene view (also while playing).
 	if (ShowsSceneView() && !gameKeys)
@@ -553,12 +550,8 @@ void EditorLayer::Play()
 	m_EditSnapshot = m_History.GetCurrent();
 	m_GameScenePath = m_Settings.ScenePath;
 	m_GameSceneRequested = false;
-	m_Physics.Reset();
-	Particles::RestartAll(m_Scene);   // the game starts its effects from the beginning
-	Animation::StartAll(m_Scene);
 	PreviewSound({});
-	Application::Get().GetAudio().GetMixer().StopAll();
-	m_SourceVoices.clear();
+	m_Runtime.Begin(m_Scene, Application::Get().GetAudio());   // effects and animations from the start, no sounds
 	m_Playing = true;
 	m_Paused = false;
 
@@ -584,9 +577,7 @@ void EditorLayer::Stop()
 	const uint64 selected = m_Selected ? m_Selected.GetUUID() : 0;
 
 	std::string error;
-	m_Physics.Reset();
-	Application::Get().GetAudio().GetMixer().StopAll();   // the game's sounds end with it
-	m_SourceVoices.clear();
+	m_Runtime.End(m_Scene, Application::Get().GetAudio());   // the game's sounds end with it
 	if (!SceneSerializer::Load(m_Scene, m_EditSnapshot, GetSerializerContext(), &error))
 	{
 		CLOG_ERROR("[Editor] cannot restore the scene: {}", error);
@@ -1349,47 +1340,8 @@ void EditorLayer::UpdateAudio()
 	}
 
 	// Sources start once per play session (again when the entity is re-activated), follow their
-	// entity, and take the inspector's volume / pitch live.
-	std::unordered_set<uint64> present;
-	for (auto [handle, source] : m_Scene.View<AudioSourceComponent>().each())
-	{
-		Entity entity = m_Scene.Wrap(handle);
-		if (!m_Scene.IsActive(entity)) continue;
-		const uint64 id = entity.GetUUID();
-		present.insert(id);
-		const glm::vec3 where = m_Scene.GetWorldPosition(entity);
-		auto it = m_SourceVoices.find(id);
-		if (it == m_SourceVoices.end())
-		{
-			AudioVoiceId voice = 0;
-			if (source.PlayOnStart && !source.Clip.empty())
-			{
-				AudioPlayParams params;
-				params.Volume = source.Volume;
-				params.Pitch = source.Pitch;
-				params.Loop = source.Loop;
-				params.Spatial = source.Spatial;
-				params.Position = where;
-				params.MinDistance = source.MinDistance;
-				params.MaxDistance = source.MaxDistance;
-				voice = audio.Play(source.Clip, params);
-			}
-			m_SourceVoices[id] = voice;
-		}
-		else if (it->second)
-		{
-			mixer.SetPosition(it->second, where);
-			mixer.SetVolume(it->second, source.Volume);
-			mixer.SetPitch(it->second, source.Pitch);
-		}
-	}
-	// Destroyed or switched off: their sound stops.
-	for (auto it = m_SourceVoices.begin(); it != m_SourceVoices.end();)
-	{
-		if (present.count(it->first)) { ++it; continue; }
-		if (it->second) mixer.Stop(it->second);
-		it = m_SourceVoices.erase(it);
-	}
+	// entity, and take the inspector's volume / pitch live (shared with the standalone player).
+	m_Runtime.UpdateAudio(m_Scene, audio);
 }
 
 void EditorLayer::PreviewSound(const std::string& path)

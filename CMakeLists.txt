@@ -83,6 +83,7 @@ endif()
 
 if(ENGINE_BUILD_EDITOR)
     add_subdirectory(EditorApp)
+    add_subdirectory(Player)   # what the editor's "Build game" ships
 endif()
 
 # =========================================================

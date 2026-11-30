@@ -1,0 +1,95 @@
+#include "SceneRuntime.h"
+
+#include <unordered_set>
+
+#include <Scene/Animation.h>
+#include <Scene/Particles.h>
+
+namespace TNgine
+{
+	void SceneRuntime::Begin(Scene& scene, AudioEngine& audio)
+	{
+		m_Physics.Reset();
+		Particles::RestartAll(scene);
+		Animation::StartAll(scene);
+		audio.GetMixer().StopAll();
+		m_SourceVoices.clear();
+	}
+
+	void SceneRuntime::End(Scene& /*scene*/, AudioEngine& audio)
+	{
+		audio.GetMixer().StopAll();
+		m_SourceVoices.clear();
+		m_Physics.Reset();
+	}
+
+	void SceneRuntime::Simulate(Scene& scene, ScriptEngine& scripts, float dt)
+	{
+		Animation::Update(scene, dt);                               // keyframed transforms first: physics and scripts see them
+		m_Physics.Step(scene, dt);
+		scripts.DispatchCollisions(scene, m_Physics.GetEvents());
+		scripts.Update(scene, dt);
+	}
+
+	void SceneRuntime::UpdateParticles(Scene& scene, float dt)
+	{
+		Particles::Update(scene, dt);
+	}
+
+	bool SceneRuntime::ListenFromCamera(Scene& scene, AudioMixer& mixer)
+	{
+		Entity camera = scene.GetPrimaryCamera();
+		if (!camera) return false;
+		const glm::mat4 world = scene.GetWorldMatrix(camera);
+		mixer.SetListener(glm::vec3(world[3]), -glm::normalize(glm::vec3(world[2])), glm::normalize(glm::vec3(world[1])));
+		return true;
+	}
+
+	bool SceneRuntime::UpdateAudio(Scene& scene, AudioEngine& audio)
+	{
+		AudioMixer& mixer = audio.GetMixer();
+		const bool listening = ListenFromCamera(scene, mixer);
+
+		std::unordered_set<uint64> present;
+		for (auto [handle, source] : scene.View<AudioSourceComponent>().each())
+		{
+			Entity entity = scene.Wrap(handle);
+			if (!scene.IsActive(entity)) continue;
+			const uint64 id = entity.GetUUID();
+			present.insert(id);
+			const glm::vec3 where = scene.GetWorldPosition(entity);
+			auto it = m_SourceVoices.find(id);
+			if (it == m_SourceVoices.end())
+			{
+				AudioVoiceId voice = 0;
+				if (source.PlayOnStart && !source.Clip.empty())
+				{
+					AudioPlayParams params;
+					params.Volume = source.Volume;
+					params.Pitch = source.Pitch;
+					params.Loop = source.Loop;
+					params.Spatial = source.Spatial;
+					params.Position = where;
+					params.MinDistance = source.MinDistance;
+					params.MaxDistance = source.MaxDistance;
+					voice = audio.Play(source.Clip, params);
+				}
+				m_SourceVoices[id] = voice;
+			}
+			else if (it->second)
+			{
+				mixer.SetPosition(it->second, where);
+				mixer.SetVolume(it->second, source.Volume);
+				mixer.SetPitch(it->second, source.Pitch);
+			}
+		}
+		// Destroyed or switched off: their sound stops.
+		for (auto it = m_SourceVoices.begin(); it != m_SourceVoices.end();)
+		{
+			if (present.count(it->first)) { ++it; continue; }
+			if (it->second) mixer.Stop(it->second);
+			it = m_SourceVoices.erase(it);
+		}
+		return listening;
+	}
+}

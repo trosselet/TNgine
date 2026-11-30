@@ -13,6 +13,7 @@
 #include <Audio/AudioEngine.h>
 #include <Core/Logging/LogHistory.h>
 #include <Engine/EditorCamera.h>
+#include <Engine/SceneRuntime.h>
 #include <Engine/Layer.h>
 #include <Render/Assets/AssetManager.h>
 #include <Render/Shaders/ShaderLibrary.h>
@@ -86,7 +87,8 @@ namespace TNgine
 		AssetManager& GetAssets() { return *m_Assets; }
 		SceneRenderer& GetRenderer() { return *m_Renderer; }
 		ScriptEngine& GetScripts() { return m_Scripts; }
-		Physics::PhysicsWorld& GetPhysics() { return m_Physics; }
+		Physics::PhysicsWorld& GetPhysics() { return m_Runtime.GetPhysics(); }
+		SceneRuntime& GetRuntime() { return m_Runtime; }
 
 		// Sound preview in edit mode (inspector, content browser); none: stops it.
 		void PreviewSound(const std::string& path);
@@ -269,9 +271,8 @@ namespace TNgine
 		// Destruction order matters: the scene (declared after) is destroyed first, and
 		// stops its scripts while the script module of the ScriptEngine is still loaded.
 		ScriptEngine m_Scripts;
-		Physics::PhysicsWorld m_Physics;          // steps while playing (before the scripts' OnUpdate)
+		SceneRuntime m_Runtime;                   // the game while playing: animation, physics, scripts, sounds
 		bool m_ShowColliders = false;             // every collider, not only the selection's
-		std::unordered_map<uint64, AudioVoiceId> m_SourceVoices;   // audio sources started in this play session
 		AudioVoiceId m_PreviewVoice = 0;
 		std::string m_PreviewPath;
 		float m_MasterVolume = 1.0f;

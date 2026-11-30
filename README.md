@@ -589,6 +589,15 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Assets window (floating layout):** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
 * `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
 
+**Standalone player.** `TNginePlayer` (`Player/`) plays a scene as a game, without the editor. The primary camera fills the window, scripts get all the input, and `OnGUI` is the interface. Physics, sounds, particles, animations and `LoadScene` work as in the editor's play mode, which shares the same loop (`Engine/SceneRuntime`, `Engine/GameLayer`).
+
+```
+TNginePlayer Physics                      # Scenes://Physics.tscene with the SandboxScripts module
+TNginePlayer Level1 --scripts MyScripts --fps
+```
+
+A `game.json` next to the executable gives the defaults: `{ "title", "startScene", "scripts", "width", "height", "showFps" }`.
+
 **Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:
 
 ```

@@ -271,9 +271,7 @@ bool EditorLayer::LoadGameScene(const std::string& request)
 
 	// Everything of the old level ends: scripts (OnDestroy), sounds, contacts, selection.
 	m_Scripts.Stop(m_Scene);
-	Application::Get().GetAudio().GetMixer().StopAll();
-	m_SourceVoices.clear();
-	m_Physics.Reset();
+	m_Runtime.End(m_Scene, Application::Get().GetAudio());
 	m_Selected = m_SelectionPrimary = {};
 	m_SelectionSet.clear();
 
@@ -284,6 +282,7 @@ bool EditorLayer::LoadGameScene(const std::string& request)
 		m_SceneStatus = "LoadScene: " + error;
 		return false;
 	}
+	m_Runtime.Begin(m_Scene, Application::Get().GetAudio());
 	m_GameScenePath = path;
 	m_SceneStatus = "Playing " + FileName(path) + " (Stop returns to " + FileName(m_Settings.ScenePath) + ")";
 	CLOG_INFO("[Editor] scene loaded by a script: {}", path);
