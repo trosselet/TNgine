@@ -1,9 +1,14 @@
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 
 #include <doctest/doctest.h>
 
 #include <ScriptFieldScanner.h>
 #include <ScriptAPI/Script.h>
+#include <Scripting/ScriptEngine.h>
+
+#include "TestHelpers.h"
 
 using namespace TNgine;
 using namespace TNgine::HeaderTool;
@@ -156,5 +161,56 @@ TEST_SUITE("Scripting")
 		CHECK(ScriptFieldLabel("HDRColor") == "HDR Color");
 		CHECK(ScriptFieldLabel("leg2") == "Leg 2");
 		CHECK(ScriptFieldLabel("spawn_height") == "Spawn height");
+	}
+
+	TEST_CASE("New scripts: class names, template, created in the source folder and found")
+	{
+		CHECK(ScriptEngine::IsValidClassName("Door"));
+		CHECK(ScriptEngine::IsValidClassName("_Enemy2"));
+		CHECK_FALSE(ScriptEngine::IsValidClassName(""));
+		CHECK_FALSE(ScriptEngine::IsValidClassName("2Fast"));
+		CHECK_FALSE(ScriptEngine::IsValidClassName("My Door"));
+		CHECK_FALSE(ScriptEngine::IsValidClassName("Script"));
+
+		// The template is a script the header tool understands.
+		ScanResult result;
+		ScanSource(ScriptEngine::ScriptTemplate("Door"), "Door.cpp", result);
+		REQUIRE(result.Classes.size() == 1);
+		CHECK(result.Classes[0].Name == "Door");
+		CHECK(result.Classes[0].Base == "Script");
+		CHECK(result.Registered == std::vector<std::string>{ "Door" });
+		REQUIRE(result.Classes[0].Fields.size() == 1);
+		CHECK(result.Classes[0].Fields[0].Key == "Speed");
+
+		Tests::TempDirectory dir;
+		const std::filesystem::path scripts = dir.Path / "Scripts";
+		std::filesystem::create_directories(scripts);
+		ScriptEngine engine;
+		engine.SetHotReloadEnabled(false);
+		ScriptModuleDesc desc;
+		desc.Name = "NoSuchModule";
+		desc.Directory = dir.Path.generic_string();
+		desc.SourceDirectory = scripts.generic_string();
+		CHECK_FALSE(engine.LoadModule(desc));   // no library: scripts can still be written
+		engine.ClearErrors();
+
+		std::string path, error;
+		REQUIRE(engine.CreateScript("Door", &path, &error));
+		CHECK(std::filesystem::exists(scripts / "Door.cpp"));
+		CHECK(engine.FindScriptSource("Door") == (scripts / "Door.cpp").generic_string());
+		CHECK(engine.FindScriptSource("Window").empty());
+
+		CHECK_FALSE(engine.CreateScript("Door", nullptr, &error));   // exists
+		CHECK(error.find("exists") != std::string::npos);
+		CHECK_FALSE(engine.CreateScript("Bad Name", nullptr, &error));
+
+		// Registered in another file under another name: found by its TNGINE_SCRIPT.
+		std::ofstream(scripts / "Misc.cpp") << "class Lamp : public Script {};\nTNGINE_SCRIPT( Lamp )\n";
+		CHECK(engine.FindScriptSource("Lamp") == (scripts / "Misc.cpp").generic_string());
+		CHECK_FALSE(engine.CreateScript("Lamp", nullptr, &error));
+
+		// No source folder (live coding off): nothing is written.
+		ScriptEngine off;
+		CHECK_FALSE(off.CreateScript("Door", nullptr, &error));
 	}
 }

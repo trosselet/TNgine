@@ -197,6 +197,24 @@ bool TNgine::Platform::ShowInFileBrowser(const std::string& path)
 #endif
 }
 
+bool TNgine::Platform::OpenWithDefaultApp(const std::string& path)
+{
+#if defined(TNGINE_OS_WINDOWS)
+	std::string native = path;
+	for (char& c : native) if (c == '/') c = '\\';
+	const int size = MultiByteToWideChar(CP_UTF8, 0, native.c_str(), -1, nullptr, 0);
+	std::wstring wide(static_cast<size_t>(std::max(size, 1)), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, native.c_str(), -1, wide.data(), size);
+	return reinterpret_cast<intptr_t>(ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+#elif defined(TNGINE_OS_MAC)
+	const std::string command = "open \"" + path + "\" &";
+	return std::system(command.c_str()) == 0;
+#else
+	const std::string command = "xdg-open \"" + path + "\" &";
+	return std::system(command.c_str()) == 0;
+#endif
+}
+
 bool TNgine::Platform::MoveToTrash(const std::string& path)
 {
 #if defined(TNGINE_OS_WINDOWS)

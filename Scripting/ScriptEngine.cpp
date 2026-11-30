@@ -568,6 +568,88 @@ bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
 	return true;
 }
 
+bool ScriptEngine::IsValidClassName(const std::string& name)
+{
+	if (name.empty() || name.size() > 64 || !(std::isalpha(static_cast<unsigned char>(name[0])) || name[0] == '_')) return false;
+	for (char c : name)
+	{
+		if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) return false;
+	}
+	static const char* reserved[] = { "Script", "Entity", "Scene", "class", "struct", "int", "float", "bool", "void", "new", "delete", "return" };
+	return std::none_of(std::begin(reserved), std::end(reserved), [&](const char* r) { return name == r; });
+}
+
+std::string ScriptEngine::ScriptTemplate(const std::string& className)
+{
+	std::string code = R"cpp(#include <ScriptAPI/Script.h>
+
+using namespace TNgine;
+
+// Public variables show in the editor's inspector; TNGINE_FIELD() shows private ones.
+class $NAME : public Script
+{
+public:
+	float Speed = 1.0f;
+
+	void OnCreate() override
+	{
+	}
+
+	void OnUpdate(float dt) override
+	{
+		(void)dt;
+	}
+};
+
+TNGINE_SCRIPT($NAME)
+)cpp";
+	for (size_t at = code.find("$NAME"); at != std::string::npos; at = code.find("$NAME", at + className.size()))
+	{
+		code.replace(at, 5, className);
+	}
+	return code;
+}
+
+bool ScriptEngine::CreateScript(const std::string& className, std::string* path, std::string* error)
+{
+	auto fail = [&](const std::string& reason) { if (error) *error = reason; return false; };
+	if (m_Desc.SourceDirectory.empty()) return fail("live coding is off: no script folder to write to");
+	if (!IsValidClassName(className)) return fail("'" + className + "' is not a valid C++ class name");
+	if (m_Factories.count(className) || !FindScriptSource(className).empty()) return fail("a script named " + className + " already exists");
+
+	const fs::path file = fs::path(std::u8string(m_Desc.SourceDirectory.begin(), m_Desc.SourceDirectory.end())) / (className + ".cpp");
+	std::error_code ec;
+	if (fs::exists(file, ec)) return fail(className + ".cpp already exists");
+	std::ofstream out(file, std::ios::binary | std::ios::trunc);
+	out << ScriptTemplate(className);
+	if (!out) return fail("cannot write " + file.generic_string());
+	out.close();
+	if (path) *path = file.generic_string();
+	CLOG_INFO("[Script] created {}", file.generic_string());
+	m_SourcesDirty = true;   // also seen by the watcher: rebuild soon
+	m_LastChange = std::chrono::steady_clock::now();
+	return true;
+}
+
+std::string ScriptEngine::FindScriptSource(const std::string& className) const
+{
+	if (m_Desc.SourceDirectory.empty() || className.empty()) return {};
+	const std::string needle = "TNGINE_SCRIPT(" + className + ")";
+	std::error_code ec;
+	const fs::path root(std::u8string(m_Desc.SourceDirectory.begin(), m_Desc.SourceDirectory.end()));
+	for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+	{
+		const std::string ext = it->path().extension().string();
+		if (!it->is_regular_file() || (ext != ".cpp" && ext != ".h" && ext != ".hpp")) continue;
+		std::ifstream in(it->path(), std::ios::binary);
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		// Ignore spaces inside the macro call: TNGINE_SCRIPT( Name ).
+		text.erase(std::remove_if(text.begin(), text.end(), [](char c) { return c == ' ' || c == '\t'; }), text.end());
+		if (text.find(needle) != std::string::npos) return it->path().generic_string();
+	}
+	return {};
+}
+
 std::vector<std::string> ScriptEngine::GetScriptNames() const
 {
 	std::vector<std::string> names;
@@ -778,6 +860,11 @@ void ScriptEngine::Update(Scene& scene, float dt)
 
 	auto start = [&](ScriptInstanceComponent& instance, Entity self, const ScriptState* state)
 	{
+		if (instance.ClassName.empty())
+		{
+			instance.Failed = true;   // no class chosen yet: nothing to run, nothing to report
+			return;
+		}
 		instance.Instance = CreateInstance(instance.ClassName);
 		if (!instance.Instance)
 		{

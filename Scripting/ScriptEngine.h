@@ -80,6 +80,18 @@ namespace TNgine
 		uint32 GetModuleVersion() const { return m_ModuleVersion; }
 		std::vector<std::string> GetScriptNames() const;
 
+		// ---- Script files (live coding) ----
+		// Where new scripts go (the watched source folder); empty: scripts cannot be created here.
+		const std::string& GetSourceDirectory() const { return m_Desc.SourceDirectory; }
+		// Writes <SourceDirectory>/<ClassName>.cpp from a template; the watcher then rebuilds and
+		// reloads the module. False (with a reason) for a bad name, an existing class or file.
+		bool CreateScript(const std::string& className, std::string* path = nullptr, std::string* error = nullptr);
+		// The source file that registers the class (TNGINE_SCRIPT(ClassName)); empty when not found.
+		std::string FindScriptSource(const std::string& className) const;
+		// The new script's code.
+		static std::string ScriptTemplate(const std::string& className);
+		static bool IsValidClassName(const std::string& name);
+
 		// A script class's fields with their default values (a temporary instance is created and
 		// deleted). False when the class is unknown or the module is not loaded.
 		struct FieldInfo

@@ -24,6 +24,10 @@ namespace TNgine::Platform
 	// where the platform allows it. Does not wait. False when it could not be started.
 	bool ShowInFileBrowser(const std::string& path);
 
+	// Opens a file with the application the system associates with it (a .cpp in the IDE or
+	// editor, an image in the viewer...). Does not wait. False when it could not be started.
+	bool OpenWithDefaultApp(const std::string& path);
+
 	// Moves a file to the recycle bin / trash (recoverable), instead of deleting it for good.
 	// False when the platform has no trash or the move failed (the file is then left alone).
 	bool MoveToTrash(const std::string& path);

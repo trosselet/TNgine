@@ -182,6 +182,10 @@ namespace TNgine
 		void DrawMultiInspector(UI::Context& ui);
 		void DrawPrefabHeader(UI::Context& ui);
 		void DrawScriptFields(UI::Context& ui, Entity entity);
+		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
+		void DrawNewScriptPopup(UI::Context& ui);
+		void OpenNewScript(const std::vector<Entity>& targets);
+		void OpenScriptSource(const std::string& className);
 		void DrawComponentMenu(UI::Context& ui);
 		void DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets);
 		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);
@@ -295,6 +299,14 @@ namespace TNgine
 		std::string m_MultiNameBuffer;            // typed name for several entities with different names
 		std::string m_AddComponentSearch;         // Add Component menu filter
 		bool m_AddComponentFocus = false;
+		std::string m_ScriptSearch;               // script class picker filter
+		bool m_ScriptSearchFocus = false;
+		bool m_OpenNewScript = false;             // open the New script popup next frame
+		bool m_NewScriptFocus = false;
+		std::string m_NewScriptName;
+		std::string m_NewScriptError;
+		std::vector<uint64> m_NewScriptTargets;   // entities that get the new script
+		std::string m_PendingScriptClass;         // created, waiting for the module to have it
 
 		// Component values clipboard (header right-click: copy / paste / reset)
 		std::string m_ComponentClipboardName;     // serializer name ("MeshRenderer"...)

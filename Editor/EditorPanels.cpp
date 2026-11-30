@@ -2,6 +2,8 @@
 
 #include "EditorLayer.h"
 
+#include <Platform/OS/PlatformUtils.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -840,7 +842,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		}
 		else
 		{
-			ui.InputText("Class", script.ClassName, { .Placeholder = "e.g. Rotator" });
+			DrawScriptClassPicker(ui, m_Selected);
 		}
 		DrawScriptFields(ui, m_Selected);
 		ui.PopID();
@@ -1273,6 +1275,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 
 void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets)
 {
+	DrawNewScriptPopup(ui);
 	if (!ui.BeginPopup("##add_component"))
 	{
 		return;
@@ -1303,15 +1306,26 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
 		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
 		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
-		{ "Script", "script code behaviour c++", [](Entity e) { return e.HasComponent<ScriptComponent>(); }, [](Entity e) { e.AddComponent<ScriptComponent>("Rotator"); } },
 	};
+	std::vector<Choice> scriptChoices;   // one entry per script class of the module (Unity lists them too)
+	std::vector<std::string> scriptNames;
+	for (const std::string& name : m_Scripts.GetScriptNames()) scriptNames.push_back("Script: " + name);
+	for (const std::string& label : scriptNames)
+	{
+		const std::string className = label.substr(8);
+		scriptChoices.push_back({ label.c_str(), "script code behaviour c++", [](Entity e) { return e.HasComponent<ScriptComponent>(); },
+			[className](Entity e) { e.AddComponent<ScriptComponent>(className); } });
+	}
 
 	std::string search = m_AddComponentSearch;
 	std::transform(search.begin(), search.end(), search.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 	int shown = 0;
-	for (const Choice& choice : choices)
+	std::vector<const Choice*> all;
+	for (const Choice& choice : choices) all.push_back(&choice);
+	if (!IsPlaying()) for (const Choice& choice : scriptChoices) all.push_back(&choice);   // scripts attach in edit mode
+	for (const Choice* entry : all)
 	{
-		if (std::string_view(choice.Name) == "Script" && IsPlaying()) continue;   // scripts attach in edit mode
+		const Choice& choice = *entry;
 		std::string haystack = std::string(choice.Name) + " " + choice.Keywords;
 		std::transform(haystack.begin(), haystack.end(), haystack.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 		if (!search.empty() && haystack.find(search) == std::string::npos) continue;
@@ -1328,8 +1342,158 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		++shown;
 	}
 	if (shown == 0) ui.LabelDim("No component matches");
+	if (!IsPlaying() && !m_Scripts.GetSourceDirectory().empty())
+	{
+		ui.MenuSeparator();
+		if (ui.MenuItem("New C++ script...###add_new_script"))
+		{
+			OpenNewScript(targets);
+			ui.CloseCurrentPopup();
+		}
+	}
 	ui.EndBox();
 	ui.EndPopup();
+}
+
+// ------------------------------------------------------------------------------------------------
+// Script classes: picker, new script from a template, open the source
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
+{
+	auto& script = entity.GetComponent<ScriptComponent>();
+	ui.BeginRow();
+	const std::string current = script.ClassName.empty() ? std::string("Choose a script...") : script.ClassName;
+	const bool triangle = ui.GetFont() && ui.GetFont()->HasGlyph(0x25BE);
+	if (ui.Button(current + (triangle ? "  â¾" : "  v") + "###script_class_button", { .Width = UI::Size::Grow(), .Height = 26.0f, .AlignLeft = true }))
+	{
+		m_ScriptSearch.clear();
+		m_ScriptSearchFocus = true;
+		ui.OpenPopup("##script_class");
+	}
+	ui.SetTooltip("The script class this entity runs");
+	if (ui.Button("Open###script_open", { .Height = 26.0f }) && !script.ClassName.empty()) OpenScriptSource(script.ClassName);
+	ui.SetTooltip("Open the script's .cpp in your code editor (live coding rebuilds it when you save)");
+	ui.EndRow();
+
+	if (!ui.BeginPopup("##script_class")) return;
+	if (m_ScriptSearchFocus)
+	{
+		ui.SetKeyboardFocus("###script_class_search");
+		m_ScriptSearchFocus = false;
+	}
+	UI::BoxStyle body;
+	body.Dir = UI::Direction::Column;
+	body.Width = UI::Size::Fixed(240.0f);
+	body.Gap = 2.0f;
+	ui.BeginBox({}, body);
+	ui.InputText("###script_class_search", m_ScriptSearch, { .Placeholder = "Search scripts" });
+	std::string search = m_ScriptSearch;
+	std::transform(search.begin(), search.end(), search.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+	int shown = 0;
+	for (const std::string& name : m_Scripts.GetScriptNames())
+	{
+		std::string lower = name;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+		if (!search.empty() && lower.find(search) == std::string::npos) continue;
+		if (ui.MenuItem(name + (name == script.ClassName ? "  (current)" : "") + "###class_" + name))
+		{
+			if (name != script.ClassName)
+			{
+				script.ClassName = name;
+				script.Values.clear();   // another class: its own defaults
+			}
+			ui.CloseCurrentPopup();
+		}
+		++shown;
+	}
+	if (shown == 0) ui.LabelDim(m_Scripts.IsModuleLoaded() ? "No script matches" : "No script module loaded");
+	if (!m_Scripts.GetSourceDirectory().empty())
+	{
+		ui.MenuSeparator();
+		if (ui.MenuItem("New C++ script...###class_new"))
+		{
+			OpenNewScript({ entity });
+			ui.CloseCurrentPopup();
+		}
+	}
+	ui.EndBox();
+	ui.EndPopup();
+}
+
+void EditorLayer::OpenNewScript(const std::vector<Entity>& targets)
+{
+	m_NewScriptTargets.clear();
+	for (const Entity& e : targets) if (e) m_NewScriptTargets.push_back(e.GetUUID());
+	m_NewScriptName = "NewScript";
+	m_NewScriptError.clear();
+	m_OpenNewScript = true;
+	m_NewScriptFocus = true;
+}
+
+void EditorLayer::DrawNewScriptPopup(UI::Context& ui)
+{
+	if (m_OpenNewScript)
+	{
+		ui.OpenPopup("##new_script");
+		m_OpenNewScript = false;
+	}
+	if (!ui.BeginPopup("##new_script")) return;
+	if (m_NewScriptFocus)
+	{
+		ui.SetKeyboardFocus("###new_script_name");
+		m_NewScriptFocus = false;
+	}
+
+	UI::BoxStyle body;
+	body.Dir = UI::Direction::Column;
+	body.Width = UI::Size::Fixed(300.0f);
+	body.Pad = UI::Padding::All(4.0f);
+	body.Gap = 6.0f;
+	ui.BeginBox({}, body);
+	ui.Label("New C++ script");
+	ui.InputText("###new_script_name", m_NewScriptName, { .Placeholder = "Class name, e.g. Door", .MaxLength = 64 });
+	const bool submitted = ui.IsLastItemSubmitted();
+	const bool valid = ScriptEngine::IsValidClassName(m_NewScriptName);
+	ui.LabelDim(valid ? "Creates " + m_NewScriptName + ".cpp in the script folder" : "Letters, digits and _ (not first)");
+	if (!m_NewScriptError.empty()) ui.LabelColored(m_NewScriptError, UI::Color::Hex(0xFF6B6B));
+	ui.BeginRow();
+	const bool create = ui.Button("Create###new_script_create", { .Width = UI::Size::Grow(), .Primary = true, .Height = 26.0f }) || submitted;
+	if (ui.Button("Cancel###new_script_cancel", { .Width = UI::Size::Grow(), .Height = 26.0f })) ui.CloseCurrentPopup();
+	ui.EndRow();
+	if (create && valid)
+	{
+		std::string path, error;
+		if (m_Scripts.CreateScript(m_NewScriptName, &path, &error))
+		{
+			for (uint64 id : m_NewScriptTargets)
+			{
+				if (Entity e = m_Scene.FindEntityByUUID(id)) e.SetComponent<ScriptComponent>(m_NewScriptName);
+			}
+			m_PendingScriptClass = m_NewScriptName;
+			m_CollapsedComponents.erase("Script");
+			m_SceneStatus = "Created " + m_NewScriptName + ".cpp: compiling...";
+			OpenScriptSource(m_NewScriptName);
+			ui.CloseCurrentPopup();
+		}
+		else
+		{
+			m_NewScriptError = error;
+		}
+	}
+	ui.EndBox();
+	ui.EndPopup();
+}
+
+void EditorLayer::OpenScriptSource(const std::string& className)
+{
+	const std::string path = m_Scripts.FindScriptSource(className);
+	if (path.empty())
+	{
+		m_SceneStatus = "No source found for " + className + (m_Scripts.GetSourceDirectory().empty() ? " (live coding is off)" : "");
+		return;
+	}
+	if (!Platform::OpenWithDefaultApp(path)) m_SceneStatus = "Cannot open " + path;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1422,8 +1586,15 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 	std::vector<ScriptEngine::FieldInfo> fields;
 	if (!m_Scripts.DescribeFields(script.ClassName, fields))
 	{
-		ui.LabelDim(script.ClassName.empty() ? "No class" : "Unknown script class (not in the module)");
+		if (script.ClassName.empty()) ui.LabelDim("Pick a script class above, or create one");
+		else if (m_Scripts.IsBuilding() || script.ClassName == m_PendingScriptClass) ui.LabelDim("Compiling " + script.ClassName + "...");
+		else ui.LabelDim("Unknown script class (not in the module)");
 		return;
+	}
+	if (script.ClassName == m_PendingScriptClass)
+	{
+		m_PendingScriptClass.clear();   // the new script is in the module
+		m_SceneStatus = script.ClassName + " is ready";
 	}
 
 	bool anyOverride = false;

@@ -44,6 +44,8 @@ entity.AddComponent<ScriptComponent>("Rotator");   // game code
 AttachScript(entity, "Rotator");                    // inside a script
 ```
 
+From the editor: **New C++ script...** (Add Component, or the script class picker) writes `<Name>.cpp` here from a template and attaches it; **Open** opens a script in your code editor.
+
 Every `.cpp` in this folder is part of the module. `Module.cpp` holds the single `TNGINE_SCRIPT_MODULE()`.
 
 ## Live coding (hot reload)
