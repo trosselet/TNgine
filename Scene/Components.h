@@ -77,6 +77,9 @@ namespace TNgine
 	struct MeshRendererComponent : MaterialParams
 	{
 		Ref<Mesh> MeshAsset;
+		// A shared material file ("Materials://Wood.tmat", Scene/MaterialAsset.h): the editor keeps
+		// the parameters above equal to it. Empty: this renderer's own material.
+		std::string Material;
 	};
 
 	// Shines along the entity's forward axis (-Z rotated by its transform).

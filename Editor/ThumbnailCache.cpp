@@ -1,5 +1,7 @@
 #include "ThumbnailCache.h"
 
+#include <Scene/MaterialAsset.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -13,7 +15,7 @@ using namespace TNgine;
 
 namespace
 {
-	enum class PreviewKind { None, Texture, Model, Prefab, Scene };
+	enum class PreviewKind { None, Texture, Model, Prefab, Scene, Material };
 
 	PreviewKind KindOf(const std::string& path)
 	{
@@ -22,6 +24,7 @@ namespace
 		if (AssetManager::IsModelFile(path)) return PreviewKind::Model;
 		if (extension == ".tprefab") return PreviewKind::Prefab;
 		if (extension == ".tscene") return PreviewKind::Scene;
+		if (extension == ".tmat") return PreviewKind::Material;
 		return PreviewKind::None;
 	}
 
@@ -130,6 +133,16 @@ bool ThumbnailCache::BuildPreviewScene(const std::string& path, Scene& scene)
 		{
 			return false;
 		}
+	}
+	case PreviewKind::Material:
+	{
+		MaterialParams material;
+		if (!MaterialAsset::LoadFile(path, material, m_Context) || !m_Context.Meshes) return false;
+		Entity ball = scene.CreateEntity("Preview");
+		auto& renderer = ball.AddComponent<MeshRendererComponent>();
+		static_cast<MaterialParams&>(renderer) = material;
+		renderer.MeshAsset = m_Context.Meshes->Get("sphere");
+		return static_cast<bool>(renderer.MeshAsset);
 	}
 	default:
 		return false;

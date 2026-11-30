@@ -1,5 +1,7 @@
 #include "EditorLayer.h"
 
+#include <Scene/MaterialAsset.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -238,6 +240,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 		}
 	}
 	UpdateAudio();
+	SyncMaterials(dt);
 	// Particles move in edit mode too (a live preview, like Unity's), not while the game is paused.
 	if (!(IsPlaying() && m_Paused) || step) Particles::Update(m_Scene, dt);
 
@@ -1378,4 +1381,98 @@ void EditorLayer::PreviewSound(const std::string& path)
 bool EditorLayer::IsPreviewing(const std::string& path) const
 {
 	return m_PreviewVoice != 0 && m_PreviewPath == path;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Shared materials
+// ------------------------------------------------------------------------------------------------
+
+MaterialParams* EditorLayer::GetMaterial(const std::string& path)
+{
+	if (path.empty()) return nullptr;
+	auto it = m_Materials.find(path);
+	if (it == m_Materials.end())
+	{
+		MaterialEntry entry;
+		std::string error;
+		if (!MaterialAsset::LoadFile(path, entry.Params, GetSerializerContext(), &error))
+		{
+			CLOG_ERROR("[Editor] material {}: {}", path, error);
+			entry.Failed = true;
+		}
+		it = m_Materials.emplace(path, std::move(entry)).first;
+	}
+	return it->second.Failed ? nullptr : &it->second.Params;
+}
+
+void EditorLayer::SyncMaterials(float dt)
+{
+	// Edited materials are written a moment after the last change (not on every drag step).
+	for (auto& [path, entry] : m_Materials)
+	{
+		if (entry.DirtyFor < 0.0f) continue;
+		entry.DirtyFor += dt;
+		if (entry.DirtyFor < 0.4f) continue;
+		std::string error;
+		if (MaterialAsset::SaveToFile(entry.Params, path, GetSerializerContext(), &error))
+		{
+			if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+		}
+		else
+		{
+			CLOG_ERROR("[Editor] cannot save material {}: {}", path, error);
+		}
+		entry.DirtyFor = -1.0f;
+	}
+
+	// Every renderer naming a material shows it.
+	for (auto [handle, renderer] : m_Scene.View<MeshRendererComponent>().each())
+	{
+		if (renderer.Material.empty()) continue;
+		if (const MaterialParams* material = GetMaterial(renderer.Material))
+		{
+			if (!MaterialAsset::SameParams(renderer, *material)) static_cast<MaterialParams&>(renderer) = *material;
+		}
+	}
+}
+
+bool EditorLayer::SaveMaterialAs(Entity entity, const std::string& path)
+{
+	if (!entity || !entity.HasComponent<MeshRendererComponent>()) return false;
+	auto& renderer = entity.GetComponent<MeshRendererComponent>();
+	std::string error;
+	if (!MaterialAsset::SaveToFile(renderer, path, GetSerializerContext(), &error))
+	{
+		m_SceneStatus = "Cannot save the material: " + error;
+		return false;
+	}
+	MaterialEntry entry;
+	entry.Params = renderer;
+	m_Materials[path] = entry;
+	renderer.Material = path;
+	m_BrowserValid = false;
+	if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+	m_SceneStatus = "Material saved: " + path + " (drag it onto other objects to share it)";
+	return true;
+}
+
+void EditorLayer::AssignMaterial(Entity entity, const std::string& path)
+{
+	if (!entity || !entity.HasComponent<MeshRendererComponent>())
+	{
+		m_SceneStatus = "Drop a material on an object with a Mesh Renderer";
+		return;
+	}
+	const MaterialParams* material = GetMaterial(path);
+	if (!material)
+	{
+		m_SceneStatus = "Cannot load " + path;
+		return;
+	}
+	auto& renderer = entity.GetComponent<MeshRendererComponent>();
+	renderer.Material = path;
+	static_cast<MaterialParams&>(renderer) = *material;
+	m_Selected = m_SelectionPrimary = entity;
+	m_SelectionSet = { entity.GetUUID() };
+	m_SceneStatus = path + " on " + entity.GetName();
 }

@@ -155,6 +155,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["occlusionStrength"] = Num(m.OcclusionStrength);
 				j["emissive"] = Vec(m.Emissive);
 				j["emissiveStrength"] = Num(m.EmissiveStrength);
+				if (!m.Material.empty()) j["material"] = m.Material;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext& context)
 			{
@@ -176,6 +177,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				m.OcclusionStrength = j.value("occlusionStrength", defaults.OcclusionStrength);
 				m.Emissive = ReadVec3(j, "emissive", defaults.Emissive);
 				m.EmissiveStrength = j.value("emissiveStrength", defaults.EmissiveStrength);
+				m.Material = j.value("material", std::string());
 
 				for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
 				{

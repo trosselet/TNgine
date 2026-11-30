@@ -2,6 +2,8 @@
 
 #include "EditorLayer.h"
 
+#include <Scene/MaterialAsset.h>
+
 #include <Platform/OS/PlatformUtils.h>
 
 #include <algorithm>
@@ -761,6 +763,51 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		}
 		ui.EndRow();
 		if (current.find('#') != std::string::npos) ui.LabelDim(current);
+
+		// The material: this renderer's own, or a shared .tmat (drop one here; edits change it everywhere).
+		{
+			const UI::Theme& theme = ui.GetTheme();
+			const bool hover = ui.IsDropHovered("##material_slot", "asset");
+			UI::BoxStyle slot;
+			slot.Dir = UI::Direction::Row;
+			slot.Width = UI::Size::Grow();
+			slot.Gap = 4.0f;
+			slot.CrossAlign = UI::Align::Center;
+			slot.Pad = UI::Padding::XY(8.0f, 4.0f);
+			slot.Radius = theme.WidgetRadius;
+			slot.Background = renderer.Material.empty() ? UI::Color(0.0f, 0.0f, 0.0f, 0.0f) : UI::Color::Hex(0x5CD6A9, 0.12f);
+			slot.BorderWidth = 1.0f;
+			slot.BorderColor = hover ? theme.Accent : renderer.Material.empty() ? theme.WidgetBorder : UI::Color::Hex(0x5CD6A9, 0.6f);
+			ui.BeginBox("##material_slot", slot);
+			if (renderer.Material.empty())
+			{
+				ui.LabelDim("Own material (drop a .tmat here)");
+				ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+				if (ui.Button("Save as material###mat_save", { .Height = 24.0f }))
+				{
+					SaveMaterialAs(m_Selected, "Materials://" + m_Selected.GetName() + ".tmat");
+				}
+				ui.SetTooltip("Write this material to Materials://" + m_Selected.GetName() + ".tmat and share it");
+			}
+			else
+			{
+				const size_t slash = renderer.Material.find_last_of("/:");
+				ui.LabelColored("Material: " + renderer.Material.substr(slash == std::string::npos ? 0 : slash + 1), UI::Color::Hex(0x5CD6A9));
+				ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+				if (ui.Button("Unlink###mat_unlink", { .Height = 24.0f })) renderer.Material.clear();
+				ui.SetTooltip("Keep these values as this renderer's own material");
+			}
+			ui.EndBox();
+			UI::DragPayload dropped;
+			if (ui.AcceptDrop("##material_slot", "asset", &dropped))
+			{
+				const std::string path = dropped.Data.substr(0, dropped.Data.find('\n'));
+				if (path.size() > 5 && path.compare(path.size() - 5, 5, ".tmat") == 0) AssignMaterial(m_Selected, path);
+				else m_SceneStatus = "Drop a .tmat material";
+			}
+			if (!renderer.Material.empty()) ui.LabelDim("Edits below change the material for every object using it");
+		}
+
 		ColorEdit(ui, "Colour", &renderer.Color.r);
 
 		ui.SliderFloat("Metallic", renderer.Metallic, 0.0f, 1.0f);
@@ -844,6 +891,15 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		if (slot.Member == &MaterialParams::OcclusionMap && slotTexture)
 		{
 			ui.SliderFloat("Occlusion", renderer.OcclusionStrength, 0.0f, 1.0f);
+		}
+		// A shared material takes the edits made here, for every object using it (saved shortly).
+		if (!renderer.Material.empty())
+		{
+			if (auto it = m_Materials.find(renderer.Material); it != m_Materials.end() && !it->second.Failed && !MaterialAsset::SameParams(renderer, it->second.Params))
+			{
+				it->second.Params = renderer;
+				it->second.DirtyFor = 0.0f;
+			}
 		}
 		ui.PopID();
 	}

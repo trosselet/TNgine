@@ -234,7 +234,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -294,9 +295,9 @@
         },
         "MeshRenderer": {
           "color": [
-            0.72,
-            0.45,
-            0.24,
+            0.8,
+            0.52,
+            0.28,
             1.0
           ],
           "metallic": 0.0,
@@ -309,7 +310,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -369,9 +371,9 @@
         },
         "MeshRenderer": {
           "color": [
-            0.85,
-            0.6,
-            0.34,
+            0.8,
+            0.52,
+            0.28,
             1.0
           ],
           "metallic": 0.0,
@@ -384,7 +386,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -459,7 +462,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -534,7 +538,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -594,9 +599,9 @@
         },
         "MeshRenderer": {
           "color": [
-            0.72,
-            0.45,
-            0.24,
+            0.8,
+            0.52,
+            0.28,
             1.0
           ],
           "metallic": 0.0,
@@ -609,7 +614,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -669,9 +675,9 @@
         },
         "MeshRenderer": {
           "color": [
-            0.85,
-            0.6,
-            0.34,
+            0.8,
+            0.52,
+            0.28,
             1.0
           ],
           "metallic": 0.0,
@@ -684,7 +690,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [
@@ -759,7 +766,8 @@
             0.0
           ],
           "emissiveStrength": 1.0,
-          "mesh": "cube"
+          "mesh": "cube",
+          "material": "Materials://Crate.tmat"
         },
         "BoxCollider": {
           "size": [

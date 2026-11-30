@@ -194,6 +194,13 @@ namespace TNgine
 		void DrawPrefabHeader(UI::Context& ui);
 		void DrawScriptFields(UI::Context& ui, Entity entity);
 		void UpdateAudio();
+
+		// Shared materials (.tmat): loaded once, kept equal on every renderer that names them,
+		// saved shortly after an edit.
+		MaterialParams* GetMaterial(const std::string& path);
+		void SyncMaterials(float dt);
+		bool SaveMaterialAs(Entity entity, const std::string& path);   // its renderer's material into a file, linked
+		void AssignMaterial(Entity entity, const std::string& path);
 		// Play mode: another scene replaces the running one (scripts' LoadScene); Stop still goes
 		// back to the scene being edited.
 		bool LoadGameScene(const std::string& path);
@@ -291,6 +298,13 @@ namespace TNgine
 		bool m_GameSceneRequested = false;        // a script asked for a scene (loaded at the start of the next frame)
 		std::string m_GameSceneRequest;           // empty: the running one again
 		std::string m_GameScenePath;              // the scene running in play mode
+		struct MaterialEntry
+		{
+			MaterialParams Params;
+			bool Failed = false;
+			float DirtyFor = -1.0f;                // seconds since the last unsaved edit (< 0: saved)
+		};
+		std::unordered_map<std::string, MaterialEntry> m_Materials;
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)
