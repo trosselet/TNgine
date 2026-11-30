@@ -107,6 +107,43 @@ namespace TNgine
 		float OuterAngle = glm::radians(30.0f);   // dark outside (half angle)
 	};
 
+	// ---- Physics (Scene/Physics.h) ----
+
+	enum class BodyType : uint8
+	{
+		Static,      // never moves (an entity with a collider and no rigidbody is static too)
+		Dynamic,     // moved by gravity, forces and collisions
+		Kinematic    // moved by its Velocity only (scripts), pushes dynamic bodies, is never pushed
+	};
+
+	// A body moved by the physics. Linear motion only: collisions do not rotate it.
+	struct RigidbodyComponent
+	{
+		BodyType Type = BodyType::Dynamic;
+		float Mass = 1.0f;
+		float GravityScale = 1.0f;
+		float Restitution = 0.2f;     // bounciness, 0..1
+		float Friction = 0.5f;
+		float LinearDamping = 0.05f;  // air drag
+		glm::vec3 Velocity = glm::vec3(0.0f);   // m/s, world space
+		glm::vec3 Force = glm::vec3(0.0f);      // accumulated until the next physics step, then cleared
+	};
+
+	// Collision shapes, in the entity's space (its scale and rotation apply).
+	struct BoxColliderComponent
+	{
+		glm::vec3 Size = glm::vec3(1.0f);   // full size before the entity's scale (1 = a unit cube mesh)
+		glm::vec3 Offset = glm::vec3(0.0f);
+		bool IsTrigger = false;             // reports overlaps, does not collide
+	};
+
+	struct SphereColliderComponent
+	{
+		float Radius = 0.5f;                // before the entity's scale (largest axis)
+		glm::vec3 Offset = glm::vec3(0.0f);
+		bool IsTrigger = false;
+	};
+
 	// On the root of a prefab's copy: which prefab it comes from ("Prefabs://Crate.tprefab").
 	// Editors use it to apply changes back to the prefab, revert to it, or update the copies.
 	struct PrefabInstanceComponent

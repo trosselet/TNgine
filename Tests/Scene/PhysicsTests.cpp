@@ -1,0 +1,327 @@
+#include <cmath>
+
+#include <doctest/doctest.h>
+
+#include <glm/gtc/constants.hpp>
+
+#include <Scene/Physics.h>
+#include <Scene/SceneSerializer.h>
+
+#include "TestHelpers.h"
+
+using namespace TNgine;
+using namespace TNgine::Physics;
+using TNgine::Tests::Near;
+
+namespace
+{
+	Entity Ground(Scene& scene)
+	{
+		Entity ground = scene.CreateEntity("Ground");
+		ground.GetTransform().Position = { 0.0f, -0.5f, 0.0f };
+		ground.GetTransform().Scale = { 40.0f, 1.0f, 40.0f };
+		ground.AddComponent<BoxColliderComponent>();   // static: no rigidbody; top at y = 0
+		return ground;
+	}
+
+	Entity Crate(Scene& scene, const std::string& name, const glm::vec3& position)
+	{
+		Entity crate = scene.CreateEntity(name);
+		crate.GetTransform().Position = position;
+		crate.AddComponent<BoxColliderComponent>();
+		crate.AddComponent<RigidbodyComponent>();
+		return crate;
+	}
+
+	Entity Ball(Scene& scene, const std::string& name, const glm::vec3& position, float radius = 0.5f)
+	{
+		Entity ball = scene.CreateEntity(name);
+		ball.GetTransform().Position = position;
+		ball.AddComponent<SphereColliderComponent>().Radius = radius;
+		ball.AddComponent<RigidbodyComponent>();
+		return ball;
+	}
+
+	void Run(PhysicsWorld& world, Scene& scene, float seconds)
+	{
+		for (float t = 0.0f; t < seconds; t += world.FixedStep) world.StepOnce(scene);
+	}
+
+	Shape Box(const glm::vec3& center, const glm::vec3& half, const glm::mat3& axes = glm::mat3(1.0f))
+	{
+		Shape s;
+		s.Type = Shape::Kind::Box;
+		s.Center = center;
+		s.HalfExtents = half;
+		s.Axes = axes;
+		return s;
+	}
+
+	Shape Sphere(const glm::vec3& center, float radius)
+	{
+		Shape s;
+		s.Type = Shape::Kind::Sphere;
+		s.Center = center;
+		s.Radius = radius;
+		return s;
+	}
+}
+
+TEST_SUITE("Physics")
+{
+	TEST_CASE("Shapes: overlap tests, normals from the first shape to the second")
+	{
+		Contact c;
+		CHECK(Collide(Sphere({ 0, 0, 0 }, 1.0f), Sphere({ 1.5f, 0, 0 }, 1.0f), c));
+		CHECK(Near(c.Normal, { 1, 0, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.5f));
+		CHECK_FALSE(Collide(Sphere({ 0, 0, 0 }, 1.0f), Sphere({ 2.5f, 0, 0 }, 1.0f), c));
+
+		CHECK(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Box({ 0, 1.8f, 0 }, { 1, 1, 1 }), c));
+		CHECK(Near(c.Normal, { 0, 1, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.2f));
+		CHECK_FALSE(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Box({ 0, 2.1f, 0 }, { 1, 1, 1 }), c));
+
+		// A box turned 45 degrees: its corner reaches sqrt(2) along X.
+		const glm::mat3 turned = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::quarter_pi<float>(), glm::vec3(0, 1, 0)));
+		CHECK(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }, turned), Box({ 2.3f, 0, 0 }, { 1, 1, 1 }), c));
+		CHECK_FALSE(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }, turned), Box({ 2.5f, 0, 0 }, { 1, 1, 1 }), c));
+
+		// Box and sphere, both orders; a centre inside the box goes out through the nearest face.
+		CHECK(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Sphere({ 0, 1.4f, 0 }, 0.5f), c));
+		CHECK(Near(c.Normal, { 0, 1, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.1f));
+		CHECK(Collide(Sphere({ 0, 1.4f, 0 }, 0.5f), Box({ 0, 0, 0 }, { 1, 1, 1 }), c));
+		CHECK(Near(c.Normal, { 0, -1, 0 }));
+		CHECK(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Sphere({ 0.8f, 0, 0 }, 0.5f), c));
+		CHECK(Near(c.Normal, { 1, 0, 0 }));
+		CHECK(c.Depth == doctest::Approx(0.7f));
+		CHECK_FALSE(Collide(Box({ 0, 0, 0 }, { 1, 1, 1 }), Sphere({ 1.4f, 1.4f, 0 }, 0.5f), c));   // the corner is further
+	}
+
+	TEST_CASE("World shapes follow the entity's transform and the collider's size")
+	{
+		Scene scene;
+		Entity e = scene.CreateEntity("E");
+		e.GetTransform().Position = { 1, 2, 3 };
+		e.GetTransform().Scale = { 2, 4, 2 };
+		e.AddComponent<BoxColliderComponent>().Offset = { 0, 0.5f, 0 };
+		e.AddComponent<SphereColliderComponent>().Radius = 0.5f;
+		const std::vector<Shape> shapes = GetShapes(scene, e);
+		REQUIRE(shapes.size() == 2);
+		CHECK(Near(shapes[0].Center, { 1, 4, 3 }));          // offset scaled
+		CHECK(Near(shapes[0].HalfExtents, { 1, 2, 1 }));
+		CHECK(shapes[1].Radius == doctest::Approx(2.0f));     // largest axis
+		CHECK(GetShapes(scene, scene.CreateEntity("None")).empty());
+	}
+
+	TEST_CASE("A falling crate lands on the ground and stays there; a stack stays up")
+	{
+		Scene scene;
+		Ground(scene);
+		Entity crate = Crate(scene, "Crate", { 0, 3, 0 });
+		Entity top = Crate(scene, "Top", { 0.1f, 4.5f, 0 });
+		Entity third = Crate(scene, "Third", { -0.1f, 6.0f, 0 });
+		PhysicsWorld world;
+		Run(world, scene, 4.0f);
+
+		CHECK(crate.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.02));
+		CHECK(top.GetTransform().Position.y == doctest::Approx(1.5f).epsilon(0.02));
+		CHECK(third.GetTransform().Position.y == doctest::Approx(2.5f).epsilon(0.02));
+		CHECK(glm::length(crate.GetComponent<RigidbodyComponent>().Velocity) < 0.05f);
+
+		// At rest it does not creep.
+		const glm::vec3 before = third.GetTransform().Position;
+		Run(world, scene, 2.0f);
+		CHECK(glm::length(third.GetTransform().Position - before) < 0.01f);
+	}
+
+	TEST_CASE("Bounce, friction, kinematic bodies, damping-free gravity")
+	{
+		Scene scene;
+		Ground(scene);
+
+		// Free fall: v = g t.
+		Entity faller = Ball(scene, "Faller", { 100, 50, 0 });
+		faller.GetComponent<RigidbodyComponent>().LinearDamping = 0.0f;
+		// Bouncy ball dropped from 3 m comes back up high; a dead one does not.
+		Entity bouncy = Ball(scene, "Bouncy", { 0, 3, 0 });
+		bouncy.GetComponent<RigidbodyComponent>().Restitution = 0.9f;
+		Entity dead = Ball(scene, "Dead", { 3, 3, 0 });
+		dead.GetComponent<RigidbodyComponent>().Restitution = 0.0f;
+
+		PhysicsWorld world;
+		Run(world, scene, 1.0f);
+		CHECK(faller.GetComponent<RigidbodyComponent>().Velocity.y == doctest::Approx(-9.81f).epsilon(0.03));
+
+		float bouncyPeak = 0.0f, deadPeak = 0.0f;
+		for (int i = 0; i < 90; ++i)   // 1.5 s after the impact
+		{
+			world.StepOnce(scene);
+			bouncyPeak = std::max(bouncyPeak, bouncy.GetTransform().Position.y);
+			deadPeak = std::max(deadPeak, dead.GetTransform().Position.y);
+		}
+		CHECK(bouncyPeak > 1.8f);
+		CHECK(deadPeak < 0.7f);
+
+		// Sliding: friction stops a crate, an icy one keeps going.
+		Scene floor;
+		Ground(floor);
+		Entity rough = Crate(floor, "Rough", { 0, 0.5f, 0 });
+		rough.GetComponent<RigidbodyComponent>().Velocity = { 5, 0, 0 };
+		rough.GetComponent<RigidbodyComponent>().Friction = 0.8f;
+		Entity icy = Crate(floor, "Icy", { 0, 0.5f, 5 });
+		icy.GetComponent<RigidbodyComponent>().Velocity = { 5, 0, 0 };
+		icy.GetComponent<RigidbodyComponent>().Friction = 0.0f;
+		icy.GetComponent<RigidbodyComponent>().LinearDamping = 0.0f;
+		PhysicsWorld world2;
+		Run(world2, floor, 2.0f);
+		CHECK(std::abs(rough.GetComponent<RigidbodyComponent>().Velocity.x) < 0.05f);
+		CHECK(icy.GetComponent<RigidbodyComponent>().Velocity.x == doctest::Approx(5.0f).epsilon(0.02));
+		CHECK(icy.GetTransform().Position.x > 9.0f);
+
+		// A kinematic wall moving +X pushes a crate and is never pushed back.
+		Scene push;
+		Ground(push);
+		Entity wall = push.CreateEntity("Wall");
+		wall.GetTransform().Position = { -1.2f, 1, 0 };
+		wall.GetTransform().Scale = { 1, 2, 3 };
+		wall.AddComponent<BoxColliderComponent>();
+		auto& wallBody = wall.AddComponent<RigidbodyComponent>();
+		wallBody.Type = BodyType::Kinematic;
+		wallBody.Velocity = { 2, 0, 0 };
+		Entity box = Crate(push, "Box", { 0, 0.5f, 0 });
+		PhysicsWorld world3;
+		Run(world3, push, 1.0f);
+		CHECK(wall.GetTransform().Position.x == doctest::Approx(0.8f).epsilon(0.03));   // moved by its velocity only
+		CHECK(wall.GetTransform().Position.y == doctest::Approx(1.0f));                 // no gravity
+		CHECK(box.GetTransform().Position.x > wall.GetTransform().Position.x + 0.9f);   // in front of it
+	}
+
+	TEST_CASE("Collision and trigger events: Begin once, End when apart")
+	{
+		Scene scene;
+		Entity ground = Ground(scene);
+		Entity zone = scene.CreateEntity("Zone");
+		zone.GetTransform().Position = { 0, 3, 0 };
+		zone.AddComponent<BoxColliderComponent>().IsTrigger = true;
+		Entity ball = Ball(scene, "Ball", { 0, 6, 0 }, 0.25f);
+		ball.GetComponent<RigidbodyComponent>().Restitution = 0.0f;   // lands without bouncing (each bounce is a new contact)
+
+		PhysicsWorld world;
+		int triggerBegin = 0, triggerEnd = 0, groundBegin = 0, groundEnd = 0;
+		for (int frame = 0; frame < 240; ++frame)
+		{
+			world.Step(scene, 1.0f / 60.0f);
+			for (const CollisionEvent& e : world.GetEvents())
+			{
+				const bool withZone = e.A == zone || e.B == zone;
+				const bool withGround = e.A == ground || e.B == ground;
+				CHECK((e.A == ball || e.B == ball));
+				if (withZone)
+				{
+					CHECK(e.Trigger);
+					(e.Type == CollisionEvent::Phase::Begin ? triggerBegin : triggerEnd)++;
+				}
+				if (withGround)
+				{
+					CHECK_FALSE(e.Trigger);
+					(e.Type == CollisionEvent::Phase::Begin ? groundBegin : groundEnd)++;
+				}
+			}
+		}
+		CHECK(triggerBegin == 1);   // fell through the trigger: no collision with it
+		CHECK(triggerEnd == 1);
+		CHECK(groundBegin == 1);    // landed and stays: one Begin, no End (no flicker at rest)
+		CHECK(groundEnd == 0);
+		CHECK(ball.GetTransform().Position.y == doctest::Approx(0.25f).epsilon(0.03));
+
+		// Taken away: End.
+		ball.GetTransform().Position.y = 10.0f;
+		world.Step(scene, 1.0f / 60.0f);
+		bool ended = false;
+		for (const CollisionEvent& e : world.GetEvents()) ended |= e.Type == CollisionEvent::Phase::End && (e.A == ground || e.B == ground);
+		CHECK(ended);
+	}
+
+	TEST_CASE("Raycast: closest collider, normal, triggers and ignored entities skipped")
+	{
+		Scene scene;
+		Entity ground = Ground(scene);
+		Entity near = scene.CreateEntity("Near");
+		near.GetTransform().Position = { 0, 0, 5 };
+		near.AddComponent<SphereColliderComponent>().Radius = 1.0f;
+		Entity far = scene.CreateEntity("Far");
+		far.GetTransform().Position = { 0, 0, 10 };
+		far.AddComponent<BoxColliderComponent>();
+		Entity zone = scene.CreateEntity("Zone");
+		zone.GetTransform().Position = { 0, 0, 2 };
+		zone.AddComponent<BoxColliderComponent>().IsTrigger = true;
+
+		RaycastHit hit;
+		REQUIRE(Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == near);
+		CHECK(hit.Distance == doctest::Approx(4.0f));
+		CHECK(Near(hit.Normal, { 0, 0, -1 }));
+		REQUIRE(Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit, true));
+		CHECK(hit.Hit == zone);
+		REQUIRE(Raycast(scene, { 0, 0, 0 }, { 0, 0, 3 }, 100.0f, hit, false, near));   // not normalized; ignoring Near
+		CHECK(hit.Hit == far);
+		CHECK(hit.Distance == doctest::Approx(9.5f));
+		CHECK_FALSE(Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 3.0f, hit));              // too short
+
+		REQUIRE(Raycast(scene, { 3, 10, 3 }, { 0, -1, 0 }, 100.0f, hit));
+		CHECK(hit.Hit == ground);
+		CHECK(hit.Point.y == doctest::Approx(0.0f).epsilon(0.001));
+		CHECK(Near(hit.Normal, { 0, 1, 0 }));
+
+		// Rotated box: the ray meets its turned face.
+		Entity turned = scene.CreateEntity("Turned");
+		turned.GetTransform().Position = { 20, 0, 0 };
+		turned.GetTransform().Rotation = { 0, glm::quarter_pi<float>(), 0 };
+		turned.AddComponent<BoxColliderComponent>();
+		REQUIRE(Raycast(scene, { 20, 0, -5 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == turned);
+		CHECK(hit.Distance == doctest::Approx(5.0f - std::sqrt(0.5f)).epsilon(0.001));
+	}
+
+	TEST_CASE("Child bodies move in world space; inactive entities are left out; saved")
+	{
+		Scene scene;
+		Ground(scene);
+		Entity holder = scene.CreateEntity("Holder");
+		holder.GetTransform().Position = { 5, 0, 0 };
+		holder.GetTransform().Scale = { 2, 2, 2 };
+		Entity ball = scene.CreateEntity("Ball", holder);
+		ball.GetTransform().Position = { 0, 2, 0 };   // world y = 4
+		ball.AddComponent<SphereColliderComponent>().Radius = 0.25f;   // world radius 0.5
+		ball.AddComponent<RigidbodyComponent>();
+		Entity off = Crate(scene, "Off", { -5, 3, 0 });
+		off.GetComponent<TagComponent>().Active = false;
+
+		PhysicsWorld world;
+		Run(world, scene, 3.0f);
+		CHECK(scene.GetWorldPosition(ball).y == doctest::Approx(0.5f).epsilon(0.03));
+		CHECK(scene.GetWorldPosition(ball).x == doctest::Approx(5.0f));
+		CHECK(off.GetTransform().Position.y == doctest::Approx(3.0f));   // inactive: frozen
+
+		// Saved and loaded.
+		auto& body = off.GetComponent<RigidbodyComponent>();
+		body.Type = BodyType::Kinematic;
+		body.Mass = 3.0f;
+		body.Velocity = { 1, 0, 0 };
+		off.GetComponent<BoxColliderComponent>().IsTrigger = true;
+		off.GetComponent<BoxColliderComponent>().Size = { 2, 1, 1 };
+		SceneSerializerContext context;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+		Entity copy = loaded.FindEntityByName("Off");
+		REQUIRE(copy.HasComponent<RigidbodyComponent>());
+		CHECK(copy.GetComponent<RigidbodyComponent>().Type == BodyType::Kinematic);
+		CHECK(copy.GetComponent<RigidbodyComponent>().Mass == doctest::Approx(3.0f));
+		CHECK(Near(copy.GetComponent<RigidbodyComponent>().Velocity, { 1, 0, 0 }));
+		CHECK(copy.GetComponent<BoxColliderComponent>().IsTrigger);
+		CHECK(Near(copy.GetComponent<BoxColliderComponent>().Size, { 2, 1, 1 }));
+		CHECK(loaded.FindEntityByName("Ball").GetComponent<SphereColliderComponent>().Radius == doctest::Approx(0.25f));
+	}
+}

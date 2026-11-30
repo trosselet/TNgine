@@ -230,6 +230,68 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				l.OuterAngle = glm::radians(j.value("outerAngle", glm::degrees(defaults.OuterAngle)));
 			} });
 
+		add({ "Rigidbody",
+			[](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& r = e.GetComponent<RigidbodyComponent>();
+				j["type"] = r.Type == BodyType::Static ? "static" : r.Type == BodyType::Kinematic ? "kinematic" : "dynamic";
+				j["mass"] = Num(r.Mass);
+				j["gravityScale"] = Num(r.GravityScale);
+				j["restitution"] = Num(r.Restitution);
+				j["friction"] = Num(r.Friction);
+				j["linearDamping"] = Num(r.LinearDamping);
+				if (r.Velocity != glm::vec3(0.0f)) j["velocity"] = Vec(r.Velocity);   // a starting speed
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const RigidbodyComponent defaults;
+				auto& r = e.SetComponent<RigidbodyComponent>();
+				const std::string type = j.value("type", std::string("dynamic"));
+				r.Type = type == "static" ? BodyType::Static : type == "kinematic" ? BodyType::Kinematic : BodyType::Dynamic;
+				r.Mass = j.value("mass", defaults.Mass);
+				r.GravityScale = j.value("gravityScale", defaults.GravityScale);
+				r.Restitution = j.value("restitution", defaults.Restitution);
+				r.Friction = j.value("friction", defaults.Friction);
+				r.LinearDamping = j.value("linearDamping", defaults.LinearDamping);
+				r.Velocity = ReadVec3(j, "velocity", glm::vec3(0.0f));
+			} });
+
+		add({ "BoxCollider",
+			[](Entity e) { return e.HasComponent<BoxColliderComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<BoxColliderComponent>();
+				j["size"] = Vec(c.Size);
+				j["offset"] = Vec(c.Offset);
+				if (c.IsTrigger) j["trigger"] = true;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& c = e.SetComponent<BoxColliderComponent>();
+				c.Size = ReadVec3(j, "size", glm::vec3(1.0f));
+				c.Offset = ReadVec3(j, "offset", glm::vec3(0.0f));
+				c.IsTrigger = j.value("trigger", false);
+			} });
+
+		add({ "SphereCollider",
+			[](Entity e) { return e.HasComponent<SphereColliderComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<SphereColliderComponent>();
+				j["radius"] = Num(c.Radius);
+				j["offset"] = Vec(c.Offset);
+				if (c.IsTrigger) j["trigger"] = true;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const SphereColliderComponent defaults;
+				auto& c = e.SetComponent<SphereColliderComponent>();
+				c.Radius = j.value("radius", defaults.Radius);
+				c.Offset = ReadVec3(j, "offset", glm::vec3(0.0f));
+				c.IsTrigger = j.value("trigger", false);
+			} });
+
 		add({ "DirectionalLight",
 			[](Entity e) { return e.HasComponent<DirectionalLightComponent>(); },
 			[](Entity e, Json& j)
