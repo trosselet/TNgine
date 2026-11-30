@@ -33,6 +33,7 @@ tngine_add_module(Engine
         TNgine::Render
         TNgine::UI
         TNgine::Scripting
+        TNgine::Audio
     PRIVATE_DEPS
         ${_engine_backends}
     PUBLIC_DEFINES

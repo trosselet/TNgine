@@ -49,6 +49,7 @@ namespace
 		if (extension == ".tprefab") return { "Prefab", UI::Color::Hex(0x5CD6A9) };
 		if (AssetManager::IsModelFile(path)) return { "Model", UI::Color::Hex(0xFFB35C) };
 		if (AssetManager::IsImageFile(path)) return { "Texture", UI::Color::Hex(0xD58CFF) };
+		if (extension == ".wav") return { "Audio", UI::Color::Hex(0xFFD45C) };
 		return { "File", UI::Color::Hex(0x8B93A5) };
 	}
 
@@ -361,6 +362,7 @@ void EditorLayer::RefreshBrowser()
 	add(ListAssetFiles("Prefabs://", [](std::string_view p) { return AssetExtension(p) == ".tprefab"; }));
 	add(ListAssetFiles("Models://", [](std::string_view p) { return AssetManager::IsModelFile(p); }));
 	add(ListAssetFiles("Textures://", [](std::string_view p) { return AssetManager::IsImageFile(p); }));
+	add(ListAssetFiles("Audio://", [](std::string_view p) { return AssetExtension(p) == ".wav"; }));
 	m_BrowserValid = true;
 }
 
@@ -391,8 +393,8 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	ui.BeginBox({}, header);
 	DrawBottomTabs(ui);
 	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
-	static const char* kFilters[] = { "All", "Scenes", "Prefabs", "Models", "Textures" };
-	for (int i = 0; i < 5; ++i)
+	static const char* kFilters[] = { "All", "Scenes", "Prefabs", "Models", "Textures", "Audio" };
+	for (int i = 0; i < 6; ++i)
 	{
 		if (ui.Button(std::string(kFilters[i]) + "###filter" + std::to_string(i), { .Primary = m_BrowserFilter == i, .Height = 26.0f }))
 		{
@@ -431,7 +433,7 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 
 	// ---- Tiles ----
 	BeginPanelContent(ui, "##browser_content", height - 41.0f - 34.0f);
-	static const char* kFilterTypes[] = { nullptr, "Scene", "Prefab", "Model", "Texture" };
+	static const char* kFilterTypes[] = { nullptr, "Scene", "Prefab", "Model", "Texture", "Audio" };
 	const std::string search = Lower(m_BrowserSearch);
 	auto passesFilter = [&](const std::string& path)
 	{
@@ -453,7 +455,7 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	else if (m_BrowserFolder.empty())
 	{
 		std::vector<std::string> unusedFolders, unusedFiles;
-		for (const char* root : { "Scenes://", "Prefabs://", "Models://", "Textures://" })
+		for (const char* root : { "Scenes://", "Prefabs://", "Models://", "Textures://", "Audio://" })
 		{
 			if (ListAssetFolder(root, unusedFolders, unusedFiles)) folders.emplace_back(root, std::string(root).substr(0, std::string(root).size() - 3));
 		}
@@ -836,6 +838,10 @@ void EditorLayer::ActivateAsset(const std::string& path, const glm::vec3& positi
 	{
 		ImportModel(path, position);
 	}
+	else if (type == "Audio")
+	{
+		PreviewSound(IsPreviewing(path) ? std::string() : path);   // double-click: listen (again: stop)
+	}
 	else if (type == "Texture")
 	{
 		Entity entity = target ? target : m_Selected;
@@ -908,7 +914,39 @@ void EditorLayer::DropAssetInViewport(const std::string& data)
 			if (t > 0.0f && t < 500.0f) position = ray.Origin + ray.Direction * t;
 		}
 	}
+	if (TypeOf(path).Name == std::string_view("Audio"))
+	{
+		CreateAudioSource(path, position, {}, target);   // onto an object: it plays the sound
+		return;
+	}
 	ActivateAsset(path, position, target);
+}
+
+Entity EditorLayer::CreateAudioSource(const std::string& path, const glm::vec3& position, Entity parent, Entity onto)
+{
+	auto clip = Application::Get().GetAudio().LoadClip(path);
+	const bool ambience = clip && clip->GetDuration() > 8.0f;
+	Entity entity = onto;
+	if (!entity)
+	{
+		std::string name = FileName(path);
+		name = name.substr(0, name.rfind('.'));
+		entity = m_Scene.CreateEntity(name.empty() ? std::string("Sound") : name, parent);
+		entity.GetTransform().Position = parent ? glm::vec3(0.0f) : position;
+	}
+	auto& source = entity.HasComponent<AudioSourceComponent>() ? entity.GetComponent<AudioSourceComponent>() : entity.AddComponent<AudioSourceComponent>();
+	source.Clip = path;
+	if (!onto || !onto.HasComponent<AudioSourceComponent>())
+	{
+		source.Loop = ambience;
+		source.Spatial = !ambience;
+		source.Volume = ambience ? 0.5f : 1.0f;
+	}
+	m_Selected = m_SelectionPrimary = entity;
+	m_SelectionSet = { entity.GetUUID() };
+	m_CollapsedComponents.erase("Audio Source");
+	m_SceneStatus = FileName(path) + (onto ? " on " + entity.GetName() : std::string(ambience ? " added (looping ambience)" : " added (3D sound)"));
+	return entity;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1403,6 +1441,16 @@ void EditorLayer::DrawAssetInspector(UI::Context& ui, const std::string& path)
 				info.push_back("Meshes: " + std::to_string(model->Meshes.size()) + " (" + std::to_string(parts) + " parts)");
 			}
 		}
+		else if (kind == "Audio")
+		{
+			if (auto clip = Application::Get().GetAudio().LoadClip(path))
+			{
+				char text[64];
+				std::snprintf(text, sizeof(text), "Length: %.1f s", clip->GetDuration());
+				info.push_back(text);
+				info.push_back(std::to_string(clip->SampleRate) + " Hz, " + (clip->Channels == 2 ? "stereo" : "mono"));
+			}
+		}
 		else if (kind == "Prefab" || kind == "Scene")
 		{
 			std::vector<byte> bytes;
@@ -1425,10 +1473,14 @@ void EditorLayer::DrawAssetInspector(UI::Context& ui, const std::string& path)
 	ui.Separator();
 	ui.BeginRow();
 	const std::string kind = type.Name;
-	const char* action = kind == "Scene" ? "Open" : kind == "Texture" ? "Apply to selection" : "Place in scene";
+	const char* action = kind == "Scene" ? "Open" : kind == "Texture" ? "Apply to selection" : kind == "Audio" ? (IsPreviewing(path) ? "Stop" : "Play") : "Place in scene";
 	if (ui.Button(action, { .Width = UI::Size::Grow(), .Primary = true }))
 	{
 		ActivateAsset(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target, {});
+	}
+	if (kind == "Audio" && ui.Button("Add to scene", { .Width = UI::Size::Grow() }))
+	{
+		CreateAudioSource(path, IsPlaying() ? glm::vec3(0.0f) : m_EditorCamera.Target);
 	}
 	if (ui.Button("Show file", { .Width = UI::Size::Grow() }))
 	{

@@ -39,6 +39,8 @@ namespace TNgine
 		std::function<bool()> IsMouseBlocked;                 // the cursor is over a UI
 		std::function<Ref<Mesh>(std::string_view)> GetMesh;   // "cube", "sphere", "plane", ...
 		std::function<Entity(Scene&, std::string_view, const glm::vec3&)> InstantiatePrefab;   // "Prefabs://Crate.tprefab"
+		std::function<uint32_t(std::string_view, float, bool, const glm::vec3&)> PlaySound;    // path, volume, spatial, position
+		std::function<void(uint32_t)> StopSound;
 	};
 
 	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.

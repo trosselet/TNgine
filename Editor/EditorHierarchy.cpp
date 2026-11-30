@@ -496,6 +496,10 @@ void EditorLayer::PlaceAssetsIn(const std::string& paths, Entity parent)
 		{
 			root = m_Prefabs.Instantiate(m_Scene, path, position, parent);
 		}
+		else if (path.size() > 4 && path.compare(path.size() - 4, 4, ".wav") == 0)
+		{
+			root = CreateAudioSource(path, position, parent);
+		}
 		if (root)
 		{
 			placed.push_back(root.GetUUID());

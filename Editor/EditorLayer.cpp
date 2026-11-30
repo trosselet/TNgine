@@ -48,6 +48,16 @@ void EditorLayer::OnAttach()
 	host.IsKeyboardBlocked = [this]() { return Application::Get().IsUIUsingKeyboard() || (m_Docked && !m_GameFocus); };
 	host.IsMouseBlocked = [this]() { return Application::Get().IsUIUsingMouse() || (m_Docked && !m_GameFocus); };
 	host.GetMesh = [this](std::string_view name) { return m_Assets->GetMeshes().Get(name); };
+	host.PlaySound = [](std::string_view path, float volume, bool spatial, const glm::vec3& position) -> uint32_t
+	{
+		AudioPlayParams params;
+		params.Volume = volume;
+		params.Spatial = spatial;
+		params.Position = position;
+		params.MaxDistance = 40.0f;
+		return Application::Get().GetAudio().Play(std::string(path), params);
+	};
+	host.StopSound = [](uint32_t voice) { Application::Get().GetAudio().GetMixer().Stop(voice); };
 	host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
 	{
 		return m_Prefabs.Instantiate(scene, std::string(path), position);
@@ -204,6 +214,8 @@ void EditorLayer::OnUpdate(Timestep dt)
 			CaptureHistoryWhenIdle(dt);
 		}
 	}
+	UpdateAudio();
+
 	// The editor camera moves whenever the viewport shows the scene view (also while playing).
 	if (ShowsSceneView() && !gameKeys)
 	{
@@ -511,6 +523,9 @@ void EditorLayer::Play()
 	CaptureNamed();   // pending edits become an undo step
 	m_EditSnapshot = m_History.GetCurrent();
 	m_Physics.Reset();
+	PreviewSound({});
+	Application::Get().GetAudio().GetMixer().StopAll();
+	m_SourceVoices.clear();
 	m_Playing = true;
 	m_Paused = false;
 
@@ -537,6 +552,8 @@ void EditorLayer::Stop()
 
 	std::string error;
 	m_Physics.Reset();
+	Application::Get().GetAudio().GetMixer().StopAll();   // the game's sounds end with it
+	m_SourceVoices.clear();
 	if (!SceneSerializer::Load(m_Scene, m_EditSnapshot, GetSerializerContext(), &error))
 	{
 		CLOG_ERROR("[Editor] cannot restore the scene: {}", error);
@@ -833,6 +850,16 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	else
 	{
 		for (const Entity& entity : GetSelection()) drawColliders(entity);
+	}
+	// A selected 3D sound: its full-volume and silent distances (yellow rings).
+	for (const Entity& entity : GetSelection())
+	{
+		const auto* source = entity.TryGetComponent<AudioSourceComponent>();
+		if (!source || !source->Spatial) continue;
+		const glm::vec3 center = m_Scene.GetWorldPosition(entity);
+		const glm::vec4 color(1.0f, 0.83f, 0.36f, 0.8f);
+		m_Renderer->DrawCircle(center, { 1, 0, 0 }, { 0, 0, 1 }, source->MinDistance, color);
+		m_Renderer->DrawCircle(center, { 1, 0, 0 }, { 0, 0, 1 }, source->MaxDistance, color * glm::vec4(1, 1, 1, 0.45f), 64);
 	}
 
 	// The selection follows the object's shape: mesh edges, camera frustum, light symbol.
@@ -1174,4 +1201,105 @@ void EditorLayer::UpdateMarquee(bool pressedInView)
 	m_Selected = m_SelectionPrimary = first ? first : m_Scene.FindEntityByUUID(picked.front());
 	m_InspectAsset = false;
 	m_SceneStatus = "Selected " + std::to_string(picked.size()) + (picked.size() == 1 ? " entity" : " entities");
+}
+
+// ------------------------------------------------------------------------------------------------
+// Audio: the listener follows the camera; audio sources play while the game runs
+// ------------------------------------------------------------------------------------------------
+
+void EditorLayer::UpdateAudio()
+{
+	AudioEngine& audio = Application::Get().GetAudio();
+	AudioMixer& mixer = audio.GetMixer();
+	mixer.SetMasterVolume(m_MasterVolume);
+	mixer.SetPaused(IsPlaying() && m_Paused);
+
+	// The listener: the game's camera while playing (the editor camera otherwise).
+	glm::vec3 position = m_EditorCamera.GetPosition();
+	glm::vec3 forward = glm::normalize(m_EditorCamera.Target - position);
+	glm::vec3 up(0.0f, 1.0f, 0.0f);
+	if (IsPlaying())
+	{
+		if (Entity camera = m_Scene.GetPrimaryCamera())
+		{
+			const glm::mat4 world = m_Scene.GetWorldMatrix(camera);
+			position = glm::vec3(world[3]);
+			forward = -glm::normalize(glm::vec3(world[2]));
+			up = glm::normalize(glm::vec3(world[1]));
+		}
+	}
+	mixer.SetListener(position, forward, up);
+
+	if (m_PreviewVoice && !mixer.IsPlaying(m_PreviewVoice))
+	{
+		m_PreviewVoice = 0;
+		m_PreviewPath.clear();
+	}
+
+	if (!IsPlaying())
+	{
+		return;
+	}
+
+	// Sources start once per play session (again when the entity is re-activated), follow their
+	// entity, and take the inspector's volume / pitch live.
+	std::unordered_set<uint64> present;
+	for (auto [handle, source] : m_Scene.View<AudioSourceComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		if (!m_Scene.IsActive(entity)) continue;
+		const uint64 id = entity.GetUUID();
+		present.insert(id);
+		const glm::vec3 where = m_Scene.GetWorldPosition(entity);
+		auto it = m_SourceVoices.find(id);
+		if (it == m_SourceVoices.end())
+		{
+			AudioVoiceId voice = 0;
+			if (source.PlayOnStart && !source.Clip.empty())
+			{
+				AudioPlayParams params;
+				params.Volume = source.Volume;
+				params.Pitch = source.Pitch;
+				params.Loop = source.Loop;
+				params.Spatial = source.Spatial;
+				params.Position = where;
+				params.MinDistance = source.MinDistance;
+				params.MaxDistance = source.MaxDistance;
+				voice = audio.Play(source.Clip, params);
+			}
+			m_SourceVoices[id] = voice;
+		}
+		else if (it->second)
+		{
+			mixer.SetPosition(it->second, where);
+			mixer.SetVolume(it->second, source.Volume);
+			mixer.SetPitch(it->second, source.Pitch);
+		}
+	}
+	// Destroyed or switched off: their sound stops.
+	for (auto it = m_SourceVoices.begin(); it != m_SourceVoices.end();)
+	{
+		if (present.count(it->first)) { ++it; continue; }
+		if (it->second) mixer.Stop(it->second);
+		it = m_SourceVoices.erase(it);
+	}
+}
+
+void EditorLayer::PreviewSound(const std::string& path)
+{
+	AudioEngine& audio = Application::Get().GetAudio();
+	if (m_PreviewVoice) audio.GetMixer().Stop(m_PreviewVoice);
+	m_PreviewVoice = 0;
+	m_PreviewPath.clear();
+	if (path.empty()) return;
+	audio.Forget(path);   // edited since: read it again
+	m_PreviewVoice = audio.Play(path);
+	if (m_PreviewVoice) m_PreviewPath = path;
+	else if (!audio.HasDevice()) m_SceneStatus = "No audio output device";
+	else m_SceneStatus = "Cannot play " + path + " (see the console)";
+}
+
+bool EditorLayer::IsPreviewing(const std::string& path) const
+{
+	return m_PreviewVoice != 0 && m_PreviewPath == path;
 }

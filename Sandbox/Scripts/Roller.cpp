@@ -24,7 +24,11 @@ public:
 		const bool grounded = Raycast(GetScene().GetWorldPosition(Self()), { 0.0f, -1.0f, 0.0f }, radius + 0.08f, ground);
 
 		if (glm::length(input) > 0.0f) AddForce(glm::normalize(input) * Force * (grounded ? 1.0f : AirControl));
-		if (grounded && KeyDown(Key::Space)) Get<RigidbodyComponent>().Velocity.y = JumpSpeed;
+		if (grounded && KeyDown(Key::Space))
+		{
+			Get<RigidbodyComponent>().Velocity.y = JumpSpeed;
+			PlaySoundAt("Audio://jump.wav", GetScene().GetWorldPosition(Self()), 0.6f);
+		}
 	}
 
 	void OnCollisionEnter(Entity other) override

@@ -31,6 +31,7 @@ target_link_libraries(TNgineTests PRIVATE
     TNgine::Scene
     TNgine::Scripting
     tngine_script_scanner
+    TNgine::Audio
     TNgine::UI
     stb
     tngine_doctest

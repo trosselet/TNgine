@@ -230,6 +230,34 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				l.OuterAngle = glm::radians(j.value("outerAngle", glm::degrees(defaults.OuterAngle)));
 			} });
 
+		add({ "AudioSource",
+			[](Entity e) { return e.HasComponent<AudioSourceComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& a = e.GetComponent<AudioSourceComponent>();
+				j["clip"] = a.Clip;
+				j["volume"] = Num(a.Volume);
+				j["pitch"] = Num(a.Pitch);
+				j["loop"] = a.Loop;
+				j["playOnStart"] = a.PlayOnStart;
+				j["spatial"] = a.Spatial;
+				j["minDistance"] = Num(a.MinDistance);
+				j["maxDistance"] = Num(a.MaxDistance);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const AudioSourceComponent defaults;
+				auto& a = e.SetComponent<AudioSourceComponent>();
+				a.Clip = j.value("clip", std::string());
+				a.Volume = j.value("volume", defaults.Volume);
+				a.Pitch = j.value("pitch", defaults.Pitch);
+				a.Loop = j.value("loop", defaults.Loop);
+				a.PlayOnStart = j.value("playOnStart", defaults.PlayOnStart);
+				a.Spatial = j.value("spatial", defaults.Spatial);
+				a.MinDistance = j.value("minDistance", defaults.MinDistance);
+				a.MaxDistance = j.value("maxDistance", defaults.MaxDistance);
+			} });
+
 		add({ "Rigidbody",
 			[](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e, Json& j)

@@ -107,6 +107,20 @@ namespace TNgine
 		float OuterAngle = glm::radians(30.0f);   // dark outside (half angle)
 	};
 
+	// A sound played by the entity (Audio/AudioEngine.h): at its place in 3D (Spatial) or flat
+	// (music, ambience). The editor plays it in play mode; scripts can play sounds too.
+	struct AudioSourceComponent
+	{
+		std::string Clip;                // "Audio://bounce.wav"
+		float Volume = 1.0f;
+		float Pitch = 1.0f;
+		bool Loop = false;
+		bool PlayOnStart = true;         // when the game starts (or the entity appears while playing)
+		bool Spatial = true;
+		float MinDistance = 1.0f;        // full volume closer than this
+		float MaxDistance = 30.0f;       // silent beyond this
+	};
+
 	// ---- Physics (Scene/Physics.h) ----
 
 	enum class BodyType : uint8

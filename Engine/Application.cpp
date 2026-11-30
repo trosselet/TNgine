@@ -83,6 +83,7 @@ bool TNgine::Application::Init()
 	JobSystem::Init(workers);
 
 	MountContent();
+	m_Audio = std::make_unique<AudioEngine>(m_Specification.EnableAudio);
 
 	// ---- Window ----
 	m_Window = WindowFactory::Create(m_EventBus);
@@ -569,6 +570,7 @@ void TNgine::Application::Shutdown()
 	m_UIRenderer.reset();
 	m_UIContext.reset();
 	m_UIFont.reset();
+	m_Audio.reset();   // after the layers: their voices are gone
 
 	m_ShaderLibrary.reset();
 	m_Device.reset();

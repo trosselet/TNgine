@@ -13,6 +13,7 @@ public:
 	{
 		++Inside;
 		if (auto* renderer = other.TryGetComponent<MeshRendererComponent>()) renderer->Color = glm::vec4(TintColor, 1.0f);
+		PlaySoundAt("Audio://chime.wav", GetScene().GetWorldPosition(other), 0.7f);
 		Log("{} entered {} ({} inside)", other.GetName(), Self().GetName(), Inside);
 	}
 

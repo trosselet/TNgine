@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <Audio/AudioEngine.h>
 #include <Core/include.h>
 #include <Platform/Window/IWindow.h>
 #include <RHI/RHI.h>
@@ -50,6 +51,8 @@ namespace TNgine
 
 		// Engine UI: build widgets from any Layer::OnUI(UI::Context&).
 		bool EnableEngineUI = true;
+		// Sound output (Audio/AudioEngine.h). Off: GetAudio() still works, silently.
+		bool EnableAudio = true;
 
 		// Dear ImGui overlay (debug tools): call ImGui:: from any Layer::OnUIRender().
 		bool EnableImGui = true;
@@ -108,6 +111,7 @@ namespace TNgine
 		RHIDevice& GetDevice() { return *m_Device; }
 		ShaderLibrary& GetShaderLibrary() { return *m_ShaderLibrary; }
 		EventBus& GetEventBus() { return m_EventBus; }
+		AudioEngine& GetAudio() { return *m_Audio; }
 		// nullptr when ApplicationSpecification::EnableImGui is false.
 		ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
 
@@ -140,6 +144,7 @@ namespace TNgine
 		std::unique_ptr<IWindow> m_Window;
 		Scope<RHIDevice> m_Device;
 		std::unique_ptr<ShaderLibrary> m_ShaderLibrary;
+		std::unique_ptr<AudioEngine> m_Audio;
 
 		std::vector<std::unique_ptr<Layer>> m_Layers;
 		uint32 m_OverlayInsertIndex = 0;

@@ -41,7 +41,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 4u   // 4: collision / trigger callbacks
+#define TNGINE_SCRIPT_API_VERSION 5u   // 5: sounds
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -83,6 +83,10 @@ namespace TNgine
 
 		// A copy of a prefab ("Prefabs://Crate.tprefab"); invalid entity when it cannot be loaded.
 		virtual Entity InstantiatePrefab(Scene& scene, std::string_view path, const glm::vec3& position) = 0;
+
+		// Sounds ("Audio://bounce.wav"): a voice id (0 when it cannot play), flat or at a 3D position.
+		virtual uint32_t PlaySound(std::string_view path, float volume, bool spatial, const glm::vec3& position) = 0;
+		virtual void StopSound(uint32_t voice) = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -256,6 +260,12 @@ namespace TNgine
 
 		// Removed at the end of the frame (with its children).
 		void Destroy(Entity entity) const { GetScene().DestroyEntity(entity); }
+
+		// ---- Sound ----
+		// A one-shot heard everywhere (music, interface), or at a place in the world (3D).
+		uint32_t PlaySound(std::string_view path, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, false, glm::vec3(0.0f)); }
+		uint32_t PlaySoundAt(std::string_view path, const glm::vec3& position, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, true, position); }
+		void StopSound(uint32_t voice) const { m_Host->StopSound(voice); }
 
 		// ---- Physics ----
 		// The closest collider along a ray (this entity and its children are skipped).

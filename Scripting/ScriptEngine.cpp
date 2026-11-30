@@ -222,6 +222,16 @@ public:
 		return m_Engine.GetCallbacks().InstantiatePrefab ? m_Engine.GetCallbacks().InstantiatePrefab(scene, path, position) : Entity();
 	}
 
+	uint32_t PlaySound(std::string_view path, float volume, bool spatial, const glm::vec3& position) override
+	{
+		return m_Engine.GetCallbacks().PlaySound ? m_Engine.GetCallbacks().PlaySound(path, volume, spatial, position) : 0u;
+	}
+
+	void StopSound(uint32_t voice) override
+	{
+		if (m_Engine.GetCallbacks().StopSound) m_Engine.GetCallbacks().StopSound(voice);
+	}
+
 private:
 	bool KeyboardBlocked() const { return m_Engine.GetCallbacks().IsKeyboardBlocked && m_Engine.GetCallbacks().IsKeyboardBlocked(); }
 	bool MouseBlocked() const { return m_Engine.GetCallbacks().IsMouseBlocked && m_Engine.GetCallbacks().IsMouseBlocked(); }

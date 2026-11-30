@@ -52,6 +52,7 @@ add_subdirectory(Render)
 add_subdirectory(UI)
 add_subdirectory(ScriptAPI)
 add_subdirectory(Scripting)
+add_subdirectory(Audio)
 add_subdirectory(Tools/ScriptHeaderTool)
 
 # =========================================================

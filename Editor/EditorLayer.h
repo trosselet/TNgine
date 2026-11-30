@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include <Audio/AudioEngine.h>
 #include <Core/Logging/LogHistory.h>
 #include <Engine/EditorCamera.h>
 #include <Engine/Layer.h>
@@ -84,6 +85,13 @@ namespace TNgine
 		SceneRenderer& GetRenderer() { return *m_Renderer; }
 		ScriptEngine& GetScripts() { return m_Scripts; }
 		Physics::PhysicsWorld& GetPhysics() { return m_Physics; }
+
+		// Sound preview in edit mode (inspector, content browser); none: stops it.
+		void PreviewSound(const std::string& path);
+		// An entity playing the sound (or the sound given to `onto`): long files loop flat (ambience),
+		// short ones are 3D one-shots.
+		Entity CreateAudioSource(const std::string& path, const glm::vec3& position, Entity parent = {}, Entity onto = {});
+		bool IsPreviewing(const std::string& path) const;
 		const EditorSettings& GetSettings() const { return m_Settings; }
 
 		// How Play shows the game (Unity / Unreal): in the viewport (Game tab), with the panels
@@ -184,6 +192,7 @@ namespace TNgine
 		void DrawMultiInspector(UI::Context& ui);
 		void DrawPrefabHeader(UI::Context& ui);
 		void DrawScriptFields(UI::Context& ui, Entity entity);
+		void UpdateAudio();
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
 		void DrawNewScriptPopup(UI::Context& ui);
 		void OpenNewScript(const std::vector<Entity>& targets);
@@ -249,6 +258,10 @@ namespace TNgine
 		ScriptEngine m_Scripts;
 		Physics::PhysicsWorld m_Physics;          // steps while playing (before the scripts' OnUpdate)
 		bool m_ShowColliders = false;             // every collider, not only the selection's
+		std::unordered_map<uint64, AudioVoiceId> m_SourceVoices;   // audio sources started in this play session
+		AudioVoiceId m_PreviewVoice = 0;
+		std::string m_PreviewPath;
+		float m_MasterVolume = 1.0f;
 		Scene m_Scene;
 		std::unique_ptr<SceneRenderer> m_Renderer;
 		std::unique_ptr<AssetManager> m_Assets;   // meshes, textures, models (loaded on demand)

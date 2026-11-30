@@ -566,6 +566,7 @@ namespace
 		else if constexpr (std::is_same_v<T, SpotLightComponent>) return "SpotLight";
 		else if constexpr (std::is_same_v<T, ScriptComponent>) return "Script";
 		else if constexpr (std::is_same_v<T, RigidbodyComponent>) return "Rigidbody";
+		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else return "";
@@ -869,6 +870,59 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<AudioSourceComponent>() && ComponentHeader<AudioSourceComponent>(ui, "Audio Source"))
+	{
+		ui.PushID("audio");
+		auto& source = m_Selected.GetComponent<AudioSourceComponent>();
+		const UI::Theme& theme = ui.GetTheme();
+		// The clip: typed, or dropped from the content browser; a button to listen to it.
+		const bool dropHover = ui.IsDropHovered("##audio_clip", "asset");
+		UI::BoxStyle row;
+		row.Dir = UI::Direction::Row;
+		row.Width = UI::Size::Grow();
+		row.Gap = 4.0f;
+		row.CrossAlign = UI::Align::Center;
+		row.Radius = theme.WidgetRadius;
+		row.BorderWidth = 1.0f;
+		row.BorderColor = dropHover ? theme.Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+		ui.BeginBox("##audio_clip", row);
+		ui.InputText("###clip", source.Clip, { .Placeholder = "Audio://sound.wav (drop a file here)" });
+		const bool previewing = IsPreviewing(source.Clip);
+		if (ui.Button(previewing ? "Stop###audio_preview" : "Play###audio_preview", { .Height = 26.0f }) && !source.Clip.empty())
+		{
+			PreviewSound(previewing ? std::string() : source.Clip);
+		}
+		ui.SetTooltip("Listen to the clip (edit mode)");
+		ui.EndBox();
+		UI::DragPayload dropped;
+		if (ui.AcceptDrop("##audio_clip", "asset", &dropped))
+		{
+			const std::string path = dropped.Data.substr(0, dropped.Data.find('\n'));
+			if (path.size() > 4 && path.compare(path.size() - 4, 4, ".wav") == 0) source.Clip = path;
+			else m_SceneStatus = "Drop a .wav file";
+		}
+		if (auto clip = source.Clip.empty() ? nullptr : Application::Get().GetAudio().LoadClip(source.Clip))
+		{
+			char text[96];
+			std::snprintf(text, sizeof(text), "%.1f s, %u Hz, %s", clip->GetDuration(), clip->SampleRate, clip->Channels == 2 ? "stereo" : "mono");
+			ui.LabelDim(text);
+		}
+		ui.SliderFloat("Volume", source.Volume, 0.0f, 2.0f);
+		ui.SliderFloat("Pitch", source.Pitch, 0.1f, 3.0f);
+		ui.Checkbox("Loop", source.Loop);
+		ui.Checkbox("Play on start", source.PlayOnStart);
+		ui.SetTooltip("Starts when the game starts (or when the entity appears / is activated while playing)");
+		ui.Checkbox("3D (spatial)", source.Spatial);
+		ui.SetTooltip("Quieter with distance and panned left / right from the camera; off: heard the same everywhere (music, ambience)");
+		if (source.Spatial)
+		{
+			ui.DragFloat("Min distance", source.MinDistance, 0.05f, 0.01f, 1000.0f);
+			ui.DragFloat("Max distance", source.MaxDistance, 0.1f, 0.1f, 5000.0f);
+			source.MaxDistance = std::max(source.MaxDistance, source.MinDistance + 0.1f);
+		}
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<RigidbodyComponent>() && ComponentHeader<RigidbodyComponent>(ui, "Rigidbody"))
 	{
 		ui.PushID("rigidbody");
@@ -990,6 +1044,8 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		device.SetVSync(vsync);
 	}
 	ui.Toggle("Show all colliders", m_ShowColliders);
+	ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
+	ui.LabelDim("Audio: " + Application::Get().GetAudio().GetDeviceName());
 	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
 
 	if (m_Docked)
@@ -1333,6 +1389,15 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiDrag(ui, items, "Range", [](SpotLightComponent& c) -> float& { return c.Range; }, 0.05f, 0.1f, 200.0f);
 		ui.PopID();
 	}
+	if (auto items = CommonComponents<AudioSourceComponent>(selection); !items.empty() && MultiComponentHeader<AudioSourceComponent>(ui, "Audio Source", selection))
+	{
+		ui.PushID("audio");
+		MultiSlider(ui, items, "Volume", [](AudioSourceComponent& c) -> float& { return c.Volume; }, 0.0f, 2.0f);
+		MultiSlider(ui, items, "Pitch", [](AudioSourceComponent& c) -> float& { return c.Pitch; }, 0.1f, 3.0f);
+		MultiCheckbox(ui, items, "Loop", [](AudioSourceComponent& c) -> bool& { return c.Loop; });
+		MultiCheckbox(ui, items, "3D (spatial)", [](AudioSourceComponent& c) -> bool& { return c.Spatial; });
+		ui.PopID();
+	}
 	if (auto items = CommonComponents<RigidbodyComponent>(selection); !items.empty() && MultiComponentHeader<RigidbodyComponent>(ui, "Rigidbody", selection))
 	{
 		ui.PushID("rigidbody");
@@ -1437,6 +1502,7 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 		{ "Directional Light", "sun light shadow", [](Entity e) { return e.HasComponent<DirectionalLightComponent>(); }, [](Entity e) { e.AddComponent<DirectionalLightComponent>(); } },
 		{ "Point Light", "lamp bulb light", [](Entity e) { return e.HasComponent<PointLightComponent>(); }, [](Entity e) { e.AddComponent<PointLightComponent>(); } },
 		{ "Spot Light", "spot cone light torch", [](Entity e) { return e.HasComponent<SpotLightComponent>(); }, [](Entity e) { e.AddComponent<SpotLightComponent>(); } },
+		{ "Audio Source", "sound audio music wav speaker", [](Entity e) { return e.HasComponent<AudioSourceComponent>(); }, [](Entity e) { e.AddComponent<AudioSourceComponent>(); } },
 		{ "Rigidbody", "physics body gravity mass dynamic kinematic", [](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e)
 			{

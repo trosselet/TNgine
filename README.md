@@ -333,6 +333,38 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * Knock the crate stacks over, watch the bouncy balls and the kinematic `Pusher` (`Mover` script).
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
+## Audio
+
+TNgine plays sound with its own mixer (`Audio/`, no external library). Output goes through WASAPI on Windows; on other platforms it is silent for now.
+
+* **Clips:** WAV files, PCM 8 / 16 / 24 / 32 bits or 32-bit float, any rate, mono, stereo or surround (mixed down). They live in `Audio://` and are loaded once, then shared.
+* **Mixer:** any number of voices, with volume, pitch (playback speed) and looping. Voices are resampled to the device rate, gains glide (no clicks), and a soft limit replaces clipping.
+* **3D sounds:**
+  * attenuation in 1 / distance between the min and max distances, faded to silence near the max;
+  * equal-power panning from the listener;
+  * the listener is the game's camera while playing, and the editor camera otherwise.
+* **`AudioSourceComponent`:** clip, volume, pitch, loop, play on start, 3D or flat, min / max distance.
+  * The editor starts sources when the game starts (or when they appear or are activated while playing), moves them with their entity and applies inspector edits live.
+  * Pause pauses the sound, and Stop silences everything.
+
+```cpp
+AudioEngine& audio = Application::Get().GetAudio();
+audio.Play("Audio://chime.wav");                                       // a flat one-shot
+AudioPlayParams p; p.Spatial = true; p.Position = { 3, 0, 0 };
+AudioVoiceId v = audio.Play("Audio://engine.wav", p);                  // 3D; audio.GetMixer().SetPosition(v, ...)
+```
+
+* **Scripts:** `PlaySound(path, volume)`, `PlaySoundAt(path, position, volume)` and `StopSound(id)`.
+* **Editor:**
+  * The content browser has an Audio folder and filter. A file shows its length and format, and double-click or Play previews it.
+  * Drag a sound into the view to place an Audio Source: long files become a looping flat ambience, short ones a 3D one-shot. Drop it on an object to give that object the sound, or on the hierarchy to make a child.
+  * The inspector has the source's settings, a Play button and a drop slot. A selected 3D source shows its distances as yellow rings.
+  * Settings has a master volume and shows the output device.
+* **Demo** (`Scenes://Physics.tscene`):
+  * forest ambience;
+  * crates and balls play a knock or a bounce when they hit, louder for harder hits (`ImpactSound` script);
+  * the ball plays a sound when it jumps, and the paint zone chimes when something enters.
+
 ## Engine UI (native)
 
 TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`:
@@ -597,4 +629,4 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: capsules and mesh colliders, joints, continuous collision for fast bodies, islands and sleeping for large scenes
-* Audio
+* Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, effects (reverb, low-pass)

@@ -255,6 +255,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -317,6 +330,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -379,6 +405,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -441,6 +480,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -503,6 +555,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -565,6 +630,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -627,6 +705,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -689,6 +780,19 @@
           "restitution": 0.05,
           "friction": 0.7,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -747,6 +851,19 @@
           "restitution": 0.85,
           "friction": 0.3,
           "linearDamping": 0.02
+        },
+        "AudioSource": {
+          "clip": "Audio://bounce.wav",
+          "volume": 0.9,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -805,6 +922,19 @@
           "restitution": 0.85,
           "friction": 0.3,
           "linearDamping": 0.02
+        },
+        "AudioSource": {
+          "clip": "Audio://bounce.wav",
+          "volume": 0.9,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -863,6 +993,19 @@
           "restitution": 0.85,
           "friction": 0.3,
           "linearDamping": 0.02
+        },
+        "AudioSource": {
+          "clip": "Audio://bounce.wav",
+          "volume": 0.9,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -1106,6 +1249,19 @@
           "restitution": 0.1,
           "friction": 0.6,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
         }
       }
     },
@@ -1168,6 +1324,52 @@
           "restitution": 0.1,
           "friction": 0.6,
           "linearDamping": 0.05
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 0.8,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
+        }
+      }
+    },
+    {
+      "id": "7722332724743808222",
+      "name": "Ambience",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "AudioSource": {
+          "clip": "Audio://nature.wav",
+          "volume": 0.35,
+          "pitch": 1.0,
+          "loop": true,
+          "playOnStart": true,
+          "spatial": false,
+          "minDistance": 1.0,
+          "maxDistance": 30.0
         }
       }
     }
