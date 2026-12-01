@@ -326,6 +326,9 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 		material.OcclusionImage = imageOf(source.occlusionTexture.index, source.occlusionTexture.texCoord);
 		material.OcclusionStrength = float(source.occlusionTexture.strength);
 		material.EmissiveImage = imageOf(source.emissiveTexture.index, source.emissiveTexture.texCoord);
+		material.AlphaMode = source.alphaMode.empty() ? std::string("OPAQUE") : source.alphaMode;
+		material.AlphaCutoff = float(source.alphaCutoff);
+		material.DoubleSided = source.doubleSided;
 		if (source.emissiveFactor.size() == 3)
 		{
 			material.Emissive = { float(source.emissiveFactor[0]), float(source.emissiveFactor[1]), float(source.emissiveFactor[2]) };

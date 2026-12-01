@@ -155,6 +155,9 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["occlusionStrength"] = Num(m.OcclusionStrength);
 				j["emissive"] = Vec(m.Emissive);
 				j["emissiveStrength"] = Num(m.EmissiveStrength);
+				if (m.Alpha != AlphaMode::Opaque) j["alphaMode"] = ToString(m.Alpha);
+				if (m.Alpha == AlphaMode::Mask) j["alphaCutoff"] = Num(m.AlphaCutoff);
+				if (m.DoubleSided) j["doubleSided"] = true;
 				if (!m.Material.empty()) j["material"] = m.Material;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext& context)
@@ -177,6 +180,9 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				m.OcclusionStrength = j.value("occlusionStrength", defaults.OcclusionStrength);
 				m.Emissive = ReadVec3(j, "emissive", defaults.Emissive);
 				m.EmissiveStrength = j.value("emissiveStrength", defaults.EmissiveStrength);
+				m.Alpha = AlphaModeFromString(j.value("alphaMode", std::string()));
+				m.AlphaCutoff = j.value("alphaCutoff", defaults.AlphaCutoff);
+				m.DoubleSided = j.value("doubleSided", defaults.DoubleSided);
 				m.Material = j.value("material", std::string());
 
 				for (const MaterialTextureSlot& slot : kMaterialTextureSlots)

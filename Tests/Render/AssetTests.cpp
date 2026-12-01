@@ -319,6 +319,9 @@ TEST_SUITE("Assets")
 			{ "emissiveTexture", { { "index", 0 } } },
 			{ "emissiveFactor", { 1.0, 0.5, 0.0 } },
 			{ "extensions", { { "KHR_materials_emissive_strength", { { "emissiveStrength", 4.0 } } } } },
+			{ "alphaMode", "MASK" },
+			{ "alphaCutoff", 0.3 },
+			{ "doubleSided", true },
 		};
 		const std::string text = g.Json.dump(1);
 		WriteFile(dir.Path / "model.gltf", text.data(), text.size());
@@ -339,6 +342,9 @@ TEST_SUITE("Assets")
 		CHECK(Near(full.NormalScale, 0.5f));
 		CHECK(Near(full.OcclusionStrength, 0.3f));
 		CHECK(Near(full.Emissive, { 4.0f, 2.0f, 0.0f }));   // factor x strength
+		CHECK(full.AlphaMode == "MASK");
+		CHECK(Near(full.AlphaCutoff, 0.3f));
+		CHECK(full.DoubleSided);
 
 		// glTF defaults when a material leaves them out.
 		const ModelMaterial& red = model.Materials[1];
@@ -346,6 +352,8 @@ TEST_SUITE("Assets")
 		CHECK(red.Roughness == 1.0f);
 		CHECK(red.NormalImage == -1);
 		CHECK(red.Emissive == glm::vec3(0.0f));
+		CHECK(red.AlphaMode == "OPAQUE");
+		CHECK_FALSE(red.DoubleSided);
 
 		// Converted for the engine: sRGB emissive colour <= 1 and a strength.
 		AssetManager assets(nullptr);
@@ -356,6 +364,9 @@ TEST_SUITE("Assets")
 		CHECK(Near(material.Roughness, 0.75f));
 		CHECK(Near(material.EmissiveStrength, 4.0f));
 		CHECK(Near(material.Emissive, { 1.0f, 0.7354f, 0.0f }, 1e-3f));
+		CHECK(material.Alpha == AlphaMode::Mask);
+		CHECK(Near(material.AlphaCutoff, 0.3f));
+		CHECK(material.DoubleSided);
 
 		// No material: engine defaults, not glTF ones.
 		const MaterialParams& none = loaded->Meshes[1][1].Material;
@@ -390,6 +401,11 @@ TEST_SUITE("Assets")
 		renderer.OcclusionStrength = 0.4f;
 		renderer.Emissive = { 0.1f, 0.2f, 0.3f };
 		renderer.EmissiveStrength = 5.0f;
+		renderer.Alpha = AlphaMode::Mask;
+		renderer.AlphaCutoff = 0.25f;
+		renderer.DoubleSided = true;
+		auto& glass = scene.CreateEntity("Glass").AddComponent<MeshRendererComponent>();
+		glass.Alpha = AlphaMode::Blend;
 
 		const SceneSerializer::Json saved = SceneSerializer::Save(scene, {});
 		Scene loaded;
@@ -401,6 +417,12 @@ TEST_SUITE("Assets")
 		CHECK(Near(ball.OcclusionStrength, 0.4f));
 		CHECK(Near(ball.Emissive, { 0.1f, 0.2f, 0.3f }));
 		CHECK(Near(ball.EmissiveStrength, 5.0f));
+		CHECK(ball.Alpha == AlphaMode::Mask);
+		CHECK(Near(ball.AlphaCutoff, 0.25f));
+		CHECK(ball.DoubleSided);
+		const auto& pane = loaded.FindEntityByName("Glass").GetComponent<MeshRendererComponent>();
+		CHECK(pane.Alpha == AlphaMode::Blend);
+		CHECK_FALSE(pane.DoubleSided);
 
 		// Older scenes without these keys get the defaults.
 		SceneSerializer::Json old = saved;
@@ -413,6 +435,12 @@ TEST_SUITE("Assets")
 		const auto& legacy = loaded.FindEntityByName("Ball").GetComponent<MeshRendererComponent>();
 		CHECK(legacy.Roughness == MaterialParams().Roughness);
 		CHECK(legacy.EmissiveStrength == 1.0f);
+		CHECK(legacy.Alpha == AlphaMode::Mask);   // kept: only the keys above were removed
+
+		CHECK(AlphaModeFromString("blend") == AlphaMode::Blend);
+		CHECK(AlphaModeFromString("BLEND") == AlphaMode::Blend);
+		CHECK(AlphaModeFromString("") == AlphaMode::Opaque);
+		CHECK(std::string(ToString(AlphaMode::Mask)) == "mask");
 	}
 
 	TEST_CASE("glTF import: binary .glb with embedded buffer and image")

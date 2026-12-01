@@ -153,6 +153,9 @@ void main()
     // ---- Surface ----
     vec4 baseColor = vec4(SrgbToLinear(object.color.rgb), object.color.a);
     baseColor *= SampleTexture(object.textures0.x, samplerIndex, inUV);
+    uint alphaMode = object.textures1.z & 0xFFu;
+    if (alphaMode == 1u && baseColor.a < uintBitsToFloat(object.textures1.w))
+        discard;   // cut out
 
     vec4 metalRough = SampleTexture(object.textures0.w, samplerIndex, inUV);
     float metallic = clamp(object.surface.x * metalRough.b, 0.0, 1.0);
@@ -161,6 +164,8 @@ void main()
     vec3 emissive = SrgbToLinear(object.emissive.rgb) * object.emissive.a * SampleTexture(object.textures1.y, samplerIndex, inUV).rgb;
 
     vec3 N = normalize(inNormal);
+    if ((object.textures1.z & 0x100u) != 0u && !gl_FrontFacing)
+        N = -N;   // a double-sided surface seen from behind: lit on that side
     vec3 geometricNormal = N;
     mat3 TBN = CotangentFrame(N, inWorldPosition, inUV);
     if (object.textures0.z != 0u)
@@ -216,5 +221,5 @@ void main()
         float amount = 1.0 - exp(-frame.fog.a * max(distanceToCamera - frame.fogParams.x, 0.0));
         color = mix(color, SrgbToLinear(frame.fog.rgb), clamp(amount, 0.0, 1.0));
     }
-    outColor = vec4(color, baseColor.a);
+    outColor = vec4(color, alphaMode == 2u ? clamp(baseColor.a, 0.0, 1.0) : 1.0);
 }

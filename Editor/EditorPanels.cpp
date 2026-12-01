@@ -874,6 +874,23 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ColorEdit(ui, "Emissive", &renderer.Emissive.r);
 		ui.DragFloat("Emissive strength", renderer.EmissiveStrength, 0.05f, 0.0f, 100.0f);
 
+		// Transparency: the colour's alpha times the texture's.
+		ui.BeginRow();
+		const char* alphaNames[] = { "Opaque", "Cut-out", "See-through" };
+		for (int i = 0; i < 3; ++i)
+		{
+			if (ui.Button(std::string(alphaNames[i]) + "###alpha_" + std::to_string(i), { .Width = UI::Size::Grow(), .Primary = static_cast<int>(renderer.Alpha) == i, .Height = 22.0f }))
+			{
+				renderer.Alpha = static_cast<AlphaMode>(i);
+			}
+		}
+		ui.EndRow();
+		ui.SetTooltip("Opaque: alpha ignored. Cut-out: holes where alpha is below the cutoff (leaves, fences). See-through: blended (glass, water); casts no shadow");
+		if (renderer.Alpha == AlphaMode::Mask) ui.SliderFloat("Alpha cutoff", renderer.AlphaCutoff, 0.0f, 1.0f);
+		if (renderer.Alpha != AlphaMode::Opaque) ui.SliderFloat("Alpha", renderer.Color.a, 0.0f, 1.0f);
+		ui.Checkbox("Double-sided", renderer.DoubleSided);
+		ui.SetTooltip("Both faces drawn (leaves, cloth, a single-sided plane seen from below)");
+
 		// Textures: pick a slot, then any loaded texture of the right kind (colour or
 		// linear data), or load a file by path.
 		ui.LabelDim("Textures");

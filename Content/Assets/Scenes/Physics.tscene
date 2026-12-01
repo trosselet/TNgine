@@ -2598,6 +2598,119 @@
           }
         }
       }
+    },
+    {
+      "id": "9145184567266817488",
+      "name": "Glass pane",
+      "components": {
+        "Transform": {
+          "position": [
+            3.6,
+            1.2,
+            0.6
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.6,
+            2.4,
+            0.08
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.82,
+            1.0,
+            0.28
+          ],
+          "metallic": 0.0,
+          "roughness": 0.05,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube",
+          "alphaMode": "blend"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "5759647686501796928",
+      "name": "Fence",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.4,
+            1.0,
+            -4.2
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            5.0,
+            2.0,
+            0.04
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.3,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube",
+          "alphaMode": "mask",
+          "alphaCutoff": 0.5,
+          "doubleSided": true,
+          "texture": "Textures://fence.png"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
     }
   ]
 }

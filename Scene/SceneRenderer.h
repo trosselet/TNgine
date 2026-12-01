@@ -187,7 +187,11 @@ namespace TNgine
 	private:
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
+		Ref<ReloadablePipeline> m_PipelineTwoSided;       // double-sided materials (no culling)
+		Ref<ReloadablePipeline> m_BlendPipeline;          // see-through materials (blended, no depth writes)
+		Ref<ReloadablePipeline> m_BlendPipelineTwoSided;
 		Ref<ReloadablePipeline> m_ShadowPipeline;
+		Ref<ReloadablePipeline> m_ShadowMaskPipeline;     // cut-out casters (alpha tested, both faces)
 		Ref<ReloadablePipeline> m_BloomDownPipeline;
 		Ref<ReloadablePipeline> m_BloomUpPipeline;
 		Ref<ReloadablePipeline> m_TonemapPipeline;      // into the target (shares the debug lines pass)

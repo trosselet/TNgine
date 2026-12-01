@@ -29,6 +29,9 @@ namespace TNgine
 		float OcclusionStrength = 1.0f;
 		glm::vec3 Emissive = glm::vec3(0.0f);    // emissiveFactor x KHR_materials_emissive_strength
 		int EmissiveImage = -1;                  // sRGB
+		std::string AlphaMode = "OPAQUE";        // OPAQUE, MASK, BLEND
+		float AlphaCutoff = 0.5f;
+		bool DoubleSided = false;
 	};
 
 	// One draw: geometry with a single material.

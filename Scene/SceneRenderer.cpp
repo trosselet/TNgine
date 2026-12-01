@@ -39,6 +39,17 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.PushConstantSize = sizeof(PushConstants);
 
 	m_Pipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+	desc.DebugName = "Scene Mesh Two-Sided";
+	desc.Rasterizer.Cull = CullMode::None;
+	m_PipelineTwoSided = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+	// See-through: blended over what is behind, depth tested but not written (drawn far to near).
+	desc.DebugName = "Scene Mesh Blend Two-Sided";
+	desc.Blend = BlendMode::AlphaBlend;
+	desc.Depth = { true, false, CompareOp::Less };
+	m_BlendPipelineTwoSided = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+	desc.DebugName = "Scene Mesh Blend";
+	desc.Rasterizer.Cull = CullMode::Back;
+	m_BlendPipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
 
 	// Shadow casters: depth only, biased against self-shadowing acne.
 	GraphicsPipelineDesc shadow;
@@ -54,6 +65,11 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	shadow.DepthFormat = kShadowFormat;
 	shadow.PushConstantSize = sizeof(PushConstants);
 	m_ShadowPipeline = shaders.CreatePipeline(shadow, "Shaders://Engine/shadow.vert", "Shaders://Engine/shadow.frag");
+	// Cut-out casters: the texture's alpha decides where the shadow has holes (leaves, fences).
+	shadow.DebugName = "Scene Shadows Masked";
+	shadow.Vertex = Mesh::GetVertexLayout();
+	shadow.Rasterizer.Cull = CullMode::None;
+	m_ShadowMaskPipeline = shaders.CreatePipeline(shadow, "Shaders://Engine/shadow_mask.vert", "Shaders://Engine/shadow_mask.frag");
 
 	// Post-processing: full-screen triangles, no vertex input.
 	GraphicsPipelineDesc post;
@@ -400,8 +416,16 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	// ---- Objects ----
 	m_Objects.clear();
-	struct Draw { Mesh* MeshAsset; uint32 Object; };
+	struct Draw
+	{
+		Mesh* MeshAsset;
+		uint32 Object;
+		uint32 Pass = 0;          // 0 culled, 1 two-sided (solid / cut-out); see-through ones go to `blended`
+		bool Mask = false;        // cut-out: alpha-tested shadows
+		float Distance = 0.0f;    // to the camera (see-through: drawn far to near)
+	};
 	std::vector<Draw> draws;
+	std::vector<Draw> blended;
 
 	const uint32 defaultSampler = m_Sampler ? m_Sampler->GetBindlessIndex() : 0;
 
@@ -420,14 +444,28 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		object.Emissive = glm::vec4(renderer.Emissive, renderer.EmissiveStrength);
 		object.Surface = glm::vec4(renderer.Metallic, renderer.Roughness, renderer.NormalScale, renderer.OcclusionStrength);
 		object.Textures0 = glm::uvec4(BindlessIndex(renderer.Texture), defaultSampler, BindlessIndex(renderer.NormalMap), BindlessIndex(renderer.MetallicRoughnessMap));
-		object.Textures1 = glm::uvec4(BindlessIndex(renderer.OcclusionMap), BindlessIndex(renderer.EmissiveMap), 0u, 0u);
+		object.Textures1 = glm::uvec4(BindlessIndex(renderer.OcclusionMap), BindlessIndex(renderer.EmissiveMap),
+			static_cast<uint32>(renderer.Alpha) | (renderer.DoubleSided ? 0x100u : 0u), glm::floatBitsToUint(renderer.AlphaCutoff));
 
-		draws.push_back({ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) });
+		Draw draw{ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) };
+		draw.Pass = renderer.DoubleSided ? 1u : 0u;
+		draw.Mask = renderer.Alpha == AlphaMode::Mask;
+		if (renderer.Alpha == AlphaMode::Blend)
+		{
+			const glm::vec3 centre(object.Model * glm::vec4((renderer.MeshAsset->GetBoundsMin() + renderer.MeshAsset->GetBoundsMax()) * 0.5f, 1.0f));
+			draw.Distance = glm::length(centre - glm::vec3(frameData.CameraPosition));
+			blended.push_back(draw);
+		}
+		else
+		{
+			draws.push_back(draw);
+		}
 		m_Objects.push_back(object);
 	}
 
-	// Group by mesh: fewer vertex/index buffer binds.
-	std::sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) { return a.MeshAsset < b.MeshAsset; });
+	// Group by pipeline, then mesh: fewer binds. See-through ones: far to near.
+	std::sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) { return a.Pass != b.Pass ? a.Pass < b.Pass : a.MeshAsset < b.MeshAsset; });
+	std::sort(blended.begin(), blended.end(), [](const Draw& a, const Draw& b) { return a.Distance > b.Distance; });
 
 	FrameResources& frame = m_Frames[m_Device.GetFrameIndex() % m_Frames.size()];
 	EnsureObjectCapacity(frame, static_cast<uint32>(m_Objects.size()));
@@ -537,7 +575,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		shadowPass.Depth.Store = StoreOp::Store;
 		shadowPass.Depth.Clear.Depth = 1.0f;
 		cmd.BeginRendering(shadowPass);
-		cmd.BindPipeline(m_ShadowPipeline->Get());
+		const bool maskedShadows = m_ShadowMaskPipeline && m_ShadowMaskPipeline->IsValid();
 
 		PushConstants constants{};
 		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
@@ -552,8 +590,15 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			constants.Cascade = cascade;
 
 			const Mesh* boundMesh = nullptr;
+			int bound = -1;   // 0 solid, 1 cut-out
 			for (const Draw& draw : draws)
 			{
+				const int kind = draw.Mask && maskedShadows ? 1 : 0;
+				if (kind != bound)
+				{
+					cmd.BindPipeline(kind ? m_ShadowMaskPipeline->Get() : m_ShadowPipeline->Get());
+					bound = kind;
+				}
 				if (draw.MeshAsset != boundMesh)
 				{
 					cmd.BindVertexBuffer(draw.MeshAsset->GetVertexBuffer());
@@ -606,19 +651,36 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
 
 		const Mesh* boundMesh = nullptr;
-		for (const Draw& draw : draws)
+		int bound = 0;   // m_Pipeline
+		auto drawAll = [&](const std::vector<Draw>& list, ReloadablePipeline* culled, ReloadablePipeline* twoSided)
 		{
-			if (draw.MeshAsset != boundMesh)
+			for (const Draw& draw : list)
 			{
-				cmd.BindVertexBuffer(draw.MeshAsset->GetVertexBuffer());
-				cmd.BindIndexBuffer(draw.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
-				boundMesh = draw.MeshAsset;
-			}
+				ReloadablePipeline* wanted = draw.Pass == 1u && twoSided && twoSided->IsValid() ? twoSided : culled;
+				const int id = wanted == m_Pipeline.get() ? 0 : wanted == m_PipelineTwoSided.get() ? 1 : wanted == m_BlendPipeline.get() ? 2 : 3;
+				if (id != bound)
+				{
+					cmd.BindPipeline(wanted->Get());
+					bound = id;
+				}
+				if (draw.MeshAsset != boundMesh)
+				{
+					cmd.BindVertexBuffer(draw.MeshAsset->GetVertexBuffer());
+					cmd.BindIndexBuffer(draw.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+					boundMesh = draw.MeshAsset;
+				}
 
-			constants.ObjectIndex = draw.Object;
-			cmd.PushConstants(constants);
-			cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
-			++m_Stats.DrawCalls;
+				constants.ObjectIndex = draw.Object;
+				cmd.PushConstants(constants);
+				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
+				++m_Stats.DrawCalls;
+			}
+		};
+		drawAll(draws, m_Pipeline.get(), m_PipelineTwoSided.get());
+		// See-through surfaces over the solid ones (and the sky), far to near.
+		if (!blended.empty() && m_BlendPipeline && m_BlendPipeline->IsValid())
+		{
+			drawAll(blended, m_BlendPipeline.get(), m_BlendPipelineTwoSided.get());
 		}
 	}
 	if (particleCount > 0 && frame.Particles && frame.Frame && m_ParticlePipeline && m_ParticlePipeline->IsValid())

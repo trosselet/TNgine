@@ -190,6 +190,9 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 				material.OcclusionMap = texture(source.OcclusionImage, false);
 				material.OcclusionStrength = source.OcclusionStrength;
 				material.EmissiveMap = texture(source.EmissiveImage, true);
+				material.Alpha = AlphaModeFromString(source.AlphaMode);
+				material.AlphaCutoff = source.AlphaCutoff;
+				material.DoubleSided = source.DoubleSided;
 
 				// HDR emissive (KHR_materials_emissive_strength): sRGB colour <= 1 times a strength.
 				const float peak = std::max({ source.Emissive.r, source.Emissive.g, source.Emissive.b });

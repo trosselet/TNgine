@@ -56,6 +56,9 @@ namespace TNgine::MaterialAsset
 		j["occlusionStrength"] = m.OcclusionStrength;
 		j["emissive"] = Vec(m.Emissive);
 		j["emissiveStrength"] = m.EmissiveStrength;
+		j["alphaMode"] = ToString(m.Alpha);
+		j["alphaCutoff"] = m.AlphaCutoff;
+		j["doubleSided"] = m.DoubleSided;
 		for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
 		{
 			const Ref<RHITexture>& texture = m.*slot.Member;
@@ -83,6 +86,9 @@ namespace TNgine::MaterialAsset
 			m.OcclusionStrength = j.value("occlusionStrength", defaults.OcclusionStrength);
 			m.Emissive = Read3(j, "emissive", defaults.Emissive);
 			m.EmissiveStrength = j.value("emissiveStrength", defaults.EmissiveStrength);
+			m.Alpha = AlphaModeFromString(j.value("alphaMode", std::string()));
+			m.AlphaCutoff = j.value("alphaCutoff", defaults.AlphaCutoff);
+			m.DoubleSided = j.value("doubleSided", defaults.DoubleSided);
 			for (const MaterialTextureSlot& slot : kMaterialTextureSlots)
 			{
 				const std::string name = j.value(slot.Key, std::string());
@@ -140,7 +146,8 @@ namespace TNgine::MaterialAsset
 	bool SameParams(const MaterialParams& a, const MaterialParams& b)
 	{
 		if (a.Color != b.Color || a.Metallic != b.Metallic || a.Roughness != b.Roughness || a.NormalScale != b.NormalScale ||
-			a.OcclusionStrength != b.OcclusionStrength || a.Emissive != b.Emissive || a.EmissiveStrength != b.EmissiveStrength)
+			a.OcclusionStrength != b.OcclusionStrength || a.Emissive != b.Emissive || a.EmissiveStrength != b.EmissiveStrength ||
+			a.Alpha != b.Alpha || a.AlphaCutoff != b.AlphaCutoff || a.DoubleSided != b.DoubleSided)
 		{
 			return false;
 		}

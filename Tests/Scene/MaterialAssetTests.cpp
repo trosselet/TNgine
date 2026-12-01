@@ -20,6 +20,8 @@ TEST_SUITE("Scene")
 		wood.Roughness = 0.85f;
 		wood.Emissive = { 0.0f, 0.1f, 0.0f };
 		wood.EmissiveStrength = 2.0f;
+		wood.Alpha = AlphaMode::Blend;
+		wood.DoubleSided = true;
 
 		const SceneSerializer::Json json = MaterialAsset::Save(wood, context);
 		CHECK(json["format"] == "TNgine.Material");
@@ -41,6 +43,8 @@ TEST_SUITE("Scene")
 		REQUIRE(MaterialAsset::LoadFile(path, fromFile, context));
 		CHECK(Near(glm::vec3(fromFile.Color), { 0.6f, 0.4f, 0.2f }));
 		CHECK(fromFile.EmissiveStrength == doctest::Approx(2.0f));
+		CHECK(fromFile.Alpha == AlphaMode::Blend);
+		CHECK(fromFile.DoubleSided);
 		CHECK_FALSE(MaterialAsset::LoadFile((dir.Path / "none.tmat").generic_string(), fromFile, context));
 
 		// A renderer keeps the name of its material in the scene.

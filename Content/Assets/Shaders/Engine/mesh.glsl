@@ -41,7 +41,7 @@ struct ObjectData
     vec4 emissive;         // rgb: sRGB colour, a: strength
     vec4 surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
     uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
-    uvec4 textures1;       // x: occlusion, y: emissive
+    uvec4 textures1;       // x: occlusion, y: emissive, z: alpha mode (0 opaque, 1 mask, 2 blend) | 0x100 double-sided, w: cutoff (float bits)
 };
 
 TNG_BUFFER_ARRAY(FrameData, tngFrame);

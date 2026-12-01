@@ -622,6 +622,7 @@ PushLayer<EditorLayer>(std::move(settings));
   * Edits made on any linked renderer change the material for every object using it. The file is saved a moment after the last change, and **Unlink** keeps the values as the renderer's own.
   * The content browser has a Materials folder and filter, with sphere thumbnails of the materials.
   * In the Physics demo, every crate uses `Materials://Crate.tmat`.
+* **Transparency** (`MaterialParams::Alpha`, imported from glTF's `alphaMode`, `alphaCutoff` and `doubleSided`): **Opaque**; **Cut-out** (holes where the colour alpha times the texture alpha is below the cutoff, with holes in the shadow too: leaves, fences); **See-through** (blended over the solid things, drawn far to near, no shadow: glass, water). **Double-sided** draws both faces, lit on the side seen. In the Physics demo, a glass pane stands by the door and a wire fence behind the crates (`Textures://fence.png`).
 * **Hierarchy order:** drag an entity onto another row's top or bottom edge to put it before or after it. A line shows where it will go, and onto an open parent's bottom edge it becomes the first child. Dropping in the middle of a row makes it a child. Move up / Move down are in the right-click menu. Duplicates appear right after their original. The order is saved with the scene (children in order, roots by `RelationshipComponent::Order`, `Scene::MoveEntity`).
 * **Assets into the hierarchy:** drop models and prefabs from the content browser onto an entity to place them as its children, or onto the empty part of the hierarchy to place them at the scene root.
 * **Editor preferences** (Settings window, kept with the window layout): snap steps for moves and rotations, grid spacing and extent, default fly speed.
@@ -727,7 +728,8 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
   * UI loaded from files and a visual editor
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
-* glTF: skinning, animations, alpha blending / masking
+* glTF: skinning, animations
+* Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
 * Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
