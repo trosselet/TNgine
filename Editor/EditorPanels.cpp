@@ -1213,13 +1213,14 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PushID("joint");
 		auto& joint = m_Selected.GetComponent<JointComponent>();
 		ui.BeginRow();
-		const char* names[] = { "Ball", "Rope", "Spring" };
-		for (int i = 0; i < 3; ++i)
+		const char* names[] = { "Ball", "Hinge", "Rope", "Spring" };
+		const JointComponent::Kind kinds[] = { JointComponent::Kind::Ball, JointComponent::Kind::Hinge, JointComponent::Kind::Rope, JointComponent::Kind::Spring };
+		for (int i = 0; i < 4; ++i)
 		{
-			if (ui.Button(names[i], { .Width = UI::Size::Grow(), .Primary = static_cast<int>(joint.Type) == i, .Height = 24.0f })) joint.Type = static_cast<JointComponent::Kind>(i);
+			if (ui.Button(names[i], { .Width = UI::Size::Grow(), .Primary = joint.Type == kinds[i], .Height = 24.0f })) joint.Type = kinds[i];
 		}
 		ui.EndRow();
-		ui.SetTooltip("Ball: the anchors stay together. Rope: never further than Length. Spring: pulled back to Length");
+		ui.SetTooltip("Ball: the anchors stay together. Hinge: and it only turns around an axis (doors, wheels). Rope: never further than Length. Spring: pulled back to Length");
 
 		// The other end: an entity dropped from the hierarchy, or a fixed point of the world.
 		const Entity other = joint.Connected ? m_Scene.FindEntityByUUID(joint.Connected) : Entity();
@@ -1260,12 +1261,39 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.SetTooltip("Where the joint holds this entity (in its own space)");
 		ui.Checkbox("Auto configure", joint.AutoConfigure);
 		ui.SetTooltip("At the start, hold things as they are placed: the other anchor (ball) or the length (rope, spring)");
-		if (!joint.AutoConfigure || joint.Type != JointComponent::Kind::Ball)
+		const bool pinned = joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge;
+		if (!joint.AutoConfigure || !pinned)
 		{
 			float connected[3] = { joint.ConnectedAnchor.x, joint.ConnectedAnchor.y, joint.ConnectedAnchor.z };
 			if (ui.DragFloat3(other ? "Other anchor" : "World point", connected, 0.01f)) joint.ConnectedAnchor = { connected[0], connected[1], connected[2] };
 		}
-		if (joint.Type != JointComponent::Kind::Ball && !joint.AutoConfigure) ui.DragFloat("Length", joint.Length, 0.01f, 0.0f, 1000.0f);
+		if (!pinned && !joint.AutoConfigure) ui.DragFloat("Length", joint.Length, 0.01f, 0.0f, 1000.0f);
+		if (joint.Type == JointComponent::Kind::Hinge)
+		{
+			float axis[3] = { joint.Axis.x, joint.Axis.y, joint.Axis.z };
+			if (ui.DragFloat3("Axis", axis, 0.01f)) joint.Axis = { axis[0], axis[1], axis[2] };
+			ui.SetTooltip("What it turns around, in this entity's space (Y: a door, X: a wheel rolling along Z)");
+			ui.BeginRow();
+			if (ui.Button("X###hinge_x", { .Width = UI::Size::Grow(), .Height = 22.0f })) joint.Axis = { 1, 0, 0 };
+			if (ui.Button("Y###hinge_y", { .Width = UI::Size::Grow(), .Height = 22.0f })) joint.Axis = { 0, 1, 0 };
+			if (ui.Button("Z###hinge_z", { .Width = UI::Size::Grow(), .Height = 22.0f })) joint.Axis = { 0, 0, 1 };
+			ui.EndRow();
+			ui.Checkbox("Limits", joint.UseLimits);
+			ui.SetTooltip("Keep the angle between Lower and Upper (0: as placed)");
+			if (joint.UseLimits)
+			{
+				ui.DragFloat("Lower (deg)", joint.LowerAngle, 0.5f, -180.0f, 180.0f);
+				ui.DragFloat("Upper (deg)", joint.UpperAngle, 0.5f, -180.0f, 180.0f);
+			}
+			ui.Checkbox("Motor", joint.UseMotor);
+			ui.SetTooltip("Turn it at Speed, pushing up to Torque (a wheel, a fan, a powered door)");
+			if (joint.UseMotor)
+			{
+				ui.DragFloat("Speed (deg/s)", joint.MotorSpeed, 1.0f, -100000.0f, 100000.0f);
+				ui.DragFloat("Torque", joint.MotorTorque, 0.5f, 0.0f, 1000000.0f);
+			}
+			if (IsPlaying()) ui.LabelDim("Angle: " + std::to_string(static_cast<int>(std::round(joint.Angle))) + " deg");
+		}
 		if (joint.Type == JointComponent::Kind::Spring)
 		{
 			ui.DragFloat("Stiffness", joint.Stiffness, 0.5f, 0.0f, 100000.0f);

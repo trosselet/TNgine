@@ -21,6 +21,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "Scene.h"
 
@@ -135,6 +136,7 @@ namespace TNgine::Physics
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
 		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
 		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
+		std::unordered_map<uint64, glm::quat> m_HingeRest;   // each hinge's rotation against its other end at the start (angle 0)
 		std::vector<CollisionEvent> m_Events;
 	};
 }

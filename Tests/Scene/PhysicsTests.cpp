@@ -559,6 +559,89 @@ TEST_SUITE("Physics")
 			CHECK(mass.GetTransform().Position.y == doctest::Approx(10.0f - 2.0f - 2.0f * 9.81f / 100.0f).epsilon(0.02));
 		}
 
+		// A hinge around Z: it swings down in the XY plane only, even pushed sideways.
+		auto makeHinged = [](Scene& scene) -> Entity
+		{
+			Entity bar = scene.CreateEntity("Bar");
+			bar.GetTransform().Position = { 2, 5, 0 };
+			bar.GetTransform().Scale = { 4, 0.2f, 0.2f };
+			bar.AddComponent<RigidbodyComponent>();
+			bar.AddComponent<BoxColliderComponent>();
+			auto& hinge = bar.AddComponent<JointComponent>();
+			hinge.Type = JointComponent::Kind::Hinge;
+			hinge.Anchor = { -0.5f, 0, 0 };   // the bar's left end (local, before the scale)
+			hinge.Axis = { 0, 0, 1 };
+			return bar;
+		};
+		{
+			Scene scene;
+			Entity bar = makeHinged(scene);
+			bar.GetComponent<RigidbodyComponent>().Velocity = { 0, 0, 3 };
+			PhysicsWorld world;
+			float lowest = 5.0f, widest = 0.0f;
+			for (int i = 0; i < 120; ++i)
+			{
+				world.StepOnce(scene);
+				lowest = std::min(lowest, bar.GetTransform().Position.y);
+				widest = std::max(widest, std::abs(bar.GetTransform().Position.z));
+			}
+			CHECK(lowest < 3.5f);       // it swung down
+			CHECK(widest < 0.08f);      // and never left its plane
+			const glm::vec3 anchor(scene.GetWorldMatrix(bar) * glm::vec4(-0.5f, 0, 0, 1));
+			CHECK(glm::length(anchor - glm::vec3(0, 5, 0)) < 0.05f);
+			const glm::vec3 spin = bar.GetComponent<RigidbodyComponent>().AngularVelocity;
+			CHECK(std::abs(spin.x) + std::abs(spin.y) < 0.05f);   // turning around Z only
+		}
+
+		// Limits: it stops at -45 degrees instead of hanging straight down.
+		{
+			Scene scene;
+			Entity bar = makeHinged(scene);
+			auto& hinge = bar.GetComponent<JointComponent>();
+			hinge.UseLimits = true;
+			hinge.LowerAngle = -45.0f;
+			hinge.UpperAngle = 45.0f;
+			PhysicsWorld world;
+			float least = 0.0f;
+			for (int i = 0; i < 240; ++i)
+			{
+				world.StepOnce(scene);
+				least = std::min(least, hinge.Angle);
+			}
+			CHECK(least > -52.0f);
+			CHECK(hinge.Angle == doctest::Approx(-45.0f).epsilon(0.06));
+		}
+
+		// A motor turns a weightless wheel at its speed.
+		{
+			Scene scene;
+			Entity wheel = scene.CreateEntity("Wheel");
+			wheel.GetTransform().Position = { 0, 3, 0 };
+			wheel.AddComponent<RigidbodyComponent>().GravityScale = 0.0f;
+			wheel.AddComponent<SphereColliderComponent>();
+			auto& hinge = wheel.AddComponent<JointComponent>();
+			hinge.Type = JointComponent::Kind::Hinge;
+			hinge.Axis = { 1, 0, 0 };
+			hinge.UseMotor = true;
+			hinge.MotorSpeed = 180.0f;
+			hinge.MotorTorque = 100.0f;
+			PhysicsWorld world;
+			Run(world, scene, 1.0f);
+			const glm::vec3 spin = wheel.GetComponent<RigidbodyComponent>().AngularVelocity;
+			CHECK(spin.x == doctest::Approx(glm::pi<float>()).epsilon(0.03));
+			CHECK(std::abs(spin.y) + std::abs(spin.z) < 0.01f);
+			CHECK(glm::length(wheel.GetTransform().Position - glm::vec3(0, 3, 0)) < 0.01f);
+
+			SceneSerializerContext context;
+			Scene loaded;
+			REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+			const auto& copy = loaded.FindEntityByName("Wheel").GetComponent<JointComponent>();
+			CHECK(copy.Type == JointComponent::Kind::Hinge);
+			CHECK(Near(copy.Axis, { 1, 0, 0 }));
+			CHECK(copy.UseMotor);
+			CHECK(copy.MotorSpeed == doctest::Approx(180.0f));
+		}
+
 		// A chain of three links (each tied to the previous one, the first to the world) keeps its links.
 		{
 			Scene scene;

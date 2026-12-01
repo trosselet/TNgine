@@ -209,7 +209,7 @@ namespace TNgine
 	//   Spring  pulled back towards Length (Stiffness, Damping)
 	struct JointComponent
 	{
-		enum class Kind : uint8 { Ball, Rope, Spring };
+		enum class Kind : uint8 { Ball, Rope, Spring, Hinge };
 		Kind Type = Kind::Ball;
 		uint64 Connected = 0;                        // the other entity's UUID; 0: a fixed point of the world
 		glm::vec3 Anchor = glm::vec3(0.0f);          // on this entity (its local space)
@@ -218,6 +218,17 @@ namespace TNgine
 		float Stiffness = 60.0f;                     // spring, newtons per metre
 		float Damping = 2.0f;                        // spring
 		bool AutoConfigure = true;                   // at the start: the other anchor / length from where things are
+
+		// Hinge: a ball that only turns around Axis (doors, wheels, levers). The angle is 0 where
+		// things stood at the start, counted around the axis (degrees).
+		glm::vec3 Axis = glm::vec3(0.0f, 1.0f, 0.0f);   // in this entity's space
+		bool UseLimits = false;
+		float LowerAngle = -90.0f;
+		float UpperAngle = 90.0f;
+		bool UseMotor = false;
+		float MotorSpeed = 90.0f;                    // degrees per second
+		float MotorTorque = 50.0f;                   // the most it pushes (newton metres)
+		float Angle = 0.0f;                          // written by the physics: the hinge's angle now (scripts read it)
 	};
 
 	// Collision shapes, in the entity's space (its scale and rotation apply).

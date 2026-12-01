@@ -360,7 +360,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 			[](Entity e, Json& j)
 			{
 				const auto& c = e.GetComponent<JointComponent>();
-				j["type"] = c.Type == JointComponent::Kind::Rope ? "rope" : c.Type == JointComponent::Kind::Spring ? "spring" : "ball";
+				j["type"] = c.Type == JointComponent::Kind::Rope ? "rope" : c.Type == JointComponent::Kind::Spring ? "spring" :
+					c.Type == JointComponent::Kind::Hinge ? "hinge" : "ball";
 				if (c.Connected) j["connected"] = std::to_string(c.Connected);
 				j["anchor"] = Vec(c.Anchor);
 				j["connectedAnchor"] = Vec(c.ConnectedAnchor);
@@ -368,13 +369,24 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["stiffness"] = Num(c.Stiffness);
 				j["damping"] = Num(c.Damping);
 				j["autoConfigure"] = c.AutoConfigure;
+				if (c.Type == JointComponent::Kind::Hinge)
+				{
+					j["axis"] = Vec(c.Axis);
+					j["useLimits"] = c.UseLimits;
+					j["lowerAngle"] = Num(c.LowerAngle);
+					j["upperAngle"] = Num(c.UpperAngle);
+					j["useMotor"] = c.UseMotor;
+					j["motorSpeed"] = Num(c.MotorSpeed);
+					j["motorTorque"] = Num(c.MotorTorque);
+				}
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
 				const JointComponent d;
 				auto& c = e.SetComponent<JointComponent>();
 				const std::string type = j.value("type", std::string("ball"));
-				c.Type = type == "rope" ? JointComponent::Kind::Rope : type == "spring" ? JointComponent::Kind::Spring : JointComponent::Kind::Ball;
+				c.Type = type == "rope" ? JointComponent::Kind::Rope : type == "spring" ? JointComponent::Kind::Spring :
+					type == "hinge" ? JointComponent::Kind::Hinge : JointComponent::Kind::Ball;
 				c.Connected = j.contains("connected") ? ParseId(j["connected"]) : 0;
 				c.Anchor = ReadVec3(j, "anchor", d.Anchor);
 				c.ConnectedAnchor = ReadVec3(j, "connectedAnchor", d.ConnectedAnchor);
@@ -382,6 +394,13 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.Stiffness = j.value("stiffness", d.Stiffness);
 				c.Damping = j.value("damping", d.Damping);
 				c.AutoConfigure = j.value("autoConfigure", d.AutoConfigure);
+				c.Axis = ReadVec3(j, "axis", d.Axis);
+				c.UseLimits = j.value("useLimits", d.UseLimits);
+				c.LowerAngle = j.value("lowerAngle", d.LowerAngle);
+				c.UpperAngle = j.value("upperAngle", d.UpperAngle);
+				c.UseMotor = j.value("useMotor", d.UseMotor);
+				c.MotorSpeed = j.value("motorSpeed", d.MotorSpeed);
+				c.MotorTorque = j.value("motorTorque", d.MotorTorque);
 			} });
 
 		add({ "Rigidbody",
