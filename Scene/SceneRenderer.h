@@ -148,6 +148,12 @@ namespace TNgine
 			float Exposure;
 			float BloomIntensity;
 			float Threshold;
+			// Colour grading (tone map pass).
+			float Temperature;
+			float Tint;
+			float Contrast;
+			float Saturation;
+			float Vignette;
 			float Padding[3];
 		};
 

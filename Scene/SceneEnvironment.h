@@ -40,6 +40,13 @@ namespace TNgine
 		glm::vec3 FogColor = { 0.74f, 0.83f, 0.94f };   // sRGB; the sky's horizon looks right
 		float FogDensity = 0.02f;
 		float FogStart = 10.0f;
+
+		// Colour grading, after the lighting (the defaults change nothing).
+		float Temperature = 0.0f;                      // -1 cold (blue) .. 1 warm (orange)
+		float Tint = 0.0f;                             // -1 green .. 1 magenta
+		float Contrast = 1.0f;                         // around middle grey
+		float Saturation = 1.0f;                       // 0 black and white
+		float Vignette = 0.0f;                         // darker corners, 0..1
 	};
 
 	const char* ToString(ToneMapping mode);

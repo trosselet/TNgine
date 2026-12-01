@@ -652,6 +652,11 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "fogColor", Vec(environment.FogColor) },
 		{ "fogDensity", Num(environment.FogDensity) },
 		{ "fogStart", Num(environment.FogStart) },
+		{ "temperature", Num(environment.Temperature) },
+		{ "tint", Num(environment.Tint) },
+		{ "contrast", Num(environment.Contrast) },
+		{ "saturation", Num(environment.Saturation) },
+		{ "vignette", Num(environment.Vignette) },
 	};
 
 	Json entities = Json::array();
@@ -939,6 +944,11 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.FogColor = ReadVec3(environmentData, "fogColor", environment.FogColor);
 		environment.FogDensity = environmentData.value("fogDensity", environment.FogDensity);
 		environment.FogStart = environmentData.value("fogStart", environment.FogStart);
+		environment.Temperature = environmentData.value("temperature", environment.Temperature);
+		environment.Tint = environmentData.value("tint", environment.Tint);
+		environment.Contrast = environmentData.value("contrast", environment.Contrast);
+		environment.Saturation = environmentData.value("saturation", environment.Saturation);
+		environment.Vignette = environmentData.value("vignette", environment.Vignette);
 
 		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;

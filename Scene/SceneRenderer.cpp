@@ -649,6 +649,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.Mode = static_cast<uint32>(environment.Tonemapper);
 	tonemap.Exposure = environment.Exposure;
 	tonemap.BloomIntensity = environment.BloomIntensity;
+	tonemap.Temperature = environment.Temperature;
+	tonemap.Tint = environment.Tint;
+	tonemap.Contrast = environment.Contrast;
+	tonemap.Saturation = environment.Saturation;
+	tonemap.Vignette = environment.Vignette;
 
 	const bool fxaa = settings.AntiAliasing && m_LdrColor && m_PostSampler &&
 		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();

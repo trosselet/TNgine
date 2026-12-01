@@ -583,6 +583,30 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 			ui.DragFloat("Fog density", environment.FogDensity, 0.001f, 0.0f, 1.0f, "%.3f");
 			ui.DragFloat("Fog start", environment.FogStart, 0.1f, 0.0f, 1000.0f, "%.1f m");
 		}
+		// Colour grading: the look of the picture (the defaults change nothing).
+		ui.Separator();
+		ui.BeginRow();
+		ui.LabelDim("Colour grading");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("Reset###grade_reset", { .Height = 22.0f }))
+		{
+			const SceneEnvironment defaults;
+			environment.Temperature = defaults.Temperature;
+			environment.Tint = defaults.Tint;
+			environment.Contrast = defaults.Contrast;
+			environment.Saturation = defaults.Saturation;
+			environment.Vignette = defaults.Vignette;
+		}
+		ui.EndRow();
+		ui.SliderFloat("Temperature", environment.Temperature, -1.0f, 1.0f);
+		ui.SetTooltip("Cold (blue) to warm (orange)");
+		ui.SliderFloat("Tint", environment.Tint, -1.0f, 1.0f);
+		ui.SetTooltip("Green to magenta");
+		ui.SliderFloat("Contrast", environment.Contrast, 0.5f, 2.0f);
+		ui.SliderFloat("Saturation", environment.Saturation, 0.0f, 2.0f);
+		ui.SetTooltip("0: black and white");
+		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
+		ui.SetTooltip("Darker corners");
 		ui.PopID();
 	}
 

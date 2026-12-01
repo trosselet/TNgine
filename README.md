@@ -386,14 +386,15 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * A selected animation shows its path, with dots at the keys.
 * **Saved** with the scene (rotations in degrees). The demo's Beacon flies over the paint zone and back.
 
-## Sky and fog
+## Sky, fog and colour grading
 
 The scene's environment (saved with it, edited in the hierarchy panel's **Environment** section) has a procedural sky and distance fog:
 
 * **Sky:** a gradient from the ground colour through the horizon to the top, drawn behind everything in the HDR pass. A sun disc with a soft halo sits where the directional light comes from; its size and intensity can be set, and above 1 it glows through the bloom. With the sky off, the clear colour shows.
 * **Fog:** far surfaces fade into the fog colour, exponentially from a start distance. The horizon of the sky thickens with it so they meet, and **Fog = horizon** matches the colours.
 * **Ambient light** takes its tint from the sky and ground colours (at the usual brightness, times the sky intensity), so shadows lean blue under a blue sky and warm over a warm ground.
-* The Physics demo uses both.
+* **Colour grading** (in the tone mapping pass, after the lighting): **Temperature** (cold to warm), **Tint** (green to magenta), **Contrast** around middle grey, **Saturation** (0: black and white) and a **Vignette** (darker corners). The defaults change nothing; **Reset** brings them back.
+* The Physics demo uses the sky and the fog.
 
 ## Particles
 
@@ -726,7 +727,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
 * glTF: skinning, animations, alpha blending / masking
-* Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
+* Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: mesh colliders, islands and sleeping for large scenes

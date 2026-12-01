@@ -395,6 +395,9 @@ TEST_SUITE("SceneHistory")
 		env.Fog = true;
 		env.FogDensity = 0.05f;
 		env.FogStart = 4.0f;
+		env.Temperature = 0.3f;
+		env.Saturation = 0.6f;
+		env.Vignette = 0.4f;
 		env.FogColor = { 0.5f, 0.6f, 0.7f };
 		Scene loaded;
 		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
@@ -405,6 +408,11 @@ TEST_SUITE("SceneHistory")
 		CHECK(copy.Fog);
 		CHECK(copy.FogDensity == doctest::Approx(0.05f));
 		CHECK(copy.FogStart == doctest::Approx(4.0f));
+		CHECK(copy.Temperature == doctest::Approx(0.3f));
+		CHECK(copy.Saturation == doctest::Approx(0.6f));
+		CHECK(copy.Vignette == doctest::Approx(0.4f));
+		CHECK(copy.Contrast == doctest::Approx(1.0f));
+		CHECK(copy.Tint == doctest::Approx(0.0f));
 		CHECK(copy.FogColor.y == doctest::Approx(0.6f));
 
 		Scene empty;

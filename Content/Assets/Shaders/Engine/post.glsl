@@ -15,6 +15,12 @@ layout(push_constant) uniform PostConstants
     float exposure;
     float bloomIntensity;
     float threshold;
+    // Colour grading (tone map pass).
+    float temperature;
+    float tint;
+    float contrast;
+    float saturation;
+    float vignette;
 } pc;
 
 float Luminance(vec3 c)

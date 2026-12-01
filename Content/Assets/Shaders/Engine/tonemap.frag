@@ -1,6 +1,7 @@
 #version 450
 
-// HDR scene (+ bloom) -> exposure -> tone mapping -> the target (sRGB encoding by the hardware).
+// HDR scene (+ bloom) -> exposure -> white balance, contrast -> tone mapping -> saturation,
+// vignette -> the target (sRGB encoding by the hardware).
 // Hot reloadable: try other curves while the game runs.
 
 #include "post.glsl"
@@ -43,9 +44,24 @@ void main()
         hdr += SampleTexture(pc.bloom, pc.samplerIndex, inUV).rgb * pc.bloomIntensity;
     hdr = max(hdr * pc.exposure, vec3(0.0));
 
+    // White balance: warm/cold along orange-blue, tint along magenta-green; brightness kept.
+    vec3 balance = vec3(1.0 + 0.2 * pc.temperature, 1.0 - 0.2 * pc.tint, 1.0 - 0.2 * pc.temperature);
+    vec3 balanced = hdr * balance;
+    hdr = balanced * (Luminance(hdr) / max(Luminance(balanced), 1e-5));
+    // Contrast around middle grey (in stops: highlights and shadows move apart).
+    if (pc.contrast != 1.0)
+        hdr = 0.18 * pow(hdr / 0.18 + 1e-6, vec3(pc.contrast));
+
     vec3 color;
     if (pc.mode == 1u)      color = ToneMapNeutral(hdr);
     else if (pc.mode == 2u) color = ToneMapACES(hdr);
     else                    color = hdr;
+    // Saturation (0: black and white), then darker corners.
+    color = max(mix(vec3(Luminance(color)), color, pc.saturation), vec3(0.0));
+    if (pc.vignette > 0.0)
+    {
+        float d = length((inUV - 0.5) * vec2(1.0, 0.8)) * 1.6;
+        color *= 1.0 - pc.vignette * smoothstep(0.35, 1.05, d);
+    }
     outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
