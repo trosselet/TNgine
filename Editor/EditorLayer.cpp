@@ -909,7 +909,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		const glm::vec3 a(m_Scene.GetWorldMatrix(entity) * glm::vec4(joint.Anchor, 1.0f));
 		Entity other = joint.Connected ? m_Scene.FindEntityByUUID(joint.Connected) : Entity();
 		glm::vec3 b;
-		if (joint.AutoConfigure && !IsPlaying() && (joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge)) b = other ? m_Scene.GetWorldPosition(other) : a;
+		if (joint.AutoConfigure && !IsPlaying() && (joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge || joint.Type == JointComponent::Kind::Slider)) b = other ? m_Scene.GetWorldPosition(other) : a;
 		else b = other ? glm::vec3(m_Scene.GetWorldMatrix(other) * glm::vec4(joint.ConnectedAnchor, 1.0f)) : joint.ConnectedAnchor;
 		const glm::vec4 color = IsSelected(entity) ? glm::vec4(1.0f, 0.85f, 0.3f, 1.0f) : glm::vec4(0.85f, 0.75f, 0.45f, 0.6f);
 		m_Renderer->DrawLine(a, b, color);
@@ -922,6 +922,18 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 			const glm::vec3 side = glm::normalize(std::abs(axis.y) < 0.9f ? glm::cross(axis, glm::vec3(0, 1, 0)) : glm::cross(axis, glm::vec3(1, 0, 0)));
 			m_Renderer->DrawLine(a - axis * 0.5f, a + axis * 0.5f, color);
 			m_Renderer->DrawCircle(a, side, glm::cross(axis, side), 0.25f, color, 20);
+		}
+		if (joint.Type == JointComponent::Kind::Slider && glm::length(joint.Axis) > 1e-6f)
+		{
+			// The rail: its limits when set (from where it stands now), otherwise a short track.
+			const glm::vec3 axis = glm::normalize(glm::mat3(m_Scene.GetWorldMatrix(entity)) * joint.Axis);
+			const float now = IsPlaying() ? joint.Position : 0.0f;
+			const float lower = joint.UseLimits ? std::min(joint.LowerDistance, joint.UpperDistance) - now : -1.0f;
+			const float upper = joint.UseLimits ? std::max(joint.LowerDistance, joint.UpperDistance) - now : 1.0f;
+			const glm::vec3 side = glm::normalize(std::abs(axis.y) < 0.9f ? glm::cross(axis, glm::vec3(0, 1, 0)) : glm::cross(axis, glm::vec3(1, 0, 0)));
+			m_Renderer->DrawLine(a + axis * lower, a + axis * upper, color);
+			m_Renderer->DrawLine(a + axis * lower - side * 0.12f, a + axis * lower + side * 0.12f, color);
+			m_Renderer->DrawLine(a + axis * upper - side * 0.12f, a + axis * upper + side * 0.12f, color);
 		}
 	}
 

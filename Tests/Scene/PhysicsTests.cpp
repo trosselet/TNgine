@@ -612,6 +612,65 @@ TEST_SUITE("Physics")
 			CHECK(hinge.Angle == doctest::Approx(-45.0f).epsilon(0.06));
 		}
 
+		// A slider along X: gravity, a sideways push and a spin cannot move it off its rail or turn it.
+		{
+			Scene scene;
+			Entity box = scene.CreateEntity("Box");
+			box.GetTransform().Position = { 0, 5, 0 };
+			auto& body = box.AddComponent<RigidbodyComponent>();
+			body.Velocity = { 2, 3, 1 };
+			body.AngularVelocity = { 1, 2, 3 };
+			box.AddComponent<BoxColliderComponent>();
+			auto& slider = box.AddComponent<JointComponent>();
+			slider.Type = JointComponent::Kind::Slider;
+			slider.Axis = { 1, 0, 0 };
+			slider.UseLimits = true;
+			slider.LowerDistance = -1.0f;
+			slider.UpperDistance = 1.5f;
+			PhysicsWorld world;
+			float furthest = 0.0f;
+			for (int i = 0; i < 120; ++i)
+			{
+				world.StepOnce(scene);
+				furthest = std::max(furthest, box.GetTransform().Position.x);
+			}
+			const glm::vec3 p = box.GetTransform().Position;
+			CHECK(p.y == doctest::Approx(5.0f).epsilon(0.01));
+			CHECK(std::abs(p.z) < 0.03f);
+			CHECK(furthest < 1.6f);                                   // the upper limit held it
+			CHECK(p.x == doctest::Approx(1.5f).epsilon(0.05));
+			CHECK(slider.Position == doctest::Approx(p.x).epsilon(0.02));
+			const glm::quat r = glm::quat(glm::radians(box.GetTransform().Rotation));
+			CHECK(std::abs(r.w) > 0.999f);                            // still upright
+		}
+
+		// A motorized lift raises its load at its speed (its force beats the weight).
+		{
+			Scene scene;
+			Entity lift = scene.CreateEntity("Lift");
+			lift.GetTransform().Position = { 0, 1, 0 };
+			lift.AddComponent<RigidbodyComponent>().Mass = 2.0f;
+			lift.AddComponent<BoxColliderComponent>();
+			auto& slider = lift.AddComponent<JointComponent>();
+			slider.Type = JointComponent::Kind::Slider;
+			slider.Axis = { 0, 1, 0 };
+			slider.UseMotor = true;
+			slider.MotorSpeed = 1.0f;
+			slider.MotorTorque = 100.0f;
+			PhysicsWorld world;
+			Run(world, scene, 2.0f);
+			CHECK(lift.GetComponent<RigidbodyComponent>().Velocity.y == doctest::Approx(1.0f).epsilon(0.03));
+			CHECK(lift.GetTransform().Position.y == doctest::Approx(3.0f).epsilon(0.03));
+
+			SceneSerializerContext context;
+			Scene loaded;
+			REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+			const auto& copy = loaded.FindEntityByName("Lift").GetComponent<JointComponent>();
+			CHECK(copy.Type == JointComponent::Kind::Slider);
+			CHECK(copy.MotorSpeed == doctest::Approx(1.0f));
+			CHECK(copy.LowerDistance == doctest::Approx(-1.0f));
+		}
+
 		// A motor turns a weightless wheel at its speed.
 		{
 			Scene scene;

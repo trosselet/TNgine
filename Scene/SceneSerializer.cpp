@@ -361,7 +361,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 			{
 				const auto& c = e.GetComponent<JointComponent>();
 				j["type"] = c.Type == JointComponent::Kind::Rope ? "rope" : c.Type == JointComponent::Kind::Spring ? "spring" :
-					c.Type == JointComponent::Kind::Hinge ? "hinge" : "ball";
+					c.Type == JointComponent::Kind::Hinge ? "hinge" : c.Type == JointComponent::Kind::Slider ? "slider" : "ball";
 				if (c.Connected) j["connected"] = std::to_string(c.Connected);
 				j["anchor"] = Vec(c.Anchor);
 				j["connectedAnchor"] = Vec(c.ConnectedAnchor);
@@ -369,12 +369,20 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["stiffness"] = Num(c.Stiffness);
 				j["damping"] = Num(c.Damping);
 				j["autoConfigure"] = c.AutoConfigure;
-				if (c.Type == JointComponent::Kind::Hinge)
+				if (c.Type == JointComponent::Kind::Hinge || c.Type == JointComponent::Kind::Slider)
 				{
 					j["axis"] = Vec(c.Axis);
 					j["useLimits"] = c.UseLimits;
-					j["lowerAngle"] = Num(c.LowerAngle);
-					j["upperAngle"] = Num(c.UpperAngle);
+					if (c.Type == JointComponent::Kind::Hinge)
+					{
+						j["lowerAngle"] = Num(c.LowerAngle);
+						j["upperAngle"] = Num(c.UpperAngle);
+					}
+					else
+					{
+						j["lowerDistance"] = Num(c.LowerDistance);
+						j["upperDistance"] = Num(c.UpperDistance);
+					}
 					j["useMotor"] = c.UseMotor;
 					j["motorSpeed"] = Num(c.MotorSpeed);
 					j["motorTorque"] = Num(c.MotorTorque);
@@ -386,7 +394,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				auto& c = e.SetComponent<JointComponent>();
 				const std::string type = j.value("type", std::string("ball"));
 				c.Type = type == "rope" ? JointComponent::Kind::Rope : type == "spring" ? JointComponent::Kind::Spring :
-					type == "hinge" ? JointComponent::Kind::Hinge : JointComponent::Kind::Ball;
+					type == "hinge" ? JointComponent::Kind::Hinge : type == "slider" ? JointComponent::Kind::Slider : JointComponent::Kind::Ball;
 				c.Connected = j.contains("connected") ? ParseId(j["connected"]) : 0;
 				c.Anchor = ReadVec3(j, "anchor", d.Anchor);
 				c.ConnectedAnchor = ReadVec3(j, "connectedAnchor", d.ConnectedAnchor);
@@ -398,6 +406,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.UseLimits = j.value("useLimits", d.UseLimits);
 				c.LowerAngle = j.value("lowerAngle", d.LowerAngle);
 				c.UpperAngle = j.value("upperAngle", d.UpperAngle);
+				c.LowerDistance = j.value("lowerDistance", d.LowerDistance);
+				c.UpperDistance = j.value("upperDistance", d.UpperDistance);
 				c.UseMotor = j.value("useMotor", d.UseMotor);
 				c.MotorSpeed = j.value("motorSpeed", d.MotorSpeed);
 				c.MotorTorque = j.value("motorTorque", d.MotorTorque);

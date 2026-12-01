@@ -2483,6 +2483,103 @@
         }
       },
       "parent": "7389437489025219673"
+    },
+    {
+      "id": "5214647235523477449",
+      "name": "Lift",
+      "components": {
+        "Transform": {
+          "position": [
+            3.5,
+            0.15,
+            11.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.4,
+            0.3,
+            2.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.35,
+            0.55,
+            0.75,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.35,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 5.0,
+          "gravityScale": 1.0,
+          "restitution": 0.0,
+          "friction": 0.8,
+          "linearDamping": 0.0
+        },
+        "Joint": {
+          "type": "slider",
+          "anchor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "connectedAnchor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "length": 1.0,
+          "stiffness": 60.0,
+          "damping": 2.0,
+          "autoConfigure": true,
+          "axis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "useLimits": true,
+          "lowerDistance": 0.0,
+          "upperDistance": 2.5,
+          "useMotor": true,
+          "motorSpeed": 0.0,
+          "motorTorque": 600.0
+        },
+        "Script": {
+          "class": "Piston",
+          "fields": {
+            "Speed": 0.8,
+            "Pause": 1.5
+          }
+        }
+      }
     }
   ]
 }

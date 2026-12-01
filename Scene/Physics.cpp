@@ -869,7 +869,8 @@ namespace TNgine::Physics
 			glm::vec3 RA, RB;
 			// Hinge (world space): the axis on each end, its two side directions, the angle now.
 			glm::vec3 AxisA, AxisB, Side1, Side2;
-			float Angle = 0.0f;
+			glm::vec3 TurnError = glm::vec3(0.0f);   // slider: the turn that brings A back to its start rotation against B
+			float Angle = 0.0f;                      // hinge: radians; slider: metres along the axis
 			float MotorImpulse = 0.0f;           // accumulated this step (clamped to the torque)
 		};
 		std::vector<JointConstraint> joints;
@@ -889,7 +890,7 @@ namespace TNgine::Physics
 				// Holds things as they were placed: the other anchor at this anchor (ball), the current distance (rope, spring).
 				m_ConfiguredJoints.insert(self.GetUUID());
 				const glm::mat4 otherWorld = other ? scene.GetWorldMatrix(other) : glm::mat4(1.0f);
-				if (joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge) joint.ConnectedAnchor = glm::vec3(glm::inverse(otherWorld) * glm::vec4(pointA, 1.0f));
+				if (joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge || joint.Type == JointComponent::Kind::Slider) joint.ConnectedAnchor = glm::vec3(glm::inverse(otherWorld) * glm::vec4(pointA, 1.0f));
 				else joint.Length = glm::length(pointA - glm::vec3(otherWorld * glm::vec4(joint.ConnectedAnchor, 1.0f)));
 			}
 			JointConstraint c;
@@ -922,6 +923,23 @@ namespace TNgine::Physics
 				if (angle < -glm::pi<float>()) angle += glm::two_pi<float>();
 				c.Angle = angle;
 				joint.Angle = glm::degrees(angle);
+			}
+			else if (joint.Type == JointComponent::Kind::Slider)
+			{
+				const glm::quat qa = bodies[static_cast<size_t>(c.A)].Rotation;
+				const glm::quat qb = other ? RotationOf(scene.GetWorldMatrix(other)) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+				const glm::quat rest = m_HingeRest.try_emplace(self.GetUUID(), glm::inverse(qb) * qa).first->second;
+				const glm::vec3 axis = glm::length(joint.Axis) > 1e-6f ? glm::normalize(joint.Axis) : glm::vec3(0.0f, 1.0f, 0.0f);
+				c.AxisB = qb * (rest * axis);
+				c.AxisA = c.AxisB;
+				TangentBasis(c.AxisB, c.Side1, c.Side2);
+				glm::quat error = glm::normalize((qb * rest) * glm::inverse(qa));
+				if (error.w < 0.0f) error = -error;
+				c.TurnError = 2.0f * glm::vec3(error.x, error.y, error.z);
+				// B's point under A's anchor: A slides along B, the lever arm on B follows it.
+				if (c.B >= 0) c.RB = c.PointA - bodies[static_cast<size_t>(c.B)].Position;
+				c.Angle = glm::dot(c.PointA - c.PointB, c.AxisB);
+				joint.Position = c.Angle;
 			}
 			joints.push_back(c);
 		}
@@ -1135,7 +1153,53 @@ namespace TNgine::Physics
 						ApplyAngularImpulse(b, -side * impulse);
 					}
 				}
-				if (j.Joint->Type == JointComponent::Kind::Ball || j.Joint->Type == JointComponent::Kind::Hinge)
+				if (j.Joint->Type == JointComponent::Kind::Slider)
+				{
+					const glm::vec3 n = j.AxisB;
+					// The motor along the axis, up to its force over the step.
+					if (j.Joint->UseMotor)
+					{
+						const float mass = EffectiveMass(a, b, j.RA, j.RB, n);
+						const float most = std::max(j.Joint->MotorTorque, 0.0f) * dt;
+						float impulse = (j.Joint->MotorSpeed - glm::dot(PointVelocity(a, j.RA) - PointVelocity(b, j.RB), n)) * mass;
+						const float previous = j.MotorImpulse;
+						j.MotorImpulse = std::clamp(previous + impulse, -most, most);
+						impulse = j.MotorImpulse - previous;
+						ApplyImpulse(a, j.RA, n * impulse);
+						ApplyImpulse(b, j.RB, -n * impulse);
+					}
+					if (j.Joint->UseLimits)
+					{
+						const float lower = std::min(j.Joint->LowerDistance, j.Joint->UpperDistance);
+						const float upper = std::max(j.Joint->LowerDistance, j.Joint->UpperDistance);
+						const float mass = EffectiveMass(a, b, j.RA, j.RB, n);
+						const float speed = glm::dot(PointVelocity(a, j.RA) - PointVelocity(b, j.RB), n);
+						float impulse = 0.0f;
+						if (j.Angle < lower) impulse = std::max((0.2f / dt * (lower - j.Angle) - speed) * mass, 0.0f);
+						else if (j.Angle > upper) impulse = std::min((0.2f / dt * (upper - j.Angle) - speed) * mass, 0.0f);
+						ApplyImpulse(a, j.RA, n * impulse);
+						ApplyImpulse(b, j.RB, -n * impulse);
+					}
+					// No turning against the other end, and no moving across the axis.
+					for (int axis = 0; axis < 3; ++axis)
+					{
+						const glm::vec3 direction(axis == 0, axis == 1, axis == 2);
+						const float mass = AngularMass(a, b, direction);
+						const float speed = glm::dot(AngularOf(a) - AngularOf(b), direction);
+						const float impulse = (0.2f / dt * j.TurnError[axis] - speed) * mass;
+						ApplyAngularImpulse(a, direction * impulse);
+						ApplyAngularImpulse(b, -direction * impulse);
+					}
+					for (const glm::vec3& side : { j.Side1, j.Side2 })
+					{
+						const float mass = EffectiveMass(a, b, j.RA, j.RB, side);
+						const float speed = glm::dot(PointVelocity(a, j.RA) - PointVelocity(b, j.RB), side);
+						const float impulse = -(speed + 0.2f / dt * glm::dot(gap, side)) * mass;
+						ApplyImpulse(a, j.RA, side * impulse);
+						ApplyImpulse(b, j.RB, -side * impulse);
+					}
+				}
+				else if (j.Joint->Type == JointComponent::Kind::Ball || j.Joint->Type == JointComponent::Kind::Hinge)
 				{
 					for (int axis = 0; axis < 3; ++axis)
 					{

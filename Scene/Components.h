@@ -209,7 +209,7 @@ namespace TNgine
 	//   Spring  pulled back towards Length (Stiffness, Damping)
 	struct JointComponent
 	{
-		enum class Kind : uint8 { Ball, Rope, Spring, Hinge };
+		enum class Kind : uint8 { Ball, Rope, Spring, Hinge, Slider };
 		Kind Type = Kind::Ball;
 		uint64 Connected = 0;                        // the other entity's UUID; 0: a fixed point of the world
 		glm::vec3 Anchor = glm::vec3(0.0f);          // on this entity (its local space)
@@ -221,14 +221,19 @@ namespace TNgine
 
 		// Hinge: a ball that only turns around Axis (doors, wheels, levers). The angle is 0 where
 		// things stood at the start, counted around the axis (degrees).
+		// Slider: no turning at all, it only moves along Axis (lifts, drawers, pistons). The
+		// position is 0 where it stood at the start (metres along the axis).
 		glm::vec3 Axis = glm::vec3(0.0f, 1.0f, 0.0f);   // in this entity's space
 		bool UseLimits = false;
-		float LowerAngle = -90.0f;
+		float LowerAngle = -90.0f;                   // hinge
 		float UpperAngle = 90.0f;
+		float LowerDistance = -1.0f;                 // slider
+		float UpperDistance = 1.0f;
 		bool UseMotor = false;
-		float MotorSpeed = 90.0f;                    // degrees per second
-		float MotorTorque = 50.0f;                   // the most it pushes (newton metres)
+		float MotorSpeed = 90.0f;                    // hinge: degrees per second; slider: metres per second
+		float MotorTorque = 50.0f;                   // the most it pushes (hinge: newton metres; slider: newtons)
 		float Angle = 0.0f;                          // written by the physics: the hinge's angle now (scripts read it)
+		float Position = 0.0f;                       // written by the physics: the slider's position now
 	};
 
 	// Collision shapes, in the entity's space (its scale and rotation apply).
