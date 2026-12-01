@@ -54,12 +54,28 @@ endfunction()
 
 # tngine_copy_content(<target> SOURCE_DIR <dir>)
 # Copies runtime content next to the executable (for running outside the repo).
+# One shared target, run on every build: an edited scene or texture reaches bin/Assets even
+# when no executable relinks (a POST_BUILD copy missed those).
 function(tngine_copy_content TARGET)
     cmake_parse_arguments(ARG "" "SOURCE_DIR" "" ${ARGN})
 
-    add_custom_command(TARGET ${TARGET} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${ARG_SOURCE_DIR}" "$<TARGET_FILE_DIR:${TARGET}>/Assets"
-        COMMENT "Copying content for ${TARGET}"
-        VERBATIM
-    )
+    if(NOT TARGET TNgine_Content)
+        get_property(_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+        set(_bin "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        if(_multi)
+            set(_bin "${_bin}/$<CONFIG>")
+        endif()
+        if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
+            set(_copy copy_directory_if_different)
+        else()
+            set(_copy copy_directory)
+        endif()
+        add_custom_target(TNgine_Content
+            COMMAND ${CMAKE_COMMAND} -E ${_copy} "${ARG_SOURCE_DIR}" "${_bin}/Assets"
+            COMMENT "Copying content"
+            VERBATIM
+        )
+        set_target_properties(TNgine_Content PROPERTIES FOLDER "Content")
+    endif()
+    add_dependencies(${TARGET} TNgine_Content)
 endfunction()
