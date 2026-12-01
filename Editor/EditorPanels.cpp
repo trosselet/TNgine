@@ -595,6 +595,7 @@ namespace
 		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
 		else if constexpr (std::is_same_v<T, ParticleEmitterComponent>) return "ParticleEmitter";
 		else if constexpr (std::is_same_v<T, AnimationComponent>) return "Animation";
+		else if constexpr (std::is_same_v<T, JointComponent>) return "Joint";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
@@ -1181,6 +1182,72 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<JointComponent>() && ComponentHeader<JointComponent>(ui, "Joint"))
+	{
+		ui.PushID("joint");
+		auto& joint = m_Selected.GetComponent<JointComponent>();
+		ui.BeginRow();
+		const char* names[] = { "Ball", "Rope", "Spring" };
+		for (int i = 0; i < 3; ++i)
+		{
+			if (ui.Button(names[i], { .Width = UI::Size::Grow(), .Primary = static_cast<int>(joint.Type) == i, .Height = 24.0f })) joint.Type = static_cast<JointComponent::Kind>(i);
+		}
+		ui.EndRow();
+		ui.SetTooltip("Ball: the anchors stay together. Rope: never further than Length. Spring: pulled back to Length");
+
+		// The other end: an entity dropped from the hierarchy, or a fixed point of the world.
+		const Entity other = joint.Connected ? m_Scene.FindEntityByUUID(joint.Connected) : Entity();
+		const bool hover = ui.IsDropHovered("##joint_target", "entity");
+		UI::BoxStyle slot;
+		slot.Dir = UI::Direction::Row;
+		slot.Width = UI::Size::Grow();
+		slot.Gap = 4.0f;
+		slot.CrossAlign = UI::Align::Center;
+		slot.Radius = ui.GetTheme().WidgetRadius;
+		slot.BorderWidth = 1.0f;
+		slot.BorderColor = hover ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+		ui.BeginBox("##joint_target", slot);
+		ui.LabelDim("Connected");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		const std::string target = other ? other.GetName() : joint.Connected ? std::string("Missing entity") : std::string("World point");
+		if (ui.Button(target + "###joint_target_button", { .Width = UI::Size::Fixed(150.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !other }) && other)
+		{
+			m_Selected = m_SelectionPrimary = other;
+			m_SelectionSet = { other.GetUUID() };
+		}
+		ui.SetTooltip("Drag an entity from the hierarchy here (none: a fixed point of the world)");
+		if (joint.Connected && ui.Button("x###joint_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f })) joint.Connected = 0;
+		ui.EndBox();
+		UI::DragPayload dropped;
+		if (ui.AcceptDrop("##joint_target", "entity", &dropped))
+		{
+			const uint64 id = std::strtoull(dropped.Data.c_str(), nullptr, 10);
+			if (id != m_Selected.GetUUID()) joint.Connected = id;
+			else m_SceneStatus = "A joint ties an entity to another one";
+		}
+		if (m_Selected.GetUUID() == joint.Connected) joint.Connected = 0;
+		// A joint moves a dynamic rigidbody: say so when there is none.
+		if (!m_Selected.HasComponent<RigidbodyComponent>()) ui.LabelColored("Needs a Rigidbody to move", UI::Color::Hex(0xFFB35C));
+
+		float anchor[3] = { joint.Anchor.x, joint.Anchor.y, joint.Anchor.z };
+		if (ui.DragFloat3("Anchor", anchor, 0.01f)) joint.Anchor = { anchor[0], anchor[1], anchor[2] };
+		ui.SetTooltip("Where the joint holds this entity (in its own space)");
+		ui.Checkbox("Auto configure", joint.AutoConfigure);
+		ui.SetTooltip("At the start, hold things as they are placed: the other anchor (ball) or the length (rope, spring)");
+		if (!joint.AutoConfigure || joint.Type != JointComponent::Kind::Ball)
+		{
+			float connected[3] = { joint.ConnectedAnchor.x, joint.ConnectedAnchor.y, joint.ConnectedAnchor.z };
+			if (ui.DragFloat3(other ? "Other anchor" : "World point", connected, 0.01f)) joint.ConnectedAnchor = { connected[0], connected[1], connected[2] };
+		}
+		if (joint.Type != JointComponent::Kind::Ball && !joint.AutoConfigure) ui.DragFloat("Length", joint.Length, 0.01f, 0.0f, 1000.0f);
+		if (joint.Type == JointComponent::Kind::Spring)
+		{
+			ui.DragFloat("Stiffness", joint.Stiffness, 0.5f, 0.0f, 100000.0f);
+			ui.DragFloat("Damping", joint.Damping, 0.05f, 0.0f, 1000.0f);
+		}
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<BoxColliderComponent>() && ComponentHeader<BoxColliderComponent>(ui, "Box Collider"))
 	{
 		ui.PushID("box_collider");
@@ -1757,6 +1824,12 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			{
 				e.AddComponent<RigidbodyComponent>();
 				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>() && !e.HasComponent<CapsuleColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
+			} },
+		{ "Joint", "physics joint hinge rope chain spring pendulum constraint", [](Entity e) { return e.HasComponent<JointComponent>(); },
+			[](Entity e)
+			{
+				e.AddComponent<JointComponent>();
+				if (!e.HasComponent<RigidbodyComponent>()) e.AddComponent<RigidbodyComponent>();   // a joint moves a body
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },

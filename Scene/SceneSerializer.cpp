@@ -355,6 +355,35 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				p.WorldSpace = j.value("worldSpace", d.WorldSpace);
 			} });
 
+		add({ "Joint",
+			[](Entity e) { return e.HasComponent<JointComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<JointComponent>();
+				j["type"] = c.Type == JointComponent::Kind::Rope ? "rope" : c.Type == JointComponent::Kind::Spring ? "spring" : "ball";
+				if (c.Connected) j["connected"] = std::to_string(c.Connected);
+				j["anchor"] = Vec(c.Anchor);
+				j["connectedAnchor"] = Vec(c.ConnectedAnchor);
+				j["length"] = Num(c.Length);
+				j["stiffness"] = Num(c.Stiffness);
+				j["damping"] = Num(c.Damping);
+				j["autoConfigure"] = c.AutoConfigure;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const JointComponent d;
+				auto& c = e.SetComponent<JointComponent>();
+				const std::string type = j.value("type", std::string("ball"));
+				c.Type = type == "rope" ? JointComponent::Kind::Rope : type == "spring" ? JointComponent::Kind::Spring : JointComponent::Kind::Ball;
+				c.Connected = j.contains("connected") ? ParseId(j["connected"]) : 0;
+				c.Anchor = ReadVec3(j, "anchor", d.Anchor);
+				c.ConnectedAnchor = ReadVec3(j, "connectedAnchor", d.ConnectedAnchor);
+				c.Length = j.value("length", d.Length);
+				c.Stiffness = j.value("stiffness", d.Stiffness);
+				c.Damping = j.value("damping", d.Damping);
+				c.AutoConfigure = j.value("autoConfigure", d.AutoConfigure);
+			} });
+
 		add({ "Rigidbody",
 			[](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e, Json& j)

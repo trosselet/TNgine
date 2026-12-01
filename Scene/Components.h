@@ -203,6 +203,23 @@ namespace TNgine
 		glm::vec3 Force = glm::vec3(0.0f);      // accumulated until the next physics step, then cleared
 	};
 
+	// Ties this entity's rigidbody to another body, or to a point of the world:
+	//   Ball    the two anchors stay together (pendulums, chains, hanging lamps)
+	//   Rope    the anchors can come closer but never further apart than Length
+	//   Spring  pulled back towards Length (Stiffness, Damping)
+	struct JointComponent
+	{
+		enum class Kind : uint8 { Ball, Rope, Spring };
+		Kind Type = Kind::Ball;
+		uint64 Connected = 0;                        // the other entity's UUID; 0: a fixed point of the world
+		glm::vec3 Anchor = glm::vec3(0.0f);          // on this entity (its local space)
+		glm::vec3 ConnectedAnchor = glm::vec3(0.0f); // on the other entity (local), or the world point
+		float Length = 1.0f;                         // rope: the longest; spring: at rest
+		float Stiffness = 60.0f;                     // spring, newtons per metre
+		float Damping = 2.0f;                        // spring
+		bool AutoConfigure = true;                   // at the start: the other anchor / length from where things are
+	};
+
 	// Collision shapes, in the entity's space (its scale and rotation apply).
 	struct BoxColliderComponent
 	{

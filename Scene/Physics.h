@@ -134,6 +134,7 @@ namespace TNgine::Physics
 		std::unordered_set<PairKey, PairHash> m_Touching;   // pairs in contact at the end of the last Step
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
 		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
+		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
 		std::vector<CollisionEvent> m_Events;
 	};
 }

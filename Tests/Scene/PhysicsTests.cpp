@@ -494,4 +494,106 @@ TEST_SUITE("Physics")
 		REQUIRE(Raycast(scene, { 0, 1, -10 }, { 0, 0, 1 }, 100.0f, hit));
 		CHECK(hit.Hit == hero);
 	}
+
+	TEST_CASE("Joints: pendulum, rope, spring, chain, saved")
+	{
+		// A pendulum: a ball joint to a world point 2 m above, started to the side: it swings, its length stays.
+		{
+			Scene scene;
+			Entity bob = scene.CreateEntity("Bob");
+			bob.GetTransform().Position = { 2, 5, 0 };
+			bob.AddComponent<RigidbodyComponent>().LinearDamping = 0.0f;
+			auto& joint = bob.AddComponent<JointComponent>();
+			joint.Type = JointComponent::Kind::Ball;
+			joint.Anchor = { -2, 0, 0 };   // the anchor 2 m to its left: the pivot (0, 5, 0)
+			PhysicsWorld world;
+			float lowest = 10.0f, leftmost = 10.0f;
+			for (int i = 0; i < 180; ++i)
+			{
+				world.StepOnce(scene);
+				const glm::vec3 p = bob.GetTransform().Position;
+				lowest = std::min(lowest, p.y);
+				leftmost = std::min(leftmost, p.x);
+			}
+			CHECK(Near(joint.ConnectedAnchor, { 0, 5, 0 }, 0.01f));   // set from where it was (AutoConfigure)
+			const glm::vec3 anchor(scene.GetWorldMatrix(bob) * glm::vec4(-2, 0, 0, 1));   // the anchor turns with the body
+			CHECK(glm::length(anchor - glm::vec3(0, 5, 0)) < 0.05f);
+			CHECK(glm::length(bob.GetTransform().Position - glm::vec3(0, 5, 0)) == doctest::Approx(2.0f).epsilon(0.03));
+			CHECK(lowest < 3.2f);       // swung down
+			CHECK(leftmost < -1.0f);    // and over to the other side
+		}
+
+		// A rope 3 m long, the body 1 m below its point: it falls freely, then hangs at 3 m.
+		{
+			Scene scene;
+			Entity load = scene.CreateEntity("Load");
+			load.GetTransform().Position = { 0, 9, 0 };
+			load.AddComponent<RigidbodyComponent>();
+			auto& rope = load.AddComponent<JointComponent>();
+			rope.Type = JointComponent::Kind::Rope;
+			rope.AutoConfigure = false;
+			rope.ConnectedAnchor = { 0, 10, 0 };
+			rope.Length = 3.0f;
+			PhysicsWorld world;
+			for (int i = 0; i < 20; ++i) world.StepOnce(scene);
+			CHECK(load.GetComponent<RigidbodyComponent>().Velocity.y < -2.0f);   // falling, the rope is slack
+			Run(world, scene, 4.0f);
+			CHECK(load.GetTransform().Position.y == doctest::Approx(7.0f).epsilon(0.02));
+		}
+
+		// A spring: the mass settles where the spring holds its weight (rest + m g / k).
+		{
+			Scene scene;
+			Entity mass = scene.CreateEntity("Mass");
+			mass.GetTransform().Position = { 0, 8, 0 };
+			mass.AddComponent<RigidbodyComponent>().Mass = 2.0f;
+			auto& spring = mass.AddComponent<JointComponent>();
+			spring.Type = JointComponent::Kind::Spring;
+			spring.AutoConfigure = false;
+			spring.ConnectedAnchor = { 0, 10, 0 };
+			spring.Length = 2.0f;
+			spring.Stiffness = 100.0f;
+			spring.Damping = 8.0f;
+			PhysicsWorld world;
+			Run(world, scene, 8.0f);
+			CHECK(mass.GetTransform().Position.y == doctest::Approx(10.0f - 2.0f - 2.0f * 9.81f / 100.0f).epsilon(0.02));
+		}
+
+		// A chain of three links (each tied to the previous one, the first to the world) keeps its links.
+		{
+			Scene scene;
+			Entity previous;
+			std::vector<Entity> links;
+			for (int i = 0; i < 3; ++i)
+			{
+				Entity link = scene.CreateEntity("Link " + std::to_string(i));
+				link.GetTransform().Position = { 0.8f * (i + 1), 10, 0 };
+				link.AddComponent<RigidbodyComponent>();
+				auto& joint = link.AddComponent<JointComponent>();
+				joint.Anchor = { -0.8f, 0, 0 };
+				joint.Connected = previous ? previous.GetUUID() : 0;
+				links.push_back(link);
+				previous = link;
+			}
+			PhysicsWorld world;
+			float lowest = 10.0f;
+			for (int i = 0; i < 180; ++i)
+			{
+				world.StepOnce(scene);
+				lowest = std::min(lowest, scene.GetWorldPosition(links[2]).y);
+			}
+			CHECK(glm::length(scene.GetWorldPosition(links[0]) - glm::vec3(0, 10, 0)) == doctest::Approx(0.8f).epsilon(0.03));
+			CHECK(glm::length(scene.GetWorldPosition(links[1]) - scene.GetWorldPosition(links[0])) == doctest::Approx(0.8f).epsilon(0.03));
+			CHECK(glm::length(scene.GetWorldPosition(links[2]) - scene.GetWorldPosition(links[1])) == doctest::Approx(0.8f).epsilon(0.03));
+			CHECK(lowest < 8.0f);   // it swung down
+
+			SceneSerializerContext context;
+			Scene loaded;
+			REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+			const auto& copy = loaded.FindEntityByName("Link 2").GetComponent<JointComponent>();
+			CHECK(copy.Connected == links[1].GetUUID());
+			CHECK(copy.Type == JointComponent::Kind::Ball);
+			CHECK(Near(copy.Anchor, { -0.8f, 0, 0 }));
+		}
+	}
 }

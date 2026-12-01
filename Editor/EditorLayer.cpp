@@ -893,6 +893,22 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	{
 		for (const Entity& entity : GetSelection()) drawColliders(entity);
 	}
+	// Joints: a line from this entity's anchor to the other end (every joint: they are easy to lose).
+	for (auto [handle, joint] : m_Scene.View<JointComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		if (!m_Scene.IsActive(entity)) continue;
+		const glm::vec3 a(m_Scene.GetWorldMatrix(entity) * glm::vec4(joint.Anchor, 1.0f));
+		Entity other = joint.Connected ? m_Scene.FindEntityByUUID(joint.Connected) : Entity();
+		glm::vec3 b;
+		if (joint.AutoConfigure && !IsPlaying() && joint.Type == JointComponent::Kind::Ball) b = other ? m_Scene.GetWorldPosition(other) : a;
+		else b = other ? glm::vec3(m_Scene.GetWorldMatrix(other) * glm::vec4(joint.ConnectedAnchor, 1.0f)) : joint.ConnectedAnchor;
+		const glm::vec4 color = IsSelected(entity) ? glm::vec4(1.0f, 0.85f, 0.3f, 1.0f) : glm::vec4(0.85f, 0.75f, 0.45f, 0.6f);
+		m_Renderer->DrawLine(a, b, color);
+		m_Renderer->DrawCircle(a, { 1, 0, 0 }, { 0, 0, 1 }, 0.06f, color, 10);
+		m_Renderer->DrawCircle(b, { 1, 0, 0 }, { 0, 0, 1 }, 0.06f, color, 10);
+	}
+
 	// A selected animation: its path through the keys (dots at the keys).
 	for (const Entity& entity : GetSelection())
 	{

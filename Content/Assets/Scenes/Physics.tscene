@@ -1974,6 +1974,94 @@
     },
     {
       "id": "1845517744020193344",
+      "name": "Wrecking ball",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.2,
+            6.5,
+            4.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.18,
+            0.18,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.9,
+          "roughness": 0.35,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "SphereCollider": {
+          "radius": 0.5,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 8.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.4,
+          "linearDamping": 0.02
+        },
+        "Joint": {
+          "type": "rope",
+          "anchor": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "connectedAnchor": [
+            -3.2,
+            9.0,
+            -2.0
+          ],
+          "length": 7.0,
+          "stiffness": 60.0,
+          "damping": 2.0,
+          "autoConfigure": true
+        },
+        "AudioSource": {
+          "clip": "Audio://knock.wav",
+          "volume": 1.0,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
+        "Script": {
+          "class": "ImpactSound"
+        }
+      }
+    },
+    {
+      "id": "7298433636904858149",
       "name": "Ambience",
       "components": {
         "Transform": {

@@ -710,6 +710,7 @@ namespace TNgine::Physics
 		m_Touching.clear();
 		m_Cache.clear();
 		m_RestTime.clear();
+		m_ConfiguredJoints.clear();
 		m_Events.clear();
 	}
 
@@ -815,6 +816,10 @@ namespace TNgine::Physics
 						{
 							inertia = glm::vec3(0.4f * rb.Mass * shapes[0].Radius * shapes[0].Radius);
 						}
+						else
+						{
+							inertia = glm::vec3(0.4f * rb.Mass * 0.25f * 0.25f);   // no collider: a small ball (it can still turn on a joint)
+						}
 						if (inertia.x > 1e-9f && inertia.y > 1e-9f && inertia.z > 1e-9f) body.InverseInertiaLocal = 1.0f / inertia;
 					}
 				}
@@ -840,6 +845,67 @@ namespace TNgine::Physics
 			rb.Velocity /= 1.0f + std::max(rb.LinearDamping, 0.0f) * dt;
 			rb.AngularVelocity /= 1.0f + std::max(rb.AngularDamping, 0.0f) * dt;
 			rb.Force = glm::vec3(0.0f);
+		}
+
+		// ---- Joints: each one between this entity's body and another body or a world point ----
+		struct JointConstraint
+		{
+			const JointComponent* Joint = nullptr;
+			int A = -1, B = -1;                  // bodies (B -1: a world point)
+			glm::vec3 PointA, PointB;            // world anchors
+			glm::vec3 RA, RB;
+		};
+		std::vector<JointConstraint> joints;
+		for (auto [handle, jointRef] : scene.View<JointComponent>().each())
+		{
+			JointComponent& joint = jointRef;
+			auto bodyIt = bodyOf.find(handle);
+			if (bodyIt == bodyOf.end()) continue;
+			Entity self = scene.Wrap(handle);
+			Entity other = joint.Connected ? scene.FindEntityByUUID(joint.Connected) : Entity();
+			if (joint.Connected && (!other || !scene.IsActive(other))) continue;   // its other end is gone
+
+			const glm::mat4 selfWorld = scene.GetWorldMatrix(self);
+			const glm::vec3 pointA(selfWorld * glm::vec4(joint.Anchor, 1.0f));
+			if (joint.AutoConfigure && !m_ConfiguredJoints.count(self.GetUUID()))
+			{
+				// Holds things as they were placed: the other anchor at this anchor (ball), the current distance (rope, spring).
+				m_ConfiguredJoints.insert(self.GetUUID());
+				const glm::mat4 otherWorld = other ? scene.GetWorldMatrix(other) : glm::mat4(1.0f);
+				if (joint.Type == JointComponent::Kind::Ball) joint.ConnectedAnchor = glm::vec3(glm::inverse(otherWorld) * glm::vec4(pointA, 1.0f));
+				else joint.Length = glm::length(pointA - glm::vec3(otherWorld * glm::vec4(joint.ConnectedAnchor, 1.0f)));
+			}
+			JointConstraint c;
+			c.Joint = &joint;
+			c.A = bodyIt->second;
+			c.PointA = pointA;
+			c.PointB = other ? glm::vec3(scene.GetWorldMatrix(other) * glm::vec4(joint.ConnectedAnchor, 1.0f)) : joint.ConnectedAnchor;
+			if (other)
+			{
+				auto otherIt = bodyOf.find(other.GetHandle());
+				if (otherIt != bodyOf.end()) c.B = otherIt->second;
+			}
+			c.RA = c.PointA - bodies[static_cast<size_t>(c.A)].Position;
+			c.RB = c.B >= 0 ? c.PointB - bodies[static_cast<size_t>(c.B)].Position : glm::vec3(0.0f);
+			joints.push_back(c);
+		}
+		Body world;   // the other end of joints to a world point (or to an entity without a body)
+		auto bodyB = [&](const JointConstraint& c) -> Body& { return c.B >= 0 ? bodies[static_cast<size_t>(c.B)] : world; };
+
+		// Springs pull before the solver (a force over the step).
+		for (const JointConstraint& c : joints)
+		{
+			if (c.Joint->Type != JointComponent::Kind::Spring) continue;
+			Body& a = bodies[static_cast<size_t>(c.A)];
+			Body& b = bodyB(c);
+			const glm::vec3 d = c.PointA - c.PointB;
+			const float length = glm::length(d);
+			if (length < 1e-6f) continue;
+			const glm::vec3 n = d / length;
+			const float speed = glm::dot(PointVelocity(a, c.RA) - PointVelocity(b, c.RB), n);
+			const float force = -c.Joint->Stiffness * (length - c.Joint->Length) - c.Joint->Damping * speed;
+			ApplyImpulse(a, c.RA, n * (force * dt));
+			ApplyImpulse(b, c.RB, -n * (force * dt));
 		}
 
 		// ---- Shapes, broad phase (sweep along X), narrow phase ----
@@ -985,6 +1051,39 @@ namespace TNgine::Physics
 					impulse = p.Normal - previous;
 					ApplyImpulse(a, p.RA, -c.Normal * impulse);
 					ApplyImpulse(b, p.RB, c.Normal * impulse);
+				}
+			}
+
+			// Ball and rope joints: the anchors' relative speed, plus a share of their gap (Baumgarte).
+			for (const JointConstraint& j : joints)
+			{
+				if (j.Joint->Type == JointComponent::Kind::Spring) continue;
+				Body& a = bodies[static_cast<size_t>(j.A)];
+				Body& b = bodyB(j);
+				const glm::vec3 gap = j.PointA - j.PointB;
+				if (j.Joint->Type == JointComponent::Kind::Ball)
+				{
+					for (int axis = 0; axis < 3; ++axis)
+					{
+						const glm::vec3 direction(axis == 0, axis == 1, axis == 2);
+						const float mass = EffectiveMass(a, b, j.RA, j.RB, direction);
+						const float speed = glm::dot(PointVelocity(a, j.RA) - PointVelocity(b, j.RB), direction);
+						const float impulse = -(speed + 0.2f / dt * gap[axis]) * mass;
+						ApplyImpulse(a, j.RA, direction * impulse);
+						ApplyImpulse(b, j.RB, -direction * impulse);
+					}
+				}
+				else
+				{
+					const float length = glm::length(gap);
+					if (length <= j.Joint->Length || length < 1e-6f) continue;   // slack
+					const glm::vec3 n = gap / length;
+					const float mass = EffectiveMass(a, b, j.RA, j.RB, n);
+					const float speed = glm::dot(PointVelocity(a, j.RA) - PointVelocity(b, j.RB), n);
+					const float impulse = -(speed + 0.2f / dt * (length - j.Joint->Length)) * mass;
+					if (impulse >= 0.0f) continue;   // a rope only pulls
+					ApplyImpulse(a, j.RA, n * impulse);
+					ApplyImpulse(b, j.RB, -n * impulse);
 				}
 			}
 		}
