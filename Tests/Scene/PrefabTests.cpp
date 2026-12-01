@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -6,6 +7,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <Scene/Prefab.h>
+#include <Scene/PrefabOverrides.h>
 
 #include "TestHelpers.h"
 
@@ -156,5 +158,51 @@ TEST_SUITE("Prefabs")
 		REQUIRE(SceneSerializer::Load(loaded, saved, context));
 		CHECK(PrefabLibrary::FindInstances(loaded, path).size() == 2);
 		(void)b;
+	}
+
+	TEST_CASE("Prefab overrides: a copy's own changes, kept when the prefab changes")
+	{
+		const MeshLibrary meshes = Tests::MakeLibrary();
+		SceneSerializerContext context;
+		context.Meshes = &meshes;
+
+		Scene scene;
+		Entity original = BuildLampPost(scene, meshes);
+		const Json prefab = Prefab::Save(scene, original, context);
+		Entity copy = Prefab::Instantiate(scene, prefab, context, { 20, 0, 0 });
+		REQUIRE(copy);
+
+		// A fresh copy (somewhere else) has no overrides.
+		CHECK(PrefabOverrides::Diff(prefab, scene, copy, context).empty());
+
+		// Its own changes: a field on the root, one on the child, a component added on the child.
+		copy.GetComponent<MeshRendererComponent>().Metallic = 0.25f;
+		Entity lamp = scene.Wrap(copy.GetChildren()[0]);
+		lamp.GetComponent<PointLightComponent>().Range = 2.0f;
+		lamp.AddComponent<AudioSourceComponent>().Clip = "Audio://hum.wav";
+		const std::vector<PrefabOverride> overrides = PrefabOverrides::Diff(prefab, scene, copy, context);
+		REQUIRE(overrides.size() == 3);
+		auto has = [&](const std::string& path, const std::string& component, const std::string& field)
+		{
+			return std::any_of(overrides.begin(), overrides.end(), [&](const PrefabOverride& o) { return o.Path == path && o.Component == component && o.Field == field; });
+		};
+		CHECK(has("", "MeshRenderer", "metallic"));
+		CHECK(has("Lamp", "PointLight", "range"));
+		CHECK(has("Lamp", "AudioSource", ""));
+		CHECK(overrides[0].Describe().find(':') != std::string::npos);
+
+		// The prefab changes (colour, intensity): a new copy gets the overrides back on top of it.
+		original.GetComponent<MeshRendererComponent>().Color = { 1, 0, 0, 1 };
+		scene.Wrap(original.GetChildren()[0]).GetComponent<PointLightComponent>().Intensity = 9.0f;
+		const Json updated = Prefab::Save(scene, original, context);
+		Entity rebuilt = Prefab::Instantiate(scene, updated, context, { 20, 0, 0 });
+		CHECK(PrefabOverrides::Apply(scene, rebuilt, overrides, context) == 3);
+		CHECK(rebuilt.GetComponent<MeshRendererComponent>().Metallic == doctest::Approx(0.25f));    // kept
+		CHECK(rebuilt.GetComponent<MeshRendererComponent>().Color.g == doctest::Approx(0.0f));      // from the new prefab
+		Entity rebuiltLamp = scene.Wrap(rebuilt.GetChildren()[0]);
+		CHECK(rebuiltLamp.GetComponent<PointLightComponent>().Range == doctest::Approx(2.0f));      // kept
+		CHECK(rebuiltLamp.GetComponent<PointLightComponent>().Intensity == doctest::Approx(9.0f));  // from the new prefab
+		REQUIRE(rebuiltLamp.HasComponent<AudioSourceComponent>());
+		CHECK(rebuiltLamp.GetComponent<AudioSourceComponent>().Clip == "Audio://hum.wav");
 	}
 }

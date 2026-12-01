@@ -239,7 +239,13 @@ Entity copy = prefabs.Instantiate(scene, "Prefabs://LampPost.tprefab", { 4, 0, 2
 Entity crate = SpawnPrefab("Prefabs://Crate.tprefab", { x, 7.0f, z });
 ```
 
-**Linked copies:** the root of every copy carries a `PrefabInstanceComponent` (the prefab's path, saved with the scene; `PrefabLibrary::FindInstances` lists them). In the editor a copy shows `[prefab]` in the hierarchy and a prefab header in the inspector (also on its children): **Apply** saves the copy as the prefab and replaces every other copy in the scene with the new version (same place, same name), **Revert** throws the copy's changes away, **Select** shows the file in the content browser, **Unpack** keeps the entities and drops the link. Saving an entity as a prefab (drag to the content browser, menu) makes it a copy of it, like Unity. Copies have no per-property overrides yet: an update replaces their content.
+**Linked copies:** the root of every copy carries a `PrefabInstanceComponent` (the prefab's path, saved with the scene; `PrefabLibrary::FindInstances` lists them). In the editor a copy shows `[prefab]` in the hierarchy and a prefab header in the inspector (also on its children): **Apply** saves the copy as the prefab and rebuilds every other copy in the scene from the new version (same place, same name); **Revert** throws the copy's overrides away; **Select** shows the file in the content browser; **Unpack** keeps the entities and drops the link. Saving an entity as a prefab (drag to the content browser, menu) makes it a copy of it, like Unity.
+
+**Overrides:** what a copy changed compared to its prefab is tracked like Unity's overrides (`Scene/PrefabOverrides.h`):
+* a field of a component on any of its entities (found by their names from the root), or a whole component added on the copy;
+* the inspector's prefab header shows how many there are, and the tooltip lists them ("Lamp: PointLight.range");
+* when the prefab changes (Apply from another copy), each copy is rebuilt from it and gets its own overrides back, while every other field follows the prefab;
+* where a copy stands is never an override.
 
 `Prefabs://` maps to `Content/Assets/Prefabs`. In the editor, the Assets window's Prefabs tab saves the selection as a prefab and places prefabs in the scene.
 

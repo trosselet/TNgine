@@ -3,6 +3,8 @@
 
 #include "EditorLayer.h"
 
+#include <Scene/PrefabOverrides.h>
+
 #include <algorithm>
 #include <limits>
 #include <cctype>
@@ -609,10 +611,42 @@ bool EditorLayer::ApplyPrefab(Entity root)
 {
 	if (!root || !root.HasComponent<PrefabInstanceComponent>()) return false;
 	const std::string path = root.GetComponent<PrefabInstanceComponent>().Path;
+
+	// The other copies' own changes against the prefab as it was, kept through the update.
+	SceneSerializer::Json before;
+	Prefab::LoadFile(path, before);
+	std::vector<std::pair<Entity, std::vector<PrefabOverride>>> others;
+	for (Entity instance : PrefabLibrary::FindInstances(m_Scene, path))
+	{
+		if (instance != root) others.push_back({ instance, PrefabOverrides::Diff(before, m_Scene, instance, GetSerializerContext()) });
+	}
+
 	if (!SavePrefab(root, path)) return false;
-	const int updated = UpdatePrefabInstances(path, root);
-	m_SceneStatus = "Applied to " + path + (updated > 0 ? " (" + std::to_string(updated) + " other cop" + (updated > 1 ? "ies" : "y") + " updated)" : "");
+	m_PrefabData.erase(path);
+	int updated = 0, kept = 0;
+	for (auto& [instance, overrides] : others)
+	{
+		if (Entity copy = RevertPrefab(instance))
+		{
+			++updated;
+			kept += PrefabOverrides::Apply(m_Scene, copy, overrides, GetSerializerContext());
+		}
+	}
+	m_SceneStatus = "Applied to " + path + (updated > 0 ? " (" + std::to_string(updated) + " other cop" + (updated > 1 ? "ies" : "y") + " updated" +
+		(kept > 0 ? ", " + std::to_string(kept) + " override" + (kept > 1 ? "s" : "") + " kept" : std::string()) + ")" : "");
 	return true;
+}
+
+const SceneSerializer::Json* EditorLayer::GetPrefabData(const std::string& path)
+{
+	auto it = m_PrefabData.find(path);
+	if (it == m_PrefabData.end())
+	{
+		SceneSerializer::Json data;
+		if (!Prefab::LoadFile(path, data)) data = SceneSerializer::Json();
+		it = m_PrefabData.emplace(path, std::move(data)).first;
+	}
+	return it->second.is_object() ? &it->second : nullptr;
 }
 
 Entity EditorLayer::RevertPrefab(Entity root)

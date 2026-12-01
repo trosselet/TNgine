@@ -2,6 +2,8 @@
 
 #include "EditorLayer.h"
 
+#include <Scene/PrefabOverrides.h>
+
 #include <Scene/MaterialAsset.h>
 
 #include <Platform/OS/PlatformUtils.h>
@@ -2120,6 +2122,23 @@ void EditorLayer::DrawPrefabHeader(UI::Context& ui)
 	box.BorderWidth = 1.0f;
 	ui.BeginBox("##prefab_header", box);
 	ui.LabelColored(root == m_Selected ? "Prefab copy: " + file : "Part of the prefab copy " + root.GetName() + " (" + file + ")", UI::Color::Hex(0x5CD6A9));
+	// Its own changes (kept when the prefab is applied from another copy).
+	if (const SceneSerializer::Json* prefab = GetPrefabData(path))
+	{
+		const std::vector<PrefabOverride> overrides = PrefabOverrides::Diff(*prefab, m_Scene, root, GetSerializerContext());
+		if (overrides.empty())
+		{
+			ui.LabelDim("Same as the prefab");
+		}
+		else
+		{
+			ui.LabelDim(std::to_string(overrides.size()) + " override" + (overrides.size() > 1 ? "s" : "") + " (kept when the prefab changes)");
+			std::string list;
+			for (size_t i = 0; i < overrides.size() && i < 12; ++i) list += (i ? "\n" : "") + overrides[i].Describe();
+			if (overrides.size() > 12) list += "\n...";
+			ui.SetTooltip(list);
+		}
+	}
 	ui.BeginRow();
 	if (ui.Button("Select", { .Width = UI::Size::Grow(), .Height = 24.0f }))
 	{
@@ -2135,7 +2154,7 @@ void EditorLayer::DrawPrefabHeader(UI::Context& ui)
 	}
 	ui.SetTooltip("Show the prefab file in the content browser");
 	if (ui.Button("Apply", { .Width = UI::Size::Grow(), .Primary = true, .Height = 24.0f })) ApplyPrefab(root);
-	ui.SetTooltip("Save this copy as the prefab, and update every other copy in the scene");
+	ui.SetTooltip("Save this copy as the prefab, and update every other copy in the scene (they keep their own overrides)");
 	if (ui.Button("Revert", { .Width = UI::Size::Grow(), .Height = 24.0f })) RevertPrefab(root);
 	ui.SetTooltip("Throw this copy's changes away: back to the prefab (same place)");
 	if (ui.Button("Unpack", { .Width = UI::Size::Grow(), .Height = 24.0f })) root.RemoveComponent<PrefabInstanceComponent>();

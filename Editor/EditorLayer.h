@@ -147,6 +147,7 @@ namespace TNgine
 		Entity PrefabRootOf(Entity entity) const;          // the entity or the parent that is a prefab copy
 		bool ApplyPrefab(Entity root);                     // save it as its prefab, then update the other copies
 		Entity RevertPrefab(Entity root);                  // replace it with a fresh copy (same place)
+		const SceneSerializer::Json* GetPrefabData(const std::string& path);   // the prefab as saved (cached; null when unreadable)
 		int UpdatePrefabInstances(const std::string& path, Entity except);   // fresh copies for every other one
 
 	private:
@@ -316,6 +317,7 @@ namespace TNgine
 		};
 		std::unordered_map<std::string, MaterialEntry> m_Materials;
 		float m_AnimationPreview = 0.0f;          // inspector timeline position (edit mode)
+		std::unordered_map<std::string, SceneSerializer::Json> m_PrefabData;   // prefab files as saved (overrides)
 		std::string m_BuildName;                  // Build game: the game's name (the scene's by default)
 		bool m_BuildShowFps = false;
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
