@@ -193,11 +193,17 @@ void main()
             direct += SurfaceResponse(N, V, toLight, diffuseColor, F0, a) * light.color.rgb * (light.color.a * attenuation);
     }
 
-    // ---- Ambient: sky above, ground bounce below ----
+    // ---- Ambient: sky above, ground bounce below (tinted by the scene's sky colours, at the
+    // usual brightness, times the sky intensity) ----
     float ambientIntensity = frame.lightColor.a;
-    vec3 irradiance = mix(GROUND_COLOR, SKY_COLOR, N.y * 0.5 + 0.5) * ambientIntensity;
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    vec3 skyTint = SrgbToLinear(mix(frame.skyHorizon.rgb, frame.skyTop.rgb, 0.4));
+    vec3 groundTint = SrgbToLinear(frame.skyGround.rgb);
+    vec3 skyAmbient = skyTint / max(dot(skyTint, luma), 1e-3) * dot(SKY_COLOR, luma) * frame.skyTop.a;
+    vec3 groundAmbient = groundTint / max(dot(groundTint, luma), 1e-3) * dot(GROUND_COLOR, luma) * frame.skyTop.a;
+    vec3 irradiance = mix(groundAmbient, skyAmbient, N.y * 0.5 + 0.5) * ambientIntensity;
     vec3 R = reflect(-V, N);
-    vec3 sharpReflection = mix(GROUND_COLOR, SKY_COLOR, smoothstep(-0.2, 0.2, R.y)) * ambientIntensity;
+    vec3 sharpReflection = mix(groundAmbient, skyAmbient, smoothstep(-0.2, 0.2, R.y)) * ambientIntensity;
     vec3 reflection = mix(sharpReflection, irradiance, roughness);   // rough surfaces see a blurred sky
     vec3 ambient = (diffuseColor * irradiance + reflection * EnvBRDFApprox(F0, roughness, NoV)) * occlusion;
 
