@@ -1329,10 +1329,27 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		}
 		else
 		{
-			DrawScriptClassPicker(ui, m_Selected);
+			DrawScriptClassPicker(ui, m_Selected, 0);
 		}
-		DrawScriptFields(ui, m_Selected);
+		DrawScriptFields(ui, m_Selected, 0);
 		ui.PopID();
+
+		// More scripts on the same entity: a section each (class, fields, Remove).
+		size_t removeSlot = 0;
+		for (size_t slot = 1; slot < script.Count(); ++slot)
+		{
+			ui.PushID(static_cast<int32>(1000 + slot));
+			ui.Separator();
+			ui.BeginRow();
+			ui.Label("Script " + std::to_string(slot + 1) + (script.ClassAt(slot).empty() ? std::string() : ": " + script.ClassAt(slot)));
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			if (!IsPlaying() && ui.Button("Remove###remove_script", { .Height = 24.0f })) removeSlot = slot;
+			ui.EndRow();
+			if (!IsPlaying()) DrawScriptClassPicker(ui, m_Selected, slot);
+			DrawScriptFields(ui, m_Selected, slot);
+			ui.PopID();
+		}
+		if (removeSlot > 0) script.RemoveAt(removeSlot);
 	}
 
 	// Add Component: a searchable menu of what the entity doesn't have yet.
@@ -1877,8 +1894,14 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 	for (const std::string& label : scriptNames)
 	{
 		const std::string className = label.substr(8);
-		scriptChoices.push_back({ label.c_str(), "script code behaviour c++", [](Entity e) { return e.HasComponent<ScriptComponent>(); },
-			[className](Entity e) { e.AddComponent<ScriptComponent>(className); } });
+		// An entity takes several scripts: offered unless it already runs this one.
+		scriptChoices.push_back({ label.c_str(), "script code behaviour c++",
+			[className](Entity e) { const auto* scripts = e.TryGetComponent<ScriptComponent>(); return scripts && scripts->HasClass(className); },
+			[className](Entity e)
+			{
+				if (auto* scripts = e.TryGetComponent<ScriptComponent>()) scripts->Add(className);
+				else e.AddComponent<ScriptComponent>(className);
+			} });
 	}
 
 	std::string search = m_AddComponentSearch;
@@ -1923,11 +1946,11 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 // Script classes: picker, new script from a template, open the source
 // ------------------------------------------------------------------------------------------------
 
-void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
+void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity, size_t slot)
 {
 	auto& script = entity.GetComponent<ScriptComponent>();
 	ui.BeginRow();
-	const std::string current = script.ClassName.empty() ? std::string("Choose a script...") : script.ClassName;
+	const std::string current = script.ClassAt(slot).empty() ? std::string("Choose a script...") : script.ClassAt(slot);
 	const bool triangle = ui.GetFont() && ui.GetFont()->HasGlyph(0x25BE);
 	if (ui.Button(current + (triangle ? "  â¾" : "  v") + "###script_class_button", { .Width = UI::Size::Grow(), .Height = 26.0f, .AlignLeft = true }))
 	{
@@ -1936,7 +1959,7 @@ void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
 		ui.OpenPopup("##script_class");
 	}
 	ui.SetTooltip("The script class this entity runs");
-	if (ui.Button("Open###script_open", { .Height = 26.0f }) && !script.ClassName.empty()) OpenScriptSource(script.ClassName);
+	if (ui.Button("Open###script_open", { .Height = 26.0f }) && !script.ClassAt(slot).empty()) OpenScriptSource(script.ClassAt(slot));
 	ui.SetTooltip("Open the script's .cpp in your code editor (live coding rebuilds it when you save)");
 	ui.EndRow();
 
@@ -1960,12 +1983,12 @@ void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
 		std::string lower = name;
 		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 		if (!search.empty() && lower.find(search) == std::string::npos) continue;
-		if (ui.MenuItem(name + (name == script.ClassName ? "  (current)" : "") + "###class_" + name))
+		if (ui.MenuItem(name + (name == script.ClassAt(slot) ? "  (current)" : "") + "###class_" + name))
 		{
-			if (name != script.ClassName)
+			if (name != script.ClassAt(slot))
 			{
-				script.ClassName = name;
-				script.Values.clear();   // another class: its own defaults
+				script.ClassAt(slot) = name;
+				script.ValuesAt(slot).clear();   // another class: its own defaults
 			}
 			ui.CloseCurrentPopup();
 		}
@@ -1978,6 +2001,8 @@ void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
 		if (ui.MenuItem("New C++ script...###class_new"))
 		{
 			OpenNewScript({ entity });
+			m_NewScriptReplaces = true;
+			m_NewScriptSlot = slot;
 			ui.CloseCurrentPopup();
 		}
 	}
@@ -1987,6 +2012,8 @@ void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity)
 
 void EditorLayer::OpenNewScript(const std::vector<Entity>& targets)
 {
+	m_NewScriptReplaces = false;
+	m_NewScriptSlot = 0;
 	m_NewScriptTargets.clear();
 	for (const Entity& e : targets) if (e) m_NewScriptTargets.push_back(e.GetUUID());
 	m_NewScriptName = "NewScript";
@@ -2032,7 +2059,13 @@ void EditorLayer::DrawNewScriptPopup(UI::Context& ui)
 		{
 			for (uint64 id : m_NewScriptTargets)
 			{
-				if (Entity e = m_Scene.FindEntityByUUID(id)) e.SetComponent<ScriptComponent>(m_NewScriptName);
+				if (Entity e = m_Scene.FindEntityByUUID(id))
+				{
+					// Next to the scripts it already has (an empty first slot takes it).
+					if (auto* scripts = e.TryGetComponent<ScriptComponent>(); scripts && !m_NewScriptReplaces) scripts->Add(m_NewScriptName);
+					else if (scripts) scripts->ClassAt(std::min(m_NewScriptSlot, scripts->Count() - 1)) = m_NewScriptName;
+					else e.AddComponent<ScriptComponent>(m_NewScriptName);
+				}
 			}
 			m_PendingScriptClass = m_NewScriptName;
 			m_CollapsedComponents.erase("Script");
@@ -2115,14 +2148,14 @@ void EditorLayer::DrawPrefabHeader(UI::Context& ui)
 // Script fields: edit mode edits the values saved with the scene, play mode the running instance
 // ------------------------------------------------------------------------------------------------
 
-void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
+void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity, size_t slot)
 {
 	auto& script = entity.GetComponent<ScriptComponent>();
 
 	if (IsPlaying())
 	{
 		ScriptFields live;
-		if (!m_Scripts.GetLiveFields(m_Scene, entity, live))
+		if (!m_Scripts.GetLiveFields(m_Scene, entity, live, slot))
 		{
 			ui.LabelDim("Not running");
 			return;
@@ -2148,25 +2181,25 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 	}
 
 	std::vector<ScriptEngine::FieldInfo> fields;
-	if (!m_Scripts.DescribeFields(script.ClassName, fields))
+	if (!m_Scripts.DescribeFields(script.ClassAt(slot), fields))
 	{
-		if (script.ClassName.empty()) ui.LabelDim("Pick a script class above, or create one");
-		else if (m_Scripts.IsBuilding() || script.ClassName == m_PendingScriptClass) ui.LabelDim("Compiling " + script.ClassName + "...");
+		if (script.ClassAt(slot).empty()) ui.LabelDim("Pick a script class above, or create one");
+		else if (m_Scripts.IsBuilding() || script.ClassAt(slot) == m_PendingScriptClass) ui.LabelDim("Compiling " + script.ClassAt(slot) + "...");
 		else ui.LabelDim("Unknown script class (not in the module)");
 		return;
 	}
-	if (script.ClassName == m_PendingScriptClass)
+	if (script.ClassAt(slot) == m_PendingScriptClass)
 	{
 		m_PendingScriptClass.clear();   // the new script is in the module
-		m_SceneStatus = script.ClassName + " is ready";
+		m_SceneStatus = script.ClassAt(slot) + " is ready";
 	}
 
 	bool anyOverride = false;
 	Entity ping;
 	for (const ScriptEngine::FieldInfo& field : fields)
 	{
-		auto it = script.Values.find(field.Name);
-		const bool overridden = it != script.Values.end() && it->second.Type == ScriptEngine::KindOf(field.Type);
+		auto it = script.ValuesAt(slot).find(field.Name);
+		const bool overridden = it != script.ValuesAt(slot).end() && it->second.Type == ScriptEngine::KindOf(field.Type);
 		ScriptValue value = overridden ? it->second : ScriptValue{ ScriptEngine::KindOf(field.Type), field.Default, 0, field.DefaultText };
 		anyOverride |= overridden;
 
@@ -2175,7 +2208,7 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 		if (ScriptFieldWidget(ui, label, field.Type, value, field.Min, field.Max, field.Speed, m_Scene, ping))
 		{
 			value.Type = ScriptEngine::KindOf(field.Type);
-			script.Values[field.Name] = value;
+			script.ValuesAt(slot)[field.Name] = value;
 		}
 		if (overridden && field.Type != ScriptFieldType::Entity) ui.SetTooltip("Set for this entity (the script's default is used otherwise)");
 	}
@@ -2190,7 +2223,7 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 
 	// Values of fields the script does not declare any more.
 	size_t stale = 0;
-	for (const auto& [name, value] : script.Values)
+	for (const auto& [name, value] : script.ValuesAt(slot))
 	{
 		const bool known = std::any_of(fields.begin(), fields.end(), [&](const ScriptEngine::FieldInfo& f) { return f.Name == name; });
 		if (!known) ++stale;
@@ -2198,7 +2231,7 @@ void EditorLayer::DrawScriptFields(UI::Context& ui, Entity entity)
 	if (anyOverride || stale > 0)
 	{
 		const std::string reset = stale > 0 ? "Reset to defaults (" + std::to_string(stale) + " unused)" : std::string("Reset to defaults");
-		if (ui.Button(reset, { .Width = UI::Size::Grow(), .Height = 22.0f })) script.Values.clear();
+		if (ui.Button(reset, { .Width = UI::Size::Grow(), .Height = 22.0f })) script.ValuesAt(slot).clear();
 		ui.SetTooltip("Forget the values set here: the script's defaults are used");
 	}
 }

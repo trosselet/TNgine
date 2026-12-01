@@ -263,10 +263,55 @@ namespace TNgine
 		std::string Text;                   // text: a name, an asset path ("Audio://jump.wav")
 	};
 
+	// The entity's scripts: the first one (ClassName, Values) and any number more (Extra), each
+	// running its own instance, like several MonoBehaviours on one GameObject.
 	struct ScriptComponent
 	{
+		using ValueMap = std::unordered_map<std::string, ScriptValue>;
+		struct Slot
+		{
+			std::string ClassName;
+			ValueMap Values;
+		};
+
 		std::string ClassName;   // e.g. "Rotator"
-		std::unordered_map<std::string, ScriptValue> Values;   // by field name, given to new instances
+		ValueMap Values;         // by field name, given to new instances
+		std::vector<Slot> Extra; // the second script and after
+
+		ScriptComponent() = default;
+		explicit ScriptComponent(std::string className) : ClassName(std::move(className)) {}
+
+		size_t Count() const { return 1 + Extra.size(); }
+		const std::string& ClassAt(size_t i) const { return i == 0 ? ClassName : Extra[i - 1].ClassName; }
+		std::string& ClassAt(size_t i) { return i == 0 ? ClassName : Extra[i - 1].ClassName; }
+		const ValueMap& ValuesAt(size_t i) const { return i == 0 ? Values : Extra[i - 1].Values; }
+		ValueMap& ValuesAt(size_t i) { return i == 0 ? Values : Extra[i - 1].Values; }
+		bool HasClass(const std::string& name) const
+		{
+			for (size_t i = 0; i < Count(); ++i) if (ClassAt(i) == name) return true;
+			return false;
+		}
+		// Adds a script (the first slot when it is still empty).
+		void Add(const std::string& className)
+		{
+			if (ClassName.empty() && Extra.empty()) ClassName = className;
+			else Extra.push_back({ className, {} });
+		}
+		// Removes slot i (the next one moves up when the first goes).
+		void RemoveAt(size_t i)
+		{
+			if (i == 0)
+			{
+				if (Extra.empty()) { ClassName.clear(); Values.clear(); return; }
+				ClassName = std::move(Extra.front().ClassName);
+				Values = std::move(Extra.front().Values);
+				Extra.erase(Extra.begin());
+			}
+			else if (i - 1 < Extra.size())
+			{
+				Extra.erase(Extra.begin() + static_cast<std::ptrdiff_t>(i - 1));
+			}
+		}
 	};
 }
 

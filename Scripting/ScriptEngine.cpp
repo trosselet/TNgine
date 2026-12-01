@@ -23,17 +23,25 @@ using namespace TNgine;
 
 namespace TNgine
 {
-	// Runtime instance of an entity's script (lives in the scene registry, created by the engine).
+	// Runtime instances of an entity's scripts, one per slot of its ScriptComponent (lives in the
+	// scene registry, created by the engine).
 	struct ScriptInstanceComponent
 	{
-		Script* Instance = nullptr;    // owned; allocated by the script module
-		std::string ClassName;
-		bool Failed = false;
+		struct Item
+		{
+			Script* Instance = nullptr;    // owned; allocated by the script module
+			std::string ClassName;
+			bool Failed = false;
+		};
+		std::vector<Item> Items;
 	};
 }
 
 namespace
 {
+	// Saved state / field values per entity and script slot.
+	uint64 SlotKey(uint64 uuid, size_t slot) { return uuid ^ (static_cast<uint64>(slot) * 0x9E3779B97F4A7C15ull); }
+
 	constexpr auto kSourceDebounce = std::chrono::milliseconds(250);
 	constexpr auto kLibraryDebounce = std::chrono::milliseconds(500);
 	constexpr uint32 kMaxLoadAttempts = 120;   // ~2 s at 60 FPS: the linker may still hold the file
@@ -476,33 +484,38 @@ void ScriptEngine::UnloadModule(Scene* scene, bool saveState)
 {
 	if (scene)
 	{
-		for (auto [handle, instance] : scene->GetRegistry().view<ScriptInstanceComponent>().each())
+		for (auto [handle, instances] : scene->GetRegistry().view<ScriptInstanceComponent>().each())
 		{
-			if (instance.Instance)
+			const uint64 uuid = scene->Wrap(handle).GetUUID();
+			for (size_t slot = 0; slot < instances.Items.size(); ++slot)
 			{
-				if (saveState)
+				auto& instance = instances.Items[slot];
+				if (instance.Instance)
 				{
-					ScriptState state;
-					try
+					if (saveState)
 					{
-						instance.Instance->OnSaveState(state);
-					}
-					catch (const std::exception& e)
-					{
-						ReportError(instance.ClassName, std::string("OnSaveState: ") + e.what());
-					}
-					m_SavedState[scene->Wrap(handle).GetUUID()] = std::move(state);
+						ScriptState state;
+						try
+						{
+							instance.Instance->OnSaveState(state);
+						}
+						catch (const std::exception& e)
+						{
+							ReportError(instance.ClassName, std::string("OnSaveState: ") + e.what());
+						}
+						m_SavedState[SlotKey(uuid, slot)] = std::move(state);
 
-					// Field values survive the reload without any code in the script.
-					ScriptFields fields;
-					instance.Instance->CollectFields(fields);
-					m_SavedFields[scene->Wrap(handle).GetUUID()] = ReadValues(fields);
+						// Field values survive the reload without any code in the script.
+						ScriptFields fields;
+						instance.Instance->CollectFields(fields);
+						m_SavedFields[SlotKey(uuid, slot)] = ReadValues(fields);
+					}
+
+					delete instance.Instance;   // virtual destructor: runs the module's code
+					instance.Instance = nullptr;
 				}
-
-				delete instance.Instance;   // virtual destructor: runs the module's code
-				instance.Instance = nullptr;
+				instance.Failed = false;        // new code, new chance
 			}
-			instance.Failed = false;        // new code, new chance
 		}
 	}
 
@@ -604,32 +617,38 @@ bool ScriptEngine::DescribeFields(const std::string& className, std::vector<Fiel
 	return true;
 }
 
-bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out)
+bool ScriptEngine::GetLiveFields(Scene& scene, Entity entity, ScriptFields& out, size_t slot)
 {
 	if (!entity.IsValid() || entity.GetScene() != &scene) return false;
-	const ScriptInstanceComponent* instance = scene.GetRegistry().try_get<ScriptInstanceComponent>(entity.GetHandle());
-	if (!instance || !instance->Instance) return false;
-	instance->Instance->CollectFields(out);
+	const ScriptInstanceComponent* instances = scene.GetRegistry().try_get<ScriptInstanceComponent>(entity.GetHandle());
+	if (!instances || slot >= instances->Items.size() || !instances->Items[slot].Instance) return false;
+	instances->Items[slot].Instance->CollectFields(out);
 	return true;
 }
 
 void ScriptEngine::DrawGUI(Scene& scene, UI::Context& ui)
 {
 	auto& registry = scene.GetRegistry();
-	for (auto [handle, instance] : registry.view<ScriptInstanceComponent>().each())
+	for (auto [handle, instances] : registry.view<ScriptInstanceComponent>().each())
 	{
-		if (!instance.Instance || instance.Failed || !scene.IsActive(scene.Wrap(handle))) continue;
-		try
+		if (!scene.IsActive(scene.Wrap(handle))) continue;
+		for (size_t slot = 0; slot < instances.Items.size(); ++slot)
 		{
-			ui.PushID(static_cast<int32>(entt::to_integral(handle)));   // two copies of a script: separate widget ids
-			instance.Instance->OnGUI(ui);
-			ui.PopID();
-		}
-		catch (const std::exception& e)
-		{
-			ui.PopID();
-			ReportError(instance.ClassName, std::string("OnGUI: ") + e.what());
-			instance.Failed = true;
+			auto& instance = instances.Items[slot];
+			if (!instance.Instance || instance.Failed) continue;
+			try
+			{
+				// Two copies of a script (or two scripts) on screen: separate widget ids.
+				ui.PushID(static_cast<int32>(entt::to_integral(handle) * 16u + static_cast<uint32>(slot)));
+				instance.Instance->OnGUI(ui);
+				ui.PopID();
+			}
+			catch (const std::exception& e)
+			{
+				ui.PopID();
+				ReportError(instance.ClassName, std::string("OnGUI: ") + e.what());
+				instance.Failed = true;
+			}
 		}
 	}
 }
@@ -640,18 +659,29 @@ void ScriptEngine::DispatchCollisions(Scene& scene, const std::vector<Physics::C
 	auto send = [&](Entity self, Entity other, const Physics::CollisionEvent& e)
 	{
 		if (!self.IsValid() || self.GetScene() != &scene) return;
-		ScriptInstanceComponent* instance = registry.try_get<ScriptInstanceComponent>(self.GetHandle());
-		if (!instance || !instance->Instance || instance->Failed) return;
 		const bool begin = e.Type == Physics::CollisionEvent::Phase::Begin;
-		try
+		// Every script of the entity hears it (by index: a callback may add or remove scripts).
+		for (size_t slot = 0;; ++slot)
 		{
-			if (e.Trigger) begin ? instance->Instance->OnTriggerEnter(other) : instance->Instance->OnTriggerExit(other);
-			else begin ? instance->Instance->OnCollisionEnter(other) : instance->Instance->OnCollisionExit(other);
-		}
-		catch (const std::exception& error)
-		{
-			ReportError(instance->ClassName, error.what());
-			if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(self.GetHandle())) current->Failed = true;
+			ScriptInstanceComponent* instances = registry.try_get<ScriptInstanceComponent>(self.GetHandle());
+			if (!instances || slot >= instances->Items.size()) break;
+			auto& instance = instances->Items[slot];
+			if (!instance.Instance || instance.Failed) continue;
+			Script* script = instance.Instance;
+			const std::string className = instance.ClassName;
+			try
+			{
+				if (e.Trigger) begin ? script->OnTriggerEnter(other) : script->OnTriggerExit(other);
+				else begin ? script->OnCollisionEnter(other) : script->OnCollisionExit(other);
+			}
+			catch (const std::exception& error)
+			{
+				ReportError(className, error.what());
+				if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(self.GetHandle()); current && slot < current->Items.size())
+				{
+					current->Items[slot].Failed = true;
+				}
+			}
 		}
 	};
 	for (const Physics::CollisionEvent& e : events)
@@ -872,28 +902,28 @@ void ScriptEngine::Connect(Scene& scene)
 	m_ConnectedScene = &scene;
 }
 
-void ScriptEngine::OnInstanceDestroyed(ScriptEngine& engine, entt::registry& registry, entt::entity handle)
+void ScriptEngine::DestroyInstance(ScriptEngine& engine, Script*& instance, const std::string& className, bool failed)
 {
-	ScriptInstanceComponent& instance = registry.get<ScriptInstanceComponent>(handle);
-	if (!instance.Instance)
-	{
-		return;
-	}
-
-	if (!instance.Failed)
+	if (!instance) return;
+	if (!failed)
 	{
 		try
 		{
-			instance.Instance->OnDestroy();
+			instance->OnDestroy();
 		}
 		catch (const std::exception& e)
 		{
-			engine.ReportError(instance.ClassName, std::string("OnDestroy: ") + e.what());
+			engine.ReportError(className, std::string("OnDestroy: ") + e.what());
 		}
 	}
+	delete instance;
+	instance = nullptr;
+}
 
-	delete instance.Instance;
-	instance.Instance = nullptr;
+void ScriptEngine::OnInstanceDestroyed(ScriptEngine& engine, entt::registry& registry, entt::entity handle)
+{
+	ScriptInstanceComponent& instances = registry.get<ScriptInstanceComponent>(handle);
+	for (auto& item : instances.Items) DestroyInstance(engine, item.Instance, item.ClassName, item.Failed);
 }
 
 void ScriptEngine::UpdateModule(Scene& scene)
@@ -951,7 +981,8 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		scripted.push_back(handle);
 	}
 
-	auto start = [&](ScriptInstanceComponent& instance, Entity self, const ScriptState* state)
+	// Creates and starts the script of one slot (values from the editor, carried over a reload).
+	auto start = [&](ScriptInstanceComponent::Item& instance, Entity self, size_t slot, const ScriptState* state)
 	{
 		if (instance.ClassName.empty())
 		{
@@ -972,23 +1003,26 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		// Values set in the editor (saved with the scene) before the script starts; after a hot
 		// reload, the values the fields had (edited live, or changed by the script) win.
 		const ScriptComponent* component = self.TryGetComponent<ScriptComponent>();
-		auto carried = state ? m_SavedFields.find(self.GetUUID()) : m_SavedFields.end();
-		if ((component && !component->Values.empty()) || carried != m_SavedFields.end())
+		const ScriptComponent::ValueMap* values = component && slot < component->Count() ? &component->ValuesAt(slot) : nullptr;
+		auto carried = state ? m_SavedFields.find(SlotKey(self.GetUUID(), slot)) : m_SavedFields.end();
+		if ((values && !values->empty()) || carried != m_SavedFields.end())
 		{
 			ScriptFields fields;
 			instance.Instance->CollectFields(fields);
-			if (component) ApplyValues(fields, component->Values, self.GetScene());
+			if (values) ApplyValues(fields, *values, self.GetScene());
 			if (carried != m_SavedFields.end()) ApplyValues(fields, carried->second, self.GetScene());
 		}
 
+		Script* script = instance.Instance;
+		const std::string className = instance.ClassName;
 		try
 		{
-			if (state) instance.Instance->OnHotReload(*state);
-			else instance.Instance->OnCreate();
+			if (state) script->OnHotReload(*state);
+			else script->OnCreate();
 		}
 		catch (const std::exception& e)
 		{
-			ReportError(instance.ClassName, e.what());
+			ReportError(className, e.what());
 			instance.Failed = true;
 		}
 	};
@@ -1007,48 +1041,71 @@ void ScriptEngine::Update(Scene& scene, float dt)
 		{
 			continue;   // inactive entities run no script (started when they become active)
 		}
-		const std::string className = registry.get<ScriptComponent>(handle).ClassName;
 
-		ScriptInstanceComponent* instance = registry.try_get<ScriptInstanceComponent>(handle);
-
-		if (instance && instance->ClassName != className)
+		// The instances follow the component's slots: removed or changed slots stop (OnDestroy),
+		// new ones start.
+		std::vector<std::string> classes;
 		{
-			registry.remove<ScriptInstanceComponent>(handle);   // OnDestroy of the previous script
-			instance = nullptr;
+			const ScriptComponent& component = registry.get<ScriptComponent>(handle);
+			for (size_t i = 0; i < component.Count(); ++i) classes.push_back(component.ClassAt(i));
 		}
-
-		if (!instance)
+		if (!registry.all_of<ScriptInstanceComponent>(handle)) registry.emplace<ScriptInstanceComponent>(handle);
 		{
-			ScriptInstanceComponent& created = registry.emplace<ScriptInstanceComponent>(handle);
-			created.ClassName = className;
-			start(created, self, nullptr);
-			instance = registry.try_get<ScriptInstanceComponent>(handle);
-		}
-		else if (!instance->Instance && !instance->Failed)
-		{
-			// Recreated after a hot reload.
-			auto saved = m_SavedState.find(self.GetUUID());
-			start(*instance, self, saved != m_SavedState.end() ? &saved->second : nullptr);
-		}
-
-		instance = registry.try_get<ScriptInstanceComponent>(handle);
-		if (!instance || instance->Failed || !instance->Instance)
-		{
-			continue;
-		}
-
-		++running;
-
-		try
-		{
-			instance->Instance->OnUpdate(dt);
-		}
-		catch (const std::exception& e)
-		{
-			ReportError(className, e.what());
-			if (ScriptInstanceComponent* current = registry.try_get<ScriptInstanceComponent>(handle))
+			auto& items = registry.get<ScriptInstanceComponent>(handle).Items;
+			while (items.size() > classes.size())
 			{
-				current->Failed = true;
+				ScriptInstanceComponent::Item gone = items.back();
+				items.pop_back();
+				DestroyInstance(*this, gone.Instance, gone.ClassName, gone.Failed);
+			}
+			for (size_t slot = 0; slot < classes.size(); ++slot)
+			{
+				if (slot < items.size() && items[slot].ClassName != classes[slot])
+				{
+					DestroyInstance(*this, items[slot].Instance, items[slot].ClassName, items[slot].Failed);
+					items[slot] = {};
+					items[slot].ClassName = classes[slot];
+				}
+			}
+		}
+
+		for (size_t slot = 0; slot < classes.size(); ++slot)
+		{
+			// Fetched again each time: scripts may add components (the storage moves).
+			auto* instances = registry.try_get<ScriptInstanceComponent>(handle);
+			if (!instances) break;
+			if (slot >= instances->Items.size())
+			{
+				ScriptInstanceComponent::Item created;
+				created.ClassName = classes[slot];
+				instances->Items.push_back(created);
+				start(instances->Items.back(), self, slot, nullptr);
+			}
+			else if (!instances->Items[slot].Instance && !instances->Items[slot].Failed)
+			{
+				// New in this slot, or recreated after a hot reload.
+				auto saved = m_SavedState.find(SlotKey(self.GetUUID(), slot));
+				start(instances->Items[slot], self, slot, saved != m_SavedState.end() ? &saved->second : nullptr);
+			}
+
+			instances = registry.try_get<ScriptInstanceComponent>(handle);
+			if (!instances || slot >= instances->Items.size()) break;
+			auto& instance = instances->Items[slot];
+			if (instance.Failed || !instance.Instance) continue;
+			++running;
+
+			Script* script = instance.Instance;
+			try
+			{
+				script->OnUpdate(dt);
+			}
+			catch (const std::exception& e)
+			{
+				ReportError(classes[slot], e.what());
+				if (auto* current = registry.try_get<ScriptInstanceComponent>(handle); current && slot < current->Items.size())
+				{
+					current->Items[slot].Failed = true;
+				}
 			}
 		}
 	}
@@ -1056,7 +1113,7 @@ void ScriptEngine::Update(Scene& scene, float dt)
 	m_SavedState.clear();
 	m_SavedFields.clear();
 
-	// Script removed from an entity: stop it.
+	// Scripts removed from an entity: stop them.
 	std::vector<entt::entity> orphans;
 	for (auto [handle, instance] : registry.view<ScriptInstanceComponent>().each())
 	{

@@ -203,8 +203,23 @@
           "friction": 0.6,
           "linearDamping": 0.3
         },
+        "AudioSource": {
+          "clip": "Audio://bounce.wav",
+          "volume": 0.7,
+          "pitch": 1.0,
+          "loop": false,
+          "playOnStart": false,
+          "spatial": true,
+          "minDistance": 2.0,
+          "maxDistance": 40.0
+        },
         "Script": {
-          "class": "Roller"
+          "class": "Roller",
+          "more": [
+            {
+              "class": "ImpactSound"
+            }
+          ]
         }
       }
     },

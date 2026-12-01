@@ -196,4 +196,52 @@ TEST_SUITE("Scripting")
 		CHECK(values.at("Sound").Type == ScriptValue::Kind::Text);
 		CHECK(values.at("Sound").Text == "Audio://b.wav");
 	}
+
+	TEST_CASE("Several scripts on one entity: slots, saved, copied")
+	{
+		ScriptComponent scripts;
+		CHECK(scripts.Count() == 1);
+		scripts.Add("Roller");          // the empty first slot takes it
+		CHECK(scripts.ClassName == "Roller");
+		scripts.Add("ImpactSound");
+		scripts.Add("Mover");
+		REQUIRE(scripts.Count() == 3);
+		CHECK(scripts.ClassAt(1) == "ImpactSound");
+		CHECK(scripts.HasClass("Mover"));
+		CHECK_FALSE(scripts.HasClass("Bob"));
+		scripts.RemoveAt(1);
+		CHECK(scripts.Count() == 2);
+		CHECK(scripts.ClassAt(1) == "Mover");
+		scripts.RemoveAt(0);            // the next one moves up
+		CHECK(scripts.ClassName == "Mover");
+		CHECK(scripts.Count() == 1);
+
+		// Saved with their own values; entity references inside a copy follow it.
+		SceneSerializerContext context;
+		Scene scene;
+		Entity door = scene.CreateEntity("Door");
+		Entity handle = scene.CreateEntity("Handle", door);
+		auto& component = door.AddComponent<ScriptComponent>("Opener");
+		component.Values["Speed"] = { ScriptValue::Kind::Number, glm::vec4(2.0f, 0, 0, 0) };
+		component.Add("Locker");
+		ScriptValue toHandle;
+		toHandle.Type = ScriptValue::Kind::Entity;
+		toHandle.Id = handle.GetUUID();
+		component.ValuesAt(1)["Target"] = toHandle;
+
+		const Json saved = SceneSerializer::Save(scene, context);
+		CHECK(saved["entities"][0]["components"]["Script"]["more"][0]["class"] == "Locker");
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, saved, context));
+		const auto& copy = loaded.FindEntityByName("Door").GetComponent<ScriptComponent>();
+		REQUIRE(copy.Count() == 2);
+		CHECK(copy.ClassAt(1) == "Locker");
+		CHECK(copy.ValuesAt(0).at("Speed").Data.x == doctest::Approx(2.0f));
+		CHECK(copy.ValuesAt(1).at("Target").Id == handle.GetUUID());
+
+		Entity duplicate = SceneSerializer::Duplicate(scene, door, context);
+		const auto& dup = duplicate.GetComponent<ScriptComponent>();
+		REQUIRE(dup.Count() == 2);
+		CHECK(dup.ValuesAt(1).at("Target").Id == scene.Wrap(duplicate.GetChildren()[0]).GetUUID());
+	}
 }

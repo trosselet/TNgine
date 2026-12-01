@@ -272,6 +272,10 @@ scripts.Update(scene, dt);               // every frame
   * compiler errors are shown in the UI and the previous code keeps running;
   * builds launched from the IDE are detected too, and each loaded module gets its own PDB copy, so it works while debugging (any generator; with MSVC + Ninja the compiler environment is captured at configure time).
 * **State.** Components survive a reload. A script's member variables survive through `OnSaveState` / `OnHotReload`.
+* **Several scripts per entity**, like several MonoBehaviours on a GameObject:
+  * In the editor, Add Component → Script: X adds a script next to the ones the entity already runs. Each script gets its own inspector section (class picker, fields, Remove), and the hierarchy lists them all ("Ball • Roller, ImpactSound").
+  * Each script has its own instance, fields, collision callbacks, OnGUI and hot-reload state.
+  * In code, `ScriptComponent` holds the first script in `ClassName` / `Values` and the others in `Extra` (`Count`, `ClassAt`, `ValuesAt`, `Add`, `RemoveAt`), and `AttachScript` adds one. They are saved as `"more": [{ "class", "fields" }]`.
 * **Inspector fields.** A script's public variables show in the editor's inspector, as in Unity. A macro shows private ones, as with Unreal's `UPROPERTY`:
 
   ```cpp

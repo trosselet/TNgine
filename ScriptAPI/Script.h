@@ -273,7 +273,12 @@ namespace TNgine
 			return m_Host->InstantiatePrefab(GetScene(), path, position);
 		}
 
-		void AttachScript(Entity entity, std::string_view className) const { entity.SetComponent<ScriptComponent>(std::string(className)); }
+		// Adds a script to an entity (next to the ones it already has).
+		void AttachScript(Entity entity, std::string_view className) const
+		{
+			if (auto* scripts = entity.TryGetComponent<ScriptComponent>()) scripts->Add(std::string(className));
+			else entity.AddComponent<ScriptComponent>(std::string(className));
+		}
 
 		// Removed at the end of the frame (with its children).
 		void Destroy(Entity entity) const { GetScene().DestroyEntity(entity); }

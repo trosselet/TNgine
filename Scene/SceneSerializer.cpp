@@ -498,40 +498,63 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 			[](Entity e, Json& j)
 			{
 				const auto& script = e.GetComponent<ScriptComponent>();
-				j["class"] = script.ClassName;
-				if (!script.Values.empty())
+				auto writeFields = [](const ScriptComponent::ValueMap& values) -> Json
 				{
 					// Sorted names: stable files.
 					std::vector<std::string> names;
-					for (const auto& [name, value] : script.Values) names.push_back(name);
+					for (const auto& [name, value] : values) names.push_back(name);
 					std::sort(names.begin(), names.end());
 					Json fields = Json::object();
 					for (const std::string& name : names)
 					{
-						const ScriptValue& value = script.Values.at(name);
+						const ScriptValue& value = values.at(name);
 						if (value.Type == ScriptValue::Kind::Entity) fields[name] = Json::object({ { "entity", std::to_string(value.Id) } });
 						else if (value.Type == ScriptValue::Kind::Text) fields[name] = value.Text;
 						else if (value.Type == ScriptValue::Kind::Bool) fields[name] = value.Data.x != 0.0f;
 						else if (value.Type == ScriptValue::Kind::Vector) fields[name] = Vec(glm::vec3(value.Data));
 						else fields[name] = Num(value.Data.x);
 					}
-					j["fields"] = std::move(fields);
+					return fields;
+				};
+				j["class"] = script.ClassName;
+				if (!script.Values.empty()) j["fields"] = writeFields(script.Values);
+				if (!script.Extra.empty())
+				{
+					// More scripts on the same entity: { "class", "fields" } each.
+					Json more = Json::array();
+					for (const auto& slot : script.Extra)
+					{
+						Json item = { { "class", slot.ClassName } };
+						if (!slot.Values.empty()) item["fields"] = writeFields(slot.Values);
+						more.push_back(std::move(item));
+					}
+					j["more"] = std::move(more);
 				}
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
 				auto& script = e.SetComponent<ScriptComponent>(j.value("class", std::string()));
-				const Json fields = j.value("fields", Json::object());
-				for (auto it = fields.begin(); it != fields.end(); ++it)
+				auto readFields = [](const Json& fields, ScriptComponent::ValueMap& out)
 				{
-					ScriptValue value;
-					if (it->is_object() && it->contains("entity")) { value.Type = ScriptValue::Kind::Entity; value.Id = ParseId((*it)["entity"]); }
-					else if (it->is_string()) { value.Type = ScriptValue::Kind::Text; value.Text = it->get<std::string>(); }
-					else if (it->is_boolean()) { value.Type = ScriptValue::Kind::Bool; value.Data.x = it->get<bool>() ? 1.0f : 0.0f; }
-					else if (it->is_array() && it->size() >= 3) { value.Type = ScriptValue::Kind::Vector; value.Data = glm::vec4((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(), 0.0f); }
-					else if (it->is_number()) { value.Type = ScriptValue::Kind::Number; value.Data.x = it->get<float>(); }
-					else continue;
-					script.Values[it.key()] = value;
+					for (auto it = fields.begin(); it != fields.end(); ++it)
+					{
+						ScriptValue value;
+						if (it->is_object() && it->contains("entity")) { value.Type = ScriptValue::Kind::Entity; value.Id = ParseId((*it)["entity"]); }
+						else if (it->is_string()) { value.Type = ScriptValue::Kind::Text; value.Text = it->get<std::string>(); }
+						else if (it->is_boolean()) { value.Type = ScriptValue::Kind::Bool; value.Data.x = it->get<bool>() ? 1.0f : 0.0f; }
+						else if (it->is_array() && it->size() >= 3) { value.Type = ScriptValue::Kind::Vector; value.Data = glm::vec4((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>(), 0.0f); }
+						else if (it->is_number()) { value.Type = ScriptValue::Kind::Number; value.Data.x = it->get<float>(); }
+						else continue;
+						out[it.key()] = value;
+					}
+				};
+				readFields(j.value("fields", Json::object()), script.Values);
+				for (const Json& item : j.value("more", Json::array()))
+				{
+					ScriptComponent::Slot slot;
+					slot.ClassName = item.value("class", std::string());
+					readFields(item.value("fields", Json::object()), slot.Values);
+					script.Extra.push_back(std::move(slot));
 				}
 			} });
 
@@ -755,10 +778,13 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 		{
 			auto* script = entity.TryGetComponent<ScriptComponent>();
 			if (!script) continue;
-			for (auto& [name, value] : script->Values)
+			for (size_t slot = 0; slot < script->Count(); ++slot)
 			{
-				if (value.Type != ScriptValue::Kind::Entity) continue;
-				if (auto target = byId.find(value.Id); target != byId.end()) value.Id = target->second.GetUUID();
+				for (auto& [name, value] : script->ValuesAt(slot))
+				{
+					if (value.Type != ScriptValue::Kind::Entity) continue;
+					if (auto target = byId.find(value.Id); target != byId.end()) value.Id = target->second.GetUUID();
+				}
 			}
 		}
 	}

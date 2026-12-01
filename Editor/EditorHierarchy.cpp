@@ -179,7 +179,11 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	else
 	{
 		std::string label = entity.GetName();
-		if (auto* script = entity.TryGetComponent<ScriptComponent>()) label += "   \xE2\x80\xA2 " + script->ClassName;
+		if (auto* script = entity.TryGetComponent<ScriptComponent>())
+		{
+			label += "   \xE2\x80\xA2 " + script->ClassName;
+			for (const auto& extra : script->Extra) label += ", " + extra.ClassName;
+		}
 		if (entity.HasComponent<PrefabInstanceComponent>()) label += "   [prefab]";
 		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true, .Dim = !m_Scene.IsActive(entity) }))
 		{

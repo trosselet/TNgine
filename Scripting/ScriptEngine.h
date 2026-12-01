@@ -116,7 +116,8 @@ namespace TNgine
 		};
 		bool DescribeFields(const std::string& className, std::vector<FieldInfo>& out);
 		// The running instance's fields (pointers into it: edit them live). False when not running.
-		bool GetLiveFields(Scene& scene, Entity entity, ScriptFields& out);
+		// slot: which of the entity's scripts (0: the first).
+		bool GetLiveFields(Scene& scene, Entity entity, ScriptFields& out, size_t slot = 0);
 		// Writes saved values into a script's fields (by name and type).
 		// Entity fields are looked up in `scene` by UUID (none without a scene).
 		static void ApplyValues(const ScriptFields& fields, const std::unordered_map<std::string, ScriptValue>& values, Scene* scene = nullptr);
@@ -144,6 +145,7 @@ namespace TNgine
 		void ReportError(const std::string& source, const std::string& message);
 		Script* CreateInstance(const std::string& className);
 		static void OnInstanceDestroyed(ScriptEngine& engine, entt::registry& registry, entt::entity handle);
+		static void DestroyInstance(ScriptEngine& engine, Script*& instance, const std::string& className, bool failed);
 
 	private:
 		std::unique_ptr<Host> m_Host;
@@ -161,8 +163,8 @@ namespace TNgine
 		// Reload pipeline.
 		bool m_ReloadRequested = false;
 		uint32 m_ReloadAttempts = 0;
-		std::unordered_map<uint64, ScriptState> m_SavedState;      // entity UUID -> state
-		std::unordered_map<uint64, std::unordered_map<std::string, ScriptValue>> m_SavedFields;   // entity UUID -> field values (hot reload)
+		std::unordered_map<uint64, ScriptState> m_SavedState;      // entity UUID + script slot -> state (hot reload)
+		std::unordered_map<uint64, std::unordered_map<std::string, ScriptValue>> m_SavedFields;   // entity UUID + script slot -> field values (hot reload)
 		std::future<std::pair<int, std::string>> m_Build;
 		bool m_BuildQueued = false;
 		bool m_SourcesDirty = false;

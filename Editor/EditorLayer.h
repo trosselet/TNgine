@@ -195,7 +195,7 @@ namespace TNgine
 		void DrawInspectorContents(UI::Context& ui);
 		void DrawMultiInspector(UI::Context& ui);
 		void DrawPrefabHeader(UI::Context& ui);
-		void DrawScriptFields(UI::Context& ui, Entity entity);
+		void DrawScriptFields(UI::Context& ui, Entity entity, size_t slot = 0);
 		void UpdateAudio();
 
 		// Shared materials (.tmat): loaded once, kept equal on every renderer that names them,
@@ -216,7 +216,7 @@ namespace TNgine
 		void DrawInputWindow(UI::Context& ui);
 		void CaptureInputBinding();
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
-		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
+		void DrawScriptClassPicker(UI::Context& ui, Entity entity, size_t slot = 0);
 		void DrawNewScriptPopup(UI::Context& ui);
 		void OpenNewScript(const std::vector<Entity>& targets);
 		void OpenScriptSource(const std::string& className);
@@ -363,6 +363,8 @@ namespace TNgine
 		std::string m_NewScriptName;
 		std::string m_NewScriptError;
 		std::vector<uint64> m_NewScriptTargets;   // entities that get the new script
+		bool m_NewScriptReplaces = false;         // from a slot's class picker: it becomes that slot's class
+		size_t m_NewScriptSlot = 0;
 		std::string m_PendingScriptClass;         // created, waiting for the module to have it
 
 		// Component values clipboard (header right-click: copy / paste / reset)
