@@ -201,5 +201,14 @@ void main()
     vec3 reflection = mix(sharpReflection, irradiance, roughness);   // rough surfaces see a blurred sky
     vec3 ambient = (diffuseColor * irradiance + reflection * EnvBRDFApprox(F0, roughness, NoV)) * occlusion;
 
-    outColor = vec4(direct + ambient + emissive, baseColor.a);
+    vec3 color = direct + ambient + emissive;
+
+    // Distance fog: far surfaces fade into the fog colour.
+    if (frame.fog.a > 0.0)
+    {
+        float distanceToCamera = length(inWorldPosition - frame.cameraPosition.xyz);
+        float amount = 1.0 - exp(-frame.fog.a * max(distanceToCamera - frame.fogParams.x, 0.0));
+        color = mix(color, SrgbToLinear(frame.fog.rgb), clamp(amount, 0.0, 1.0));
+    }
+    outColor = vec4(color, baseColor.a);
 }

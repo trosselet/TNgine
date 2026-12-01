@@ -534,7 +534,7 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		ui.LabelDim((m_Dirty ? "* " : "") + m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 	}
 
-	// Scene-wide rendering: exposure, tone mapping, bloom (saved with the scene).
+	// Scene-wide rendering: exposure, tone mapping, bloom, sky, fog (saved with the scene).
 	ui.Separator();
 	ui.Toggle("Environment", m_ShowEnvironment);
 	if (m_ShowEnvironment)
@@ -556,6 +556,30 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		{
 			ui.SliderFloat("Bloom intensity", environment.BloomIntensity, 0.0f, 0.5f, "%.3f");
 			ui.DragFloat("Bloom threshold", environment.BloomThreshold, 0.01f, 0.0f, 20.0f);
+		}
+		ui.Checkbox("Sky", environment.Sky);
+		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
+		if (environment.Sky)
+		{
+			ColorEdit(ui, "Sky top", &environment.SkyTop.r);
+			ColorEdit(ui, "Horizon", &environment.SkyHorizon.r);
+			ColorEdit(ui, "Ground", &environment.SkyGround.r);
+			ui.SliderFloat("Sky intensity", environment.SkyIntensity, 0.0f, 4.0f);
+			ui.Checkbox("Sun", environment.Sun);
+			if (environment.Sun)
+			{
+				ui.SliderFloat("Sun size", environment.SunSize, 0.1f, 10.0f, "%.1f deg");
+				ui.DragFloat("Sun intensity", environment.SunIntensity, 0.5f, 0.0f, 500.0f);
+			}
+		}
+		ui.Checkbox("Fog", environment.Fog);
+		ui.SetTooltip("Far things fade into the fog colour (and the horizon with them)");
+		if (environment.Fog)
+		{
+			ColorEdit(ui, "Fog colour", &environment.FogColor.r);
+			if (environment.Sky && ui.Button("Fog = horizon###fog_match", { .Width = UI::Size::Grow(), .Height = 22.0f })) environment.FogColor = environment.SkyHorizon;
+			ui.DragFloat("Fog density", environment.FogDensity, 0.001f, 0.0f, 1.0f, "%.3f");
+			ui.DragFloat("Fog start", environment.FogStart, 0.1f, 0.0f, 1000.0f, "%.1f m");
 		}
 		ui.PopID();
 	}

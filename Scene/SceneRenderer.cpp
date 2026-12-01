@@ -59,6 +59,15 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	GraphicsPipelineDesc post;
 	post.Rasterizer.Cull = CullMode::None;
 	post.PushConstantSize = sizeof(PostConstants);
+	post.DebugName = "Scene Sky";
+	post.ColorFormats = { kHdrFormat };
+	post.DepthFormat = kDepthFormat;   // drawn in the HDR pass (which has the depth), without testing it
+	post.Depth = { false, false, CompareOp::Always };
+	post.PushConstantSize = sizeof(PushConstants);
+	m_SkyPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/sky.frag");
+	post.DepthFormat = RHIFormat::Unknown;
+	post.Depth = {};
+	post.PushConstantSize = sizeof(PostConstants);
 	post.DebugName = "Scene Bloom Downsample";
 	post.ColorFormats = { kHdrFormat };
 	m_BloomDownPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_down.frag");
@@ -312,6 +321,15 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	// ---- Light (first directional light) ----
 	FrameData frameData{};
 	frameData.ViewProjection = projection * view;
+	frameData.InverseViewProjection = glm::inverse(frameData.ViewProjection);
+	{
+		const SceneEnvironment& env = scene.GetEnvironment();
+		frameData.SkyTop = glm::vec4(env.SkyTop, std::max(env.SkyIntensity, 0.0f));
+		frameData.SkyHorizon = glm::vec4(env.SkyHorizon, env.Sun ? 1.0f : 0.0f);
+		frameData.SkyGround = glm::vec4(env.SkyGround, std::cos(glm::radians(std::clamp(env.SunSize, 0.05f, 20.0f) * 0.5f)));
+		frameData.Fog = glm::vec4(env.FogColor, env.Fog ? std::max(env.FogDensity, 0.0f) : 0.0f);
+		frameData.FogParams = glm::vec4(std::max(env.FogStart, 0.0f), std::max(env.SunIntensity, 0.0f), 0.0f, 0.0f);
+	}
 	frameData.CameraPosition = glm::vec4(cameraPosition, 1.0f);
 	frameData.LightDirection = glm::vec4(glm::normalize(glm::vec3(-0.4f, -1.0f, -0.3f)), 1.0f);
 	frameData.LightColor = glm::vec4(1.0f, 1.0f, 1.0f, 0.2f);
@@ -568,6 +586,16 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	TNGINE_GPU_SCOPE(cmd, "Scene");
 	cmd.BeginRendering(rendering);
+
+	if (environment.Sky && m_SkyPipeline && m_SkyPipeline->IsValid() && frame.Frame)
+	{
+		cmd.BindPipeline(m_SkyPipeline->Get());
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		++m_Stats.DrawCalls;
+	}
 
 	if (m_Pipeline && m_Pipeline->IsValid() && frame.Frame && frame.Objects)
 	{

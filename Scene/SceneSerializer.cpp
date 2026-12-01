@@ -586,6 +586,18 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "bloom", environment.Bloom },
 		{ "bloomIntensity", Num(environment.BloomIntensity) },
 		{ "bloomThreshold", Num(environment.BloomThreshold) },
+		{ "sky", environment.Sky },
+		{ "skyTop", Vec(environment.SkyTop) },
+		{ "skyHorizon", Vec(environment.SkyHorizon) },
+		{ "skyGround", Vec(environment.SkyGround) },
+		{ "skyIntensity", Num(environment.SkyIntensity) },
+		{ "sun", environment.Sun },
+		{ "sunSize", Num(environment.SunSize) },
+		{ "sunIntensity", Num(environment.SunIntensity) },
+		{ "fog", environment.Fog },
+		{ "fogColor", Vec(environment.FogColor) },
+		{ "fogDensity", Num(environment.FogDensity) },
+		{ "fogStart", Num(environment.FogStart) },
 	};
 
 	Json entities = Json::array();
@@ -858,6 +870,18 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.Bloom = environmentData.value("bloom", environment.Bloom);
 		environment.BloomIntensity = environmentData.value("bloomIntensity", environment.BloomIntensity);
 		environment.BloomThreshold = environmentData.value("bloomThreshold", environment.BloomThreshold);
+		environment.Sky = environmentData.value("sky", environment.Sky);
+		environment.SkyTop = ReadVec3(environmentData, "skyTop", environment.SkyTop);
+		environment.SkyHorizon = ReadVec3(environmentData, "skyHorizon", environment.SkyHorizon);
+		environment.SkyGround = ReadVec3(environmentData, "skyGround", environment.SkyGround);
+		environment.SkyIntensity = environmentData.value("skyIntensity", environment.SkyIntensity);
+		environment.Sun = environmentData.value("sun", environment.Sun);
+		environment.SunSize = environmentData.value("sunSize", environment.SunSize);
+		environment.SunIntensity = environmentData.value("sunIntensity", environment.SunIntensity);
+		environment.Fog = environmentData.value("fog", environment.Fog);
+		environment.FogColor = ReadVec3(environmentData, "fogColor", environment.FogColor);
+		environment.FogDensity = environmentData.value("fogDensity", environment.FogDensity);
+		environment.FogStart = environmentData.value("fogStart", environment.FogStart);
 
 		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;

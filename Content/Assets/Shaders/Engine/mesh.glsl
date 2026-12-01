@@ -17,6 +17,12 @@ struct FrameData
     vec4 cameraForward;    // xyz
     uvec4 shadow;          // x: shadow atlas (0 = none), y: compare sampler, z: cascades, w: texels per cascade
     uvec4 lights;          // x: light buffer, y: light count
+    mat4 inverseViewProjection;
+    vec4 skyTop;           // rgb sRGB, a: intensity
+    vec4 skyHorizon;       // rgb sRGB, a: sun on / off
+    vec4 skyGround;        // rgb sRGB, a: cos(sun radius)
+    vec4 fog;              // rgb sRGB, a: density (0: none)
+    vec4 fogParams;        // x: start distance, y: sun intensity
 };
 
 struct LightData

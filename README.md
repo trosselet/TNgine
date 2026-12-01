@@ -375,6 +375,14 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * A selected animation shows its path, with dots at the keys.
 * **Saved** with the scene (rotations in degrees). The demo's Beacon flies over the paint zone and back.
 
+## Sky and fog
+
+The scene's environment (saved with it, edited in the hierarchy panel's **Environment** section) has a procedural sky and distance fog:
+
+* **Sky:** a gradient from the ground colour through the horizon to the top, drawn behind everything in the HDR pass. A sun disc with a soft halo sits where the directional light comes from; its size and intensity can be set, and above 1 it glows through the bloom. With the sky off, the clear colour shows.
+* **Fog:** far surfaces fade into the fog colour, exponentially from a start distance. The horizon of the sky thickens with it so they meet, and **Fog = horizon** matches the colours.
+* The Physics demo uses both.
+
 ## Particles
 
 `ParticleEmitterComponent` makes fire, smoke, sparks, fountains, snow or magic (`Scene/Particles.h`).

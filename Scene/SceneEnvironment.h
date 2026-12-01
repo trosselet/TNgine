@@ -3,6 +3,8 @@
 
 #include <Core/PrimitivesTypes.h>
 
+#include <glm/glm.hpp>
+
 namespace TNgine
 {
 	// How the HDR image of the scene becomes the picture on screen.
@@ -22,6 +24,22 @@ namespace TNgine
 		bool Bloom = true;                             // glow around bright pixels (emissive, highlights)
 		float BloomIntensity = 0.04f;                  // how much of the blurred image is added
 		float BloomThreshold = 1.0f;                   // HDR brightness where bloom starts (soft knee)
+
+		// Procedural sky behind everything (off: the clear colour). Colours are sRGB.
+		bool Sky = true;
+		glm::vec3 SkyTop = { 0.30f, 0.50f, 0.85f };
+		glm::vec3 SkyHorizon = { 0.74f, 0.83f, 0.94f };
+		glm::vec3 SkyGround = { 0.36f, 0.35f, 0.33f };
+		float SkyIntensity = 1.0f;
+		bool Sun = true;                               // a disc where the directional light comes from
+		float SunSize = 1.2f;                          // degrees (the real sun: about 0.5)
+		float SunIntensity = 25.0f;                    // HDR: it glows through the bloom
+
+		// Distance fog: far things fade into its colour (exponential, from FogStart on).
+		bool Fog = false;
+		glm::vec3 FogColor = { 0.74f, 0.83f, 0.94f };   // sRGB; the sky's horizon looks right
+		float FogDensity = 0.02f;
+		float FogStart = 10.0f;
 	};
 
 	const char* ToString(ToneMapping mode);

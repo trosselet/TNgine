@@ -101,6 +101,12 @@ namespace TNgine
 			glm::vec4 CameraForward;    // xyz
 			glm::uvec4 Shadow;          // x: shadow atlas (0 = no shadows), y: compare sampler, z: cascades, w: texels per cascade
 			glm::uvec4 Lights;          // x: light buffer, y: light count
+			glm::mat4 InverseViewProjection;   // clip -> world (the sky's view rays)
+			glm::vec4 SkyTop;           // rgb sRGB, a: intensity
+			glm::vec4 SkyHorizon;       // rgb sRGB, a: sun on (1) / off (0)
+			glm::vec4 SkyGround;        // rgb sRGB, a: cos(sun radius)
+			glm::vec4 Fog;              // rgb sRGB, a: density (0: no fog)
+			glm::vec4 FogParams;        // x: start distance, y: sun intensity
 		};
 
 		struct alignas(16) LightData
@@ -189,6 +195,7 @@ namespace TNgine
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
 		Ref<ReloadablePipeline> m_LinePipeline;
 		Ref<ReloadablePipeline> m_ParticlePipeline;
+		Ref<ReloadablePipeline> m_SkyPipeline;
 		std::vector<ParticleData> m_Particles;
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

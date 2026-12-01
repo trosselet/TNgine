@@ -7,7 +7,19 @@
     "toneMapping": "Neutral",
     "bloom": true,
     "bloomIntensity": 0.04,
-    "bloomThreshold": 1.0
+    "bloomThreshold": 1.0,
+    "sky": true,
+    "sun": true,
+    "sunSize": 1.6,
+    "sunIntensity": 25.0,
+    "fog": true,
+    "fogColor": [
+      0.74,
+      0.83,
+      0.94
+    ],
+    "fogDensity": 0.012,
+    "fogStart": 15.0
   },
   "entities": [
     {

@@ -383,4 +383,36 @@ TEST_SUITE("SceneHistory")
 		CHECK_FALSE(SceneSerializer::SaveComponent(a, "NoSuchThing", context, none));
 		CHECK_FALSE(SceneSerializer::LoadComponent(b, "NoSuchThing", Json::object(), context));
 	}
+
+	TEST_CASE("Sky and fog settings are saved with the scene; older scenes keep the defaults")
+	{
+		SceneSerializerContext context;
+		Scene scene;
+		SceneEnvironment& env = scene.GetEnvironment();
+		env.Sky = false;
+		env.SkyTop = { 0.1f, 0.2f, 0.3f };
+		env.SunSize = 3.0f;
+		env.Fog = true;
+		env.FogDensity = 0.05f;
+		env.FogStart = 4.0f;
+		env.FogColor = { 0.5f, 0.6f, 0.7f };
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+		const SceneEnvironment& copy = loaded.GetEnvironment();
+		CHECK_FALSE(copy.Sky);
+		CHECK(copy.SkyTop.z == doctest::Approx(0.3f));
+		CHECK(copy.SunSize == doctest::Approx(3.0f));
+		CHECK(copy.Fog);
+		CHECK(copy.FogDensity == doctest::Approx(0.05f));
+		CHECK(copy.FogStart == doctest::Approx(4.0f));
+		CHECK(copy.FogColor.y == doctest::Approx(0.6f));
+
+		Scene empty;
+		Json old = SceneSerializer::Save(empty, context);
+		old["environment"] = Json::object({ { "exposure", 1.5 } });
+		Scene older;
+		REQUIRE(SceneSerializer::Load(older, old, context));
+		CHECK(older.GetEnvironment().Sky);           // default on
+		CHECK_FALSE(older.GetEnvironment().Fog);     // default off
+	}
 }
