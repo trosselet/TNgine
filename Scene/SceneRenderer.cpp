@@ -1,4 +1,5 @@
 #include "SceneRenderer.h"
+#include <Core/Utils/Profiler.h>
 #include "Particles.h"
 
 #include <algorithm>
@@ -296,6 +297,7 @@ void SceneRenderer::EnsureObjectCapacity(FrameResources& frame, uint32 count)
 
 void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target, Extent2D size, const SceneRenderSettings& settings)
 {
+	TNGINE_PROFILE("Scene render");
 	m_Stats = {};
 
 	if (size.Width == 0 || size.Height == 0)

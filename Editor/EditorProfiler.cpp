@@ -1,0 +1,161 @@
+#include "EditorLayer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+#include <Core/Utils/Profiler.h>
+
+using namespace TNgine;
+
+// ------------------------------------------------------------------------------------------------
+// Profiler window: where each frame's CPU time goes (Unity's Profiler, CPU part)
+// ------------------------------------------------------------------------------------------------
+
+namespace
+{
+	// A steady colour per section name (known ones first, the rest from a small palette).
+	UI::Color SectionColor(const std::string& name)
+	{
+		struct Known { const char* Name; uint32 Hex; };
+		static const Known known[] = {
+			{ "Scripts", 0x5B9BF0 }, { "Physics", 0xF0A05B }, { "Animation", 0xC77DF0 }, { "Particles", 0xF06BA8 },
+			{ "Audio", 0x5CD6A9 }, { "Scene render", 0xE8D45A }, { "UI", 0x8FA3BF }, { "Wait for GPU", 0x3E6E8E },
+			{ "Present", 0x7A6A9A },
+		};
+		for (const Known& k : known)
+		{
+			if (name == k.Name) return UI::Color::Hex(k.Hex);
+		}
+		static const uint32 palette[] = { 0x6BD0E8, 0xB0E86B, 0xE8846B, 0xA88BE8, 0xE8C46B };
+		size_t hash = 0;
+		for (char c : name) hash = hash * 31 + static_cast<unsigned char>(c);
+		return UI::Color::Hex(palette[hash % std::size(palette)]);
+	}
+}
+
+void EditorLayer::DrawProfilerWindow(UI::Context& ui)
+{
+	if (!m_ShowProfiler) return;
+
+	UI::WindowOptions options;
+	options.Position = { 560.0f, 90.0f };
+	options.Width = 560.0f;
+	options.MaxHeight = 640.0f;
+	if (!ui.BeginWindow("Profiler", &m_ShowProfiler, options)) return;
+
+	Profiler& profiler = Profiler::Get();
+	const std::vector<Profiler::Summary> summary = profiler.Summarize();
+	const std::vector<std::string>& names = profiler.GetSectionNames();
+
+	// ---- Header: the frame now, pause / clear ----
+	ui.BeginRow();
+	if (!summary.empty() && profiler.GetFrameCount() > 0)
+	{
+		const Profiler::Summary& frame = summary[0];
+		ui.Text(std::format("{:.2f} ms", frame.Last), 18.0f, UI::Color::Hex(0xFFFFFF));
+		ui.LabelDim(std::format("avg {:.2f}  max {:.2f}  ({:.0f} FPS)", frame.Average, frame.Max, frame.Average > 0.0f ? 1000.0f / frame.Average : 0.0f));
+	}
+	else
+	{
+		ui.LabelDim("No frame yet");
+	}
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	if (ui.Button(profiler.IsPaused() ? "Resume###profiler_pause" : "Pause###profiler_pause", { .Height = 24.0f })) profiler.SetPaused(!profiler.IsPaused());
+	ui.SetTooltip("Pause: the graph stops so you can look at a spike");
+	if (ui.Button("Clear###profiler_clear", { .Height = 24.0f })) profiler.Clear();
+	ui.EndRow();
+
+	// ---- Graph: the last frames, each a bar stacked by section (the rest of the frame on top) ----
+	const size_t shown = std::min<size_t>(profiler.GetFrameCount(), 160);
+	const size_t first = profiler.GetFrameCount() - shown;
+	float peak = 1000.0f / 60.0f;
+	for (size_t i = first; i < profiler.GetFrameCount(); ++i) peak = std::max(peak, profiler.GetFrame(i).Total);
+	const float scale = std::ceil(peak / (1000.0f / 60.0f)) * (1000.0f / 60.0f);   // whole 60 FPS frames
+	const float graphHeight = 140.0f;
+	const float barWidth = 3.0f;
+
+	UI::BoxStyle graph;
+	graph.Dir = UI::Direction::Row;
+	graph.Width = UI::Size::Grow();
+	graph.Height = UI::Size::Fixed(graphHeight);
+	graph.CrossAlign = UI::Align::End;
+	graph.MainJustify = UI::Justify::End;   // the newest frame on the right
+	graph.Background = UI::Color::Hex(0x0B0D12, 0.6f);
+	graph.Radius = 4.0f;
+	graph.ClipChildren = true;
+	ui.BeginBox("##profiler_graph", graph);
+	for (size_t i = first; i < profiler.GetFrameCount(); ++i)
+	{
+		const Profiler::Frame& frame = profiler.GetFrame(i);
+		ui.PushID(static_cast<int32>(i - first));
+		UI::BoxStyle bar;
+		bar.Dir = UI::Direction::Column;
+		bar.Width = UI::Size::Fixed(barWidth);
+		bar.Height = UI::Size::Fixed(std::max(1.0f, graphHeight * std::min(frame.Total / scale, 1.0f)));
+		bar.Background = UI::Color::Hex(0x2A2E38);   // the part of the frame no section covers
+		bar.MainJustify = UI::Justify::End;
+		ui.BeginBox("##bar", bar);
+		// Bottom up: the sections in their order (the column fills top down, so reversed).
+		for (size_t s = frame.Sections.size(); s-- > 0;)
+		{
+			const float ms = frame.Sections[s];
+			if (ms <= 0.0f) continue;
+			UI::BoxStyle part;
+			part.Width = UI::Size::Grow();
+			part.Height = UI::Size::Fixed(std::max(0.5f, graphHeight * std::min(ms / scale, 1.0f)));
+			part.Background = SectionColor(names[s]);
+			ui.BeginBox(std::format("##s{}", s), part);
+			ui.EndBox();
+		}
+		ui.EndBox();
+		ui.PopID();
+	}
+	// The 60 FPS line (16.7 ms) and, above it, 30 FPS when the scale reaches it.
+	for (float line : { 1000.0f / 60.0f, 1000.0f / 30.0f })
+	{
+		if (line > scale) continue;
+		UI::BoxStyle mark;
+		mark.Floating = true;
+		mark.Anchor = { 0.0f, 1.0f };
+		mark.Pivot = { 0.0f, 1.0f };
+		mark.Offset = { 0.0f, -graphHeight * line / scale };
+		mark.Width = UI::Size::Grow();
+		mark.Height = UI::Size::Fixed(1.0f);
+		mark.Background = UI::Color::Hex(0xFFFFFF, 0.25f);
+		ui.BeginBox(line < 20.0f ? "##line60" : "##line30", mark);
+		ui.EndBox();
+	}
+	ui.EndBox();
+	ui.LabelDim(std::format("Top: {:.1f} ms   -   lines: 60 FPS (16.7 ms){}", scale, scale >= 33.3f ? ", 30 FPS (33.3 ms)" : ""));
+
+	// ---- Table: each section, its colour, the last / average / worst time ----
+	ui.Separator();
+	ui.BeginRow();
+	ui.Spacer(UI::Size::Fixed(14.0f), UI::Size::Fixed(1.0f));
+	ui.Text("Section", 13.0f, UI::Color::Hex(0x8A93A6));
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	ui.Text("     last      avg      max", 13.0f, UI::Color::Hex(0x8A93A6));
+	ui.EndRow();
+	for (size_t s = 1; s < summary.size(); ++s)
+	{
+		const Profiler::Summary& row = summary[s];
+		ui.PushID(static_cast<int32>(s));
+		ui.BeginRow();
+		UI::BoxStyle swatch;
+		swatch.Width = UI::Size::Fixed(10.0f);
+		swatch.Height = UI::Size::Fixed(10.0f);
+		swatch.Radius = 2.0f;
+		swatch.Background = SectionColor(row.Name);
+		ui.BeginBox("##swatch", swatch);
+		ui.EndBox();
+		ui.Label(row.Name);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.Text(std::format("{:8.2f} {:8.2f} {:8.2f}", row.Last, row.Average, row.Max), 13.0f,
+			row.Average > 4.0f ? UI::Color::Hex(0xFFB35C) : UI::Color::Hex(0xD0D6E2));
+		ui.EndRow();
+		ui.PopID();
+	}
+	ui.LabelDim("Times in ms on the CPU. Game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\").");
+	ui.EndWindow();
+}

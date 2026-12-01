@@ -1,4 +1,5 @@
 #include "SceneRuntime.h"
+#include <Core/Utils/Profiler.h>
 
 #include <unordered_set>
 
@@ -25,14 +26,22 @@ namespace TNgine
 
 	void SceneRuntime::Simulate(Scene& scene, ScriptEngine& scripts, float dt)
 	{
-		Animation::Update(scene, dt);                               // keyframed transforms first: physics and scripts see them
-		m_Physics.Step(scene, dt);
+		{
+			TNGINE_PROFILE("Animation");
+			Animation::Update(scene, dt);                           // keyframed transforms first: physics and scripts see them
+		}
+		{
+			TNGINE_PROFILE("Physics");
+			m_Physics.Step(scene, dt);
+		}
+		TNGINE_PROFILE("Scripts");
 		scripts.DispatchCollisions(scene, m_Physics.GetEvents());
 		scripts.Update(scene, dt);
 	}
 
 	void SceneRuntime::UpdateParticles(Scene& scene, float dt)
 	{
+		TNGINE_PROFILE("Particles");
 		Particles::Update(scene, dt);
 	}
 
@@ -64,6 +73,7 @@ namespace TNgine
 
 	bool SceneRuntime::UpdateAudio(Scene& scene, AudioEngine& audio)
 	{
+		TNGINE_PROFILE("Audio");
 		AudioMixer& mixer = audio.GetMixer();
 		const bool listening = ListenFromCamera(scene, mixer);
 		mixer.SetReverb(scene.GetEnvironment().ReverbRoom, scene.GetEnvironment().ReverbDamping);

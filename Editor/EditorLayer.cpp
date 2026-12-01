@@ -206,6 +206,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 	if (!typing && !ctrl && !gameKeys && Input::IsLetterDown('f') && ShowsSceneView()) shift ? FrameAll() : FocusSelected();
 	if (!typing && !gameKeys && Input::IsKeyDown(Key::Delete) && m_FocusPanel != Panel::Browser) DeleteSelected();
+	if (!typing && Input::IsKeyDown(Key::D7) && (Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl))) m_ShowProfiler = !m_ShowProfiler;
 	if (!typing && !gameKeys && Input::IsKeyDown(Key::End) && ShowsSceneView()) DropToFloor();
 	// Numpad views (as in Blender): 7 top, 1 front, 3 right (Ctrl: the opposite side), 5 perspective / orthographic.
 	if (!typing && !gameKeys && ShowsSceneView())
@@ -439,6 +440,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 		if (m_Settings.DrawGameUI) m_Settings.DrawGameUI(*this, ui);
 		DrawSettingsWindow(ui);
 		DrawInputWindow(ui);
+		DrawProfilerWindow(ui);
 		return;
 	}
 
@@ -448,6 +450,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 	DrawInspectorWindow(ui);
 	DrawSettingsWindow(ui);
 	DrawInputWindow(ui);
+	DrawProfilerWindow(ui);
 	DrawAssetsWindow(ui);
 }
 

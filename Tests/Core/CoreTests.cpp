@@ -9,6 +9,7 @@
 #include <Core/Containers/DynArray.hpp>
 #include <Core/Containers/HashMap.hpp>
 #include <Core/UUID/UUID.h>
+#include <Core/Utils/Profiler.h>
 
 using namespace TNgine;
 
@@ -169,4 +170,56 @@ TEST_CASE("LogHistory: engine messages are kept for in-app consoles")
 	history.Clear();
 	history.Snapshot(lines);
 	CHECK(lines.empty());
+}
+
+TEST_SUITE("Core")
+{
+	TEST_CASE("Profiler: sections per frame, history, summary, pause")
+	{
+		using TNgine::Profiler;
+		Profiler& profiler = Profiler::Get();
+		profiler.Clear();
+		profiler.SetPaused(false);
+		for (int i = 0; i < 300; ++i)
+		{
+			profiler.BeginFrame();
+			profiler.Record("Test physics", 2.0f);
+			profiler.Record("Test physics", 1.0f);           // twice in a frame: added
+			std::string scripts = "Test scripts";            // another pointer, same name: one section
+			profiler.Record(scripts.c_str(), static_cast<float>(i % 2));
+			{ TNGINE_PROFILE("Test scope"); }
+			profiler.EndFrame();
+		}
+		CHECK(profiler.GetFrameCount() == Profiler::kHistory);   // the oldest ones dropped
+		const auto summary = profiler.Summarize();
+		REQUIRE(summary.size() >= 4);
+		CHECK(summary[0].Name == "Frame");
+		auto find = [&](const char* name) -> const Profiler::Summary*
+		{
+			for (const auto& s : summary) if (s.Name == name) return &s;
+			return nullptr;
+		};
+		REQUIRE(find("Test physics"));
+		CHECK(find("Test physics")->Average == doctest::Approx(3.0f));
+		CHECK(find("Test physics")->Last == doctest::Approx(3.0f));
+		REQUIRE(find("Test scripts"));
+		CHECK(find("Test scripts")->Max == doctest::Approx(1.0f));
+		CHECK(find("Test scripts")->Average == doctest::Approx(0.5f));
+		CHECK(find("Test scripts")->Last == doctest::Approx(1.0f));   // frame 299: odd
+		REQUIRE(find("Test scope"));
+		CHECK(find("Test scope")->Average >= 0.0f);
+
+		// Paused: frames are not kept.
+		profiler.SetPaused(true);
+		profiler.BeginFrame();
+		profiler.Record("Test physics", 50.0f);
+		profiler.EndFrame();
+		for (const auto& s : profiler.Summarize())
+		{
+			if (s.Name == "Test physics") CHECK(s.Max == doctest::Approx(3.0f));   // the paused frame was not kept
+		}
+		profiler.SetPaused(false);
+		profiler.Clear();
+		CHECK(profiler.GetFrameCount() == 0);
+	}
 }

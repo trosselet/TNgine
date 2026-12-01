@@ -215,6 +215,7 @@ namespace TNgine
 		std::string GetBuildFolder(const std::string& name) const;
 		void DrawBuildMenu(UI::Context& ui);
 		void DrawInputWindow(UI::Context& ui);
+		void DrawProfilerWindow(UI::Context& ui);   // where each frame's CPU time goes
 		void CaptureInputBinding();
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity, size_t slot = 0);
@@ -344,6 +345,7 @@ namespace TNgine
 		bool m_ShowEnvironment = false;
 		bool m_ShowSettings = false;              // F2
 		bool m_ShowInput = false;                 // the game's controls
+		bool m_ShowProfiler = false;              // Ctrl+7, like Unity
 		int m_InputCapture = -1;                  // mapping waiting for a key / button (-1: none)
 		bool m_InputCaptureNegative = false;
 		float m_InputCaptureTime = 0.0f;

@@ -1,4 +1,5 @@
 #include "Application.h"
+#include <Core/Utils/Profiler.h>
 #include "InputActions.h"
 #include "ImGuiLayer.h"
 
@@ -308,6 +309,8 @@ void TNgine::Application::Run()
 
 	while (m_Running && !m_Window->ShouldClose())
 	{
+		Profiler::Get().EndFrame();     // the previous frame, whole (nothing when it is the first)
+		Profiler::Get().BeginFrame();
 		const auto now = Clock::now();
 		// Clamp: a breakpoint or a window drag must not produce a huge simulation step.
 		const float32 dt = std::min(std::chrono::duration<float32>(now - lastFrame).count(), 0.1f);
@@ -350,7 +353,12 @@ void TNgine::Application::Run()
 			layer->OnUpdate(dt);
 		}
 
-		if (m_Device->BeginFrame())
+		bool frameStarted = false;
+		{
+			TNGINE_PROFILE("Wait for GPU");   // the frame in flight before this one finishing (VSync too)
+			frameStarted = m_Device->BeginFrame();
+		}
+		if (frameStarted)
 		{
 			RHICommandList& cmd = m_Device->GetCommandList();
 
@@ -359,6 +367,7 @@ void TNgine::Application::Run()
 				layer->OnRender(cmd);
 			}
 
+			const auto uiStart = Clock::now();
 			RenderEngineUI(cmd, dt);
 
 			if (m_ImGuiLayer)
@@ -392,6 +401,8 @@ void TNgine::Application::Run()
 				m_ImGuiLayer->End(cmd);
 			}
 
+			Profiler::Get().Record("UI", std::chrono::duration<float, std::milli>(Clock::now() - uiStart).count());
+			TNGINE_PROFILE("Present");
 			m_Device->EndFrame();
 		}
 
