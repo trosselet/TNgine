@@ -1,4 +1,5 @@
 #include "GameLayer.h"
+#include "InputActions.h"
 
 #include <format>
 
@@ -50,6 +51,9 @@ namespace TNgine
 			return Application::Get().GetAudio().Play(std::string(path), params);
 		};
 		host.StopSound = [](uint32_t voice) { Application::Get().GetAudio().GetMixer().Stop(voice); };
+	host.ActionHeld = [](std::string_view action) { return InputActions::Get().Pressed(action); };
+	host.ActionDown = [](std::string_view action) { return InputActions::Get().Down(action); };
+	host.Axis = [](std::string_view axis) { return InputActions::Get().Axis(axis); };
 		host.LoadScene = [this](std::string_view path)
 		{
 			m_SceneRequested = true;

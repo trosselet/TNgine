@@ -42,6 +42,9 @@ namespace TNgine
 		std::function<uint32_t(std::string_view, float, bool, const glm::vec3&)> PlaySound;    // path, volume, spatial, position
 		std::function<void(uint32_t)> StopSound;
 		std::function<void(std::string_view)> LoadScene;   // empty: reload the current one
+		std::function<bool(std::string_view)> ActionHeld;
+		std::function<bool(std::string_view)> ActionDown;
+		std::function<float(std::string_view)> Axis;
 	};
 
 	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.

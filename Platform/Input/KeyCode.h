@@ -3,6 +3,22 @@
 
 namespace TNgine
 {
+	// Gamepad buttons and axes in the standard (Xbox-like) layout, the order of GLFW's mappings.
+	enum class GamepadButton : unsigned char
+	{
+		A, B, X, Y, LeftBumper, RightBumper, Back, Start, Guide, LeftThumb, RightThumb,
+		DpadUp, DpadRight, DpadDown, DpadLeft,
+		Count
+	};
+	// Which family a gamepad belongs to (button names and icons differ: Cross / Circle on PlayStation).
+	enum class GamepadType : unsigned char { None, Xbox, PlayStation, Nintendo, Generic };
+
+	enum class GamepadAxis : unsigned char
+	{
+		LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger,   // sticks -1..1 (Y down), triggers 0..1
+		Count
+	};
+
 	enum class Key : int
 	{
 		Unknown = -1,

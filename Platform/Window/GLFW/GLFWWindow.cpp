@@ -1,6 +1,7 @@
 #include "GLFWWindow.h"
 
 #include "../../Input/Input.h"
+#include "../../FileSystem/VirtualFileSystem.h"
 
 #if defined(TNGINE_HAS_VULKAN_HEADERS)
 	#define GLFW_INCLUDE_VULKAN
@@ -142,6 +143,20 @@ bool TNgine::GLFWWindow::Create(const WindowCreateInfo& info)
 			CLOG_ERROR("Failed to initialize GLFW");
 			return false;
 		}
+
+		// Gamepads: GLFW's built-in mappings know Xbox pads (XInput), DualShock 4 and DualSense;
+		// a few more are added here, and a community database (SDL's gamecontrollerdb.txt) placed
+		// in Assets/ adds hundreds of others.
+		static const char* kExtraMappings =
+			"030000004c050000f20d000000000000,DualSense Edge,a:b1,b:b2,back:b8,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b12,leftshoulder:b4,leftstick:b10,lefttrigger:a3,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b11,righttrigger:a4,rightx:a2,righty:a5,start:b9,x:b0,y:b3,platform:Windows,\n"
+			"050000004c050000f20d000000010000,DualSense Edge,a:b1,b:b2,back:b8,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b12,leftshoulder:b4,leftstick:b10,lefttrigger:a3,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b11,righttrigger:a4,rightx:a2,righty:a5,start:b9,x:b0,y:b3,platform:Windows,\n";
+		glfwUpdateGamepadMappings(kExtraMappings);
+		std::vector<byte> database;
+		if (FileSystem::VirtualFileSystem::Instance().ReadAll(FileSystem::Path("Assets://gamecontrollerdb.txt"), database) && !database.empty())
+		{
+			database.push_back(0);
+			if (glfwUpdateGamepadMappings(reinterpret_cast<const char*>(database.data()))) CLOG_INFO("[Input] gamecontrollerdb.txt loaded");
+		}
 	}
 
 	glfwDefaultWindowHints();
@@ -252,6 +267,43 @@ bool TNgine::GLFWWindow::Destroy()
 void TNgine::GLFWWindow::PollEvents()
 {
 	glfwPollEvents();
+
+	// Gamepads are polled (GLFW has no events for their state).
+	static bool s_Connected[Input::MaxGamepads] = {};
+	for (int pad = 0; pad < Input::MaxGamepads; ++pad)
+	{
+		GLFWgamepadstate state;
+		const int joystick = GLFW_JOYSTICK_1 + pad;
+		const bool present = glfwJoystickPresent(joystick) == GLFW_TRUE;
+		const bool connected = present && glfwJoystickIsGamepad(joystick) && glfwGetGamepadState(joystick, &state);
+		const char* name = connected ? glfwGetGamepadName(joystick) : nullptr;
+		const GamepadType type = connected ? Input::DetectGamepadType(name, glfwGetJoystickGUID(joystick)) : GamepadType::None;
+		if (connected != s_Connected[pad])
+		{
+			static const char* kTypes[] = { "", "Xbox", "PlayStation", "Nintendo", "generic" };
+			if (connected) CLOG_INFO("[Input] gamepad {} connected: {} ({})", pad + 1, name ? name : "?", kTypes[static_cast<int>(type)]);
+			else CLOG_INFO("[Input] gamepad {} disconnected", pad + 1);
+			s_Connected[pad] = connected;
+		}
+		if (present && !connected && !glfwJoystickIsGamepad(joystick))
+		{
+			// A controller without a mapping: say it once so the player knows why it does nothing.
+			static bool s_Warned[Input::MaxGamepads] = {};
+			if (!s_Warned[pad])
+			{
+				CLOG_WARN("[Input] controller '{}' is not a known gamepad (add SDL's gamecontrollerdb.txt to Assets/)", glfwGetJoystickName(joystick) ? glfwGetJoystickName(joystick) : "?");
+				s_Warned[pad] = true;
+			}
+		}
+		bool buttons[static_cast<int>(GamepadButton::Count)] = {};
+		float32 axes[static_cast<int>(GamepadAxis::Count)] = {};
+		if (connected)
+		{
+			for (int i = 0; i < static_cast<int>(GamepadButton::Count); ++i) buttons[i] = state.buttons[i] == GLFW_PRESS;
+			for (int i = 0; i < static_cast<int>(GamepadAxis::Count); ++i) axes[i] = state.axes[i];
+		}
+		Input::SetGamepad(pad, connected, buttons, axes, type, name ? name : "");
+	}
 }
 
 void TNgine::GLFWWindow::WaitEvents()

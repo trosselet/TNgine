@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "InputActions.h"
 #include "ImGuiLayer.h"
 
 #include <UI/Native/UIContext.h>
@@ -83,6 +84,7 @@ bool TNgine::Application::Init()
 	JobSystem::Init(workers);
 
 	MountContent();
+	InputActions::Get().LoadFile();   // the game's controls (Assets://Input.json, else the defaults)
 	m_Audio = std::make_unique<AudioEngine>(m_Specification.EnableAudio);
 
 	// ---- Window ----

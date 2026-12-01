@@ -213,6 +213,8 @@ namespace TNgine
 		bool BuildGame(const std::string& name, bool run, bool reveal = true);
 		std::string GetBuildFolder(const std::string& name) const;
 		void DrawBuildMenu(UI::Context& ui);
+		void DrawInputWindow(UI::Context& ui);
+		void CaptureInputBinding();
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
 		void DrawNewScriptPopup(UI::Context& ui);
@@ -339,6 +341,10 @@ namespace TNgine
 		bool m_AntiAliasing = true;
 		bool m_ShowEnvironment = false;
 		bool m_ShowSettings = false;              // F2
+		bool m_ShowInput = false;                 // the game's controls
+		int m_InputCapture = -1;                  // mapping waiting for a key / button (-1: none)
+		bool m_InputCaptureNegative = false;
+		float m_InputCaptureTime = 0.0f;
 		bool m_ShowStats = false;
 		bool m_ShowReloads = false;
 		bool m_ShowDemo = false;

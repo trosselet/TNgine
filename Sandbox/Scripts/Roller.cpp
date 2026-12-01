@@ -14,25 +14,23 @@ public:
 
 	void OnUpdate(float /*dt*/) override
 	{
-		glm::vec3 input(0.0f);
-		if (KeyHeld(Key::W) || KeyHeld(Key::Up))    input.z -= 1.0f;
-		if (KeyHeld(Key::S) || KeyHeld(Key::Down))  input.z += 1.0f;
-		if (KeyHeld(Key::A) || KeyHeld(Key::Left))  input.x -= 1.0f;
-		if (KeyHeld(Key::D) || KeyHeld(Key::Right)) input.x += 1.0f;
+		// Named controls: keys, or the left stick of any gamepad (Xbox, PlayStation, ...).
+		glm::vec3 input(Axis("Horizontal"), 0.0f, -Axis("Vertical"));
 
 		const float radius = Has<SphereColliderComponent>() ? Get<SphereColliderComponent>().Radius * Transform().Scale.y : 0.5f;
 		Physics::RaycastHit ground;
 		const bool grounded = Raycast(GetScene().GetWorldPosition(Self()), { 0.0f, -1.0f, 0.0f }, radius + 0.08f, ground);
 
-		if (glm::length(input) > 0.0f) AddForce(glm::normalize(input) * Force * (grounded ? 1.0f : AirControl));
+		if (glm::length(input) > 1.0f) input = glm::normalize(input);   // a stick halfway: half the force
+		if (glm::length(input) > 0.0f) AddForce(input * Force * (grounded ? 1.0f : AirControl));
 		// R, or falling off the world: the level starts again.
-		if (KeyDown(Key::R) || GetScene().GetWorldPosition(Self()).y < -20.0f)
+		if (ActionDown("Restart") || GetScene().GetWorldPosition(Self()).y < -20.0f)
 		{
 			ReloadScene();
 			return;
 		}
 
-		if (grounded && KeyDown(Key::Space))
+		if (grounded && ActionDown("Jump"))
 		{
 			Get<RigidbodyComponent>().Velocity.y = JumpSpeed;
 			if (!JumpSound.empty()) PlaySoundAt(JumpSound, GetScene().GetWorldPosition(Self()), 0.6f);
@@ -51,7 +49,7 @@ public:
 		ui.BeginBox("##roller_hud", panel);
 		const float speed = Has<RigidbodyComponent>() ? glm::length(Get<RigidbodyComponent>().Velocity) : 0.0f;
 		ui.Text(std::format("Speed  {:.1f} m/s", speed), 22.0f, UI::Color::Hex(0xE8ECF4));
-		ui.Text("W A S D to roll, Space to jump, R to restart", 14.0f, UI::Color::Hex(0x9AA3B5));
+		ui.Text("W A S D / left stick to roll, Space / A (Cross) to jump, R / Start to restart", 14.0f, UI::Color::Hex(0x9AA3B5));
 		ui.EndBox();
 	}
 

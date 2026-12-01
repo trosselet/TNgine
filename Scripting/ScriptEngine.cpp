@@ -237,6 +237,31 @@ public:
 		if (m_Engine.GetCallbacks().LoadScene) m_Engine.GetCallbacks().LoadScene(path);
 	}
 
+	// Controls follow the keyboard rule: none while a UI text field (or the editor) has the input.
+	bool ActionHeld(std::string_view action) override
+	{
+		const auto& cb = m_Engine.GetCallbacks();
+		return !Blocked() && cb.ActionHeld && cb.ActionHeld(action);
+	}
+
+	bool ActionDown(std::string_view action) override
+	{
+		const auto& cb = m_Engine.GetCallbacks();
+		return !Blocked() && cb.ActionDown && cb.ActionDown(action);
+	}
+
+	float Axis(std::string_view axis) override
+	{
+		const auto& cb = m_Engine.GetCallbacks();
+		return !Blocked() && cb.Axis ? cb.Axis(axis) : 0.0f;
+	}
+
+	bool Blocked() const
+	{
+		const auto& cb = m_Engine.GetCallbacks();
+		return cb.IsKeyboardBlocked && cb.IsKeyboardBlocked();
+	}
+
 private:
 	bool KeyboardBlocked() const { return m_Engine.GetCallbacks().IsKeyboardBlocked && m_Engine.GetCallbacks().IsKeyboardBlocked(); }
 	bool MouseBlocked() const { return m_Engine.GetCallbacks().IsMouseBlocked && m_Engine.GetCallbacks().IsMouseBlocked(); }

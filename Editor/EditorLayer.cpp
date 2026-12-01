@@ -1,5 +1,7 @@
 #include "EditorLayer.h"
 
+#include <Engine/InputActions.h>
+
 #include <Scene/MaterialAsset.h>
 
 #include <algorithm>
@@ -60,6 +62,9 @@ void EditorLayer::OnAttach()
 		return Application::Get().GetAudio().Play(std::string(path), params);
 	};
 	host.StopSound = [](uint32_t voice) { Application::Get().GetAudio().GetMixer().Stop(voice); };
+	host.ActionHeld = [](std::string_view action) { return InputActions::Get().Pressed(action); };
+	host.ActionDown = [](std::string_view action) { return InputActions::Get().Down(action); };
+	host.Axis = [](std::string_view axis) { return InputActions::Get().Axis(axis); };
 	host.LoadScene = [this](std::string_view path)
 	{
 		m_GameSceneRequested = true;
@@ -432,6 +437,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 		DrawDockedLayout(ui);
 		if (m_Settings.DrawGameUI) m_Settings.DrawGameUI(*this, ui);
 		DrawSettingsWindow(ui);
+		DrawInputWindow(ui);
 		return;
 	}
 
@@ -440,6 +446,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 	DrawSceneWindow(ui);
 	DrawInspectorWindow(ui);
 	DrawSettingsWindow(ui);
+	DrawInputWindow(ui);
 	DrawAssetsWindow(ui);
 }
 

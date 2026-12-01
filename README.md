@@ -298,6 +298,29 @@ scripts.Update(scene, dt);               // every frame
 * **Safety.** Exceptions thrown by a script are caught: only that script pauses.
 * **Engine access.** Scripts reach the engine through the `Script` helpers and `IScriptHost` (input, log, time, meshes), never through the engine's statics (a module is a separate binary). The guide is in [`Sandbox/Scripts/README.md`](Sandbox/Scripts/README.md).
 
+## Input: actions, axes, gamepads
+
+Scripts read controls by name, so the same game plays with the keyboard, the mouse or a gamepad (`Engine/InputActions.h`):
+
+```cpp
+glm::vec3 move(Axis("Horizontal"), 0.0f, -Axis("Vertical"));   // W A S D / arrows / left stick
+if (ActionDown("Jump")) Jump();                                 // Space / A (Cross)
+```
+
+* **Defaults:** axes Horizontal, Vertical, LookX and LookY; actions Jump, Fire and Restart. They are saved in `Assets://Input.json`.
+* **Input window** (toolbar → Input):
+  * the gamepads plugged in;
+  * every action or axis, with its bindings and its live value (try the controls while it is open);
+  * **+ Add** captures the next key, mouse button, gamepad button or stick push, and axes have **+ Negative** and a sign button;
+  * every change is saved.
+* **Gamepads** (up to 4) are read through GLFW's mappings: Xbox pads (XInput), DualShock 4, DualSense and DualSense Edge, Switch Pro and many more.
+  * Their type (Xbox, PlayStation, Nintendo) is found from the vendor id, then from the name. The console logs every connection.
+  * Button names follow the pad in hand: Cross / Circle / Square / Triangle, L1 / R1 and Options on PlayStation.
+  * Sticks have a dead zone, and triggers read 0..1.
+  * Dropping SDL's community `gamecontrollerdb.txt` into `Assets/` adds hundreds of other controllers. An unknown controller is reported once.
+* **Keys** are physical positions, but they are shown with the letter printed on them: the W position reads Z on an AZERTY keyboard.
+* The Roller (Physics demo) uses these controls: left stick to roll, A / Cross to jump, Start to restart.
+
 ## Physics
 
 TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), driven by components:

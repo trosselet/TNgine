@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 7u   // 7: LoadScene
+#define TNGINE_SCRIPT_API_VERSION 8u   // 8: input actions and axes
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -92,6 +92,11 @@ namespace TNgine
 		// Replaces the running scene at the end of the frame ("Level2", "Scenes://Menu.tscene";
 		// empty: the current one again).
 		virtual void LoadScene(std::string_view path) = 0;
+
+		// Named controls (keyboard, mouse, gamepad), from the project's input settings.
+		virtual bool ActionHeld(std::string_view action) = 0;
+		virtual bool ActionDown(std::string_view action) = 0;
+		virtual float Axis(std::string_view axis) = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -302,6 +307,13 @@ namespace TNgine
 		{
 			if (auto* body = m_Entity.TryGetComponent<RigidbodyComponent>()) body->Velocity += velocityChange;
 		}
+
+		// ---- Controls by name (keyboard, mouse, any gamepad: Xbox, PlayStation, ...) ----
+		// "Jump", "Fire", "Restart" and the axes "Horizontal", "Vertical", "LookX", "LookY" by
+		// default; the editor's Input window changes them.
+		bool Action(std::string_view action) const { return m_Host->ActionHeld(action); }
+		bool ActionDown(std::string_view action) const { return m_Host->ActionDown(action); }
+		float Axis(std::string_view axis) const { return m_Host->Axis(axis); }
 
 		// ---- Input / time ----
 		bool KeyHeld(Key key) const { return m_Host->KeyHeld(key); }

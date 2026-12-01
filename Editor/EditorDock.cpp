@@ -363,6 +363,8 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
 	if (ui.Button(m_ViewportMaximized ? "Panels" : "Maximize", { .Height = h })) m_ViewportMaximized = !m_ViewportMaximized;
 	ui.SetTooltip(m_ViewportMaximized ? "Show the panels again" : "Hide the panels: the viewport fills the window");
+	if (ui.Button("Input", { .Height = h })) m_ShowInput = !m_ShowInput;
+	ui.SetTooltip("The game's controls by name: keys, mouse and gamepads (Xbox, PlayStation...)");
 	if (ui.Button("Settings", { .Height = h })) m_ShowSettings = !m_ShowSettings;
 	ui.SetTooltip("VSync, anti-aliasing, theme, window layout, debug tools");
 	ui.EndBox();
