@@ -207,6 +207,12 @@ namespace TNgine
 		// Play mode: another scene replaces the running one (scripts' LoadScene); Stop still goes
 		// back to the scene being edited.
 		bool LoadGameScene(const std::string& path);
+
+		// Build game: Builds/<name>/ next to the editor with the player (named after the game), the
+		// content, the script module and game.json; run: start it. False with a status on failure.
+		bool BuildGame(const std::string& name, bool run, bool reveal = true);
+		std::string GetBuildFolder(const std::string& name) const;
+		void DrawBuildMenu(UI::Context& ui);
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
 		void DrawScriptClassPicker(UI::Context& ui, Entity entity);
 		void DrawNewScriptPopup(UI::Context& ui);
@@ -308,6 +314,8 @@ namespace TNgine
 		};
 		std::unordered_map<std::string, MaterialEntry> m_Materials;
 		float m_AnimationPreview = 0.0f;          // inspector timeline position (edit mode)
+		std::string m_BuildName;                  // Build game: the game's name (the scene's by default)
+		bool m_BuildShowFps = false;
 		SceneSerializer::Json m_EditSnapshot;     // scene as edited, restored by Stop()
 
 		SceneHistory m_History;                   // undo / redo (edit mode)

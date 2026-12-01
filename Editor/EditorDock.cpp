@@ -325,6 +325,12 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	ui.SetTooltip("Save " + m_Settings.ScenePath + " (Ctrl+S)");
 	if (!IsPlaying())
 	{
+		if (ui.Button("Build###build", { .Height = h })) ui.OpenPopup("##build_menu");
+		ui.SetTooltip("Build the game: a folder that runs without the editor (Build and Run starts it)");
+		DrawBuildMenu(ui);
+	}
+	if (!IsPlaying())
+	{
 		const std::string undo = "Undo (" + std::to_string(m_History.GetUndoCount()) + ")###undo";
 		const std::string redo = "Redo (" + std::to_string(m_History.GetRedoCount()) + ")###redo";
 		if (ui.Button(undo, { .Height = h })) Undo();

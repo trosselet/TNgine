@@ -598,6 +598,14 @@ TNginePlayer Level1 --scripts MyScripts --fps
 
 A `game.json` next to the executable gives the defaults: `{ "title", "startScene", "scripts", "width", "height", "showFps" }`.
 
+**Build game.** The editor's **Build** button (edit mode) writes a folder that runs on its own, `Builds/<Game name>/` next to the editor:
+* the player, named after the game (`PhysicsDemo.exe`);
+* the script module;
+* the content: the build's copy with its compiled shaders, refreshed with the newest scenes, prefabs, models, textures, materials and sounds;
+* a `game.json` that starts on the scene being edited (saved first).
+
+**Build and Run** starts the game right away; **Build** shows the folder.
+
 **Standalone editor.** `TNgineEditor` (`EditorApp/`) is the editor on its own, for any scene of the project, with the Assets window open:
 
 ```
