@@ -12,6 +12,12 @@ public:
 	TNGINE_FIELD(Range(0, 1)) float AirControl = 0.3f;
 	std::string JumpSound = "Audio://jump.wav";   // drop another .wav on it in the inspector
 
+	void OnCreate() override
+	{
+		// Scripts find each other by type (the ball also runs ImpactSound).
+		Log("{} rolls ({} on this entity)", Self().GetName(), GetScript<Roller>() == this ? "found by GetScript" : "GetScript failed");
+	}
+
 	void OnUpdate(float /*dt*/) override
 	{
 		// Named controls: keys, or the left stick of any gamepad (Xbox, PlayStation, ...).

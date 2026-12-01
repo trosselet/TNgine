@@ -264,6 +264,20 @@ public:
 		return !Blocked() && cb.Axis ? cb.Axis(axis) : 0.0f;
 	}
 
+	Script* GetScriptAt(Entity entity, size_t index) override
+	{
+		if (!entity.IsValid()) return nullptr;
+		const auto* instances = entity.GetScene()->GetRegistry().try_get<ScriptInstanceComponent>(entity.GetHandle());
+		if (!instances) return nullptr;
+		size_t found = 0;
+		for (const auto& item : instances->Items)
+		{
+			if (!item.Instance || item.Failed) continue;
+			if (found++ == index) return item.Instance;
+		}
+		return nullptr;
+	}
+
 	bool Blocked() const
 	{
 		const auto& cb = m_Engine.GetCallbacks();

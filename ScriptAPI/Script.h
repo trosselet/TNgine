@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 8u   // 8: input actions and axes
+#define TNGINE_SCRIPT_API_VERSION 9u   // 9: GetScript
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -58,6 +58,8 @@ namespace TNgine
 		Warning,
 		Error
 	};
+
+	class Script;
 
 	// Engine services available to scripts (implemented by the engine).
 	class IScriptHost
@@ -97,6 +99,9 @@ namespace TNgine
 		virtual bool ActionHeld(std::string_view action) = 0;
 		virtual bool ActionDown(std::string_view action) = 0;
 		virtual float Axis(std::string_view axis) = 0;
+
+		// The running scripts of an entity, by index (nullptr past the last one).
+		virtual Script* GetScriptAt(Entity entity, size_t index) = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -282,6 +287,21 @@ namespace TNgine
 
 		// Removed at the end of the frame (with its children).
 		void Destroy(Entity entity) const { GetScene().DestroyEntity(entity); }
+
+		// ---- Other scripts ----
+		// A script of an entity by its type (this entity by default), nullptr when it has none:
+		//   if (auto* player = GetScript<Player>(other)) player->Hurt(10);
+		template<typename T>
+		T* GetScript(Entity entity = {}) const
+		{
+			if (!entity) entity = m_Entity;
+			for (size_t i = 0;; ++i)
+			{
+				Script* script = m_Host->GetScriptAt(entity, i);
+				if (!script) return nullptr;
+				if (T* typed = dynamic_cast<T*>(script)) return typed;
+			}
+		}
 
 		// ---- Sound ----
 		// A one-shot heard everywhere (music, interface), or at a place in the world (3D).

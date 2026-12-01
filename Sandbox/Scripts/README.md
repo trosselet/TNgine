@@ -79,6 +79,7 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnSaveState(ScriptState&)` / `OnHotReload(const ScriptState&)` | hot reload, see above |
 | `PlaySound(path, volume)` / `PlaySoundAt(path, position, volume)` / `StopSound(id)` | sounds from `Audio://`, flat or in 3D |
 | `LoadScene("Level2")` / `ReloadScene()` | another level (or this one from its start) at the end of the frame |
+| `GetScript<T>(entity)` | another script of an entity by its type (this entity by default), nullptr if none |
 | `OnGUI(UI::Context& ui)` | the game's interface (score, hints, menus) over the game view while playing, with the engine UI (`ui.Text`, `ui.Button`, boxes) |
 | `OnCollisionEnter / OnCollisionExit(Entity other)` | a contact with another collider began / ended (after the physics step) |
 | `OnTriggerEnter / OnTriggerExit(Entity other)` | an overlap with a trigger collider began / ended |

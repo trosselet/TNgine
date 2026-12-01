@@ -275,6 +275,7 @@ scripts.Update(scene, dt);               // every frame
 * **Several scripts per entity**, like several MonoBehaviours on a GameObject:
   * In the editor, Add Component → Script: X adds a script next to the ones the entity already runs. Each script gets its own inspector section (class picker, fields, Remove), and the hierarchy lists them all ("Ball • Roller, ImpactSound").
   * Each script has its own instance, fields, collision callbacks, OnGUI and hot-reload state.
+  * Scripts find each other by type, like `GetComponent<T>()`: `GetScript<Player>(other)` returns that entity's Player script, or nullptr if it has none (this entity by default).
   * In code, `ScriptComponent` holds the first script in `ClassName` / `Values` and the others in `Extra` (`Count`, `ClassAt`, `ValuesAt`, `Add`, `RemoveAt`), and `AttachScript` adds one. They are saved as `"more": [{ "class", "fields" }]`.
 * **Inspector fields.** A script's public variables show in the editor's inspector, as in Unity. A macro shows private ones, as with Unreal's `UPROPERTY`:
 
