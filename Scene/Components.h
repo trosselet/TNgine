@@ -198,6 +198,7 @@ namespace TNgine
 		float LinearDamping = 0.05f;  // air drag
 		float AngularDamping = 0.05f;
 		bool FreezeRotation = false;
+		bool Continuous = false;      // fast bodies (bullets, thrown balls): swept each step, never pass through thin walls
 		glm::vec3 Velocity = glm::vec3(0.0f);          // m/s, world space
 		glm::vec3 AngularVelocity = glm::vec3(0.0f);   // rad/s around world axes
 		glm::vec3 Force = glm::vec3(0.0f);      // accumulated until the next physics step, then cleared

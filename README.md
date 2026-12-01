@@ -338,7 +338,7 @@ TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), 
 
 | Component | What it does |
 |-----------|--------------|
-| `RigidbodyComponent` | **Dynamic**: falls, gets pushed, tips over and spins. **Kinematic**: moved by its `Velocity` / `AngularVelocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness (0 by default, like Unity), friction, damping, **Freeze rotation** (characters stay upright) and a starting velocity and spin. |
+| `RigidbodyComponent` | **Dynamic**: falls, gets pushed, tips over and spins. **Kinematic**: moved by its `Velocity` / `AngularVelocity` (scripts), pushes dynamic bodies, is never pushed. **Static**: never moves. It also has mass, gravity scale, bounciness (0 by default, like Unity), friction, damping, **Freeze rotation** (characters stay upright), **Continuous** (fast bodies are swept along each step so they never pass through thin walls; the ray goes from the centre, so a body grazing an edge can still clip it) and a starting velocity and spin. |
 | `BoxColliderComponent` | An oriented box (the entity's rotation and scale apply), with size and offset. |
 | `SphereColliderComponent` | A sphere, with radius and offset. |
 | `JointComponent` | Ties this body to another one, or to a point of the world. **Ball** keeps the anchors together (pendulums, chains); **Hinge** also lets it turn only around an axis, with optional angle limits and a motor (doors, wheels, windmills; scripts read its `Angle`); **Slider** keeps it from turning and lets it move only along an axis, with distance limits and a motor (lifts, drawers, pistons; scripts read its `Position`); **Rope** never lets them get further apart than a length; **Spring** pulls them back to a length (stiffness, damping). **Auto configure** takes the length or the other anchor from where things are placed. |
@@ -729,5 +729,5 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Image-based lighting (environment maps), auto exposure, colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics: mesh colliders, continuous collision for fast bodies, islands and sleeping for large scenes
+* Physics: mesh colliders, islands and sleeping for large scenes
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, effects (reverb, low-pass)

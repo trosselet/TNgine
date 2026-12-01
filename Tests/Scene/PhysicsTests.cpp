@@ -612,6 +612,31 @@ TEST_SUITE("Physics")
 			CHECK(hinge.Angle == doctest::Approx(-45.0f).epsilon(0.06));
 		}
 
+		// Continuous collision: a fast bullet goes through a thin wall unless it is swept.
+		auto shoot = [](bool continuous) -> float
+		{
+			Scene scene;
+			Entity wall = scene.CreateEntity("Wall");
+			wall.GetTransform().Position = { 5, 2, 0 };
+			wall.GetTransform().Scale = { 0.05f, 4, 4 };
+			wall.AddComponent<BoxColliderComponent>();
+			Entity bullet = scene.CreateEntity("Bullet");
+			bullet.GetTransform().Position = { 0, 2, 0 };
+			bullet.GetTransform().Scale = glm::vec3(0.2f);
+			auto& body = bullet.AddComponent<RigidbodyComponent>();
+			body.Velocity = { 240, 0, 0 };   // 4 m per step
+			body.GravityScale = 0.0f;
+			body.Restitution = 0.0f;
+			body.Continuous = continuous;
+			bullet.AddComponent<SphereColliderComponent>();
+			PhysicsWorld world;
+			for (int i = 0; i < 30; ++i) world.StepOnce(scene);
+			return bullet.GetTransform().Position.x;
+		};
+		CHECK(shoot(false) > 6.0f);    // tunnelled
+		CHECK(shoot(true) < 5.0f);     // stopped by the wall
+		CHECK(shoot(true) > 4.7f);     // against it
+
 		// A slider along X: gravity, a sideways push and a spin cannot move it off its rail or turn it.
 		{
 			Scene scene;

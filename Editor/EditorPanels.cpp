@@ -1194,6 +1194,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Damping", body.LinearDamping, 0.01f, 0.0f, 10.0f);
 			ui.DragFloat("Angular damping", body.AngularDamping, 0.01f, 0.0f, 10.0f);
 			ui.Checkbox("Freeze rotation", body.FreezeRotation);
+			ui.Checkbox("Continuous", body.Continuous);
+			ui.SetTooltip("For fast bodies (bullets, thrown balls): swept along each step so they never pass through thin walls or floors");
 			ui.SetTooltip("Never turns (characters): collisions only push and slide it");
 		}
 		if (body.Type != BodyType::Static)
@@ -1793,6 +1795,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiSlider(ui, items, "Bounciness", [](RigidbodyComponent& c) -> float& { return c.Restitution; }, 0.0f, 1.0f);
 		MultiSlider(ui, items, "Friction", [](RigidbodyComponent& c) -> float& { return c.Friction; }, 0.0f, 2.0f);
 		MultiCheckbox(ui, items, "Freeze rotation", [](RigidbodyComponent& c) -> bool& { return c.FreezeRotation; });
+		MultiCheckbox(ui, items, "Continuous", [](RigidbodyComponent& c) -> bool& { return c.Continuous; });
 		ui.PopID();
 	}
 	if (auto items = CommonComponents<BoxColliderComponent>(selection); !items.empty() && MultiComponentHeader<BoxColliderComponent>(ui, "Box Collider", selection))
