@@ -264,6 +264,11 @@ public:
 		return !Blocked() && cb.Axis ? cb.Axis(axis) : 0.0f;
 	}
 
+	uint32_t PlayAudioSource(Entity entity, float volume) override
+	{
+		return m_Engine.GetCallbacks().PlayAudioSource && entity.IsValid() ? m_Engine.GetCallbacks().PlayAudioSource(entity, volume) : 0u;
+	}
+
 	Script* GetScriptAt(Entity entity, size_t index) override
 	{
 		if (!entity.IsValid()) return nullptr;

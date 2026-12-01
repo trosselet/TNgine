@@ -122,6 +122,8 @@ namespace TNgine
 		bool Spatial = true;
 		float MinDistance = 1.0f;        // full volume closer than this
 		float MaxDistance = 30.0f;       // silent beyond this
+		float LowPass = 22000.0f;        // Hz: highs above it are cut (muffled); 20000 and up: off
+		float Reverb = 0.0f;             // how much goes to the scene's room echo, 0..1
 	};
 
 	// Keyframe animation of the entity's transform (Scene/Animation.h).

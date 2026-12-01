@@ -47,6 +47,10 @@ namespace TNgine
 		float Contrast = 1.0f;                         // around middle grey
 		float Saturation = 1.0f;                       // 0 black and white
 		float Vignette = 0.0f;                         // darker corners, 0..1
+
+		// The room that Audio Sources' reverb sends echo in.
+		float ReverbRoom = 0.6f;                       // 0 a small room .. 1 a cave
+		float ReverbDamping = 0.4f;                    // 0 hard, bright walls .. 1 soft, dull ones
 	};
 
 	const char* ToString(ToneMapping mode);

@@ -1,6 +1,7 @@
 #ifndef AUDIO_MIXER_H__INCLUDED
 #define AUDIO_MIXER_H__INCLUDED
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,8 @@ namespace TNgine
 		glm::vec3 Position = glm::vec3(0.0f);
 		float MinDistance = 1.0f;     // full volume closer than this
 		float MaxDistance = 30.0f;    // silent beyond this
+		float LowPass = 22000.0f;     // Hz: highs above it are cut (muffled: behind a wall, under water); 20000 and up: off
+		float Reverb = 0.0f;          // how much goes to the room's echo, 0..1
 	};
 
 	// Software mixer: any number of voices, resampled to the output rate, mixed to stereo float.
@@ -39,6 +42,11 @@ namespace TNgine
 		void SetVolume(AudioVoiceId voice, float volume);
 		void SetPitch(AudioVoiceId voice, float pitch);
 		void SetPosition(AudioVoiceId voice, const glm::vec3& position);
+		void SetLowPass(AudioVoiceId voice, float hertz);
+		void SetReverbSend(AudioVoiceId voice, float amount);
+		// The room every voice's reverb send goes to: size 0..1 (a small room .. a cave), damping
+		// 0..1 (bright, hard walls .. dull, soft ones).
+		void SetReverb(float roomSize, float damping);
 		void SetListener(const glm::vec3& position, const glm::vec3& forward, const glm::vec3& up);
 		void SetMasterVolume(float volume);
 		// Paused: Mix() outputs silence and every voice keeps its place (the game is paused).
@@ -62,6 +70,20 @@ namespace TNgine
 			double Cursor = 0.0;        // in clip frames
 			float GainLeft = -1.0f;     // last block's gains (smoothed: no clicks); < 0: not started
 			float GainRight = -1.0f;
+			float Low[2][2] = {};       // low-pass state: two one-pole stages per channel
+		};
+
+		// Freeverb-like room: parallel feedback combs (damped) then allpasses, per channel.
+		struct Reverb
+		{
+			struct Comb { std::vector<float> Buffer; size_t Index = 0; float Store = 0.0f; };
+			struct Allpass { std::vector<float> Buffer; size_t Index = 0; };
+			std::array<Comb, 4> Combs[2];
+			std::array<Allpass, 2> Allpasses[2];
+			uint32_t SampleRate = 0;
+			void Prepare(uint32_t sampleRate);
+			void Process(const float* input, float* left, float* right, size_t frames, float feedback, float damping);
+			bool Silent = true;
 		};
 
 		mutable std::mutex m_Mutex;
@@ -71,6 +93,10 @@ namespace TNgine
 		glm::vec3 m_ListenerRight = glm::vec3(1.0f, 0.0f, 0.0f);
 		float m_MasterVolume = 1.0f;
 		bool m_Paused = false;
+		float m_RoomSize = 0.6f;
+		float m_RoomDamping = 0.4f;
+		Reverb m_Reverb;
+		std::vector<float> m_Send, m_WetLeft, m_WetRight;
 	};
 }
 

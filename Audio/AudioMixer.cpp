@@ -60,6 +60,71 @@ namespace TNgine
 		for (Voice& v : m_Voices) if (v.Id == id) v.Params.Position = position;
 	}
 
+	void AudioMixer::SetLowPass(AudioVoiceId id, float hertz)
+	{
+		std::lock_guard lock(m_Mutex);
+		for (Voice& v : m_Voices) if (v.Id == id) v.Params.LowPass = hertz;
+	}
+
+	void AudioMixer::SetReverbSend(AudioVoiceId id, float amount)
+	{
+		std::lock_guard lock(m_Mutex);
+		for (Voice& v : m_Voices) if (v.Id == id) v.Params.Reverb = amount;
+	}
+
+	void AudioMixer::SetReverb(float roomSize, float damping)
+	{
+		std::lock_guard lock(m_Mutex);
+		m_RoomSize = std::clamp(roomSize, 0.0f, 1.0f);
+		m_RoomDamping = std::clamp(damping, 0.0f, 1.0f);
+	}
+
+	void AudioMixer::Reverb::Prepare(uint32_t sampleRate)
+	{
+		if (SampleRate == sampleRate) return;
+		SampleRate = sampleRate;
+		// Freeverb's tunings (at 44.1 kHz), the right channel a little longer: a wide room.
+		const size_t combs[4] = { 1116, 1188, 1277, 1356 };
+		const size_t allpasses[2] = { 556, 441 };
+		const double scale = sampleRate / 44100.0;
+		for (int c = 0; c < 2; ++c)
+		{
+			const size_t spread = c ? 23 : 0;
+			for (size_t i = 0; i < 4; ++i) Combs[c][i] = { std::vector<float>(std::max<size_t>(1, static_cast<size_t>((combs[i] + spread) * scale)), 0.0f), 0, 0.0f };
+			for (size_t i = 0; i < 2; ++i) Allpasses[c][i] = { std::vector<float>(std::max<size_t>(1, static_cast<size_t>((allpasses[i] + spread) * scale)), 0.0f), 0 };
+		}
+		Silent = true;
+	}
+
+	void AudioMixer::Reverb::Process(const float* input, float* left, float* right, size_t frames, float feedback, float damping)
+	{
+		for (int c = 0; c < 2; ++c)
+		{
+			float* out = c ? right : left;
+			for (size_t f = 0; f < frames; ++f)
+			{
+				const float in = input[f] * 0.03f;
+				float sum = 0.0f;
+				for (Comb& comb : Combs[c])
+				{
+					const float y = comb.Buffer[comb.Index];
+					comb.Store = y * (1.0f - damping) + comb.Store * damping;
+					comb.Buffer[comb.Index] = in + comb.Store * feedback;
+					if (++comb.Index >= comb.Buffer.size()) comb.Index = 0;
+					sum += y;
+				}
+				for (Allpass& pass : Allpasses[c])
+				{
+					const float delayed = pass.Buffer[pass.Index];
+					pass.Buffer[pass.Index] = sum + delayed * 0.5f;
+					if (++pass.Index >= pass.Buffer.size()) pass.Index = 0;
+					sum = delayed - sum;
+				}
+				out[f] = sum;
+			}
+		}
+	}
+
 	void AudioMixer::SetListener(const glm::vec3& position, const glm::vec3& forward, const glm::vec3& up)
 	{
 		std::lock_guard lock(m_Mutex);
@@ -117,8 +182,16 @@ namespace TNgine
 
 		std::lock_guard lock(m_Mutex);
 		if (m_Paused) return;
+		m_Send.assign(frames, 0.0f);
+		bool anySend = false;
 		for (Voice& voice : m_Voices)
 		{
+			// Low-pass: two one-pole stages (12 dB per octave above the cutoff).
+			const float cutoff = voice.Params.LowPass;
+			const bool filtered = cutoff < 20000.0f;
+			const float pole = filtered ? 1.0f - std::exp(-2.0f * 3.14159265f * std::max(cutoff, 10.0f) / static_cast<float>(sampleRate)) : 1.0f;
+			const float send = std::clamp(voice.Params.Reverb, 0.0f, 1.0f);
+			anySend = anySend || send > 0.0f;
 			const AudioClip& clip = *voice.Clip;
 			const size_t clipFrames = clip.GetFrameCount();
 			const double step = std::max(0.01, static_cast<double>(clip.SampleRate) / sampleRate * std::max(voice.Params.Pitch, 0.01f));
@@ -158,6 +231,17 @@ namespace TNgine
 					l = r = clip.Samples[i0] + (clip.Samples[i1] - clip.Samples[i0]) * t;
 				}
 
+				if (filtered)
+				{
+					float (&low)[2][2] = voice.Low;
+					low[0][0] += pole * (l - low[0][0]);
+					low[0][1] += pole * (low[0][0] - low[0][1]);
+					low[1][0] += pole * (r - low[1][0]);
+					low[1][1] += pole * (low[1][0] - low[1][1]);
+					l = low[0][1];
+					r = low[1][1];
+				}
+
 				const float blend = static_cast<float>(f + 1) / static_cast<float>(frames);   // gains glide over the block
 				const float gl = startLeft + (targetLeft - startLeft) * blend;
 				const float gr = startRight + (targetRight - startRight) * blend;
@@ -170,6 +254,7 @@ namespace TNgine
 					out[f * channels] += l * gl;
 					out[f * channels + 1] += r * gr;
 				}
+				if (send > 0.0f) m_Send[f] += (l * gl + r * gr) * 0.5f * send;
 				voice.Cursor += step;
 			}
 			voice.GainLeft = targetLeft;
@@ -178,6 +263,43 @@ namespace TNgine
 
 		// Finished one-shots leave.
 		std::erase_if(m_Voices, [](const Voice& v) { return !v.Params.Loop && v.Cursor >= static_cast<double>(v.Clip->GetFrameCount()); });
+
+		// The room: what the voices sent, echoing on (its tail outlives the sounds).
+		if (anySend || !m_Reverb.Silent)
+		{
+			m_Reverb.Prepare(sampleRate);
+			m_WetLeft.resize(frames);
+			m_WetRight.resize(frames);
+			const float feedback = 0.7f + 0.28f * m_RoomSize;
+			m_Reverb.Process(m_Send.data(), m_WetLeft.data(), m_WetRight.data(), frames, feedback, m_RoomDamping);
+			float loudest = 0.0f;
+			for (size_t f = 0; f < frames; ++f)
+			{
+				loudest = std::max({ loudest, std::abs(m_WetLeft[f]), std::abs(m_WetRight[f]) });
+				if (channels == 1)
+				{
+					out[f] += (m_WetLeft[f] + m_WetRight[f]) * 0.5f;
+				}
+				else
+				{
+					out[f * channels] += m_WetLeft[f];
+					out[f * channels + 1] += m_WetRight[f];
+				}
+			}
+			// Rung out (its delay lines too, not just this block): skipped until something is sent again.
+			if (!anySend && loudest < 1e-5f)
+			{
+				float held = 0.0f;
+				for (const auto& combs : m_Reverb.Combs)
+					for (const auto& comb : combs)
+						for (float s : comb.Buffer) held = std::max(held, std::abs(s));
+				m_Reverb.Silent = held < 1e-5f;
+			}
+			else
+			{
+				m_Reverb.Silent = false;
+			}
+		}
 
 		// A soft limit instead of hard clipping when many sounds add up.
 		for (size_t i = 0; i < frames * channels; ++i)

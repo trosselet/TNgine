@@ -211,7 +211,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "Roller",
@@ -292,7 +293,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -368,7 +370,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -444,7 +447,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -520,7 +524,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -596,7 +601,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -672,7 +678,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -748,7 +755,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -824,7 +832,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -895,7 +904,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -966,7 +976,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -1037,7 +1048,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -1293,7 +1305,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -1368,7 +1381,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -1440,7 +1454,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -1512,7 +1527,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -2080,7 +2096,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"
@@ -2259,7 +2276,8 @@
           "playOnStart": false,
           "spatial": true,
           "minDistance": 2.0,
-          "maxDistance": 40.0
+          "maxDistance": 40.0,
+          "reverb": 0.2
         },
         "Script": {
           "class": "ImpactSound"

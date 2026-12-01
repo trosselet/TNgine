@@ -22,7 +22,7 @@ public:
 		const float speed = std::max(body ? glm::length(body->Velocity) : FullSpeed, m_LastSpeed);
 		if (speed < MinSpeed) return;
 		const float strength = std::clamp(speed / FullSpeed, 0.1f, 1.0f);
-		PlaySoundAt(source->Clip, GetScene().GetWorldPosition(Self()), source->Volume * strength);
+		PlayAudioSource(strength);   // its own settings: 3D, pitch, low-pass, reverb
 		m_Last = Time();
 	}
 

@@ -32,6 +32,9 @@ namespace TNgine
 		// stop when it goes; the listener is the primary camera (false when there is none).
 		bool UpdateAudio(Scene& scene, AudioEngine& audio);
 
+		// Plays an entity's Audio Source once where it stands, with all its settings (volume scaled).
+		static AudioVoiceId PlaySource(Entity entity, AudioEngine& audio, float volume = 1.0f);
+
 		// Sets the listener from the scene's primary camera; false without one.
 		static bool ListenFromCamera(Scene& scene, AudioMixer& mixer);
 

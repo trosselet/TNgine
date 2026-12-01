@@ -423,6 +423,7 @@ TNgine plays sound with its own mixer (`Audio/`, no external library). Output go
   * equal-power panning from the listener;
   * the listener is the game's camera while playing, and the editor camera otherwise.
 * **`AudioSourceComponent`:** clip, volume, pitch, loop, play on start, 3D or flat, min / max distance.
+  * **Effects:** a **Low-pass** (its cutoff in Hz: muffled, behind a wall, under water) and a **Reverb** send. Every source's send echoes in one room, set per scene in Environment > Audio (**Reverb room**: small room to cave; **Reverb damping**: hard to soft walls). The room is a Freeverb-like network (combs and allpasses), and its tail rings on after the sound ends.
   * The editor starts sources when the game starts (or when they appear or are activated while playing), moves them with their entity and applies inspector edits live.
   * Pause pauses the sound, and Stop silences everything.
 
@@ -433,7 +434,7 @@ AudioPlayParams p; p.Spatial = true; p.Position = { 3, 0, 0 };
 AudioVoiceId v = audio.Play("Audio://engine.wav", p);                  // 3D; audio.GetMixer().SetPosition(v, ...)
 ```
 
-* **Scripts:** `PlaySound(path, volume)`, `PlaySoundAt(path, position, volume)` and `StopSound(id)`.
+* **Scripts:** `PlaySound(path, volume)`, `PlaySoundAt(path, position, volume)`, `StopSound(id)`, and `PlayAudioSource(volume)` (the entity's Audio Source once more, with its 3D settings, pitch and effects: `ImpactSound` uses it).
 * **Editor:**
   * The content browser has an Audio folder and filter. A file shows its length and format, and double-click or Play previews it.
   * Drag a sound into the view to place an Audio Source: long files become a looping flat ambience, short ones a 3D one-shot. Drop it on an object to give that object the sound, or on the hierarchy to make a child.
@@ -731,4 +732,4 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: mesh colliders, islands and sleeping for large scenes
-* Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, effects (reverb, low-pass)
+* Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

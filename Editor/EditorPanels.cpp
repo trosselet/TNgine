@@ -607,6 +607,13 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		ui.SetTooltip("0: black and white");
 		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
 		ui.SetTooltip("Darker corners");
+		// The room the audio sources' reverb echoes in.
+		ui.Separator();
+		ui.LabelDim("Audio");
+		ui.SliderFloat("Reverb room", environment.ReverbRoom, 0.0f, 1.0f);
+		ui.SetTooltip("Small room .. cave (for the Audio Sources with Reverb)");
+		ui.SliderFloat("Reverb damping", environment.ReverbDamping, 0.0f, 1.0f);
+		ui.SetTooltip("Hard, bright walls .. soft, dull ones");
 		ui.PopID();
 	}
 
@@ -1195,6 +1202,17 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Max distance", source.MaxDistance, 0.1f, 0.1f, 5000.0f);
 			source.MaxDistance = std::max(source.MaxDistance, source.MinDistance + 0.1f);
 		}
+		// Effects (change live while playing).
+		bool lowPass = source.LowPass < 20000.0f;
+		if (ui.Checkbox("Low-pass", lowPass)) source.LowPass = lowPass ? 1500.0f : 22000.0f;
+		ui.SetTooltip("Cuts the highs: muffled, behind a wall, under water");
+		if (lowPass)
+		{
+			ui.DragFloat("Cutoff", source.LowPass, 10.0f, 20.0f, 19999.0f, "%.0f Hz");
+			source.LowPass = std::clamp(source.LowPass, 20.0f, 19999.0f);
+		}
+		ui.SliderFloat("Reverb", source.Reverb, 0.0f, 1.0f);
+		ui.SetTooltip("How much echoes in the scene's room (its size: Environment > Reverb room)");
 		ui.PopID();
 	}
 
@@ -1809,6 +1827,7 @@ void EditorLayer::DrawMultiInspector(UI::Context& ui)
 		MultiSlider(ui, items, "Pitch", [](AudioSourceComponent& c) -> float& { return c.Pitch; }, 0.1f, 3.0f);
 		MultiCheckbox(ui, items, "Loop", [](AudioSourceComponent& c) -> bool& { return c.Loop; });
 		MultiCheckbox(ui, items, "3D (spatial)", [](AudioSourceComponent& c) -> bool& { return c.Spatial; });
+		MultiSlider(ui, items, "Reverb", [](AudioSourceComponent& c) -> float& { return c.Reverb; }, 0.0f, 1.0f);
 		ui.PopID();
 	}
 	if (auto items = CommonComponents<RigidbodyComponent>(selection); !items.empty() && MultiComponentHeader<RigidbodyComponent>(ui, "Rigidbody", selection))

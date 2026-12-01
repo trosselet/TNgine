@@ -51,6 +51,7 @@ namespace TNgine
 			return Application::Get().GetAudio().Play(std::string(path), params);
 		};
 		host.StopSound = [](uint32_t voice) { Application::Get().GetAudio().GetMixer().Stop(voice); };
+		host.PlayAudioSource = [](Entity entity, float volume) -> uint32_t { return SceneRuntime::PlaySource(entity, Application::Get().GetAudio(), volume); };
 	host.ActionHeld = [](std::string_view action) { return InputActions::Get().Pressed(action); };
 	host.ActionDown = [](std::string_view action) { return InputActions::Get().Down(action); };
 	host.Axis = [](std::string_view axis) { return InputActions::Get().Axis(axis); };

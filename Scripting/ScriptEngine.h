@@ -41,6 +41,7 @@ namespace TNgine
 		std::function<Entity(Scene&, std::string_view, const glm::vec3&)> InstantiatePrefab;   // "Prefabs://Crate.tprefab"
 		std::function<uint32_t(std::string_view, float, bool, const glm::vec3&)> PlaySound;    // path, volume, spatial, position
 		std::function<void(uint32_t)> StopSound;
+		std::function<uint32_t(Entity, float)> PlayAudioSource;   // entity, volume scale
 		std::function<void(std::string_view)> LoadScene;   // empty: reload the current one
 		std::function<bool(std::string_view)> ActionHeld;
 		std::function<bool(std::string_view)> ActionDown;

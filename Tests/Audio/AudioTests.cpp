@@ -185,6 +185,60 @@ TEST_SUITE("Audio")
 		CHECK(out[0] > out[1] * 4.0f);
 	}
 
+	TEST_CASE("Effects: a low-pass cuts the highs and keeps the lows; the reverb rings on after the sound")
+	{
+		auto sine = [](float hertz)
+		{
+			auto clip = std::make_shared<AudioClip>();
+			clip->SampleRate = 48000;
+			clip->Samples.resize(48000);
+			for (size_t i = 0; i < clip->Samples.size(); ++i) clip->Samples[i] = 0.5f * std::sin(2.0f * 3.14159265f * hertz * static_cast<float>(i) / 48000.0f);
+			return clip;
+		};
+		// Loudness of the second half of a 4800-frame mix (the filter has settled).
+		auto loudness = [](AudioMixer& mixer)
+		{
+			std::vector<float> out(4800 * 2);
+			mixer.Mix(out.data(), 4800, 2, 48000);
+			double sum = 0.0;
+			for (size_t f = 2400; f < 4800; ++f) sum += double(out[f * 2]) * out[f * 2];
+			return std::sqrt(sum / 2400.0);
+		};
+		auto play = [&](float hertz, float lowPass)
+		{
+			AudioMixer mixer;
+			AudioPlayParams params;
+			params.LowPass = lowPass;
+			mixer.Play(sine(hertz), params);
+			return loudness(mixer);
+		};
+		const double highDry = play(8000.0f, 22000.0f), highCut = play(8000.0f, 500.0f);
+		const double lowDry = play(100.0f, 22000.0f), lowCut = play(100.0f, 500.0f);
+		CHECK(highDry == doctest::Approx(0.3536).epsilon(0.02));   // 0.5 / sqrt(2)
+		CHECK(highCut < highDry * 0.02);                           // 8 kHz through a 500 Hz low-pass: gone
+		CHECK(lowCut > lowDry * 0.9);                              // 100 Hz: kept
+
+		// A short click: dry, silence follows; with reverb, the room keeps sounding, then dies away.
+		auto clickTail = [](float send, int blocks)
+		{
+			AudioMixer mixer;
+			AudioPlayParams params;
+			params.Reverb = send;
+			mixer.Play(Constant(0.8f, 240), params);
+			std::vector<float> out(480 * 2);
+			float tail = 0.0f;
+			for (int b = 0; b < blocks; ++b)
+			{
+				mixer.Mix(out.data(), 480, 2, 48000);
+				if (b == blocks - 1) for (float s : out) tail = std::max(tail, std::abs(s));
+			}
+			return tail;
+		};
+		CHECK(clickTail(0.0f, 10) == 0.0f);
+		CHECK(clickTail(1.0f, 10) > 1e-3f);      // 0.1 s later: still echoing
+		CHECK(clickTail(1.0f, 1000) < 1e-4f);    // 10 s later: rung out
+	}
+
 	TEST_CASE("Audio engine without a device: clips loaded once from disk, missing files remembered")
 	{
 		Tests::TempDirectory dir;

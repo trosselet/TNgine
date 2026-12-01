@@ -245,6 +245,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["spatial"] = a.Spatial;
 				j["minDistance"] = Num(a.MinDistance);
 				j["maxDistance"] = Num(a.MaxDistance);
+				if (a.LowPass < 20000.0f) j["lowPass"] = Num(a.LowPass);
+				if (a.Reverb > 0.0f) j["reverb"] = Num(a.Reverb);
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -258,6 +260,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.Spatial = j.value("spatial", defaults.Spatial);
 				a.MinDistance = j.value("minDistance", defaults.MinDistance);
 				a.MaxDistance = j.value("maxDistance", defaults.MaxDistance);
+				a.LowPass = j.value("lowPass", defaults.LowPass);
+				a.Reverb = j.value("reverb", defaults.Reverb);
 			} });
 
 		add({ "Animation",
@@ -657,6 +661,8 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "contrast", Num(environment.Contrast) },
 		{ "saturation", Num(environment.Saturation) },
 		{ "vignette", Num(environment.Vignette) },
+		{ "reverbRoom", Num(environment.ReverbRoom) },
+		{ "reverbDamping", Num(environment.ReverbDamping) },
 	};
 
 	Json entities = Json::array();
@@ -949,6 +955,8 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.Contrast = environmentData.value("contrast", environment.Contrast);
 		environment.Saturation = environmentData.value("saturation", environment.Saturation);
 		environment.Vignette = environmentData.value("vignette", environment.Vignette);
+		environment.ReverbRoom = environmentData.value("reverbRoom", environment.ReverbRoom);
+		environment.ReverbDamping = environmentData.value("reverbDamping", environment.ReverbDamping);
 
 		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;

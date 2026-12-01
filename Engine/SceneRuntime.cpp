@@ -45,10 +45,28 @@ namespace TNgine
 		return true;
 	}
 
+	AudioVoiceId SceneRuntime::PlaySource(Entity entity, AudioEngine& audio, float volume)
+	{
+		const auto* source = entity.IsValid() ? entity.TryGetComponent<AudioSourceComponent>() : nullptr;
+		if (!source || source->Clip.empty()) return 0;
+		AudioPlayParams params;
+		params.Volume = source->Volume * volume;
+		params.Pitch = source->Pitch;
+		params.Loop = source->Loop;
+		params.Spatial = source->Spatial;
+		params.Position = entity.GetScene()->GetWorldPosition(entity);
+		params.MinDistance = source->MinDistance;
+		params.MaxDistance = source->MaxDistance;
+		params.LowPass = source->LowPass;
+		params.Reverb = source->Reverb;
+		return audio.Play(source->Clip, params);
+	}
+
 	bool SceneRuntime::UpdateAudio(Scene& scene, AudioEngine& audio)
 	{
 		AudioMixer& mixer = audio.GetMixer();
 		const bool listening = ListenFromCamera(scene, mixer);
+		mixer.SetReverb(scene.GetEnvironment().ReverbRoom, scene.GetEnvironment().ReverbDamping);
 
 		std::unordered_set<uint64> present;
 		for (auto [handle, source] : scene.View<AudioSourceComponent>().each())
@@ -62,18 +80,7 @@ namespace TNgine
 			if (it == m_SourceVoices.end())
 			{
 				AudioVoiceId voice = 0;
-				if (source.PlayOnStart && !source.Clip.empty())
-				{
-					AudioPlayParams params;
-					params.Volume = source.Volume;
-					params.Pitch = source.Pitch;
-					params.Loop = source.Loop;
-					params.Spatial = source.Spatial;
-					params.Position = where;
-					params.MinDistance = source.MinDistance;
-					params.MaxDistance = source.MaxDistance;
-					voice = audio.Play(source.Clip, params);
-				}
+				if (source.PlayOnStart && !source.Clip.empty()) voice = PlaySource(entity, audio);
 				m_SourceVoices[id] = voice;
 			}
 			else if (it->second)
@@ -81,6 +88,8 @@ namespace TNgine
 				mixer.SetPosition(it->second, where);
 				mixer.SetVolume(it->second, source.Volume);
 				mixer.SetPitch(it->second, source.Pitch);
+				mixer.SetLowPass(it->second, source.LowPass);
+				mixer.SetReverbSend(it->second, source.Reverb);
 			}
 		}
 		// Destroyed or switched off: their sound stops.

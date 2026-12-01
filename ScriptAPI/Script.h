@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 11u   // 11: Rigidbody Continuous
+#define TNGINE_SCRIPT_API_VERSION 12u   // 12: audio effects, PlayAudioSource
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -102,6 +102,9 @@ namespace TNgine
 
 		// The running scripts of an entity, by index (nullptr past the last one).
 		virtual Script* GetScriptAt(Entity entity, size_t index) = 0;
+
+		// An entity's Audio Source played once more, with all its settings (3D, pitch, effects).
+		virtual uint32_t PlayAudioSource(Entity entity, float volume) = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -308,6 +311,9 @@ namespace TNgine
 		uint32_t PlaySound(std::string_view path, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, false, glm::vec3(0.0f)); }
 		uint32_t PlaySoundAt(std::string_view path, const glm::vec3& position, float volume = 1.0f) const { return m_Host->PlaySound(path, volume, true, position); }
 		void StopSound(uint32_t voice) const { m_Host->StopSound(voice); }
+		// This entity's (or another one's) Audio Source, once, where it stands, with its 3D
+		// settings, pitch, low-pass and reverb; `volume` scales its own.
+		uint32_t PlayAudioSource(float volume = 1.0f, Entity entity = {}) const { return m_Host->PlayAudioSource(entity ? entity : m_Entity, volume); }
 
 		// ---- Scenes ----
 		// Another level at the end of this frame: "Level2" means Scenes://Level2.tscene. Every
