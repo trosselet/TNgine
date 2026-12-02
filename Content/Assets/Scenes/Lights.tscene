@@ -1,0 +1,841 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Lights",
+  "environment": {
+    "exposure": 1.0,
+    "toneMapping": "Neutral",
+    "bloom": true,
+    "bloomIntensity": 0.05,
+    "bloomThreshold": 1.0,
+    "sky": true,
+    "skyTop": [
+      0.02,
+      0.03,
+      0.08
+    ],
+    "skyHorizon": [
+      0.08,
+      0.1,
+      0.18
+    ],
+    "skyGround": [
+      0.04,
+      0.04,
+      0.05
+    ],
+    "skyIntensity": 0.4,
+    "sun": false
+  },
+  "entities": [
+    {
+      "id": "1157989621337620555",
+      "name": "Moon",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            -60.0,
+            40.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "DirectionalLight": {
+          "color": [
+            0.55,
+            0.65,
+            1.0
+          ],
+          "intensity": 0.08,
+          "ambient": 0.05,
+          "castShadows": false,
+          "shadowDistance": 40.0
+        }
+      }
+    },
+    {
+      "id": "8260431259657983615",
+      "name": "Camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            7.0,
+            13.0
+          ],
+          "rotation": [
+            -28.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Camera": {
+          "fovY": 60.0,
+          "near": 0.1,
+          "far": 200.0,
+          "primary": true
+        }
+      }
+    },
+    {
+      "id": "2861897659680264483",
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            30.0,
+            1.0,
+            30.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.5,
+            0.52,
+            0.55,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.85,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "2853054206466742163",
+      "name": "Pillar 1",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            1.25,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "5012616620261591895",
+      "name": "Pillar 2",
+      "components": {
+        "Transform": {
+          "position": [
+            2.121320343559643,
+            1.25,
+            2.121320343559643
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "3354237104017752448",
+      "name": "Pillar 3",
+      "components": {
+        "Transform": {
+          "position": [
+            1.8369701987210297e-16,
+            1.25,
+            3.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "7834193658985601565",
+      "name": "Pillar 4",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.1213203435596424,
+            1.25,
+            2.121320343559643
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "5842536135903717125",
+      "name": "Pillar 5",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.0,
+            1.25,
+            3.6739403974420594e-16
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "3923193464577952869",
+      "name": "Pillar 6",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.121320343559643,
+            1.25,
+            -2.1213203435596424
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "4068151880884276044",
+      "name": "Pillar 7",
+      "components": {
+        "Transform": {
+          "position": [
+            -5.51091059616309e-16,
+            1.25,
+            -3.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "6834674786432551004",
+      "name": "Pillar 8",
+      "components": {
+        "Transform": {
+          "position": [
+            2.121320343559642,
+            1.25,
+            -2.121320343559643
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            2.5,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.72,
+            0.68,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "1387488071205474467",
+      "name": "Lantern",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.2,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.25,
+            0.25,
+            0.25
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            1.0,
+            0.75,
+            0.4
+          ],
+          "emissiveStrength": 8.0,
+          "mesh": "sphere"
+        }
+      }
+    },
+    {
+      "id": "3901435783943859073",
+      "name": "Lantern light",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "PointLight": {
+          "color": [
+            1.0,
+            0.75,
+            0.45
+          ],
+          "intensity": 6.0,
+          "range": 12.0,
+          "castShadows": true
+        }
+      },
+      "parent": "1387488071205474467"
+    },
+    {
+      "id": "1613353463324492613",
+      "name": "Crate 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -6.5,
+            0.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.8,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "2483579482849989425",
+      "name": "Ball 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -5.0,
+            0.6,
+            -3.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.55,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        }
+      }
+    },
+    {
+      "id": "4067525819195999136",
+      "name": "Crate 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -6.0,
+            0.5,
+            -4.2
+          ],
+          "rotation": [
+            0.0,
+            50.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.8,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "1211669203408536767",
+      "name": "Ball 4",
+      "components": {
+        "Transform": {
+          "position": [
+            5.5,
+            0.6,
+            -2.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.55,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        }
+      }
+    },
+    {
+      "id": "3633031852537261864",
+      "name": "Crate 5",
+      "components": {
+        "Transform": {
+          "position": [
+            6.5,
+            0.5,
+            -3.8
+          ],
+          "rotation": [
+            0.0,
+            100.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.8,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      }
+    },
+    {
+      "id": "3636874385375107854",
+      "name": "Spot left",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.5,
+            6.0,
+            1.0
+          ],
+          "rotation": [
+            -55.0,
+            40.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "SpotLight": {
+          "color": [
+            0.7,
+            0.85,
+            1.0
+          ],
+          "intensity": 40.0,
+          "range": 16.0,
+          "innerAngle": 18.0,
+          "outerAngle": 28.0,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "id": "4772952281213520387",
+      "name": "Spot right",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            6.0,
+            1.5
+          ],
+          "rotation": [
+            -60.0,
+            -35.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "SpotLight": {
+          "color": [
+            1.0,
+            0.55,
+            0.65
+          ],
+          "intensity": 40.0,
+          "range": 16.0,
+          "innerAngle": 15.0,
+          "outerAngle": 25.0,
+          "castShadows": true
+        }
+      }
+    }
+  ]
+}

@@ -20,6 +20,7 @@ TEST_SUITE("Lights")
 		point.Color = { 0.2f, 0.4f, 1.0f };
 		point.Intensity = 7.5f;
 		point.Range = 3.25f;
+		point.CastShadows = true;
 
 		Entity spot = scene.CreateEntity("Spot");
 		auto& cone = spot.AddComponent<SpotLightComponent>();
@@ -47,11 +48,13 @@ TEST_SUITE("Lights")
 		CHECK(Near(p.Color, { 0.2f, 0.4f, 1.0f }));
 		CHECK(Near(p.Intensity, 7.5f));
 		CHECK(Near(p.Range, 3.25f));
+		CHECK(p.CastShadows);
 		const auto& s = loaded.FindEntityByName("Spot").GetComponent<SpotLightComponent>();
 		CHECK(Near(s.Intensity, 12.0f));
 		CHECK(Near(s.Range, 20.0f));
 		CHECK(Near(s.InnerAngle, glm::radians(10.0f)));
 		CHECK(Near(s.OuterAngle, glm::radians(42.0f)));
+		CHECK_FALSE(s.CastShadows);   // off by default (a shadow map costs a pass)
 
 		// Missing keys: defaults.
 		SceneSerializer::Json sparse = saved;
@@ -61,6 +64,7 @@ TEST_SUITE("Lights")
 		}
 		REQUIRE(SceneSerializer::Load(loaded, sparse, {}));
 		CHECK(loaded.FindEntityByName("Lamp").GetComponent<PointLightComponent>().Range == PointLightComponent().Range);
+		CHECK_FALSE(loaded.FindEntityByName("Lamp").GetComponent<PointLightComponent>().CastShadows);
 	}
 
 	TEST_CASE("Point and spot lights can be picked by their symbol")

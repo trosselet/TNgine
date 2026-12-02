@@ -215,7 +215,7 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Every map is optional.** A missing map leaves its factor alone. All parameters and map names are saved in scene files; older scenes load with the defaults.
 * **Inspector.** Metallic, roughness and emissive sliders, and one texture picker per slot (base colour, normal, metal / rough, occlusion, emissive) that lists the loaded textures of the right kind or loads a file.
 
-**Point and spot lights.** `PointLightComponent` (colour, intensity, range) shines from the entity's position; `SpotLightComponent` adds a cone along the entity's forward axis (inner / outer half angles, degrees in scene files). Every light is gathered each frame into a bindless storage buffer and shaded in the same pass as the sun, with the same PBR response. The falloff is inverse square, windowed to reach zero exactly at the range, so a light costs nothing beyond it. In the editor they get a symbol (bulb and range circle, cone), can be picked, added from the inspector (Sun / Point / Spot buttons) and edited there. Local lights cast no shadows yet.
+**Point and spot lights.** `PointLightComponent` (colour, intensity, range) shines from the entity's position; `SpotLightComponent` adds a cone along the entity's forward axis (inner / outer half angles, degrees in scene files). Every light is gathered each frame into a bindless storage buffer and shaded in the same pass as the sun, with the same PBR response. The falloff is inverse square, windowed to reach zero exactly at the range, so a light costs nothing beyond it. In the editor they get a symbol (bulb and range circle, cone), can be picked, added from the inspector (Sun / Point / Spot buttons) and edited there. With **Cast shadows** they cast shadows too: a spot light gets one shadow map along its cone, a point light six (a cube). The maps are tiles of a 4x4 atlas (`SceneRenderSettings::LocalShadowResolution`, 512 per tile), and the lights nearest the camera get them first (16 tiles: for example 2 point lights and 4 spots). Each light draws only the objects within its range, instanced like the main pass. `Scenes://Lights.tscene` is a night scene with a shadowed lantern among pillars and two spot lights.
 
 **Shadows.** The first `DirectionalLightComponent` casts cascaded shadow maps (`CastShadows`, `ShadowDistance`, both in the inspector and the scene file):
 
@@ -739,7 +739,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * glTF: skinning, animations
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
 * Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
-* Shadows for point and spot lights; light culling (clustered) for scenes with many lights
+* Light culling (clustered) for scenes with many lights; more spot / point shadow maps (a bigger atlas, cached static maps)
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: mesh colliders, a broad phase for very large scenes (grid or tree), islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

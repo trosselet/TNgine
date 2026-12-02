@@ -206,6 +206,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["color"] = Vec(l.Color);
 				j["intensity"] = Num(l.Intensity);
 				j["range"] = Num(l.Range);
+				if (l.CastShadows) j["castShadows"] = true;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -214,6 +215,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				l.Color = ReadVec3(j, "color", defaults.Color);
 				l.Intensity = j.value("intensity", defaults.Intensity);
 				l.Range = j.value("range", defaults.Range);
+				l.CastShadows = j.value("castShadows", defaults.CastShadows);
 			} });
 
 		add({ "SpotLight",
@@ -226,6 +228,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["range"] = Num(l.Range);
 				j["innerAngle"] = Num(glm::degrees(l.InnerAngle));   // degrees in files, like rotations
 				j["outerAngle"] = Num(glm::degrees(l.OuterAngle));
+				if (l.CastShadows) j["castShadows"] = true;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -236,6 +239,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				l.Range = j.value("range", defaults.Range);
 				l.InnerAngle = glm::radians(j.value("innerAngle", glm::degrees(defaults.InnerAngle)));
 				l.OuterAngle = glm::radians(j.value("outerAngle", glm::degrees(defaults.OuterAngle)));
+				l.CastShadows = j.value("castShadows", defaults.CastShadows);
 			} });
 
 		add({ "AudioSource",

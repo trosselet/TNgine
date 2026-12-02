@@ -111,6 +111,7 @@ namespace TNgine
 		glm::vec3 Color = { 1.0f, 0.85f, 0.6f };
 		float Intensity = 4.0f;          // brightness about 1 m away
 		float Range = 8.0f;              // metres; no light beyond (keeps the cost bounded)
+		bool CastShadows = false;        // six shadow maps (a cube): the costliest light, keep few
 	};
 
 	// A cone along the entity's forward axis (-Z rotated by its transform).
@@ -121,6 +122,7 @@ namespace TNgine
 		float Range = 12.0f;
 		float InnerAngle = glm::radians(20.0f);   // full brightness inside (half angle)
 		float OuterAngle = glm::radians(30.0f);   // dark outside (half angle)
+		bool CastShadows = false;        // one shadow map along the cone
 	};
 
 	// A sound played by the entity (Audio/AudioEngine.h): at its place in 3D (Spatial) or flat

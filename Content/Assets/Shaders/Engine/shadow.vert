@@ -10,5 +10,5 @@ void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
     ObjectData object = tngObjects[pc.objectBuffer].items[pc.objectIndex + gl_InstanceIndex];
-    gl_Position = frame.shadowMatrices[pc.cascade] * object.model * vec4(inPosition, 1.0);
+    gl_Position = ShadowPassMatrix(frame, pc.cascade) * object.model * vec4(inPosition, 1.0);
 }

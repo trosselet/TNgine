@@ -368,11 +368,22 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	// ---- Point and spot lights ----
 	m_LightData.clear();
+	struct Caster
+	{
+		size_t Light;                // index in m_LightData
+		bool Point;
+		glm::vec3 Position, Direction;
+		float Range, Outer;
+		float Distance;              // to the camera: the nearest get the maps
+	};
+	std::vector<Caster> casters;
+	const glm::vec3 eye = settings.OverrideCamera ? settings.CameraPosition : glm::vec3(glm::inverse(view)[3]);
 	for (auto [handle, light] : scene.View<PointLightComponent>().each())
 	{
 		if (!scene.IsActive(scene.Wrap(handle))) continue;   // inactive entities are not drawn
 		if (light.Range <= 0.0f || light.Intensity <= 0.0f) continue;
 		const glm::vec3 position = scene.GetWorldPosition(scene.Wrap(handle));
+		if (light.CastShadows) casters.push_back({ m_LightData.size(), true, position, glm::vec3(0.0f), light.Range, 0.0f, glm::length(position - eye) - light.Range });
 		m_LightData.push_back({ glm::vec4(position, light.Range), glm::vec4(light.Color, light.Intensity), glm::vec4(0.0f), glm::vec4(0.0f) });
 	}
 	for (auto [handle, light] : scene.View<SpotLightComponent>().each())
@@ -385,10 +396,66 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		const float inner = std::clamp(light.InnerAngle, 0.0f, outer);
 		const float cosOuter = std::cos(outer);
 		const float cosInner = std::max(std::cos(inner), cosOuter + 1e-4f);
+		if (light.CastShadows) casters.push_back({ m_LightData.size(), false, glm::vec3(world[3]), direction, light.Range, outer, glm::length(glm::vec3(world[3]) - eye) - light.Range });
 		m_LightData.push_back({ glm::vec4(glm::vec3(world[3]), light.Range), glm::vec4(light.Color, light.Intensity),
 			glm::vec4(direction, 1.0f), glm::vec4(cosOuter, 1.0f / (cosInner - cosOuter), 0.0f, 0.0f) });
 	}
 	m_Stats.Lights = static_cast<uint32>(m_LightData.size());
+
+	// ---- Spot / point light shadow maps: the nearest casters get tiles of the 4x4 atlas ----
+	constexpr uint32 kTilesPerRow = 4, kMaxTiles = kTilesPerRow * kTilesPerRow;
+	struct TileLight { glm::vec3 Position; float Range; };
+	std::vector<ShadowTile> tiles;
+	std::vector<TileLight> tileLights;
+	if (settings.LocalShadows && !casters.empty() && m_ShadowPipeline && m_ShadowPipeline->IsValid() && m_ShadowSampler)
+	{
+		std::sort(casters.begin(), casters.end(), [](const Caster& a, const Caster& b) { return a.Distance < b.Distance; });
+		const float resolution = static_cast<float>(std::max(settings.LocalShadowResolution, 64u));
+		for (const Caster& caster : casters)
+		{
+			const uint32 needed = caster.Point ? 6u : 1u;
+			if (tiles.size() + needed > kMaxTiles) continue;   // no room left: lit without shadows
+			m_LightData[caster.Light].Spot.z = static_cast<float>(tiles.size() + 1);
+			const float nearPlane = std::max(0.05f, caster.Range * 0.005f);
+			auto addTile = [&](const glm::vec3& forward, const glm::vec3& up, float fov)
+			{
+				ShadowTile tile;
+				tile.ViewProjection = glm::perspective(fov, 1.0f, nearPlane, caster.Range) * glm::lookAt(caster.Position, caster.Position + forward, up);
+				tile.Params = glm::vec4(2.0f * std::tan(fov * 0.5f) / resolution, 0.0f, 0.0f, 0.0f);
+				tiles.push_back(tile);
+				tileLights.push_back({ caster.Position, caster.Range });
+			};
+			if (caster.Point)
+			{
+				// Cube faces, in the order the shader picks them (+X -X +Y -Y +Z -Z).
+				const float quarter = glm::half_pi<float>();
+				addTile({ 1, 0, 0 }, { 0, 1, 0 }, quarter);
+				addTile({ -1, 0, 0 }, { 0, 1, 0 }, quarter);
+				addTile({ 0, 1, 0 }, { 0, 0, 1 }, quarter);
+				addTile({ 0, -1, 0 }, { 0, 0, 1 }, quarter);
+				addTile({ 0, 0, 1 }, { 0, 1, 0 }, quarter);
+				addTile({ 0, 0, -1 }, { 0, 1, 0 }, quarter);
+			}
+			else
+			{
+				const glm::vec3 up = std::abs(caster.Direction.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+				addTile(caster.Direction, up, std::min(caster.Outer * 2.0f + glm::radians(4.0f), glm::radians(170.0f)));
+			}
+			++m_Stats.ShadowedLights;
+		}
+		const uint32 atlas = static_cast<uint32>(resolution) * kTilesPerRow;
+		if (!tiles.empty() && (!m_LocalShadowMap || m_LocalShadowMap->GetWidth() != atlas))
+		{
+			TextureDesc desc;
+			desc.Width = atlas;
+			desc.Height = atlas;
+			desc.Format = kShadowFormat;
+			desc.Usage = TextureUsage::DepthStencil | TextureUsage::Sampled;
+			desc.DebugName = "Scene Local Shadow Atlas";
+			m_LocalShadowMap = m_Device.CreateTexture(desc);
+		}
+	}
+	if (tiles.empty() && m_LocalShadowMap) m_LocalShadowMap.reset();   // none this frame: free it (deferred)
 
 	// ---- Shadow cascades ----
 	const glm::mat4 cameraWorld = glm::inverse(view);
@@ -414,7 +481,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 	frameData.Shadow = drawShadows
 		? glm::uvec4(m_ShadowMap->GetBindlessIndex(), m_ShadowSampler->GetBindlessIndex(), cascades.Count, std::max(settings.ShadowResolution, 64u))
-		: glm::uvec4(0u);
+		: glm::uvec4(0u, m_ShadowSampler ? m_ShadowSampler->GetBindlessIndex() : 0u, 0u, 0u);   // the sampler serves the local shadows too
 
 	// ---- Objects ----
 	m_Objects.clear();
@@ -425,6 +492,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		uint32 Pass = 0;          // 0 culled, 1 two-sided (solid / cut-out); see-through ones go to `blended`
 		bool Mask = false;        // cut-out: alpha-tested shadows
 		float Distance = 0.0f;    // to the camera (see-through: drawn far to near)
+		glm::vec3 Center = glm::vec3(0.0f);   // world bounding sphere (spot / point shadows skip what they cannot reach)
+		float Radius = 0.0f;
 	};
 	std::vector<Draw> draws;
 	std::vector<Draw> blended;
@@ -452,6 +521,12 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		Draw draw{ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) };
 		draw.Pass = renderer.DoubleSided ? 1u : 0u;
 		draw.Mask = renderer.Alpha == AlphaMode::Mask;
+		{
+			const glm::vec3 lo = renderer.MeshAsset->GetBoundsMin(), hi = renderer.MeshAsset->GetBoundsMax();
+			draw.Center = glm::vec3(object.Model * glm::vec4((lo + hi) * 0.5f, 1.0f));
+			const float scale = std::max({ glm::length(glm::vec3(object.Model[0])), glm::length(glm::vec3(object.Model[1])), glm::length(glm::vec3(object.Model[2])) });
+			draw.Radius = glm::length(hi - lo) * 0.5f * scale;
+		}
 		if (renderer.Alpha == AlphaMode::Blend)
 		{
 			const glm::vec3 centre(object.Model * glm::vec4((renderer.MeshAsset->GetBoundsMin() + renderer.MeshAsset->GetBoundsMax()) * 0.5f, 1.0f));
@@ -520,6 +595,24 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	}
 
+	if (!tiles.empty() && m_LocalShadowMap)
+	{
+		if (!frame.ShadowTiles)
+		{
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(kMaxTiles) * sizeof(ShadowTile);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Shadow Tiles";
+			frame.ShadowTiles = m_Device.CreateBuffer(desc);
+		}
+		if (frame.ShadowTiles)
+		{
+			frame.ShadowTiles->Upload(tiles.data(), tiles.size() * sizeof(ShadowTile));
+			frameData.LocalShadows = glm::uvec4(m_LocalShadowMap->GetBindlessIndex(), frame.ShadowTiles->GetBindlessIndex(), kTilesPerRow,
+				std::max(settings.LocalShadowResolution, 64u));
+		}
+	}
 	if (frame.Frame)
 	{
 		frame.Frame->Upload(&frameData, sizeof(frameData));
@@ -648,6 +741,64 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	else if (m_ShadowMap && !drawShadows)
 	{
 		m_ShadowMap.reset();   // shadows turned off: free the atlas (released safely, deferred)
+	}
+
+	// ---- Spot / point light shadows: the casters each light can reach, into its tiles ----
+	if (frameData.LocalShadows.x != 0u && frame.Frame && frame.Objects && !draws.empty())
+	{
+		TNGINE_GPU_SCOPE(cmd, "Local shadows");
+		RenderingInfo shadowPass;
+		shadowPass.Colors.clear();
+		shadowPass.Depth.Texture = m_LocalShadowMap.get();
+		shadowPass.Depth.Store = StoreOp::Store;
+		shadowPass.Depth.Clear.Depth = 1.0f;
+		cmd.BeginRendering(shadowPass);
+		const bool maskedShadows = m_ShadowMaskPipeline && m_ShadowMaskPipeline->IsValid();
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
+		const uint32 resolution = frameData.LocalShadows.w;
+		for (uint32 tile = 0; tile < tiles.size(); ++tile)
+		{
+			const uint32 x = (tile % kTilesPerRow) * resolution;
+			const uint32 y = (tile / kTilesPerRow) * resolution;
+			cmd.SetViewport(Viewport{ float(x), float(y), float(resolution), float(resolution), 0.0f, 1.0f });
+			cmd.SetScissor(ScissorRect{ int32(x), int32(y), resolution, resolution });
+			constants.Cascade = 4u + tile;
+			const TileLight& light = tileLights[tile];
+			const Mesh* boundMesh = nullptr;
+			int bound = -1;
+			for (size_t index = 0; index < draws.size();)
+			{
+				const Draw& draw = draws[index];
+				const uint32 instances = batchSize(draws, index, true);
+				index += instances;
+				bool reached = false;   // a batch is drawn when any of its objects is within the light's range
+				for (uint32 i = 0; i < instances && !reached; ++i)
+				{
+					const Draw& member = (&draw)[i];
+					reached = glm::length(member.Center - light.Position) < light.Range + member.Radius;
+				}
+				if (!reached) continue;
+				const int kind = draw.Mask && maskedShadows ? 1 : 0;
+				if (kind != bound)
+				{
+					cmd.BindPipeline(kind ? m_ShadowMaskPipeline->Get() : m_ShadowPipeline->Get());
+					bound = kind;
+				}
+				if (draw.MeshAsset != boundMesh)
+				{
+					cmd.BindVertexBuffer(draw.MeshAsset->GetVertexBuffer());
+					cmd.BindIndexBuffer(draw.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+					boundMesh = draw.MeshAsset;
+				}
+				constants.ObjectIndex = draw.Object;
+				cmd.PushConstants(constants);
+				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
+				++m_Stats.ShadowDrawCalls;
+			}
+		}
+		cmd.EndRendering();
 	}
 
 	// ---- Scene, lit in HDR ----

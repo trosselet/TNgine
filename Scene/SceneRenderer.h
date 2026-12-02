@@ -27,6 +27,10 @@ namespace TNgine
 		bool Shadows = true;
 		uint32 ShadowCascadeCount = 4;
 		uint32 ShadowResolution = 2048;   // per cascade; the atlas is 2x2 cascades
+		// Shadows of spot (1 map) and point lights (6 maps) with CastShadows, nearest first, in a
+		// 4x4 atlas of maps this size (16 maps: e.g. 2 point lights and 4 spots).
+		bool LocalShadows = true;
+		uint32 LocalShadowResolution = 512;
 
 		// FXAA on the tone-mapped image (edges of geometry and specular aliasing).
 		bool AntiAliasing = true;
@@ -39,6 +43,7 @@ namespace TNgine
 		uint32 Entities = 0;
 		uint32 ShadowDrawCalls = 0;
 		uint32 Lights = 0;              // point + spot lights shaded this frame
+		uint32 ShadowedLights = 0;      // of them, with shadows
 		uint32 PostPasses = 0;          // bloom + tone mapping
 		uint32 Particles = 0;           // drawn this frame
 	};
@@ -108,6 +113,14 @@ namespace TNgine
 			glm::vec4 SkyGround;        // rgb sRGB, a: cos(sun radius)
 			glm::vec4 Fog;              // rgb sRGB, a: density (0: no fog)
 			glm::vec4 FogParams;        // x: start distance, y: sun intensity
+			glm::uvec4 LocalShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
+		};
+
+		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
+		struct alignas(16) ShadowTile
+		{
+			glm::mat4 ViewProjection;   // world -> the map's clip space
+			glm::vec4 Params;           // x: world size of a texel 1 m away (normal offset)
 		};
 
 		struct alignas(16) LightData
@@ -115,7 +128,7 @@ namespace TNgine
 			glm::vec4 Position;         // xyz, w: range
 			glm::vec4 Color;            // rgb, a: intensity
 			glm::vec4 Direction;        // xyz: direction the light travels (spot), w: 0 point, 1 spot
-			glm::vec4 Spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer))
+			glm::vec4 Spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer)), z: first shadow tile + 1 (0: none)
 		};
 
 		struct alignas(16) ObjectData
@@ -169,6 +182,7 @@ namespace TNgine
 			uint32 LineCapacity = 0;   // in vertices
 			Ref<RHIBuffer> Particles;
 			uint32 ParticleCapacity = 0;
+			Ref<RHIBuffer> ShadowTiles;
 		};
 
 		// Mirror of particles.vert.
@@ -204,6 +218,7 @@ namespace TNgine
 		std::vector<Ref<RHITexture>> m_BloomChain;   // half, quarter, ... resolution
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
+		Ref<RHITexture> m_LocalShadowMap;   // 4x4 atlas of spot / point light maps
 		Ref<ReloadablePipeline> m_LinePipeline;
 		Ref<ReloadablePipeline> m_ParticlePipeline;
 		Ref<ReloadablePipeline> m_SkyPipeline;

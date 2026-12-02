@@ -1011,6 +1011,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ColorEdit(ui, "Colour", &light.Color.r);
 		ui.DragFloat("Intensity", light.Intensity, 0.05f, 0.0f, 200.0f);
 		ui.DragFloat("Range", light.Range, 0.05f, 0.1f, 200.0f);
+		ui.Checkbox("Cast shadows", light.CastShadows);
+		ui.SetTooltip("Shadows all around (six maps): the costliest light, keep a few (the nearest get them)");
 		ui.PopID();
 	}
 
@@ -1025,6 +1027,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		float outer = glm::degrees(light.OuterAngle);
 		if (ui.SliderFloat("Inner angle", inner, 0.0f, 89.0f, "%.0f")) light.InnerAngle = glm::radians(std::min(inner, outer));
 		if (ui.SliderFloat("Outer angle", outer, 1.0f, 89.0f, "%.0f")) light.OuterAngle = glm::radians(std::max(outer, inner));
+		ui.Checkbox("Cast shadows", light.CastShadows);
+		ui.SetTooltip("Shadows in the cone (one map); the nearest lights get them first");
 		ui.PopID();
 	}
 

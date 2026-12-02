@@ -145,6 +145,50 @@ float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
     return 1.0;
 }
 
+// Spot / point light shadow: 1 = lit, 0 = in shadow. A spot has one map, a point light six
+// (cube faces +X -X +Y -Y +Z -Z), each a tile of the 4x4 local atlas.
+float LocalShadowFactor(FrameData frame, LightData light, vec3 position, vec3 geometricNormal, vec3 L)
+{
+    uint first = uint(light.spot.z + 0.5);
+    if (first == 0u || frame.localShadows.x == 0u)
+        return 1.0;
+    uint tile = first - 1u;
+    vec3 fromLight = position - light.position.xyz;
+    if (light.direction.w < 0.5)
+    {
+        vec3 a = abs(fromLight);
+        if (a.x >= a.y && a.x >= a.z) tile += fromLight.x > 0.0 ? 0u : 1u;
+        else if (a.y >= a.z)          tile += fromLight.y > 0.0 ? 2u : 3u;
+        else                          tile += fromLight.z > 0.0 ? 4u : 5u;
+    }
+    ShadowTile map = tngShadowTiles[frame.localShadows.y].items[tile];
+
+    // Normal offset, by the size of a texel at this distance (more at grazing angles).
+    float NoL = clamp(dot(geometricNormal, L), 0.0, 1.0);
+    vec3 offsetPosition = position + geometricNormal * map.params.x * length(fromLight) * (1.5 - NoL);
+    vec4 clip = map.viewProjection * vec4(offsetPosition, 1.0);
+    if (clip.w <= 0.0)
+        return 1.0;
+    clip.xyz /= clip.w;
+    if (clip.z >= 1.0 || clip.z <= 0.0)
+        return 1.0;
+    vec2 local = vec2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);   // viewport Y points down
+    if (any(lessThan(local, vec2(0.0))) || any(greaterThan(local, vec2(1.0))))
+        return 1.0;
+
+    float texels = float(frame.localShadows.w);
+    float perRow = float(frame.localShadows.z);
+    local = clamp(local, vec2(1.5 / texels), vec2(1.0 - 1.5 / texels));   // PCF stays inside its tile
+    vec2 origin = vec2(float(tile % frame.localShadows.z), float(tile / frame.localShadows.z));
+    vec2 uv = (origin + local) / perRow;
+    float texel = 1.0 / (texels * perRow);
+    float lit = 0.0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x)
+            lit += SampleShadow(frame.localShadows.x, frame.shadow.y, vec3(uv + (vec2(x, y) - 0.5) * texel, clip.z));
+    return lit * 0.25;
+}
+
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
@@ -196,7 +240,10 @@ void main()
         vec3 toLight;
         float attenuation = LightAttenuation(light, inWorldPosition, toLight);
         if (attenuation > 0.0)
-            direct += SurfaceResponse(N, V, toLight, diffuseColor, F0, a) * light.color.rgb * (light.color.a * attenuation);
+        {
+            float lightShadow = LocalShadowFactor(frame, light, inWorldPosition, geometricNormal, toLight);
+            direct += SurfaceResponse(N, V, toLight, diffuseColor, F0, a) * light.color.rgb * (light.color.a * attenuation * lightShadow);
+        }
     }
 
     // ---- Ambient: sky above, ground bounce below (tinted by the scene's sky colours, at the

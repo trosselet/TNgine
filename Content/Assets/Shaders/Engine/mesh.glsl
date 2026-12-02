@@ -23,6 +23,13 @@ struct FrameData
     vec4 skyGround;        // rgb sRGB, a: cos(sun radius)
     vec4 fog;              // rgb sRGB, a: density (0: none)
     vec4 fogParams;        // x: start distance, y: sun intensity
+    uvec4 localShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
+};
+
+struct ShadowTile
+{
+    mat4 viewProjection;   // world -> the map's clip space
+    vec4 params;           // x: world size of a texel 1 m away
 };
 
 struct LightData
@@ -30,7 +37,7 @@ struct LightData
     vec4 position;         // xyz, w: range
     vec4 color;            // rgb, a: intensity
     vec4 direction;        // xyz: direction the light travels (spot), w: 0 point, 1 spot
-    vec4 spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer))
+    vec4 spot;             // x: cos(outer angle), y: 1 / (cos(inner) - cos(outer)), z: first shadow tile + 1 (0: none)
 };
 
 struct ObjectData
@@ -47,6 +54,15 @@ struct ObjectData
 TNG_BUFFER_ARRAY(FrameData, tngFrame);
 TNG_BUFFER_ARRAY(ObjectData, tngObjects);
 TNG_BUFFER_ARRAY(LightData, tngLights);
+TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
+
+// The light-space matrix of a shadow pass: a sun cascade (0-3) or a spot / point map (4 + tile).
+mat4 ShadowPassMatrix(FrameData frame, uint pass)
+{
+    if (pass < 4u)
+        return frame.shadowMatrices[pass];
+    return tngShadowTiles[frame.localShadows.y].items[pass - 4u].viewProjection;
+}
 
 layout(push_constant) uniform PushConstants
 {
