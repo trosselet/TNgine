@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 18u   // 18: Character Controller
+#define TNGINE_SCRIPT_API_VERSION 19u   // 19: Nav Agent
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
