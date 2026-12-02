@@ -5,6 +5,7 @@
 
 #include <Scene/Animation.h>
 #include <Scene/ModelAnimator.h>
+#include <Scene/Movement.h>
 #include <Scene/Particles.h>
 
 namespace TNgine
@@ -14,6 +15,7 @@ namespace TNgine
 		m_Physics.Reset();
 		Particles::RestartAll(scene);
 		ModelAnimator::Begin(scene);
+		Movement::Begin(scene);
 		// Agents walk on a grid baked from the level now (sized for the first agent's character).
 		m_Navigation = {};
 		if (!scene.View<NavAgentComponent>().empty())
@@ -65,6 +67,11 @@ namespace TNgine
 		{
 			TNGINE_PROFILE("Navigation");
 			Navigation::UpdateAgents(scene, m_Navigation, dt);   // after the scripts: a destination set this frame is used now
+		}
+		{
+			TNGINE_PROFILE("Movement");
+			Movement::Update(scene, dt);               // rotating, projectiles, trails
+			Movement::UpdateSpringArms(scene, dt);     // last: the cameras follow where things ended up
 		}
 	}
 

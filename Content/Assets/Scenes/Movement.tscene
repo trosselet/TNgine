@@ -1,0 +1,1899 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Movement",
+  "environment": {
+    "exposure": 1.0,
+    "toneMapping": "Neutral",
+    "bloom": true,
+    "bloomIntensity": 0.06,
+    "bloomThreshold": 1.0,
+    "sky": true,
+    "skyTop": [
+      0.12,
+      0.18,
+      0.35
+    ],
+    "skyHorizon": [
+      0.45,
+      0.5,
+      0.62
+    ],
+    "skyGround": [
+      0.2,
+      0.2,
+      0.22
+    ],
+    "skyIntensity": 0.7,
+    "sun": true,
+    "sunSize": 1.6,
+    "sunIntensity": 15.0
+  },
+  "entities": [
+    {
+      "id": "7700404106858029930",
+      "name": "Sun",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            -55.0,
+            30.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "DirectionalLight": {
+          "color": [
+            1.0,
+            0.95,
+            0.9
+          ],
+          "intensity": 0.9,
+          "ambient": 0.18,
+          "castShadows": true,
+          "shadowDistance": 45.0
+        }
+      }
+    },
+    {
+      "id": "9162477995126282021",
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            50.0,
+            1.0,
+            50.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.33,
+            0.36,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.85,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "2501329741730321429",
+      "name": "Camera rig",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            -22.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            14.0,
+            0.0
+          ],
+          "local": false
+        },
+        "SpringArm": {
+          "length": 15.0,
+          "targetOffset": [
+            0.0,
+            1.5,
+            0.0
+          ],
+          "socketOffset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "collision": true,
+          "probeSize": 0.3,
+          "lag": true,
+          "lagSpeed": 3.0
+        }
+      }
+    },
+    {
+      "id": "7989396169946453381",
+      "name": "Camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Camera": {
+          "fovY": 60.0,
+          "near": 0.1,
+          "far": 300.0,
+          "primary": true
+        }
+      },
+      "parent": "2501329741730321429"
+    },
+    {
+      "id": "5022113979362403503",
+      "name": "Pillar 1",
+      "components": {
+        "Transform": {
+          "position": [
+            8.598028402130454,
+            3.0,
+            2.6596818599520557
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "8004537991914508768",
+      "name": "Pillar 2",
+      "components": {
+        "Transform": {
+          "position": [
+            1.9956621443621017,
+            3.0,
+            8.775951948681126
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "3211940783072546853",
+      "name": "Pillar 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -6.602366257768351,
+            3.0,
+            6.116270088729073
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "6780474810416306133",
+      "name": "Pillar 4",
+      "components": {
+        "Transform": {
+          "position": [
+            -8.598028402130454,
+            3.0,
+            -2.6596818599520535
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "215892699759624932",
+      "name": "Pillar 5",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.9956621443621063,
+            3.0,
+            -8.775951948681126
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "5841505302352680697",
+      "name": "Pillar 6",
+      "components": {
+        "Transform": {
+          "position": [
+            6.602366257768352,
+            3.0,
+            -6.116270088729071
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            6.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.62,
+            0.6,
+            0.58,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "2841953951741677836",
+      "name": "Orbit pivot",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            2.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            160.0,
+            0.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "4300520611656963579",
+      "name": "Orbiter 1",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.3,
+            0.3,
+            0.3
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.7,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.3,
+            0.7,
+            1.0
+          ],
+          "emissiveStrength": 4.0,
+          "mesh": "sphere"
+        },
+        "Trail": {
+          "lifetime": 0.7,
+          "minDistance": 0.08,
+          "widthStart": 0.3,
+          "widthEnd": 0.0,
+          "colorStart": [
+            0.3,
+            0.7,
+            1.0,
+            1.0
+          ],
+          "colorEnd": [
+            0.3,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 3.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "parent": "2841953951741677836"
+    },
+    {
+      "id": "5909831768301851220",
+      "name": "Orbiter 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.4999999999999993,
+            0.6,
+            2.598076211353316
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.3,
+            0.3,
+            0.3
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.45,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            1.0,
+            0.45,
+            0.2
+          ],
+          "emissiveStrength": 4.0,
+          "mesh": "sphere"
+        },
+        "Trail": {
+          "lifetime": 0.7,
+          "minDistance": 0.08,
+          "widthStart": 0.3,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.45,
+            0.2,
+            1.0
+          ],
+          "colorEnd": [
+            1.0,
+            0.45,
+            0.2,
+            0.0
+          ],
+          "intensity": 3.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "parent": "2841953951741677836"
+    },
+    {
+      "id": "7925932284344655998",
+      "name": "Orbiter 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.5000000000000013,
+            -0.6,
+            -2.5980762113533156
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.3,
+            0.3,
+            0.3
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.6,
+            1.0,
+            0.4,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.6,
+            1.0,
+            0.4
+          ],
+          "emissiveStrength": 4.0,
+          "mesh": "sphere"
+        },
+        "Trail": {
+          "lifetime": 0.7,
+          "minDistance": 0.08,
+          "widthStart": 0.3,
+          "widthEnd": 0.0,
+          "colorStart": [
+            0.6,
+            1.0,
+            0.4,
+            1.0
+          ],
+          "colorEnd": [
+            0.6,
+            1.0,
+            0.4,
+            0.0
+          ],
+          "intensity": 3.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "parent": "2841953951741677836"
+    },
+    {
+      "id": "5899005139864831231",
+      "name": "Core",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            2.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.9,
+          "roughness": 0.15,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            40.0,
+            70.0,
+            0.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "6702007754061753480",
+      "name": "Coin 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -4.0,
+            0.8,
+            5.5
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.08,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.25,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.25,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            0.0,
+            180.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "9090191824358970912",
+      "name": "Coin 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.0,
+            0.8,
+            5.5
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.08,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.25,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.25,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            0.0,
+            210.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "8918606689025978225",
+      "name": "Coin 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.8,
+            5.5
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.08,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.25,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.25,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            0.0,
+            240.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "8518766644533027970",
+      "name": "Coin 4",
+      "components": {
+        "Transform": {
+          "position": [
+            2.0,
+            0.8,
+            5.5
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.08,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.25,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.25,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            0.0,
+            270.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "7258689183671726427",
+      "name": "Coin 5",
+      "components": {
+        "Transform": {
+          "position": [
+            4.0,
+            0.8,
+            5.5
+          ],
+          "rotation": [
+            90.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.08,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.8,
+            0.25,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.25,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "RotatingMovement": {
+          "rate": [
+            0.0,
+            0.0,
+            300.0
+          ],
+          "local": true
+        }
+      }
+    },
+    {
+      "id": "7705741148810278644",
+      "name": "Ball 1",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            0.0
+          ],
+          "rotation": [
+            25.0,
+            20.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.3,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 7.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": true,
+          "bounciness": 0.7,
+          "friction": 0.15,
+          "stopSpeed": 0.8,
+          "radius": 0.2,
+          "rotationFollowsVelocity": false,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.5,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            1.0,
+            1.0,
+            0.8
+          ],
+          "colorEnd": [
+            0.6,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 1.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.0,
+            "MaxFlight": 7.0
+          }
+        }
+      }
+    },
+    {
+      "id": "6334091872819261094",
+      "name": "Ball 2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            0.0
+          ],
+          "rotation": [
+            25.0,
+            92.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.42,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 8.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": true,
+          "bounciness": 0.7,
+          "friction": 0.15,
+          "stopSpeed": 0.8,
+          "radius": 0.2,
+          "rotationFollowsVelocity": false,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.5,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            1.0,
+            1.0,
+            0.8
+          ],
+          "colorEnd": [
+            0.6,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 1.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.0,
+            "MaxFlight": 7.0
+          }
+        }
+      }
+    },
+    {
+      "id": "3672008069441542054",
+      "name": "Ball 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            0.0
+          ],
+          "rotation": [
+            25.0,
+            164.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.54,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 9.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": true,
+          "bounciness": 0.7,
+          "friction": 0.15,
+          "stopSpeed": 0.8,
+          "radius": 0.2,
+          "rotationFollowsVelocity": false,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.5,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            1.0,
+            1.0,
+            0.8
+          ],
+          "colorEnd": [
+            0.6,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 1.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.0,
+            "MaxFlight": 7.0
+          }
+        }
+      }
+    },
+    {
+      "id": "1874442849770661606",
+      "name": "Ball 4",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            0.0
+          ],
+          "rotation": [
+            25.0,
+            236.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.6599999999999999,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 10.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": true,
+          "bounciness": 0.7,
+          "friction": 0.15,
+          "stopSpeed": 0.8,
+          "radius": 0.2,
+          "rotationFollowsVelocity": false,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.5,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            1.0,
+            1.0,
+            0.8
+          ],
+          "colorEnd": [
+            0.6,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 1.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.0,
+            "MaxFlight": 7.0
+          }
+        }
+      }
+    },
+    {
+      "id": "7808964891584386694",
+      "name": "Ball 5",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            4.5,
+            0.0
+          ],
+          "rotation": [
+            25.0,
+            308.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.78,
+            0.5,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 11.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": true,
+          "bounciness": 0.7,
+          "friction": 0.15,
+          "stopSpeed": 0.8,
+          "radius": 0.2,
+          "rotationFollowsVelocity": false,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.5,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            1.0,
+            1.0,
+            0.8
+          ],
+          "colorEnd": [
+            0.6,
+            0.7,
+            1.0,
+            0.0
+          ],
+          "intensity": 1.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.0,
+            "MaxFlight": 7.0
+          }
+        }
+      }
+    },
+    {
+      "id": "700987510079875886",
+      "name": "Target wall",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            2.0,
+            -14.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            8.0,
+            4.0,
+            0.5
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.75,
+            0.5,
+            0.35,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "2470396755625022440",
+      "name": "Arrow 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.0,
+            1.2,
+            -3.0
+          ],
+          "rotation": [
+            8.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            0.08,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 18.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": false,
+          "bounciness": 0.6,
+          "friction": 0.2,
+          "stopSpeed": 0.5,
+          "radius": 0.35,
+          "rotationFollowsVelocity": true,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.35,
+          "minDistance": 0.08,
+          "widthStart": 0.12,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.95,
+            0.7,
+            0.9
+          ],
+          "colorEnd": [
+            1.0,
+            0.6,
+            0.3,
+            0.0
+          ],
+          "intensity": 2.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.2,
+            "MaxFlight": 4.0
+          }
+        }
+      }
+    },
+    {
+      "id": "3584286535651537105",
+      "name": "Arrow 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.0,
+            1.2,
+            -3.0
+          ],
+          "rotation": [
+            10.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            0.08,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 18.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": false,
+          "bounciness": 0.6,
+          "friction": 0.2,
+          "stopSpeed": 0.5,
+          "radius": 0.35,
+          "rotationFollowsVelocity": true,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.35,
+          "minDistance": 0.08,
+          "widthStart": 0.12,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.95,
+            0.7,
+            0.9
+          ],
+          "colorEnd": [
+            1.0,
+            0.6,
+            0.3,
+            0.0
+          ],
+          "intensity": 2.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.2,
+            "MaxFlight": 4.0
+          }
+        }
+      }
+    },
+    {
+      "id": "6026263470542683436",
+      "name": "Arrow 3",
+      "components": {
+        "Transform": {
+          "position": [
+            1.0,
+            1.2,
+            -3.0
+          ],
+          "rotation": [
+            12.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            0.08,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 18.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": false,
+          "bounciness": 0.6,
+          "friction": 0.2,
+          "stopSpeed": 0.5,
+          "radius": 0.35,
+          "rotationFollowsVelocity": true,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.35,
+          "minDistance": 0.08,
+          "widthStart": 0.12,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.95,
+            0.7,
+            0.9
+          ],
+          "colorEnd": [
+            1.0,
+            0.6,
+            0.3,
+            0.0
+          ],
+          "intensity": 2.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.2,
+            "MaxFlight": 4.0
+          }
+        }
+      }
+    },
+    {
+      "id": "4846828749187367346",
+      "name": "Arrow 4",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            1.2,
+            -3.0
+          ],
+          "rotation": [
+            14.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.08,
+            0.08,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.9,
+            0.95,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "ProjectileMovement": {
+          "initialSpeed": 18.0,
+          "maxSpeed": 0.0,
+          "gravityScale": 1.0,
+          "bounce": false,
+          "bounciness": 0.6,
+          "friction": 0.2,
+          "stopSpeed": 0.5,
+          "radius": 0.35,
+          "rotationFollowsVelocity": true,
+          "lifetime": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.35,
+          "minDistance": 0.08,
+          "widthStart": 0.12,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.95,
+            0.7,
+            0.9
+          ],
+          "colorEnd": [
+            1.0,
+            0.6,
+            0.3,
+            0.0
+          ],
+          "intensity": 2.5,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Script": {
+          "class": "Relauncher",
+          "fields": {
+            "Delay": 1.2,
+            "MaxFlight": 4.0
+          }
+        }
+      }
+    }
+  ]
+}

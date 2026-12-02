@@ -145,6 +145,9 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	particles.DepthFormat = kDepthFormat;
 	particles.PushConstantSize = sizeof(PushConstants);
 	m_ParticlePipeline = shaders.CreatePipeline(particles, "Shaders://Engine/particles.vert", "Shaders://Engine/particles.frag");
+	// Trails: camera-facing ribbons from a bindless buffer, blended like the particles.
+	particles.DebugName = "Scene Trails";
+	m_TrailPipeline = shaders.CreatePipeline(particles, "Shaders://Engine/trail.vert", "Shaders://Engine/trail.frag");
 
 	// Same lines, always on top (gizmos, handles).
 	lines.DebugName = "Scene Overlay Lines";
@@ -731,6 +734,60 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 	m_Stats.Particles = particleCount;
 
+	// ---- Trails: each a ribbon facing the camera, widths and colours fading head to tail ----
+	m_TrailVertices.clear();
+	for (auto [handle, trail] : scene.View<TrailComponent>().each())
+	{
+		const size_t n = trail.Points.size();
+		if (n < 2) continue;
+		const float lifetime = std::max(trail.Lifetime, 0.01f);
+		const float additive = trail.Additive ? 1.0f : 0.0f;
+		auto colorAt = [&](float age)
+		{
+			const float t = std::clamp(age / lifetime, 0.0f, 1.0f);
+			const glm::vec4 c = glm::mix(trail.ColorStart, trail.ColorEnd, t);
+			return glm::vec4(glm::pow(glm::max(glm::vec3(c), glm::vec3(0.0f)), glm::vec3(2.2f)) * std::max(trail.Intensity, 0.0f), c.a);
+		};
+		auto sideAt = [&](size_t i)
+		{
+			const glm::vec3 tangent = trail.Points[std::min(i + 1, n - 1)].Position - trail.Points[i > 0 ? i - 1 : 0].Position;
+			const glm::vec3 view = cameraPosition - trail.Points[i].Position;
+			glm::vec3 side = glm::cross(tangent, view);
+			const float length = glm::length(side);
+			const float width = glm::mix(trail.WidthStart, trail.WidthEnd, std::clamp(trail.Points[i].Age / lifetime, 0.0f, 1.0f));
+			return length > 1e-6f ? side / length * (width * 0.5f) : glm::vec3(0.0f);
+		};
+		glm::vec3 previousSide = sideAt(0);
+		for (size_t i = 1; i < n; ++i)
+		{
+			const glm::vec3 side = sideAt(i);
+			const glm::vec3 a = trail.Points[i - 1].Position, b = trail.Points[i].Position;
+			const glm::vec4 ca = colorAt(trail.Points[i - 1].Age), cb = colorAt(trail.Points[i].Age);
+			const TrailVertex quad[4] = {
+				{ glm::vec4(a - previousSide, -1.0f), ca, glm::vec4(additive, 0, 0, 0) }, { glm::vec4(a + previousSide, 1.0f), ca, glm::vec4(additive, 0, 0, 0) },
+				{ glm::vec4(b + side, 1.0f), cb, glm::vec4(additive, 0, 0, 0) }, { glm::vec4(b - side, -1.0f), cb, glm::vec4(additive, 0, 0, 0) } };
+			for (int k : { 0, 1, 2, 0, 2, 3 }) m_TrailVertices.push_back(quad[k]);
+			previousSide = side;
+		}
+	}
+	const uint32 trailVertices = static_cast<uint32>(m_TrailVertices.size());
+	m_Stats.TrailSegments = trailVertices / 6;
+	if (trailVertices > 0)
+	{
+		if (!frame.Trails || frame.TrailCapacity < trailVertices)
+		{
+			const uint32 capacity = std::max(6144u, trailVertices + trailVertices / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(TrailVertex);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Trails";
+			frame.Trails = m_Device.CreateBuffer(desc);
+			frame.TrailCapacity = frame.Trails ? capacity : 0;
+		}
+		if (frame.Trails) frame.Trails->Upload(m_TrailVertices.data(), m_TrailVertices.size() * sizeof(TrailVertex));
+	}
+
 	// ---- Shadow pass: every caster into each cascade's quarter of the atlas ----
 	if (drawShadows && frame.Frame && frame.Objects && !draws.empty())
 	{
@@ -913,6 +970,16 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		{
 			drawAll(blended, m_BlendPipeline.get(), m_BlendPipelineTwoSided.get());
 		}
+	}
+	if (trailVertices > 0 && frame.Trails && frame.Frame && m_TrailPipeline && m_TrailPipeline->IsValid())
+	{
+		cmd.BindPipeline(m_TrailPipeline->Get());
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Trails->GetBindlessIndex();   // trail.vert reads its vertices here
+		cmd.PushConstants(constants);
+		cmd.Draw(trailVertices);
+		++m_Stats.DrawCalls;
 	}
 	if (particleCount > 0 && frame.Particles && frame.Frame && m_ParticlePipeline && m_ParticlePipeline->IsValid())
 	{

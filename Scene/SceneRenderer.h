@@ -46,6 +46,7 @@ namespace TNgine
 		uint32 ShadowedLights = 0;      // of them, with shadows
 		uint32 PostPasses = 0;          // bloom + tone mapping
 		uint32 Particles = 0;           // drawn this frame
+		uint32 TrailSegments = 0;
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
@@ -183,9 +184,19 @@ namespace TNgine
 			uint32 LineCapacity = 0;   // in vertices
 			Ref<RHIBuffer> Particles;
 			uint32 ParticleCapacity = 0;
+			Ref<RHIBuffer> Trails;
+			uint32 TrailCapacity = 0;   // in vertices
 			Ref<RHIBuffer> ShadowTiles;
 			Ref<RHIBuffer> Joints;      // skinning matrices of this frame
 			uint32 JointCapacity = 0;
+		};
+
+		// Mirror of trail.vert: one vertex of a ribbon triangle.
+		struct alignas(16) TrailVertex
+		{
+			glm::vec4 Position;   // xyz world, w: across the ribbon (-1..1)
+			glm::vec4 Color;      // linear rgb x intensity, a: alpha
+			glm::vec4 Params;     // x: 1 additive / 0 alpha blended
 		};
 
 		// Mirror of particles.vert.
@@ -226,6 +237,8 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_ParticlePipeline;
 		Ref<ReloadablePipeline> m_SkyPipeline;
 		std::vector<ParticleData> m_Particles;
+		std::vector<TrailVertex> m_TrailVertices;
+		Ref<ReloadablePipeline> m_TrailPipeline;
 		std::vector<glm::mat4> m_Joints;              // this frame's skinning matrices, all skinned meshes
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

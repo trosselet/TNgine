@@ -568,6 +568,112 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "RotatingMovement",
+			[](Entity e) { return e.HasComponent<RotatingMovementComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<RotatingMovementComponent>();
+				j["rate"] = Vec(c.RotationRate);
+				j["local"] = c.LocalSpace;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const RotatingMovementComponent d;
+				auto& c = e.SetComponent<RotatingMovementComponent>();
+				c.RotationRate = ReadVec3(j, "rate", d.RotationRate);
+				c.LocalSpace = j.value("local", d.LocalSpace);
+			} });
+
+		add({ "ProjectileMovement",
+			[](Entity e) { return e.HasComponent<ProjectileMovementComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<ProjectileMovementComponent>();
+				j["initialSpeed"] = Num(c.InitialSpeed);
+				j["maxSpeed"] = Num(c.MaxSpeed);
+				j["gravityScale"] = Num(c.GravityScale);
+				j["bounce"] = c.ShouldBounce;
+				j["bounciness"] = Num(c.Bounciness);
+				j["friction"] = Num(c.Friction);
+				j["stopSpeed"] = Num(c.StopSpeed);
+				j["radius"] = Num(c.Radius);
+				j["rotationFollowsVelocity"] = c.RotationFollowsVelocity;
+				j["lifetime"] = Num(c.Lifetime);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const ProjectileMovementComponent d;
+				auto& c = e.SetComponent<ProjectileMovementComponent>();
+				c.InitialSpeed = j.value("initialSpeed", d.InitialSpeed);
+				c.MaxSpeed = j.value("maxSpeed", d.MaxSpeed);
+				c.GravityScale = j.value("gravityScale", d.GravityScale);
+				c.ShouldBounce = j.value("bounce", d.ShouldBounce);
+				c.Bounciness = j.value("bounciness", d.Bounciness);
+				c.Friction = j.value("friction", d.Friction);
+				c.StopSpeed = j.value("stopSpeed", d.StopSpeed);
+				c.Radius = j.value("radius", d.Radius);
+				c.RotationFollowsVelocity = j.value("rotationFollowsVelocity", d.RotationFollowsVelocity);
+				c.Lifetime = j.value("lifetime", d.Lifetime);
+			} });
+
+		add({ "SpringArm",
+			[](Entity e) { return e.HasComponent<SpringArmComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<SpringArmComponent>();
+				j["length"] = Num(c.TargetArmLength);
+				j["targetOffset"] = Vec(c.TargetOffset);
+				j["socketOffset"] = Vec(c.SocketOffset);
+				j["collision"] = c.DoCollisionTest;
+				j["probeSize"] = Num(c.ProbeSize);
+				j["lag"] = c.EnableLag;
+				j["lagSpeed"] = Num(c.LagSpeed);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const SpringArmComponent d;
+				auto& c = e.SetComponent<SpringArmComponent>();
+				c.TargetArmLength = j.value("length", d.TargetArmLength);
+				c.TargetOffset = ReadVec3(j, "targetOffset", d.TargetOffset);
+				c.SocketOffset = ReadVec3(j, "socketOffset", d.SocketOffset);
+				c.DoCollisionTest = j.value("collision", d.DoCollisionTest);
+				c.ProbeSize = j.value("probeSize", d.ProbeSize);
+				c.EnableLag = j.value("lag", d.EnableLag);
+				c.LagSpeed = j.value("lagSpeed", d.LagSpeed);
+			} });
+
+		add({ "Trail",
+			[](Entity e) { return e.HasComponent<TrailComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<TrailComponent>();
+				j["lifetime"] = Num(c.Lifetime);
+				j["minDistance"] = Num(c.MinDistance);
+				j["widthStart"] = Num(c.WidthStart);
+				j["widthEnd"] = Num(c.WidthEnd);
+				j["colorStart"] = Vec(c.ColorStart);
+				j["colorEnd"] = Vec(c.ColorEnd);
+				j["intensity"] = Num(c.Intensity);
+				j["additive"] = c.Additive;
+				j["emitting"] = c.Emitting;
+				j["offset"] = Vec(c.Offset);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const TrailComponent d;
+				auto& c = e.SetComponent<TrailComponent>();
+				c.Lifetime = j.value("lifetime", d.Lifetime);
+				c.MinDistance = j.value("minDistance", d.MinDistance);
+				c.WidthStart = j.value("widthStart", d.WidthStart);
+				c.WidthEnd = j.value("widthEnd", d.WidthEnd);
+				c.ColorStart = ReadVec4(j, "colorStart", d.ColorStart);
+				c.ColorEnd = ReadVec4(j, "colorEnd", d.ColorEnd);
+				c.Intensity = j.value("intensity", d.Intensity);
+				c.Additive = j.value("additive", d.Additive);
+				c.Emitting = j.value("emitting", d.Emitting);
+				c.Offset = ReadVec3(j, "offset", d.Offset);
+			} });
+
 		add({ "NavAgent",
 			[](Entity e) { return e.HasComponent<NavAgentComponent>(); },
 			[](Entity e, Json& j)

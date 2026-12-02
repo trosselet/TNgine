@@ -380,6 +380,16 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * A wrecking ball on a rope (a Joint) swings through the crate towers at the start. Watch the bouncy balls, the logs (capsules) rolling down the ramp and the kinematic `Pusher` (`Mover` script). Roll into the swing door (a Hinge with limits); the windmill turns on a motorized Hinge; the lift rides a Slider driven by the `Piston` script.
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
+## Movement components (Unreal-style)
+
+Ready-made behaviours, like Unreal's movement and trail components, with nothing to script (`Scene/Movement.h`). They run after the scripts each frame, and the spring arms run last.
+
+* **`TrailComponent`:** a fading ribbon behind a moving entity (sword swings, rockets, magic), like Unreal's ribbon trails and Unity's Trail Renderer. A point is dropped every **Min distance**, and each lasts **Lifetime**. Width and colour fade from head to tail, it can glow (**Intensity**) and is additive or alpha blended. It is drawn as camera-facing triangles from a bindless buffer, soft at its edges, in one draw call for all trails.
+* **`RotatingMovementComponent`:** spins at a **Rate** per axis (degrees per second), around its own axes or the world's (coins, fans, planets).
+* **`ProjectileMovementComponent`:** flies from its forward axis at **Initial speed** when the game starts (scripts: `Launch(velocity)`), with gravity and a speed limit. A ray along its path finds what it hits: it **bounces** off (bounciness, friction, coming to rest) or sticks in. **Rotation follows velocity** turns arrows nose first, and **Lifetime** destroys it after a time. The editor draws its arc.
+* **`SpringArmComponent`:** a camera boom. Its children (a camera) are held **Arm length** behind it, looking along it, from a **Target offset** with a **Socket offset**. Walls between pull them in at once (a ray, keeping **Probe size** away), and the length grows back with **Lag**. The editor draws the arm.
+* `Scenes://Movement.tscene` has orbiting spheres with trails, spinning coins, bouncing balls and arrows that stick into a wall (thrown again by the `Relauncher` sample script), and a camera on a turning spring arm that keeps in front of the pillars.
+
 ## Navigation
 
 Agents find their way round the level, like Unity's NavMesh and NavMeshAgent, on a grid (`Scene/Navigation.h`):

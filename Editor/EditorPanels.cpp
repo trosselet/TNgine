@@ -662,6 +662,10 @@ namespace
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
 		else if constexpr (std::is_same_v<T, CharacterControllerComponent>) return "CharacterController";
 		else if constexpr (std::is_same_v<T, NavAgentComponent>) return "NavAgent";
+		else if constexpr (std::is_same_v<T, RotatingMovementComponent>) return "RotatingMovement";
+		else if constexpr (std::is_same_v<T, ProjectileMovementComponent>) return "ProjectileMovement";
+		else if constexpr (std::is_same_v<T, SpringArmComponent>) return "SpringArm";
+		else if constexpr (std::is_same_v<T, TrailComponent>) return "Trail";
 		else return "";
 	}
 
@@ -1485,6 +1489,88 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<TrailComponent>() && ComponentHeader<TrailComponent>(ui, "Trail"))
+	{
+		ui.PushID("trail");
+		auto& trail = m_Selected.GetComponent<TrailComponent>();
+		ui.Checkbox("Emitting", trail.Emitting);
+		ui.DragFloat("Lifetime (s)", trail.Lifetime, 0.01f, 0.01f, 30.0f);
+		ui.DragFloat("Width start", trail.WidthStart, 0.01f, 0.0f, 20.0f);
+		ui.DragFloat("Width end", trail.WidthEnd, 0.01f, 0.0f, 20.0f);
+		ColorEdit(ui, "Colour start", &trail.ColorStart.r);
+		ui.SliderFloat("Alpha start", trail.ColorStart.a, 0.0f, 1.0f);
+		ColorEdit(ui, "Colour end", &trail.ColorEnd.r);
+		ui.SliderFloat("Alpha end", trail.ColorEnd.a, 0.0f, 1.0f);
+		ui.DragFloat("Intensity", trail.Intensity, 0.05f, 0.0f, 50.0f);
+		ui.Checkbox("Additive", trail.Additive);
+		ui.SetTooltip("Light that adds up (fire, magic); off: blended over what is behind (smoke, ink)");
+		ui.DragFloat("Min distance", trail.MinDistance, 0.005f, 0.001f, 5.0f);
+		ui.SetTooltip("Between two points of the ribbon (smaller: smoother curves, more points)");
+		float offset[3] = { trail.Offset.x, trail.Offset.y, trail.Offset.z };
+		if (ui.DragFloat3("Offset", offset, 0.01f)) trail.Offset = { offset[0], offset[1], offset[2] };
+		if (IsPlaying()) ui.LabelDim(std::to_string(trail.Points.size()) + " points");
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<RotatingMovementComponent>() && ComponentHeader<RotatingMovementComponent>(ui, "Rotating Movement"))
+	{
+		ui.PushID("rotating");
+		auto& rotating = m_Selected.GetComponent<RotatingMovementComponent>();
+		float rate[3] = { rotating.RotationRate.x, rotating.RotationRate.y, rotating.RotationRate.z };
+		if (ui.DragFloat3("Rate (deg/s)", rate, 1.0f)) rotating.RotationRate = { rate[0], rate[1], rate[2] };
+		ui.Checkbox("Local space", rotating.LocalSpace);
+		ui.SetTooltip("Around its own axes; off: around the world's");
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<ProjectileMovementComponent>() && ComponentHeader<ProjectileMovementComponent>(ui, "Projectile Movement"))
+	{
+		ui.PushID("projectile");
+		auto& projectile = m_Selected.GetComponent<ProjectileMovementComponent>();
+		ui.DragFloat("Initial speed", projectile.InitialSpeed, 0.1f, 0.0f, 1000.0f);
+		ui.SetTooltip("Along its forward axis (-Z) when the game starts (scripts: Launch(velocity))");
+		ui.DragFloat("Max speed", projectile.MaxSpeed, 0.1f, 0.0f, 1000.0f);
+		ui.SetTooltip("0: no limit");
+		ui.DragFloat("Gravity scale", projectile.GravityScale, 0.02f, -10.0f, 10.0f);
+		ui.Checkbox("Should bounce", projectile.ShouldBounce);
+		ui.SetTooltip("Bounce off what it hits; off: stick in it");
+		if (projectile.ShouldBounce)
+		{
+			ui.SliderFloat("Bounciness", projectile.Bounciness, 0.0f, 1.0f);
+			ui.SliderFloat("Friction", projectile.Friction, 0.0f, 1.0f);
+		}
+		ui.Checkbox("Rotation follows velocity", projectile.RotationFollowsVelocity);
+		ui.DragFloat("Lifetime (s)", projectile.Lifetime, 0.05f, 0.0f, 600.0f);
+		ui.SetTooltip("Destroyed after this long; 0: never");
+		if (IsPlaying())
+		{
+			char text[96];
+			std::snprintf(text, sizeof(text), "%.1f m/s, %d hits%s", glm::length(projectile.Velocity), projectile.HitCount, projectile.Stopped ? ", stopped" : "");
+			ui.LabelDim(text);
+		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<SpringArmComponent>() && ComponentHeader<SpringArmComponent>(ui, "Spring Arm"))
+	{
+		ui.PushID("springarm");
+		auto& arm = m_Selected.GetComponent<SpringArmComponent>();
+		ui.DragFloat("Arm length", arm.TargetArmLength, 0.05f, 0.0f, 100.0f);
+		float target[3] = { arm.TargetOffset.x, arm.TargetOffset.y, arm.TargetOffset.z };
+		if (ui.DragFloat3("Target offset", target, 0.01f)) arm.TargetOffset = { target[0], target[1], target[2] };
+		ui.SetTooltip("Where the arm starts, from the entity (world): the head of a character");
+		float socket[3] = { arm.SocketOffset.x, arm.SocketOffset.y, arm.SocketOffset.z };
+		if (ui.DragFloat3("Socket offset", socket, 0.01f)) arm.SocketOffset = { socket[0], socket[1], socket[2] };
+		ui.SetTooltip("The end moved in the arm's space (over the shoulder)");
+		ui.Checkbox("Collision test", arm.DoCollisionTest);
+		ui.SetTooltip("Walls between pull the camera in");
+		if (arm.DoCollisionTest) ui.DragFloat("Probe size", arm.ProbeSize, 0.01f, 0.0f, 5.0f);
+		ui.Checkbox("Lag", arm.EnableLag);
+		if (arm.EnableLag) ui.DragFloat("Lag speed", arm.LagSpeed, 0.1f, 0.1f, 100.0f);
+		ui.LabelDim(m_Selected.GetChildren().empty() ? "Holds its children: add a camera under it" : "Holds its children behind it, looking along it");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<NavAgentComponent>() && ComponentHeader<NavAgentComponent>(ui, "Nav Agent"))
 	{
 		ui.PushID("navagent");
@@ -2131,6 +2217,14 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
+		{ "Trail", "trail ribbon streak sword rocket magic renderer", [](Entity e) { return e.HasComponent<TrailComponent>(); },
+			[](Entity e) { e.AddComponent<TrailComponent>(); } },
+		{ "Rotating Movement", "rotating movement spin turn rotate coin fan", [](Entity e) { return e.HasComponent<RotatingMovementComponent>(); },
+			[](Entity e) { e.AddComponent<RotatingMovementComponent>(); } },
+		{ "Projectile Movement", "projectile movement bullet arrow grenade throw bounce", [](Entity e) { return e.HasComponent<ProjectileMovementComponent>(); },
+			[](Entity e) { e.AddComponent<ProjectileMovementComponent>(); } },
+		{ "Spring Arm", "spring arm camera boom third person follow", [](Entity e) { return e.HasComponent<SpringArmComponent>(); },
+			[](Entity e) { e.AddComponent<SpringArmComponent>(); } },
 		{ "Nav Agent", "navigation navmesh agent ai pathfinding follow chase", [](Entity e) { return e.HasComponent<NavAgentComponent>(); },
 			[](Entity e) { e.AddComponent<NavAgentComponent>(); } },
 		{ "Character Controller", "character controller player walk move fps third person", [](Entity e) { return e.HasComponent<CharacterControllerComponent>(); },

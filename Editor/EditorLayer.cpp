@@ -1001,6 +1001,34 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		}
 	}
 
+	// Spring arms: the arm and its end; projectiles: where they will fly (selected ones).
+	for (const Entity& entity : GetSelection())
+	{
+		if (const auto* arm = entity.TryGetComponent<SpringArmComponent>())
+		{
+			const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+			const glm::mat3 axes(glm::normalize(glm::vec3(world[0])), glm::normalize(glm::vec3(world[1])), glm::normalize(glm::vec3(world[2])));
+			const glm::vec3 origin = glm::vec3(world[3]) + arm->TargetOffset;
+			const glm::vec3 end = origin + axes[2] * arm->TargetArmLength + axes * arm->SocketOffset;
+			const glm::vec4 color(0.4f, 0.85f, 1.0f, 0.9f);
+			m_Renderer->DrawLine(origin, end, color);
+			m_Renderer->DrawCircle(end, axes[0], axes[1], std::max(arm->ProbeSize, 0.05f), color, 14);
+		}
+		if (const auto* projectile = entity.TryGetComponent<ProjectileMovementComponent>(); projectile && !IsPlaying())
+		{
+			// The arc it will fly (a second of it), ignoring what it may hit.
+			glm::vec3 p = m_Scene.GetWorldPosition(entity);
+			glm::vec3 v = glm::normalize(glm::vec3(m_Scene.GetWorldMatrix(entity) * glm::vec4(0, 0, -1, 0))) * projectile->InitialSpeed;
+			for (int i = 0; i < 30; ++i)
+			{
+				const glm::vec3 next = p + v * (1.0f / 30.0f);
+				v.y -= 9.81f * projectile->GravityScale / 30.0f;
+				m_Renderer->DrawLine(p, next, glm::vec4(1.0f, 0.6f, 0.2f, 0.8f));
+				p = next;
+			}
+		}
+	}
+
 	// A selected animation: its path through the keys (dots at the keys).
 	for (const Entity& entity : GetSelection())
 	{

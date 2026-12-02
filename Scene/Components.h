@@ -345,6 +345,74 @@ namespace TNgine
 		glm::vec3 GroundNormal = glm::vec3(0.0f, 1.0f, 0.0f);
 	};
 
+	// Spins at a rate per axis, like Unreal's Rotating Movement (Scene/Movement.h).
+	struct RotatingMovementComponent
+	{
+		glm::vec3 RotationRate = glm::vec3(0.0f, 90.0f, 0.0f);   // degrees per second around X, Y, Z
+		bool LocalSpace = true;              // around its own axes (off: the world's)
+	};
+
+	// Flies like Unreal's Projectile Movement: from its forward axis (-Z) at InitialSpeed when the
+	// game starts, falling with gravity; what it hits (a ray along its path) it bounces off or
+	// sticks in. After Lifetime seconds it is destroyed.
+	struct ProjectileMovementComponent
+	{
+		float InitialSpeed = 15.0f;
+		float MaxSpeed = 0.0f;               // 0: no limit
+		float GravityScale = 1.0f;
+		bool ShouldBounce = false;
+		float Bounciness = 0.6f;             // share of the speed into a surface kept (bouncing)
+		float Friction = 0.2f;               // share of the speed along a surface lost per bounce
+		float StopSpeed = 0.5f;              // slower than this after a bounce: it stops
+		float Radius = 0.1f;                 // how far from a surface it stops
+		bool RotationFollowsVelocity = true;
+		float Lifetime = 0.0f;               // seconds; 0: forever
+
+		// Runtime (not saved).
+		glm::vec3 Velocity = glm::vec3(0.0f);
+		float Age = 0.0f;
+		bool Stopped = false;
+		int HitCount = 0;
+		void Launch(const glm::vec3& velocity) { Velocity = velocity; Stopped = false; }
+	};
+
+	// A camera boom, like Unreal's Spring Arm: its children (a camera) are held TargetArmLength
+	// behind it (along its +Z), looking along it; walls between pull them in (and the length
+	// grows back smoothly with lag).
+	struct SpringArmComponent
+	{
+		float TargetArmLength = 4.0f;
+		glm::vec3 TargetOffset = glm::vec3(0.0f, 1.5f, 0.0f);   // world: where the arm starts above the entity
+		glm::vec3 SocketOffset = glm::vec3(0.0f);              // the arm's space: the end moved (over the shoulder)
+		bool DoCollisionTest = true;
+		float ProbeSize = 0.2f;              // the end stays this far from walls
+		bool EnableLag = true;
+		float LagSpeed = 6.0f;
+
+		// Runtime (not saved).
+		float CurrentLength = 0.0f;
+		bool Started = false;
+	};
+
+	// A fading ribbon behind a moving entity (sword swings, rockets, magic), like Unreal's ribbon
+	// trails and Unity's Trail Renderer. Points are dropped as it moves and fade over Lifetime.
+	struct TrailComponent
+	{
+		float Lifetime = 0.6f;               // seconds a point lasts
+		float MinDistance = 0.08f;           // between two points
+		float WidthStart = 0.3f;             // at the head
+		float WidthEnd = 0.0f;               // at the tail
+		glm::vec4 ColorStart = { 1.0f, 0.8f, 0.35f, 1.0f };   // sRGB + alpha
+		glm::vec4 ColorEnd = { 1.0f, 0.3f, 0.1f, 0.0f };
+		float Intensity = 2.0f;              // > 1 glows through the bloom
+		bool Additive = true;                // light (fire, magic) or alpha blended (smoke, ink)
+		bool Emitting = true;
+		glm::vec3 Offset = glm::vec3(0.0f);  // where on the entity it comes from
+
+		struct Point { glm::vec3 Position; float Age; };
+		std::vector<Point> Points;           // runtime: oldest first
+	};
+
 	// Walks to a destination along the navigation grid (Scene/Navigation.h), like Unity's
 	// NavMeshAgent: round obstacles, up ramps and stairs. Moves through the entity's Character
 	// Controller when it has one (then bodies and walls stop it too), else along the surface.
