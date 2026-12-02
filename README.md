@@ -393,10 +393,10 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
 
 **Imported animations and skinning** (glTF, `Scene/ModelAnimator.h`), like Unity's Animator and Skinned Mesh Renderer:
 
-* **Clips:** a model's animations (translation, rotation and scale channels, linear or step; cubic splines are read through their values) are imported with it. A model with clips or a skin gets an `AnimatorComponent` on its root: the clip to play, Play on start, Loop and Speed (negative plays backwards). Scripts call `Get<AnimatorComponent>().Play("Run")` or `Stop()`. In play mode the inspector picks the clip from the model's list, plays or stops it and shows the time.
+* **Clips:** a model's animations (translation, rotation and scale channels, linear or step; cubic splines are read through their values) are imported with it. A model with clips or a skin gets an `AnimatorComponent` on its root: the clip to play, Play on start, Loop and Speed (negative plays backwards). Scripts call `Get<AnimatorComponent>().Play("Run")` (at once), `CrossFade("Run")` (blended from the current pose over the animator's **Cross-fade** time, or `CrossFade("Run", 0.4f)`) or `Stop()`. During a cross-fade both clips play and each animated property is blended (rotations by slerp); a property only one clip animates keeps that clip's value. In play mode the inspector picks the clip from the model's list (with a cross-fade), plays or stops it and shows the time.
 * **Skinning:** a skinned mesh (`SkinnedMeshComponent`) follows up to 4 joints per vertex. The joints are the model's bone entities: animate them, or move them by hand, and the mesh bends. The joints and weights live in a per-mesh GPU buffer that the vertex shaders read by vertex index, so other meshes keep their format. Each frame's joint matrices go in one buffer, and shadows bend too.
 * Animators and skins point at their bones by UUID. Copies and prefabs point at their own bones, and the clips come back from the model file when the scene loads.
-* `Models://Tentacle/tentacle.gltf` is a generated sample: a tentacle skinned to 4 bones, with **Wave** and **Curl** clips and a spinning cube. `Scenes://Animation.tscene` plays three copies (wave, slow wave, curl).
+* `Models://Tentacle/tentacle.gltf` is a generated sample: a tentacle skinned to 4 bones, with **Wave** and **Curl** clips and a spinning cube. `Scenes://Animation.tscene` plays three copies: a wave, a slow wave, and one going from clip to clip with cross-fades (the `ClipCycler` sample script).
 
 ## Sky, fog and colour grading
 
@@ -743,7 +743,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
   * UI loaded from files and a visual editor
 * Compressed textures (BCn / KTX2) and GPU mip generation
 * D3D12 and OpenGL backends
-* glTF: animation blending and crossfades, morph targets, more than 4 joints per vertex
+* glTF: animation layers and blend trees, morph targets, more than 4 joints per vertex
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
 * Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
 * Light culling (clustered) for scenes with many lights; more spot / point shadow maps (a bigger atlas, cached static maps)

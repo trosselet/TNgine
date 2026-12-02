@@ -158,6 +158,7 @@
           "playOnStart": true,
           "loop": true,
           "speed": 1.0,
+          "crossFade": 0.6,
           "nodes": [
             "1590001960052464017",
             "9137328977464028065",
@@ -485,6 +486,7 @@
           "playOnStart": true,
           "loop": true,
           "speed": 0.5,
+          "crossFade": 0.6,
           "nodes": [
             "701292751096512801",
             "5469561548720286190",
@@ -787,7 +789,7 @@
     },
     {
       "id": "721400699512632125",
-      "name": "Tentacle (Curl)",
+      "name": "Tentacle (Curl, cycling)",
       "components": {
         "Transform": {
           "position": [
@@ -812,6 +814,7 @@
           "playOnStart": true,
           "loop": false,
           "speed": 0.5,
+          "crossFade": 0.6,
           "nodes": [
             "3680146017345919214",
             "22767927421505274",
@@ -821,6 +824,13 @@
             "415237603529718671",
             "6537728813033341908"
           ]
+        },
+        "Script": {
+          "class": "ClipCycler",
+          "fields": {
+            "Interval": 3.0,
+            "Fade": 0.8
+          }
         }
       }
     },

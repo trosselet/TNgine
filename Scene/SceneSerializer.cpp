@@ -439,6 +439,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["playOnStart"] = a.PlayOnStart;
 				j["loop"] = a.Loop;
 				j["speed"] = Num(a.Speed);
+				j["crossFade"] = Num(a.CrossFadeTime);
 				Json nodes = Json::array();
 				for (uint64 id : a.Nodes) nodes.push_back(std::to_string(id));
 				j["nodes"] = nodes;
@@ -452,6 +453,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.PlayOnStart = j.value("playOnStart", d.PlayOnStart);
 				a.Loop = j.value("loop", d.Loop);
 				a.Speed = j.value("speed", d.Speed);
+				a.CrossFadeTime = j.value("crossFade", d.CrossFadeTime);
 				a.Nodes.clear();
 				if (j.contains("nodes") && j["nodes"].is_array())
 					for (const Json& id : j["nodes"]) a.Nodes.push_back(ParseId(id));

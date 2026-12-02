@@ -153,12 +153,38 @@ namespace TNgine
 		float Speed = 1.0f;
 		std::vector<uint64> Nodes;       // the model's nodes (in ModelData::Nodes order) -> entity UUIDs
 
+		float CrossFadeTime = 0.25f;     // seconds a change of clip blends over (inspector, CrossFade's default)
+
 		// Runtime (not saved).
 		std::shared_ptr<const std::vector<ModelAnimation>> Clips;
 		float Time = 0.0f;
 		bool Playing = false;
-		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = 0.0f; Playing = true; }
-		void Stop() { Playing = false; }
+		std::string FadeFrom;            // the clip being faded out (empty: none)
+		float FadeFromTime = 0.0f;
+		float Fade = 0.0f;               // 0..1: how far the new clip has taken over
+		float FadeDuration = 0.0f;
+		// Starts a clip at once (the current pose is dropped).
+		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = 0.0f; Playing = true; FadeFrom.clear(); }
+		// Starts a clip blended in over `seconds` from what plays now (walk -> run without a jump).
+		void CrossFade(const std::string& clip, float seconds = -1.0f)
+		{
+			if (seconds < 0.0f) seconds = CrossFadeTime;
+			if (!Clip.empty() && clip != Clip && seconds > 0.0f)   // from the current pose, playing or ended
+			{
+				FadeFrom = Clip;
+				FadeFromTime = Time;
+				Fade = 0.0f;
+				FadeDuration = seconds;
+			}
+			else
+			{
+				FadeFrom.clear();
+			}
+			Clip = clip;
+			Time = 0.0f;
+			Playing = true;
+		}
+		void Stop() { Playing = false; FadeFrom.clear(); }
 	};
 
 	// A mesh deformed by a skeleton (glTF skin): each vertex follows up to 4 joints, which are

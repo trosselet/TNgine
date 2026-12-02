@@ -1059,8 +1059,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 					std::snprintf(label, sizeof(label), "%s  (%.2f s)", option.Name.c_str(), option.Duration);
 					if (ui.MenuItem(label))
 					{
-						animator.Clip = option.Name;
-						if (IsPlaying()) animator.Play();
+						if (IsPlaying()) animator.CrossFade(option.Name);   // blended over the cross-fade time
+						else animator.Clip = option.Name;
 						ui.CloseCurrentPopup();
 					}
 				}
@@ -1072,6 +1072,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.Checkbox("Loop", animator.Loop);
 		ui.DragFloat("Speed", animator.Speed, 0.01f, -10.0f, 10.0f);
 		ui.SetTooltip("1: as authored; negative: backwards");
+		ui.DragFloat("Cross-fade (s)", animator.CrossFadeTime, 0.01f, 0.0f, 5.0f);
+		ui.SetTooltip("How long a change of clip blends from the old one (scripts: CrossFade(\"Run\"))");
 		if (IsPlaying())
 		{
 			ui.BeginRow();
@@ -1090,7 +1092,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		}
 		else
 		{
-			ui.LabelDim("Scripts: Get<AnimatorComponent>().Play(\"Run\")");
+			ui.LabelDim("Scripts: Get<AnimatorComponent>().CrossFade(\"Run\")");
 		}
 		ui.PopID();
 	}

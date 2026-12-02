@@ -23,8 +23,13 @@ namespace TNgine
 
 		// The clip an animator plays (its Clip by name, else the first); null when it has none.
 		const ModelAnimation* FindClip(const AnimatorComponent& animator);
+		const ModelAnimation* FindClip(const AnimatorComponent& animator, const std::string& name);   // by name only
 		// Sets the node entities to the clip's pose at `time` (seconds).
 		void Sample(Scene& scene, const AnimatorComponent& animator, const ModelAnimation& clip, float time);
+		// The same, blended: `from` at `fromTime` weighted 1 - weight, `to` at `toTime` weighted `weight`.
+		// A property only one clip animates keeps that clip's value.
+		void SampleBlend(Scene& scene, const AnimatorComponent& animator, const ModelAnimation& from, float fromTime,
+			const ModelAnimation& to, float toTime, float weight);
 
 		// Skinning matrices of a skinned mesh entity: mesh space -> posed mesh space, one per joint
 		// (inverse of the mesh's world x the joint's world x its inverse bind matrix). Empty when not skinned.

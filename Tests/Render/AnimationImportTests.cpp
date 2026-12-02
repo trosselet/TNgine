@@ -159,6 +159,37 @@ TEST_SUITE("Render")
 		CHECK_FALSE(animator.Playing);                 // stopped on the last pose
 		CHECK(animator.Time == doctest::Approx(2.0f));
 
+		// ---- Cross-fade: from Bend (Bone B at 90 degrees) to Back (Bone B straight) over 1 s ----
+		{
+			ModelAnimation back;
+			back.Name = "Back";
+			ModelAnimationChannel straight;
+			straight.Node = 3;
+			straight.Target = ModelAnimationChannel::Property::Rotation;
+			straight.Times = { 0.0f };
+			straight.Values = { glm::vec4(0, 0, 0, 1) };
+			back.Channels.push_back(straight);
+			back.Duration = 1.0f;
+			auto clips = std::make_shared<std::vector<ModelAnimation>>(*animator.Clips);
+			clips->push_back(back);
+			animator.Clips = clips;
+			animator.Loop = true;
+			animator.Play("Bend");
+			for (int i = 0; i < 60; ++i) ModelAnimator::Update(scene, 1.0f / 60.0f);   // Bone B turned 90 degrees
+			CHECK(glm::degrees(glm::angle(boneB.GetTransform().GetRotationQuat())) == doctest::Approx(90.0f).epsilon(0.02));
+			animator.CrossFade("Back", 1.0f);
+			for (int i = 0; i < 30; ++i) ModelAnimator::Update(scene, 1.0f / 60.0f);   // halfway
+			CHECK(animator.Fade == doctest::Approx(0.5f).epsilon(0.02));
+			CHECK(glm::degrees(glm::angle(boneB.GetTransform().GetRotationQuat())) == doctest::Approx(45.0f).epsilon(0.05));
+			for (int i = 0; i < 40; ++i) ModelAnimator::Update(scene, 1.0f / 60.0f);   // done
+			CHECK(animator.FadeFrom.empty());
+			CHECK(glm::degrees(glm::angle(boneB.GetTransform().GetRotationQuat())) < 0.5f);
+			// Play (not CrossFade) jumps at once.
+			animator.Play("Bend");
+			CHECK(animator.FadeFrom.empty());
+			animator.Loop = false;
+		}
+
 		// ---- Save / load (the clips come back through the context) and copies ----
 		SceneSerializerContext context;
 		context.LoadClips = [&](const std::string& p) -> std::shared_ptr<const std::vector<ModelAnimation>>
