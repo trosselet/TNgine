@@ -28,6 +28,8 @@ namespace TNgine
 		std::string Path;
 		std::vector<ModelNode> Nodes;            // parents first; ModelNode::Mesh indexes Meshes
 		std::vector<std::vector<Part>> Meshes;   // per mesh, per primitive
+		std::vector<ModelSkin> Skins;
+		std::vector<ModelAnimation> Animations;
 	};
 }
 

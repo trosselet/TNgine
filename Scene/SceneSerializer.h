@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include <Render/Mesh/MeshLibrary.h>
+#include <Render/Model/ModelData.h>
 #include <Render/Texture/TextureLibrary.h>
 
 #include "Scene.h"
@@ -20,6 +21,8 @@ namespace TNgine
 	{
 		const MeshLibrary* Meshes = nullptr;
 		const TextureLibrary* Textures = nullptr;   // optional: MeshRenderer textures
+		// Optional: an Animator's clips (the model it was imported from), loaded on demand.
+		std::function<std::shared_ptr<const std::vector<ModelAnimation>>(const std::string&)> LoadClips;
 	};
 
 	// Saves / loads scenes as JSON (.tscene):

@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 15u   // 15: light CastShadows
+#define TNGINE_SCRIPT_API_VERSION 16u   // 16: Animator, SkinnedMesh, Mesh skins
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)

@@ -139,9 +139,10 @@ namespace TNgine
 			glm::vec4 Emissive;         // rgb: sRGB colour, a: strength
 			glm::vec4 Surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
 			glm::uvec4 Textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
-			glm::uvec4 Textures1;       // x: occlusion, y: emissive
+			glm::uvec4 Textures1;       // x: occlusion, y: emissive, z: alpha mode | double-sided, w: cutoff bits
+			glm::uvec4 Skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
 		};
-		static_assert(sizeof(ObjectData) == 208, "ObjectData must match mesh.glsl (std430)");
+		static_assert(sizeof(ObjectData) == 224, "ObjectData must match mesh.glsl (std430)");
 
 		struct PushConstants
 		{
@@ -183,6 +184,8 @@ namespace TNgine
 			Ref<RHIBuffer> Particles;
 			uint32 ParticleCapacity = 0;
 			Ref<RHIBuffer> ShadowTiles;
+			Ref<RHIBuffer> Joints;      // skinning matrices of this frame
+			uint32 JointCapacity = 0;
 		};
 
 		// Mirror of particles.vert.
@@ -223,6 +226,7 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_ParticlePipeline;
 		Ref<ReloadablePipeline> m_SkyPipeline;
 		std::vector<ParticleData> m_Particles;
+		std::vector<glm::mat4> m_Joints;              // this frame's skinning matrices, all skinned meshes
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;
 		std::vector<LineVertex> m_OverlayLines;

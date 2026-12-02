@@ -49,12 +49,42 @@ struct ObjectData
     vec4 surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
     uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
     uvec4 textures1;       // x: occlusion, y: emissive, z: alpha mode (0 opaque, 1 mask, 2 blend) | 0x100 double-sided, w: cutoff (float bits)
+    uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
+};
+
+struct SkinVertex
+{
+    uvec4 joints;
+    vec4 weights;
+};
+
+struct JointMatrix
+{
+    mat4 matrix;
 };
 
 TNG_BUFFER_ARRAY(FrameData, tngFrame);
 TNG_BUFFER_ARRAY(ObjectData, tngObjects);
 TNG_BUFFER_ARRAY(LightData, tngLights);
 TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
+TNG_BUFFER_ARRAY(SkinVertex, tngSkin);
+TNG_BUFFER_ARRAY(JointMatrix, tngJoints);
+
+// A skinned vertex's deformation (mesh space -> posed mesh space): its joints' matrices blended
+// by its weights. Identity for meshes without a skin.
+mat4 SkinMatrix(ObjectData object, uint vertexIndex)
+{
+    if (object.skin.w == 0u)
+        return mat4(1.0);
+    SkinVertex skin = tngSkin[object.skin.x].items[vertexIndex];
+    mat4 result = mat4(0.0);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (skin.weights[i] > 0.0)
+            result += skin.weights[i] * tngJoints[object.skin.y].items[object.skin.z + skin.joints[i]].matrix;
+    }
+    return result;
+}
 
 // The light-space matrix of a shadow pass: a sun cascade (0-3) or a spot / point map (4 + tile).
 mat4 ShadowPassMatrix(FrameData frame, uint pass)

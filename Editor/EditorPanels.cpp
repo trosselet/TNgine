@@ -2,6 +2,8 @@
 
 #include "EditorLayer.h"
 
+#include <Scene/ModelAnimator.h>
+
 #include <Scene/PrefabOverrides.h>
 
 #include <Scene/MaterialAsset.h>
@@ -652,6 +654,8 @@ namespace
 		else if constexpr (std::is_same_v<T, AudioSourceComponent>) return "AudioSource";
 		else if constexpr (std::is_same_v<T, ParticleEmitterComponent>) return "ParticleEmitter";
 		else if constexpr (std::is_same_v<T, AnimationComponent>) return "Animation";
+		else if constexpr (std::is_same_v<T, AnimatorComponent>) return "Animator";
+		else if constexpr (std::is_same_v<T, SkinnedMeshComponent>) return "SkinnedMesh";
 		else if constexpr (std::is_same_v<T, JointComponent>) return "Joint";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
@@ -1030,6 +1034,74 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.Checkbox("Cast shadows", light.CastShadows);
 		ui.SetTooltip("Shadows in the cone (one map); the nearest lights get them first");
 		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<AnimatorComponent>() && ComponentHeader<AnimatorComponent>(ui, "Animator"))
+	{
+		ui.PushID("animator");
+		auto& animator = m_Selected.GetComponent<AnimatorComponent>();
+		ui.LabelDim(animator.ModelPath.empty() ? std::string("No model") : animator.ModelPath);
+		const ModelAnimation* clip = ModelAnimator::FindClip(animator);
+		// The clip: a menu of the model's clips.
+		ui.BeginRow();
+		ui.LabelDim("Clip");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		const std::string current = clip ? clip->Name : animator.Clip.empty() ? std::string("None") : animator.Clip + " (missing)";
+		if (ui.Button(current + "  v###animator_clip", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true })) ui.OpenPopup("##animator_clips");
+		ui.EndRow();
+		if (ui.BeginPopup("##animator_clips"))
+		{
+			if (animator.Clips)
+			{
+				for (const ModelAnimation& option : *animator.Clips)
+				{
+					char label[160];
+					std::snprintf(label, sizeof(label), "%s  (%.2f s)", option.Name.c_str(), option.Duration);
+					if (ui.MenuItem(label))
+					{
+						animator.Clip = option.Name;
+						if (IsPlaying()) animator.Play();
+						ui.CloseCurrentPopup();
+					}
+				}
+			}
+			if (!animator.Clips || animator.Clips->empty()) ui.LabelDim("The model has no clips");
+			ui.EndPopup();
+		}
+		ui.Checkbox("Play on start", animator.PlayOnStart);
+		ui.Checkbox("Loop", animator.Loop);
+		ui.DragFloat("Speed", animator.Speed, 0.01f, -10.0f, 10.0f);
+		ui.SetTooltip("1: as authored; negative: backwards");
+		if (IsPlaying())
+		{
+			ui.BeginRow();
+			if (ui.Button(animator.Playing ? "Stop###animator_stop" : "Play###animator_play", { .Width = UI::Size::Grow(), .Height = 24.0f }))
+			{
+				if (animator.Playing) animator.Stop();
+				else animator.Play();
+			}
+			ui.EndRow();
+			if (clip)
+			{
+				char text[64];
+				std::snprintf(text, sizeof(text), "%.2f / %.2f s", animator.Time, clip->Duration);
+				ui.LabelDim(text);
+			}
+		}
+		else
+		{
+			ui.LabelDim("Scripts: Get<AnimatorComponent>().Play(\"Run\")");
+		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<SkinnedMeshComponent>() && ComponentHeader<SkinnedMeshComponent>(ui, "Skinned Mesh"))
+	{
+		const auto& skin = m_Selected.GetComponent<SkinnedMeshComponent>();
+		size_t missing = 0;
+		for (uint64 id : skin.Joints) missing += !m_Scene.FindEntityByUUID(id);
+		ui.LabelDim(std::to_string(skin.Joints.size()) + " joints" + (missing ? ", " + std::to_string(missing) + " missing" : std::string()));
+		ui.SetTooltip("Deformed on the GPU by the joint entities (bones): move or animate them to bend the mesh");
 	}
 
 	if (m_Selected.HasComponent<AnimationComponent>() && ComponentHeader<AnimationComponent>(ui, "Animation"))

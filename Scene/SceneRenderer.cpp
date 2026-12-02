@@ -1,4 +1,6 @@
 #include "SceneRenderer.h"
+
+#include "ModelAnimator.h"
 #include <Core/Utils/Profiler.h>
 #include "Particles.h"
 
@@ -485,6 +487,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	// ---- Objects ----
 	m_Objects.clear();
+	m_Joints.clear();
+	std::vector<glm::mat4> jointScratch;
 	struct Draw
 	{
 		Mesh* MeshAsset;
@@ -517,6 +521,17 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		object.Textures0 = glm::uvec4(BindlessIndex(renderer.Texture), defaultSampler, BindlessIndex(renderer.NormalMap), BindlessIndex(renderer.MetallicRoughnessMap));
 		object.Textures1 = glm::uvec4(BindlessIndex(renderer.OcclusionMap), BindlessIndex(renderer.EmissiveMap),
 			static_cast<uint32>(renderer.Alpha) | (renderer.DoubleSided ? 0x100u : 0u), glm::floatBitsToUint(renderer.AlphaCutoff));
+
+		// Skinned: its joint matrices go in this frame's joint buffer (the shaders deform it).
+		if (renderer.MeshAsset->GetSkinBuffer() && scene.GetRegistry().all_of<SkinnedMeshComponent>(handle))
+		{
+			ModelAnimator::JointMatrices(scene, scene.Wrap(handle), jointScratch);
+			if (!jointScratch.empty())
+			{
+				object.Skin = glm::uvec4(renderer.MeshAsset->GetSkinBuffer()->GetBindlessIndex(), 0u, static_cast<uint32>(m_Joints.size()), 1u);
+				m_Joints.insert(m_Joints.end(), jointScratch.begin(), jointScratch.end());
+			}
+		}
 
 		Draw draw{ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) };
 		draw.Pass = renderer.DoubleSided ? 1u : 0u;
@@ -592,6 +607,35 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		{
 			frame.Lights->Upload(m_LightData.data(), m_LightData.size() * sizeof(LightData));
 			frameData.Lights = glm::uvec4(frame.Lights->GetBindlessIndex(), count, 0u, 0u);
+		}
+	}
+
+	// Skinning matrices: one buffer for every skinned mesh of the frame.
+	if (!m_Joints.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_Joints.size());
+		if (!frame.Joints || frame.JointCapacity < count)
+		{
+			const uint32 capacity = std::max(256u, count + count / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(glm::mat4);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Joints";
+			frame.Joints = m_Device.CreateBuffer(desc);
+			frame.JointCapacity = frame.Joints ? capacity : 0;
+		}
+		if (frame.Joints)
+		{
+			frame.Joints->Upload(m_Joints.data(), m_Joints.size() * sizeof(glm::mat4));
+			for (ObjectData& object : m_Objects)
+			{
+				if (object.Skin.w) object.Skin.y = frame.Joints->GetBindlessIndex();
+			}
+		}
+		else
+		{
+			for (ObjectData& object : m_Objects) object.Skin = glm::uvec4(0u);   // no buffer: drawn in the bind pose
 		}
 	}
 

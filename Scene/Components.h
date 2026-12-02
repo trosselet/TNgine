@@ -14,6 +14,7 @@
 #include <Core/UUID/UUID.h>
 #include <Render/Material/Material.h>
 #include <Render/Mesh/Mesh.h>
+#include <Render/Model/ModelData.h>
 
 namespace TNgine
 {
@@ -139,6 +140,33 @@ namespace TNgine
 		float MaxDistance = 30.0f;       // silent beyond this
 		float LowPass = 22000.0f;        // Hz: highs above it are cut (muffled); 20000 and up: off
 		float Reverb = 0.0f;             // how much goes to the scene's room echo, 0..1
+	};
+
+	// On the root of an imported model with animations or a skin (Scene/ModelAnimator.h): plays
+	// the model's clips (walk, run, open...) on its node entities, like Unity's Animator.
+	struct AnimatorComponent
+	{
+		std::string ModelPath;           // "Models://Fox/Fox.gltf": where the clips come from
+		std::string Clip;                // the clip to play (empty: the first)
+		bool PlayOnStart = true;
+		bool Loop = true;
+		float Speed = 1.0f;
+		std::vector<uint64> Nodes;       // the model's nodes (in ModelData::Nodes order) -> entity UUIDs
+
+		// Runtime (not saved).
+		std::shared_ptr<const std::vector<ModelAnimation>> Clips;
+		float Time = 0.0f;
+		bool Playing = false;
+		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = 0.0f; Playing = true; }
+		void Stop() { Playing = false; }
+	};
+
+	// A mesh deformed by a skeleton (glTF skin): each vertex follows up to 4 joints, which are
+	// entities of the model (bones). The renderer skins it on the GPU every frame.
+	struct SkinnedMeshComponent
+	{
+		std::vector<uint64> Joints;              // entity UUIDs
+		std::vector<glm::mat4> InverseBind;      // one per joint (mesh space -> joint space, in the bind pose)
 	};
 
 	// Keyframe animation of the entity's transform (Scene/Animation.h).

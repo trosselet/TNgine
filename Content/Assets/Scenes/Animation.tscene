@@ -1,0 +1,1116 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Animation",
+  "environment": {
+    "exposure": 1.0,
+    "toneMapping": "Neutral",
+    "bloom": true,
+    "bloomIntensity": 0.04,
+    "bloomThreshold": 1.0,
+    "sky": true,
+    "sun": true,
+    "sunSize": 1.6,
+    "sunIntensity": 25.0
+  },
+  "entities": [
+    {
+      "id": "4521872010523496669",
+      "name": "Sun",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            -50.0,
+            30.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "DirectionalLight": {
+          "color": [
+            1.0,
+            0.97,
+            0.92
+          ],
+          "intensity": 1.0,
+          "ambient": 0.2,
+          "castShadows": true,
+          "shadowDistance": 40.0
+        }
+      }
+    },
+    {
+      "id": "3252780459318408161",
+      "name": "Camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            3.2,
+            10.0
+          ],
+          "rotation": [
+            -8.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Camera": {
+          "fovY": 60.0,
+          "near": 0.1,
+          "far": 200.0,
+          "primary": true
+        }
+      }
+    },
+    {
+      "id": "1882601685087745851",
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            30.0,
+            1.0,
+            30.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.34,
+            0.4,
+            0.36,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "3428233914981004396",
+      "name": "Tentacle (Wave)",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.5,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Animator": {
+          "model": "Models://Tentacle/tentacle.gltf",
+          "clip": "Wave",
+          "playOnStart": true,
+          "loop": true,
+          "speed": 1.0,
+          "nodes": [
+            "1590001960052464017",
+            "9137328977464028065",
+            "7691499982236944152",
+            "1878870949695932174",
+            "1622283860253317645",
+            "5927432802200630593",
+            "8119684117464620786"
+          ]
+        }
+      }
+    },
+    {
+      "id": "1590001960052464017",
+      "name": "Tentacle rig",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "3428233914981004396"
+    },
+    {
+      "id": "9137328977464028065",
+      "name": "Tentacle",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.55,
+            0.25,
+            0.75,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#0.0"
+        },
+        "SkinnedMesh": {
+          "joints": [
+            "7691499982236944152",
+            "1878870949695932174",
+            "1622283860253317645",
+            "5927432802200630593"
+          ],
+          "inverseBind": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -0.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -1.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -2.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -3.0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      "parent": "1590001960052464017"
+    },
+    {
+      "id": "7691499982236944152",
+      "name": "Bone 0",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "1590001960052464017"
+    },
+    {
+      "id": "1878870949695932174",
+      "name": "Bone 1",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "7691499982236944152"
+    },
+    {
+      "id": "1622283860253317645",
+      "name": "Bone 2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "1878870949695932174"
+    },
+    {
+      "id": "5927432802200630593",
+      "name": "Bone 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "1622283860253317645"
+    },
+    {
+      "id": "8119684117464620786",
+      "name": "Spinner",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.7,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#1.0"
+        }
+      },
+      "parent": "1590001960052464017"
+    },
+    {
+      "id": "5089600436196539059",
+      "name": "Tentacle (Wave, slow)",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Animator": {
+          "model": "Models://Tentacle/tentacle.gltf",
+          "clip": "Wave",
+          "playOnStart": true,
+          "loop": true,
+          "speed": 0.5,
+          "nodes": [
+            "701292751096512801",
+            "5469561548720286190",
+            "3431364726882861104",
+            "8250504813433873475",
+            "8652620931143619360",
+            "5439070684611939732",
+            "4310417757982941984"
+          ]
+        }
+      }
+    },
+    {
+      "id": "701292751096512801",
+      "name": "Tentacle rig",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "5089600436196539059"
+    },
+    {
+      "id": "5469561548720286190",
+      "name": "Tentacle",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.25,
+            0.6,
+            0.75,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#0.0"
+        },
+        "SkinnedMesh": {
+          "joints": [
+            "3431364726882861104",
+            "8250504813433873475",
+            "8652620931143619360",
+            "5439070684611939732"
+          ],
+          "inverseBind": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -0.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -1.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -2.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -3.0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      "parent": "701292751096512801"
+    },
+    {
+      "id": "3431364726882861104",
+      "name": "Bone 0",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "701292751096512801"
+    },
+    {
+      "id": "8250504813433873475",
+      "name": "Bone 1",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "3431364726882861104"
+    },
+    {
+      "id": "8652620931143619360",
+      "name": "Bone 2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "8250504813433873475"
+    },
+    {
+      "id": "5439070684611939732",
+      "name": "Bone 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "8652620931143619360"
+    },
+    {
+      "id": "4310417757982941984",
+      "name": "Spinner",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.7,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#1.0"
+        }
+      },
+      "parent": "701292751096512801"
+    },
+    {
+      "id": "721400699512632125",
+      "name": "Tentacle (Curl)",
+      "components": {
+        "Transform": {
+          "position": [
+            3.5,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Animator": {
+          "model": "Models://Tentacle/tentacle.gltf",
+          "clip": "Curl",
+          "playOnStart": true,
+          "loop": false,
+          "speed": 0.5,
+          "nodes": [
+            "3680146017345919214",
+            "22767927421505274",
+            "2737418990743504810",
+            "2471996133585182755",
+            "1501243321323991269",
+            "415237603529718671",
+            "6537728813033341908"
+          ]
+        }
+      }
+    },
+    {
+      "id": "3680146017345919214",
+      "name": "Tentacle rig",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "721400699512632125"
+    },
+    {
+      "id": "22767927421505274",
+      "name": "Tentacle",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.8,
+            0.35,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#0.0"
+        },
+        "SkinnedMesh": {
+          "joints": [
+            "2737418990743504810",
+            "2471996133585182755",
+            "1501243321323991269",
+            "415237603529718671"
+          ],
+          "inverseBind": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -0.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -1.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -2.0,
+              0,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              -3.0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      "parent": "3680146017345919214"
+    },
+    {
+      "id": "2737418990743504810",
+      "name": "Bone 0",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "3680146017345919214"
+    },
+    {
+      "id": "2471996133585182755",
+      "name": "Bone 1",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "2737418990743504810"
+    },
+    {
+      "id": "1501243321323991269",
+      "name": "Bone 2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "2471996133585182755"
+    },
+    {
+      "id": "415237603529718671",
+      "name": "Bone 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "parent": "1501243321323991269"
+    },
+    {
+      "id": "6537728813033341908",
+      "name": "Spinner",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.7,
+            0.2,
+            1.0
+          ],
+          "metallic": 0.6,
+          "roughness": 0.3,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "Models://Tentacle/tentacle.gltf#1.0"
+        }
+      },
+      "parent": "3680146017345919214"
+    }
+  ]
+}

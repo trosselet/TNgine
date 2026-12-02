@@ -18,9 +18,10 @@ void main()
     ObjectData object = tngObjects[pc.objectBuffer].items[objectIndex];
     outObject = objectIndex;
 
-    vec4 world = object.model * vec4(inPosition, 1.0);
+    mat4 skin = SkinMatrix(object, uint(gl_VertexIndex));
+    vec4 world = object.model * (skin * vec4(inPosition, 1.0));
     outWorldPosition = world.xyz;
-    outNormal = mat3(object.normal) * inNormal;
+    outNormal = mat3(object.normal) * (mat3(skin) * inNormal);
     outUV = inUV;
 
     gl_Position = frame.viewProjection * world;

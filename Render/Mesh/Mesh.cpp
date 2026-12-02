@@ -37,6 +37,20 @@ void Mesh::ComputeCpuData(const std::vector<MeshVertex>& vertices, const std::ve
 	m_Outline = MeshUtils::ComputeOutlineEdges(vertices, indices);
 }
 
+void Mesh::SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin)
+{
+	m_SkinCount = skin.size();
+	m_SkinBuffer.reset();
+	if (!device || skin.empty()) return;
+	BufferDesc desc;
+	desc.Size = skin.size() * sizeof(SkinVertex);
+	desc.Usage = BufferUsage::Storage;
+	desc.Memory = MemoryUsage::GPUOnly;
+	desc.InitialData = skin.data();
+	desc.DebugName = m_Name + " Skin";
+	m_SkinBuffer = device->CreateBuffer(desc);
+}
+
 void Mesh::Upload(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices)
 {
 	BufferDesc vb;

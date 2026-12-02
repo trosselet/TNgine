@@ -55,6 +55,35 @@ namespace TNgine
 		glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 		glm::vec3 Scale = glm::vec3(1.0f);
 		int Mesh = -1;                           // index in ModelData::Meshes, -1 = none
+		int Skin = -1;                           // index in ModelData::Skins (the mesh is skinned), -1 = none
+	};
+
+	// A skeleton: the nodes that deform a skinned mesh, and how each sat in the bind pose.
+	struct ModelSkin
+	{
+		std::string Name;
+		std::vector<int> Joints;                 // node indices (ModelData::Nodes)
+		std::vector<glm::mat4> InverseBind;      // one per joint: mesh space -> the joint's space in the bind pose
+	};
+
+	// One animated property of one node: keyframe times and values (vec3 in xyz, or a quaternion x, y, z, w).
+	struct ModelAnimationChannel
+	{
+		enum class Property : uint8_t { Translation, Rotation, Scale };
+		enum class Interpolation : uint8_t { Linear, Step };   // glTF CUBICSPLINE is read as linear through its values
+		int Node = -1;                           // index in ModelData::Nodes
+		Property Target = Property::Translation;
+		Interpolation Mode = Interpolation::Linear;
+		std::vector<float> Times;                // seconds, increasing
+		std::vector<glm::vec4> Values;           // one per time
+	};
+
+	// A clip (walk, run, open...): channels over its duration.
+	struct ModelAnimation
+	{
+		std::string Name;
+		float Duration = 0.0f;                   // the last keyframe's time
+		std::vector<ModelAnimationChannel> Channels;
 	};
 
 	struct ModelImage
@@ -71,6 +100,8 @@ namespace TNgine
 		std::vector<ModelMesh> Meshes;
 		std::vector<ModelMaterial> Materials;
 		std::vector<ModelImage> Images;
+		std::vector<ModelSkin> Skins;
+		std::vector<ModelAnimation> Animations;
 	};
 }
 

@@ -17,6 +17,14 @@ namespace TNgine
 		glm::vec2 UV;
 	};
 
+	// Skinning of a vertex (glTF JOINTS_0 / WEIGHTS_0): up to 4 joints of the skin and their
+	// weights (summing to 1). Kept apart from MeshVertex: only skinned meshes pay for it.
+	struct SkinVertex
+	{
+		glm::uvec4 Joints = glm::uvec4(0u);
+		glm::vec4 Weights = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+	};
+
 	// GPU geometry: one vertex buffer + one 32-bit index buffer.
 	class Mesh
 	{
@@ -31,6 +39,12 @@ namespace TNgine
 		uint32 GetIndexCount() const { return m_IndexCount; }
 		const std::string& GetName() const { return m_Name; }
 		bool IsValid() const { return m_VertexBuffer && m_IndexBuffer; }
+
+		// Skinned meshes: the per-vertex joints and weights, a storage buffer the vertex shaders
+		// read by vertex index (null on the CPU-only path). Count 0: not skinned.
+		void SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin);
+		RHIBuffer* GetSkinBuffer() const { return m_SkinBuffer.get(); }
+		size_t GetSkinVertexCount() const { return m_SkinCount; }
 
 		// Axis-aligned bounds in mesh space.
 		const glm::vec3& GetBoundsMin() const { return m_BoundsMin; }
@@ -48,6 +62,8 @@ namespace TNgine
 	private:
 		Ref<RHIBuffer> m_VertexBuffer;
 		Ref<RHIBuffer> m_IndexBuffer;
+		Ref<RHIBuffer> m_SkinBuffer;
+		size_t m_SkinCount = 0;
 		uint32 m_IndexCount = 0;
 		glm::vec3 m_BoundsMin = glm::vec3(0.0f);
 		glm::vec3 m_BoundsMax = glm::vec3(0.0f);
@@ -60,6 +76,7 @@ namespace TNgine
 	{
 		std::vector<MeshVertex> Vertices;
 		std::vector<uint32> Indices;
+		std::vector<SkinVertex> Skin;   // one per vertex when skinned, else empty
 	};
 
 	// Procedural primitives (centred on the origin, counter-clockwise, Y up).

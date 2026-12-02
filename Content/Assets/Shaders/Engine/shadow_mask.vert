@@ -18,5 +18,5 @@ void main()
     ObjectData object = tngObjects[pc.objectBuffer].items[objectIndex];
     outUV = inUV;
     outObject = objectIndex;
-    gl_Position = ShadowPassMatrix(frame, pc.cascade) * object.model * vec4(inPosition, 1.0);
+    gl_Position = ShadowPassMatrix(frame, pc.cascade) * object.model * (SkinMatrix(object, uint(gl_VertexIndex)) * vec4(inPosition, 1.0));
 }

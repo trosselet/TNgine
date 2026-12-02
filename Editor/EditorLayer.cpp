@@ -552,6 +552,13 @@ SceneSerializerContext EditorLayer::GetSerializerContext() const
 	SceneSerializerContext context;
 	context.Meshes = &m_Assets->GetMeshes();
 	context.Textures = &m_Assets->GetTextures();
+	AssetManager* assets = m_Assets.get();
+	context.LoadClips = [assets](const std::string& path) -> std::shared_ptr<const std::vector<ModelAnimation>>
+	{
+		Ref<Model> model = assets->LoadModel(path);
+		if (!model) return nullptr;
+		return std::shared_ptr<const std::vector<ModelAnimation>>(model, &model->Animations);   // shares the model's lifetime
+	};
 	return context;
 }
 

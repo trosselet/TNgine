@@ -174,6 +174,22 @@ namespace
 		indices.resize(indices.size() - indices.size() % 3);
 
 		if (!hasNormals) ComputeNormals(vertices, indices);
+
+		// Skinning: up to 4 joints and weights per vertex (normalized: they add up to 1).
+		std::vector<float> joints, weights;
+		if (ReadFloats(model, attribute("JOINTS_0"), 4, joints) && joints.size() == count * 4 &&
+			ReadFloats(model, attribute("WEIGHTS_0"), 4, weights) && weights.size() == count * 4)
+		{
+			out.Geometry.Skin.resize(count);
+			for (size_t i = 0; i < count; ++i)
+			{
+				SkinVertex& skin = out.Geometry.Skin[i];
+				skin.Joints = glm::uvec4(glm::make_vec4(&joints[i * 4]) + 0.5f);
+				skin.Weights = glm::make_vec4(&weights[i * 4]);
+				const float sum = skin.Weights.x + skin.Weights.y + skin.Weights.z + skin.Weights.w;
+				skin.Weights = sum > 1e-6f ? skin.Weights / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+			}
+		}
 		out.Material = primitive.material;
 		return !indices.empty();
 	}
@@ -375,26 +391,79 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 	}
 
 	std::vector<bool> visited(model.nodes.size(), false);
-	std::function<void(int, int)> visit = [&](int nodeIndex, int parent)
+	std::vector<int> nodeIndex(model.nodes.size(), -1);   // glTF node -> ModelData::Nodes
+	std::function<void(int, int)> visit = [&](int gltfNode, int parent)
 	{
-		if (nodeIndex < 0 || nodeIndex >= int(model.nodes.size()) || visited[size_t(nodeIndex)]) return;   // also guards cycles
-		visited[size_t(nodeIndex)] = true;
+		if (gltfNode < 0 || gltfNode >= int(model.nodes.size()) || visited[size_t(gltfNode)]) return;   // also guards cycles
+		visited[size_t(gltfNode)] = true;
 
-		const tinygltf::Node& source = model.nodes[size_t(nodeIndex)];
+		const tinygltf::Node& source = model.nodes[size_t(gltfNode)];
 		ModelNode node;
-		node.Name = source.name.empty() ? "Node " + std::to_string(nodeIndex) : source.name;
+		node.Name = source.name.empty() ? "Node " + std::to_string(gltfNode) : source.name;
 		node.Parent = parent;
 		node.Mesh = source.mesh >= 0 && source.mesh < int(out.Meshes.size()) ? source.mesh : -1;
 		ReadNodeTransform(source, node);
-		if (source.skin >= 0) notes += "skin on '" + node.Name + "' ignored\n";
+		node.Skin = source.mesh >= 0 && source.skin >= 0 && source.skin < int(model.skins.size()) ? source.skin : -1;
 
 		const int index = int(out.Nodes.size());
+		nodeIndex[size_t(gltfNode)] = index;
 		out.Nodes.push_back(std::move(node));
 		for (int child : source.children) visit(child, index);
 	};
 	for (int root : roots) visit(root, -1);
 
-	if (!model.animations.empty()) notes += std::to_string(model.animations.size()) + " animation(s) ignored\n";
+	// ---- Skins: joints (as our node indices) and their inverse bind matrices ----
+	for (const tinygltf::Skin& source : model.skins)
+	{
+		ModelSkin skin;
+		skin.Name = source.name;
+		std::vector<float> matrices;
+		const bool hasMatrices = ReadFloats(model, source.inverseBindMatrices, 16, matrices) && matrices.size() == source.joints.size() * 16;
+		for (size_t j = 0; j < source.joints.size(); ++j)
+		{
+			const int gltfJoint = source.joints[j];
+			skin.Joints.push_back(gltfJoint >= 0 && gltfJoint < int(nodeIndex.size()) ? nodeIndex[size_t(gltfJoint)] : -1);
+			skin.InverseBind.push_back(hasMatrices ? glm::make_mat4(&matrices[j * 16]) : glm::mat4(1.0f));
+		}
+		out.Skins.push_back(std::move(skin));
+	}
+
+	// ---- Animations: translation / rotation / scale channels of our nodes (morph weights skipped) ----
+	for (size_t a = 0; a < model.animations.size(); ++a)
+	{
+		const tinygltf::Animation& source = model.animations[a];
+		ModelAnimation clip;
+		clip.Name = source.name.empty() ? "Animation " + std::to_string(a) : source.name;
+		for (const tinygltf::AnimationChannel& channel : source.channels)
+		{
+			if (channel.sampler < 0 || channel.sampler >= int(source.samplers.size())) continue;
+			if (channel.target_node < 0 || channel.target_node >= int(nodeIndex.size()) || nodeIndex[size_t(channel.target_node)] < 0) continue;
+			ModelAnimationChannel out_channel;
+			out_channel.Node = nodeIndex[size_t(channel.target_node)];
+			int components = 3;
+			if (channel.target_path == "translation") out_channel.Target = ModelAnimationChannel::Property::Translation;
+			else if (channel.target_path == "rotation") { out_channel.Target = ModelAnimationChannel::Property::Rotation; components = 4; }
+			else if (channel.target_path == "scale") out_channel.Target = ModelAnimationChannel::Property::Scale;
+			else continue;   // morph target weights: not supported
+			const tinygltf::AnimationSampler& sampler = source.samplers[size_t(channel.sampler)];
+			std::vector<float> values;
+			if (!ReadFloats(model, sampler.input, 1, out_channel.Times) || out_channel.Times.empty()) continue;
+			if (!ReadFloats(model, sampler.output, components, values)) continue;
+			const size_t keys = out_channel.Times.size();
+			const bool cubic = sampler.interpolation == "CUBICSPLINE";
+			if (values.size() != keys * size_t(components) * (cubic ? 3u : 1u)) continue;
+			out_channel.Mode = sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
+			for (size_t k = 0; k < keys; ++k)
+			{
+				// Cubic spline keys are (in-tangent, value, out-tangent): the value is the middle one.
+				const float* v = &values[(cubic ? k * 3 + 1 : k) * size_t(components)];
+				out_channel.Values.push_back(components == 4 ? glm::vec4(v[0], v[1], v[2], v[3]) : glm::vec4(v[0], v[1], v[2], 0.0f));
+			}
+			clip.Duration = std::max(clip.Duration, out_channel.Times.back());
+			clip.Channels.push_back(std::move(out_channel));
+		}
+		if (!clip.Channels.empty()) out.Animations.push_back(std::move(clip));
+	}
 	if (warnings) *warnings = notes;
 	return true;
 }

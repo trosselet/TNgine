@@ -1,5 +1,7 @@
 #include "SceneSerializer.h"
 
+#include <glm/gtc/type_ptr.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -427,6 +429,71 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.MotorTorque = j.value("motorTorque", d.MotorTorque);
 			} });
 
+		add({ "Animator",
+			[](Entity e) { return e.HasComponent<AnimatorComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& a = e.GetComponent<AnimatorComponent>();
+				j["model"] = a.ModelPath;
+				if (!a.Clip.empty()) j["clip"] = a.Clip;
+				j["playOnStart"] = a.PlayOnStart;
+				j["loop"] = a.Loop;
+				j["speed"] = Num(a.Speed);
+				Json nodes = Json::array();
+				for (uint64 id : a.Nodes) nodes.push_back(std::to_string(id));
+				j["nodes"] = nodes;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext& context)
+			{
+				const AnimatorComponent d;
+				auto& a = e.SetComponent<AnimatorComponent>();
+				a.ModelPath = j.value("model", std::string());
+				a.Clip = j.value("clip", std::string());
+				a.PlayOnStart = j.value("playOnStart", d.PlayOnStart);
+				a.Loop = j.value("loop", d.Loop);
+				a.Speed = j.value("speed", d.Speed);
+				a.Nodes.clear();
+				if (j.contains("nodes") && j["nodes"].is_array())
+					for (const Json& id : j["nodes"]) a.Nodes.push_back(ParseId(id));
+				if (context.LoadClips && !a.ModelPath.empty()) a.Clips = context.LoadClips(a.ModelPath);
+			} });
+
+		add({ "SkinnedMesh",
+			[](Entity e) { return e.HasComponent<SkinnedMeshComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& s = e.GetComponent<SkinnedMeshComponent>();
+				Json joints = Json::array(), binds = Json::array();
+				for (uint64 id : s.Joints) joints.push_back(std::to_string(id));
+				for (const glm::mat4& m : s.InverseBind)
+				{
+					Json values = Json::array();
+					for (int i = 0; i < 16; ++i) values.push_back(Num(glm::value_ptr(m)[i]));
+					binds.push_back(values);
+				}
+				j["joints"] = joints;
+				j["inverseBind"] = binds;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& s = e.SetComponent<SkinnedMeshComponent>();
+				s.Joints.clear();
+				s.InverseBind.clear();
+				if (j.contains("joints") && j["joints"].is_array())
+					for (const Json& id : j["joints"]) s.Joints.push_back(ParseId(id));
+				if (j.contains("inverseBind") && j["inverseBind"].is_array())
+				{
+					for (const Json& values : j["inverseBind"])
+					{
+						glm::mat4 m(1.0f);
+						if (values.is_array() && values.size() == 16)
+							for (int i = 0; i < 16; ++i) glm::value_ptr(m)[i] = values[size_t(i)].get<float>();
+						s.InverseBind.push_back(m);
+					}
+				}
+				s.InverseBind.resize(s.Joints.size(), glm::mat4(1.0f));
+			} });
+
 		add({ "Rigidbody",
 			[](Entity e) { return e.HasComponent<RigidbodyComponent>(); },
 			[](Entity e, Json& j)
@@ -826,8 +893,12 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 	// points at its copy (a door's reference to its own handle stays inside each copy).
 	if (!keepIds)
 	{
+		auto remap = [&](uint64& id) { if (auto target = byId.find(id); target != byId.end()) id = target->second.GetUUID(); };
 		for (Entity entity : created)
 		{
+			if (auto* joint = entity.TryGetComponent<JointComponent>(); joint && joint->Connected) remap(joint->Connected);
+			if (auto* animator = entity.TryGetComponent<AnimatorComponent>()) for (uint64& id : animator->Nodes) remap(id);
+			if (auto* skin = entity.TryGetComponent<SkinnedMeshComponent>()) for (uint64& id : skin->Joints) remap(id);
 			auto* script = entity.TryGetComponent<ScriptComponent>();
 			if (!script) continue;
 			for (size_t slot = 0; slot < script->Count(); ++slot)

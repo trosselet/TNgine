@@ -1,0 +1,35 @@
+#ifndef MODEL_ANIMATOR_H__INCLUDED
+#define MODEL_ANIMATOR_H__INCLUDED
+
+#include <string>
+
+#include <glm/glm.hpp>
+
+#include "Scene.h"
+
+namespace TNgine
+{
+	struct AnimatorComponent;
+	struct ModelAnimation;
+
+	// Plays imported model clips (AnimatorComponent) on the model's node entities, and gives the
+	// renderer the joint matrices of skinned meshes (SkinnedMeshComponent).
+	namespace ModelAnimator
+	{
+		// The game starts: animators with PlayOnStart play their clip from the start.
+		void Begin(Scene& scene);
+		// Advances the playing animators and poses their nodes.
+		void Update(Scene& scene, float dt);
+
+		// The clip an animator plays (its Clip by name, else the first); null when it has none.
+		const ModelAnimation* FindClip(const AnimatorComponent& animator);
+		// Sets the node entities to the clip's pose at `time` (seconds).
+		void Sample(Scene& scene, const AnimatorComponent& animator, const ModelAnimation& clip, float time);
+
+		// Skinning matrices of a skinned mesh entity: mesh space -> posed mesh space, one per joint
+		// (inverse of the mesh's world x the joint's world x its inverse bind matrix). Empty when not skinned.
+		void JointMatrices(Scene& scene, Entity mesh, std::vector<glm::mat4>& out);
+	}
+}
+
+#endif // !MODEL_ANIMATOR_H__INCLUDED

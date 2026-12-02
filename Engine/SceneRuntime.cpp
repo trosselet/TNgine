@@ -4,6 +4,7 @@
 #include <unordered_set>
 
 #include <Scene/Animation.h>
+#include <Scene/ModelAnimator.h>
 #include <Scene/Particles.h>
 
 namespace TNgine
@@ -12,6 +13,7 @@ namespace TNgine
 	{
 		m_Physics.Reset();
 		Particles::RestartAll(scene);
+		ModelAnimator::Begin(scene);
 		Animation::StartAll(scene);
 		audio.GetMixer().StopAll();
 		m_SourceVoices.clear();
@@ -29,6 +31,7 @@ namespace TNgine
 		{
 			TNGINE_PROFILE("Animation");
 			Animation::Update(scene, dt);                           // keyframed transforms first: physics and scripts see them
+			ModelAnimator::Update(scene, dt);                       // imported clips (skeletons, doors...)
 		}
 		{
 			TNGINE_PROFILE("Physics");

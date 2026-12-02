@@ -58,5 +58,37 @@ Entity TNgine::InstantiateModel(Scene& scene, const Model& model, Entity parent)
 		}
 		entities.push_back(entity);
 	}
+
+	// Skinned meshes: their joints are the node entities just made.
+	for (size_t n = 0; n < model.Nodes.size(); ++n)
+	{
+		const ModelNode& node = model.Nodes[n];
+		if (node.Skin < 0 || size_t(node.Skin) >= model.Skins.size()) continue;
+		const ModelSkin& skin = model.Skins[size_t(node.Skin)];
+		SkinnedMeshComponent component;
+		for (size_t j = 0; j < skin.Joints.size(); ++j)
+		{
+			const int joint = skin.Joints[j];
+			component.Joints.push_back(joint >= 0 && size_t(joint) < entities.size() ? entities[size_t(joint)].GetUUID() : 0);
+			component.InverseBind.push_back(skin.InverseBind[j]);
+		}
+		Entity entity = entities[n];
+		if (entity.HasComponent<MeshRendererComponent>()) entity.AddComponent<SkinnedMeshComponent>(component);
+		for (entt::entity child : entity.GetChildren())
+		{
+			Entity part = scene.Wrap(child);
+			if (part.HasComponent<MeshRendererComponent>() && !part.HasComponent<SkinnedMeshComponent>()) part.AddComponent<SkinnedMeshComponent>(component);
+		}
+	}
+
+	// Clips: an animator on the root drives the node entities.
+	if (!model.Animations.empty() || !model.Skins.empty())
+	{
+		auto& animator = root.AddComponent<AnimatorComponent>();
+		animator.ModelPath = model.Path;
+		for (Entity entity : entities) animator.Nodes.push_back(entity.GetUUID());
+		animator.Clips = std::make_shared<std::vector<ModelAnimation>>(model.Animations);
+		if (!model.Animations.empty()) animator.Clip = model.Animations[0].Name;
+	}
 	return root;
 }

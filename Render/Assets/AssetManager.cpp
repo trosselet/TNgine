@@ -135,6 +135,8 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 	auto model = std::make_shared<Model>();
 	model->Path = path;
 	model->Nodes = data.Nodes;
+	model->Skins = data.Skins;
+	model->Animations = data.Animations;
 
 	// Textures, created on first use: a separate image file is shared by name with everything
 	// else that uses it; an image used both as colour and as data gets one texture of each kind.
@@ -174,6 +176,7 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 			part.MeshAsset = m_Device
 				? std::make_shared<Mesh>(*m_Device, primitive.Geometry.Vertices, primitive.Geometry.Indices, name)
 				: std::make_shared<Mesh>(primitive.Geometry.Vertices, primitive.Geometry.Indices, name);
+			if (!primitive.Geometry.Skin.empty()) part.MeshAsset->SetSkin(m_Device, primitive.Geometry.Skin);
 			m_Meshes.Register(name, part.MeshAsset);
 
 			if (primitive.Material >= 0)
