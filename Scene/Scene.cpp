@@ -175,16 +175,38 @@ glm::mat4 Scene::GetWorldMatrix(Entity entity) const
 		return glm::mat4(1.0f);
 	}
 
-	glm::mat4 world = m_Registry.get<TransformComponent>(entity.GetHandle()).GetLocalMatrix();
-	entt::entity parent = m_Registry.get<RelationshipComponent>(entity.GetHandle()).Parent;
+	return CachedWorld(entity.GetHandle()).World;
+}
 
-	while (parent != entt::null && m_Registry.valid(parent))
+const TransformComponent::WorldCache& Scene::CachedWorld(entt::entity entity) const
+{
+	static uint64 s_Stamps = 0;   // every recomputed world gets a new stamp (unique: copies cannot collide)
+
+	const TransformComponent& transform = m_Registry.get<TransformComponent>(entity);
+	TransformComponent::WorldCache& cache = transform.Cache;
+	entt::entity parent = m_Registry.get<RelationshipComponent>(entity).Parent;
+	if (parent != entt::null && !m_Registry.valid(parent)) parent = entt::null;
+
+	// The parent first (its own cache checked the same way, up to the root).
+	const TransformComponent::WorldCache* parentCache = parent != entt::null ? &CachedWorld(parent) : nullptr;
+	const uint64 parentStamp = parentCache ? parentCache->Stamp : 0;
+
+	const bool localSame = cache.Stamp != 0 && cache.Position == transform.Position && cache.Rotation == transform.Rotation && cache.Scale == transform.Scale;
+	if (!localSame)
 	{
-		world = m_Registry.get<TransformComponent>(parent).GetLocalMatrix() * world;
-		parent = m_Registry.get<RelationshipComponent>(parent).Parent;
+		cache.Position = transform.Position;
+		cache.Rotation = transform.Rotation;
+		cache.Scale = transform.Scale;
+		cache.Local = transform.GetLocalMatrix();
 	}
-
-	return world;
+	if (!localSame || cache.Parent != parent || cache.ParentStamp != parentStamp)
+	{
+		cache.World = parentCache ? parentCache->World * cache.Local : cache.Local;
+		cache.Parent = parent;
+		cache.ParentStamp = parentStamp;
+		cache.Stamp = ++s_Stamps;
+	}
+	return cache;
 }
 
 void Scene::SetParent(Entity child, Entity parent)

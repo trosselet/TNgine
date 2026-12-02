@@ -215,14 +215,16 @@ TEST_SUITE("Stress" * doctest::skip())
 		}
 
 		int hits = 0, mismatches = 0;
-		const auto start = Clock::now();
+		double raycastMs = 0.0;
 		for (int i = 0; i < 5000; ++i)
 		{
 			const glm::vec3 origin(unit(random) * 30.0f, unit(random) * 30.0f, unit(random) * 30.0f);
 			glm::vec3 direction(unit(random), unit(random), unit(random));
 			if (glm::length(direction) < 1e-3f) direction = { 1, 0, 0 };
 			RaycastHit hit;
+			const auto cast = Clock::now();
 			const bool found = Raycast(scene, origin, direction, 100.0f, hit);
+			raycastMs += Milliseconds(cast);
 			// Brute force over every shape.
 			float best = 100.0f;
 			bool any = false;
@@ -235,7 +237,7 @@ TEST_SUITE("Stress" * doctest::skip())
 			if (found != any || (found && std::abs(hit.Distance - best) > 1e-3f)) ++mismatches;
 			hits += found;
 		}
-		MESSAGE("5000 raycasts over 1000 boxes: ", Milliseconds(start), " ms (with the brute-force check), ", hits, " hits");
+		MESSAGE("5000 raycasts over 1000 boxes: ", raycastMs, " ms (", raycastMs * 1000.0 / 5000.0, " us each), ", hits, " hits");
 		CHECK(mismatches == 0);
 		CHECK(hits > 500);
 	}

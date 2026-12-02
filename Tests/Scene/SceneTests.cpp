@@ -258,4 +258,51 @@ TEST_SUITE("Scene")
 		CHECK(scene.GetNextSibling(y) == childCopy);
 		(void)d;
 	}
+
+	TEST_CASE("World matrix cache: follows every change of the entity and its parents")
+	{
+		Scene scene;
+		Entity root = scene.CreateEntity("Root");
+		Entity middle = scene.CreateEntity("Middle", root);
+		Entity leaf = scene.CreateEntity("Leaf", middle);
+		middle.GetTransform().Position = { 0, 1, 0 };
+		leaf.GetTransform().Position = { 0, 0, 1 };
+		CHECK(Near(scene.GetWorldPosition(leaf), { 0, 1, 1 }));
+
+		// A grandparent moved, turned or scaled: the leaf follows (cached matrices are not stale).
+		root.GetTransform().Position = { 5, 0, 0 };
+		CHECK(Near(scene.GetWorldPosition(leaf), { 5, 1, 1 }));
+		root.GetTransform().Rotation = { 0, glm::half_pi<float>(), 0 };
+		CHECK(Near(scene.GetWorldPosition(leaf), { 6, 1, 0 }, 1e-4f));
+		root.GetTransform().Scale = { 2, 2, 2 };
+		CHECK(Near(scene.GetWorldPosition(leaf), { 7, 2, 0 }, 1e-4f));
+		root.GetTransform() = TransformComponent();
+		CHECK(Near(scene.GetWorldPosition(leaf), { 0, 1, 1 }));
+
+		// The same values asked again: the same matrix (cached), and still right after a change.
+		const glm::mat4 before = scene.GetWorldMatrix(leaf);
+		CHECK(scene.GetWorldMatrix(leaf) == before);
+		leaf.GetTransform().Position.z = 3.0f;
+		CHECK(Near(scene.GetWorldPosition(leaf), { 0, 1, 3 }));
+
+		// Another parent (the world position is kept by SetParent), then a parent removed.
+		Entity other = scene.CreateEntity("Other");
+		other.GetTransform().Position = { -4, 0, 0 };
+		scene.SetParent(leaf, other);
+		CHECK(Near(scene.GetWorldPosition(leaf), { 0, 1, 3 }, 1e-4f));
+		other.GetTransform().Position = { -3, 0, 0 };
+		CHECK(Near(scene.GetWorldPosition(leaf), { 1, 1, 3 }, 1e-4f));
+		scene.DestroyEntity(other);
+		scene.FlushDestroyed();
+		CHECK_FALSE(scene.FindEntityByName("Leaf"));   // went with its parent
+
+		// A transform copied onto an entity under another parent: its own world, not the copy's.
+		Entity a = scene.CreateEntity("A", middle);
+		Entity b = scene.CreateEntity("B");
+		a.GetTransform().Position = { 1, 0, 0 };
+		(void)scene.GetWorldMatrix(a);
+		b.GetTransform() = a.GetTransform();
+		CHECK(Near(scene.GetWorldPosition(a), { 1, 1, 0 }));
+		CHECK(Near(scene.GetWorldPosition(b), { 1, 0, 0 }));
+	}
 }

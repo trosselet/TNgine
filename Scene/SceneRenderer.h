@@ -35,6 +35,7 @@ namespace TNgine
 	struct SceneRenderStats
 	{
 		uint32 DrawCalls = 0;
+		uint32 Instanced = 0;           // objects drawn as extra instances of a batch (saved draw calls)
 		uint32 Entities = 0;
 		uint32 ShadowDrawCalls = 0;
 		uint32 Lights = 0;              // point + spot lights shaded this frame

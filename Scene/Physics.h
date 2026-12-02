@@ -60,6 +60,8 @@ namespace TNgine::Physics
 
 	// The entity's colliders in world space (none when it has none).
 	std::vector<Shape> GetShapes(Scene& scene, Entity entity);
+	// The same without allocating (hot paths): writes up to 3 shapes, returns how many.
+	int GetShapes(Scene& scene, Entity entity, Shape (&out)[3]);
 	// Overlap test. False when the shapes are apart.
 	bool Collide(const Shape& a, const Shape& b, Contact& contact);
 

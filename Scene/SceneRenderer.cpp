@@ -469,6 +469,33 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	std::sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) { return a.Pass != b.Pass ? a.Pass < b.Pass : a.MeshAsset < b.MeshAsset; });
 	std::sort(blended.begin(), blended.end(), [](const Draw& a, const Draw& b) { return a.Distance > b.Distance; });
 
+	// Objects stored in draw order: a run of the same mesh is one instanced draw (object index +
+	// instance index in the shaders).
+	{
+		std::vector<ObjectData> ordered;
+		ordered.reserve(m_Objects.size());
+		for (std::vector<Draw>* list : { &draws, &blended })
+		{
+			for (Draw& draw : *list)
+			{
+				ordered.push_back(m_Objects[draw.Object]);
+				draw.Object = static_cast<uint32>(ordered.size() - 1);
+			}
+		}
+		m_Objects.swap(ordered);
+	}
+	// How many draws from `first` on go in one instanced draw (same mesh, pass and shadow kind, next to each other).
+	auto batchSize = [](const std::vector<Draw>& list, size_t first, bool shadowKind)
+	{
+		size_t end = first + 1;
+		while (end < list.size() && list[end].MeshAsset == list[first].MeshAsset && list[end].Pass == list[first].Pass &&
+			list[end].Object == list[end - 1].Object + 1 && (!shadowKind || list[end].Mask == list[first].Mask))
+		{
+			++end;
+		}
+		return static_cast<uint32>(end - first);
+	};
+
 	FrameResources& frame = m_Frames[m_Device.GetFrameIndex() % m_Frames.size()];
 	EnsureObjectCapacity(frame, static_cast<uint32>(m_Objects.size()));
 
@@ -593,8 +620,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 			const Mesh* boundMesh = nullptr;
 			int bound = -1;   // 0 solid, 1 cut-out
-			for (const Draw& draw : draws)
+			for (size_t index = 0; index < draws.size();)
 			{
+				const Draw& draw = draws[index];
+				const uint32 instances = batchSize(draws, index, true);
+				index += instances;
 				const int kind = draw.Mask && maskedShadows ? 1 : 0;
 				if (kind != bound)
 				{
@@ -609,7 +639,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				}
 				constants.ObjectIndex = draw.Object;
 				cmd.PushConstants(constants);
-				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
+				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
 				++m_Stats.ShadowDrawCalls;
 			}
 		}
@@ -656,8 +686,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		int bound = 0;   // m_Pipeline
 		auto drawAll = [&](const std::vector<Draw>& list, ReloadablePipeline* culled, ReloadablePipeline* twoSided)
 		{
-			for (const Draw& draw : list)
+			for (size_t index = 0; index < list.size();)
 			{
+				const Draw& draw = list[index];
+				const uint32 instances = batchSize(list, index, false);
+				index += instances;
 				ReloadablePipeline* wanted = draw.Pass == 1u && twoSided && twoSided->IsValid() ? twoSided : culled;
 				const int id = wanted == m_Pipeline.get() ? 0 : wanted == m_PipelineTwoSided.get() ? 1 : wanted == m_BlendPipeline.get() ? 2 : 3;
 				if (id != bound)
@@ -674,8 +707,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 				constants.ObjectIndex = draw.Object;
 				cmd.PushConstants(constants);
-				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount());
+				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
 				++m_Stats.DrawCalls;
+				m_Stats.Instanced += instances - 1;
 			}
 		};
 		drawAll(draws, m_Pipeline.get(), m_PipelineTwoSided.get());

@@ -717,6 +717,8 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
   * All pipelines share one layout with 128 bytes of push constants, so there are no per-draw descriptor sets.
 * **Memory.** Vulkan Memory Allocator is used, with persistently mapped upload buffers and dedicated allocations for render targets.
 * **Persistent pipeline cache.** It is stored in `Cache/pipeline_cache.bin`, so later launches create pipelines faster.
+* **GPU instancing.** The scene renderer stores the objects in draw order, so every run of the same mesh, pipeline and shadow kind is one instanced draw: the shaders read object `pc.objectIndex + gl_InstanceIndex`, and each copy keeps its own matrix and material. Instancing is automatic, with nothing to set up. A pile of 400 bodies is 4 draws (+8 shadow) instead of about 400, and the HUD shows how many objects were instanced.
+* **World matrix cache.** `Scene::GetWorldMatrix` keeps each transform's local and world matrices (`TransformComponent::Cache`) and reuses them while its position, rotation, scale and its parents' worlds stay the same. Nothing has to mark a transform as changed. For 20000 entities in 100-deep hierarchies, the world matrices take 10 ms instead of 60 ms (Release).
 
 ### Conventions (identical on every backend)
 

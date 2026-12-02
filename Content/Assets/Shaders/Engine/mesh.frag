@@ -11,6 +11,7 @@
 layout(location = 0) in vec3 inWorldPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
+layout(location = 3) flat in uint inObject;
 
 layout(location = 0) out vec4 outColor;
 
@@ -147,7 +148,7 @@ float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
-    ObjectData object = tngObjects[pc.objectBuffer].items[pc.objectIndex];
+    ObjectData object = tngObjects[pc.objectBuffer].items[inObject];
     uint samplerIndex = object.textures0.y;
 
     // ---- Surface ----

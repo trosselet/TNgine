@@ -9,11 +9,14 @@ layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 
 layout(location = 0) out vec2 outUV;
+layout(location = 1) flat out uint outObject;
 
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
-    ObjectData object = tngObjects[pc.objectBuffer].items[pc.objectIndex];
+    uint objectIndex = pc.objectIndex + gl_InstanceIndex;
+    ObjectData object = tngObjects[pc.objectBuffer].items[objectIndex];
     outUV = inUV;
+    outObject = objectIndex;
     gl_Position = frame.shadowMatrices[pc.cascade] * object.model * vec4(inPosition, 1.0);
 }

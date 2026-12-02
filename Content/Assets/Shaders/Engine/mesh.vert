@@ -9,11 +9,14 @@ layout(location = 2) in vec2 inUV;
 layout(location = 0) out vec3 outWorldPosition;
 layout(location = 1) out vec3 outNormal;
 layout(location = 2) out vec2 outUV;
+layout(location = 3) flat out uint outObject;   // instancing: this copy's object
 
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
-    ObjectData object = tngObjects[pc.objectBuffer].items[pc.objectIndex];
+    uint objectIndex = pc.objectIndex + gl_InstanceIndex;   // the first object of the batch, then one per instance
+    ObjectData object = tngObjects[pc.objectBuffer].items[objectIndex];
+    outObject = objectIndex;
 
     vec4 world = object.model * vec4(inPosition, 1.0);
     outWorldPosition = world.xyz;

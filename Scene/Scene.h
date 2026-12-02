@@ -55,6 +55,8 @@ namespace TNgine
 
 		// Hierarchy
 		void SetParent(Entity child, Entity parent);   // parent may be invalid (detach); keeps the world position
+		// The entity's world matrix. Cached per transform: recomputed only when its position,
+		// rotation, scale or a parent's world changed (deep hierarchies stay cheap).
 		glm::mat4 GetWorldMatrix(Entity entity) const;
 		glm::vec3 GetWorldPosition(Entity entity) const { return glm::vec3(GetWorldMatrix(entity)[3]); }
 		std::vector<Entity> GetRootEntities();   // in hierarchy order
@@ -85,6 +87,7 @@ namespace TNgine
 
 	private:
 		void DestroyImmediate(entt::entity entity);
+		const TransformComponent::WorldCache& CachedWorld(entt::entity entity) const;
 
 	private:
 		std::vector<std::pair<const void*, std::function<void()>>> m_ShutdownListeners;

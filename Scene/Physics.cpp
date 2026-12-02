@@ -537,11 +537,18 @@ namespace TNgine::Physics
 
 	std::vector<Shape> GetShapes(Scene& scene, Entity entity)
 	{
-		std::vector<Shape> shapes;
+		Shape out[3];
+		const int count = GetShapes(scene, entity, out);
+		return std::vector<Shape>(out, out + count);
+	}
+
+	int GetShapes(Scene& scene, Entity entity, Shape (&out)[3])
+	{
+		int count = 0;
 		auto* box = entity.TryGetComponent<BoxColliderComponent>();
 		auto* sphere = entity.TryGetComponent<SphereColliderComponent>();
 		auto* capsule = entity.TryGetComponent<CapsuleColliderComponent>();
-		if (!box && !sphere && !capsule) return shapes;
+		if (!box && !sphere && !capsule) return 0;
 
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		glm::vec3 scale;
@@ -562,7 +569,7 @@ namespace TNgine::Physics
 			shape.Axes = axes;
 			shape.HalfExtents = glm::abs(box->Size) * 0.5f * scale;
 			shape.IsTrigger = box->IsTrigger;
-			shapes.push_back(shape);
+			out[count++] = shape;
 		}
 		if (sphere)
 		{
@@ -573,7 +580,7 @@ namespace TNgine::Physics
 			shape.Axes = axes;
 			shape.Radius = std::abs(sphere->Radius) * std::max({ scale.x, scale.y, scale.z });
 			shape.IsTrigger = sphere->IsTrigger;
-			shapes.push_back(shape);
+			out[count++] = shape;
 		}
 		if (capsule)
 		{
@@ -585,9 +592,9 @@ namespace TNgine::Physics
 			shape.Radius = std::abs(capsule->Radius) * std::max(scale.x, scale.z);
 			shape.HalfSegment = std::max(std::abs(capsule->Height) * scale.y * 0.5f - shape.Radius, 0.0f);
 			shape.IsTrigger = capsule->IsTrigger;
-			shapes.push_back(shape);
+			out[count++] = shape;
 		}
-		return shapes;
+		return count;
 	}
 
 	bool Collide(const Shape& a, const Shape& b, Contact& contact)
@@ -709,14 +716,29 @@ namespace TNgine::Physics
 		auto consider = [&](entt::entity handle)
 		{
 			Entity entity = scene.Wrap(handle);
-			if (!scene.IsActive(entity)) return;
-			for (Entity p = entity; ignore && p; p = p.GetParent())
+			Shape shapes[3];
+			const int count = GetShapes(scene, entity, shapes);
+			bool checked = false;   // active, not ignored: looked up only for a shape the ray may hit
+			for (int s = 0; s < count; ++s)
 			{
-				if (p == ignore) return;
-			}
-			for (const Shape& shape : GetShapes(scene, entity))
-			{
+				const Shape& shape = shapes[s];
 				if (shape.IsTrigger && !includeTriggers) continue;
+				// Its bounding sphere first: most shapes are nowhere near the ray.
+				const float reach = shape.Type == Shape::Kind::Box ? glm::length(shape.HalfExtents) :
+					shape.Type == Shape::Kind::Capsule ? shape.HalfSegment + shape.Radius : shape.Radius;
+				const glm::vec3 toCenter = shape.Center - origin;
+				const float along = glm::dot(toCenter, dir);
+				if (along + reach < 0.0f || along - reach > best) continue;
+				if (glm::dot(toCenter, toCenter) - along * along > reach * reach) continue;
+				if (!checked)
+				{
+					if (!scene.IsActive(entity)) return;
+					for (Entity p = entity; ignore && p; p = p.GetParent())
+					{
+						if (p == ignore) return;
+					}
+					checked = true;
+				}
 				float t = 0.0f;
 				glm::vec3 normal;
 				if (RaycastShape(shape, origin, dir, best, t, normal))
@@ -1083,10 +1105,9 @@ namespace TNgine::Physics
 		std::vector<Item> items;
 		for (int i = 0; i < static_cast<int>(bodies.size()); ++i)
 		{
-			for (const Shape& shape : GetShapes(scene, bodies[static_cast<size_t>(i)].Owner))
-			{
-				items.push_back({ shape, i, shape.BoundsMin(), shape.BoundsMax() });
-			}
+			Shape shapes[3];
+			const int count = GetShapes(scene, bodies[static_cast<size_t>(i)].Owner, shapes);
+			for (int s = 0; s < count; ++s) items.push_back({ shapes[s], i, shapes[s].BoundsMin(), shapes[s].BoundsMax() });
 		}
 		std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.Min.x < b.Min.x; });
 
@@ -1114,21 +1135,7 @@ namespace TNgine::Physics
 					if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
 					Body& bodyA = bodies[static_cast<size_t>(first->Body)];
 					Body& bodyB = bodies[static_cast<size_t>(second->Body)];
-					if (!bodyA.Moves && !bodyB.Moves)
-					{
-						// Two static things never meet; a sleeping body keeps its contacts as they were.
-						if (bodyA.Sleeping || bodyB.Sleeping)
-						{
-							const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
-							if (auto last = m_LastContacts.find(key); last != m_LastContacts.end())
-							{
-								touching.try_emplace(key, last->second);
-								stepContacts.try_emplace(key, last->second);
-								if (auto cached = m_Cache.find(key); cached != m_Cache.end()) keptCache[key] = cached->second;
-							}
-						}
-						continue;
-					}
+					if (!bodyA.Moves && !bodyB.Moves) continue;   // two still things (static, asleep): see below
 					if (first->Min.y > second->Max.y || second->Min.y > first->Max.y || first->Min.z > second->Max.z || second->Min.z > first->Max.z)
 					{
 						continue;
@@ -1183,6 +1190,19 @@ namespace TNgine::Physics
 				}
 			}
 
+			// A sleeping body keeps its contacts with other still things as they were (not tested again).
+			for (const auto& [key, touch] : m_LastContacts)
+			{
+				if (stepContacts.count(key)) continue;
+				auto a = indexOf.find(key.A), b = indexOf.find(key.B);
+				if (a == indexOf.end() || b == indexOf.end()) continue;
+				const Body& bodyA = bodies[static_cast<size_t>(a->second)];
+				const Body& bodyB = bodies[static_cast<size_t>(b->second)];
+				if (bodyA.Moves || bodyB.Moves || !(bodyA.Sleeping || bodyB.Sleeping)) continue;
+				touching.try_emplace(key, touch);
+				stepContacts.try_emplace(key, touch);
+				if (auto cached = m_Cache.find(key); cached != m_Cache.end()) keptCache[key] = cached->second;
+			}
 			// A sleeping body that lost a contact wakes when the other side is gone (removed, switched
 			// off) or moving away. A contact merely missed for a step (rounding at rest) wakes nothing.
 			for (const auto& [key, touch] : m_LastContacts)

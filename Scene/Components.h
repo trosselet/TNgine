@@ -53,6 +53,19 @@ namespace TNgine
 		glm::vec3 Forward() const { return GetRotationQuat() * glm::vec3(0.0f, 0.0f, -1.0f); }
 		glm::vec3 Right() const { return GetRotationQuat() * glm::vec3(1.0f, 0.0f, 0.0f); }
 		glm::vec3 Up() const { return GetRotationQuat() * glm::vec3(0.0f, 1.0f, 0.0f); }
+
+		// Scene::GetWorldMatrix's memory (not saved): the matrices are reused while the values above
+		// and the parent's world stay the same, so nothing has to say a transform changed.
+		struct WorldCache
+		{
+			glm::vec3 Position = glm::vec3(0.0f), Rotation = glm::vec3(0.0f), Scale = glm::vec3(0.0f);   // what Local was made from
+			glm::mat4 Local = glm::mat4(1.0f);
+			glm::mat4 World = glm::mat4(1.0f);
+			entt::entity Parent = entt::null;   // what World was made with
+			uint64 ParentStamp = 0;
+			uint64 Stamp = 0;                   // changes whenever World does (0: never computed)
+		};
+		mutable WorldCache Cache;
 	};
 
 	// Parent / children links. Children inherit their parent's world transform.
