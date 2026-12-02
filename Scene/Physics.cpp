@@ -15,7 +15,9 @@ namespace TNgine::Physics
 		constexpr float kCorrection = 0.6f;          // share of the remaining penetration removed per step
 		constexpr float kBounceThreshold = 1.0f;     // slower impacts do not bounce (resting contacts stay put)
 		constexpr float kMatchDistance = 0.05f;      // a contact point this close to last step's is the same one
-		constexpr float kWarmStart = 0.85f;          // share of last step's impulses applied first
+		constexpr float kWarmStart = 1.0f;           // last step's impulses applied first (full: tall stacks hold)
+		constexpr float kRollingFriction = 0.02f;    // rolling resistance (x radius): balls and logs come to a stop
+		constexpr float kSpeculative = 0.02f;        // face corners this close in front still count (negative depth)          // share of last step's impulses applied first
 
 		glm::mat3 Abs(const glm::mat3& m)
 		{
@@ -266,7 +268,9 @@ namespace TNgine::Physics
 			for (int i = 0; i < count; ++i)
 			{
 				const float separation = glm::dot(polygon[i] - faceCenter, refNormal);
-				if (separation > 0.0f) continue;   // in front of the reference face: not touching
+				// Just in front of the reference face still counts (speculative): faces resting on each
+				// other keep all their corners whatever the rounding, so the push stays even (no spin).
+				if (separation > kSpeculative) continue;
 				points[kept] = polygon[i] - refNormal * (separation * 0.5f);   // half-way between the surfaces
 				depths[kept] = -separation;
 				++kept;
@@ -430,6 +434,7 @@ namespace TNgine::Physics
 			// Asleep: it acts like a static body (its real mass kept to wake up with).
 			bool Sleeping = false;
 			bool Woke = false;                            // woken this step (its rest time starts over)
+			float StartSpeed = 0.0f;                      // fastest of its speeds before this step's forces
 			float AwakeInverseMass = 0.0f;
 			glm::mat3 AwakeInverseInertia = glm::mat3(0.0f);
 			bool AwakeMoves = false;
@@ -498,6 +503,14 @@ namespace TNgine::Physics
 			float Depth = 0.0f;
 			std::vector<PointConstraint> Points;
 			uint64 KeyA = 0, KeyB = 0;   // the pair, ordered like the cache
+			// Friction for the whole manifold at its centre (per-point friction solved one point
+			// after another pushes stacks sideways): two directions and a twist around the normal.
+			glm::vec3 Centre, CentreA, CentreB;
+			float MassT1 = 0.0f, MassT2 = 0.0f, MassTwist = 0.0f;
+			float TwistRadius = 0.0f;
+			float FrictionT1 = 0.0f, FrictionT2 = 0.0f, FrictionTwist = 0.0f;   // accumulated
+			float RollingArm = 0.0f;                 // round shapes: rolling resistance x radius (0: none)
+			float Rolling1 = 0.0f, Rolling2 = 0.0f;  // accumulated
 		};
 
 		float EffectiveMass(const Body& a, const Body& b, const glm::vec3& ra, const glm::vec3& rb, const glm::vec3& direction)
@@ -768,6 +781,7 @@ namespace TNgine::Physics
 		m_Accumulator = 0.0f;
 		m_Touching.clear();
 		m_Cache.clear();
+		m_FrictionCache.clear();
 		m_RestTime.clear();
 		m_ConfiguredJoints.clear();
 		m_HingeRest.clear();
@@ -890,6 +904,7 @@ namespace TNgine::Physics
 			const glm::mat3 r = glm::mat3_cast(body.Rotation);
 			body.InverseInertia = r * glm::mat3(glm::vec3(body.InverseInertiaLocal.x, 0, 0), glm::vec3(0, body.InverseInertiaLocal.y, 0),
 				glm::vec3(0, 0, body.InverseInertiaLocal.z)) * glm::transpose(r);
+			if (body.Rigidbody && body.Moves) body.StartSpeed = std::max(glm::length(body.Rigidbody->Velocity), glm::length(body.Rigidbody->AngularVelocity));
 			// Asleep since an earlier step: stays so unless something changed it from outside.
 			if (auto asleep = m_Asleep.find(entity.GetUUID()); asleep != m_Asleep.end())
 			{
@@ -910,9 +925,11 @@ namespace TNgine::Physics
 			bodyOf[handle] = static_cast<int>(bodies.size());
 			bodies.push_back(body);
 		};
+		bool wokeAny = false;
 		auto wake = [&](Body& body)
 		{
 			if (!body.Sleeping) return;
+			wokeAny = true;
 			body.Sleeping = false;
 			body.Woke = true;
 			body.InverseMass = body.AwakeInverseMass;
@@ -920,11 +937,11 @@ namespace TNgine::Physics
 			body.Moves = body.AwakeMoves;
 			m_Asleep.erase(body.Owner.GetUUID());
 		};
-		// Moving: fast enough to wake what it touches (bodies merely at rest do not wake their neighbours).
+		// Moving: fast enough to wake what it touches (bodies merely at rest do not wake their
+		// neighbours). Measured before this step's gravity, which every awake body gets.
 		auto moving = [&](const Body& body)
 		{
-			if (!body.Moves || body.Sleeping) return false;
-			return glm::length(LinearOf(body)) > 2.0f * RestSpeed || glm::length(AngularOf(body)) > 2.0f * RestSpeed;
+			return body.Moves && !body.Sleeping && body.StartSpeed > WakeSpeed;
 		};
 		for (auto handle : scene.View<RigidbodyComponent>()) addBody(handle);
 		for (auto handle : scene.View<BoxColliderComponent>()) addBody(handle);
@@ -1076,87 +1093,111 @@ namespace TNgine::Physics
 		std::vector<ContactConstraint> contacts;
 		std::unordered_map<PairKey, Touch, PairHash> stepContacts;   // this step's pairs (m_LastContacts next step)
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> keptCache;   // sleeping pairs' impulses, kept
-		for (size_t i = 0; i < items.size(); ++i)
+		std::unordered_map<uint64, int> indexOf;
+		for (int i = 0; i < static_cast<int>(bodies.size()); ++i) indexOf[bodies[static_cast<size_t>(i)].Owner.GetUUID()] = i;
+		// A body woken during the pass changes pairs already looked at (skipped as two still things):
+		// the pass runs again then (rare: only when something wakes up).
+		for (int pass = 0; pass < 8; ++pass)
 		{
-			for (size_t j = i + 1; j < items.size() && items[j].Min.x <= items[i].Max.x; ++j)
+			wokeAny = false;
+			contacts.clear();
+			stepContacts.clear();
+			keptCache.clear();
+			for (size_t i = 0; i < items.size(); ++i)
 			{
-				const Item* first = &items[i];
-				const Item* second = &items[j];
-				if (first->Body == second->Body) continue;
-				// Same order every step (by UUID): the cache and the normals stay consistent.
-				if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
-				Body& bodyA = bodies[static_cast<size_t>(first->Body)];
-				Body& bodyB = bodies[static_cast<size_t>(second->Body)];
-				if (!bodyA.Moves && !bodyB.Moves)
+				for (size_t j = i + 1; j < items.size() && items[j].Min.x <= items[i].Max.x; ++j)
 				{
-					// Two static things never meet; a sleeping body keeps its contacts as they were.
-					if (bodyA.Sleeping || bodyB.Sleeping)
+					const Item* first = &items[i];
+					const Item* second = &items[j];
+					if (first->Body == second->Body) continue;
+					// Same order every step (by UUID): the cache and the normals stay consistent.
+					if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
+					Body& bodyA = bodies[static_cast<size_t>(first->Body)];
+					Body& bodyB = bodies[static_cast<size_t>(second->Body)];
+					if (!bodyA.Moves && !bodyB.Moves)
 					{
-						const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
-						if (auto last = m_LastContacts.find(key); last != m_LastContacts.end())
+						// Two static things never meet; a sleeping body keeps its contacts as they were.
+						if (bodyA.Sleeping || bodyB.Sleeping)
 						{
-							touching.try_emplace(key, last->second);
-							stepContacts.try_emplace(key, last->second);
-							if (auto cached = m_Cache.find(key); cached != m_Cache.end()) keptCache[key] = cached->second;
+							const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
+							if (auto last = m_LastContacts.find(key); last != m_LastContacts.end())
+							{
+								touching.try_emplace(key, last->second);
+								stepContacts.try_emplace(key, last->second);
+								if (auto cached = m_Cache.find(key); cached != m_Cache.end()) keptCache[key] = cached->second;
+							}
 						}
+						continue;
 					}
-					continue;
-				}
-				if (first->Min.y > second->Max.y || second->Min.y > first->Max.y || first->Min.z > second->Max.z || second->Min.z > first->Max.z) continue;
+					if (first->Min.y > second->Max.y || second->Min.y > first->Max.y || first->Min.z > second->Max.z || second->Min.z > first->Max.z)
+					{
+						continue;
+					}
 
-				Contact data;
-				if (!Collide(first->Data, second->Data, data)) continue;
-				const bool trigger = first->Data.IsTrigger || second->Data.IsTrigger;
-				if (!trigger)
-				{
-					if (bodyA.Sleeping && moving(bodyB)) wake(bodyA);
-					if (bodyB.Sleeping && moving(bodyA)) wake(bodyB);
-				}
+					Contact data;
+					if (!Collide(first->Data, second->Data, data))
+					{
+						continue;
+					}
+					const bool trigger = first->Data.IsTrigger || second->Data.IsTrigger;
+					if (!trigger)
+					{
+						if (bodyA.Sleeping && moving(bodyB)) wake(bodyA);
+						if (bodyB.Sleeping && moving(bodyA)) wake(bodyB);
+					}
 
-				const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
-				auto [it, inserted] = touching.try_emplace(key);
-				if (inserted)
-				{
-					it->second.A = bodyA.Owner;
-					it->second.B = bodyB.Owner;
-					it->second.First = data;
-				}
-				it->second.Trigger = it->second.Trigger || trigger;
-				stepContacts.try_emplace(key, it->second);
-				if (trigger || bodyA.InverseMass + bodyB.InverseMass <= 0.0f) continue;
+					const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
+					auto [it, inserted] = touching.try_emplace(key);
+					if (inserted)
+					{
+						it->second.A = bodyA.Owner;
+						it->second.B = bodyB.Owner;
+						it->second.First = data;
+					}
+					it->second.Trigger = it->second.Trigger || trigger;
+					stepContacts.try_emplace(key, it->second);
+					if (trigger || bodyA.InverseMass + bodyB.InverseMass <= 0.0f) continue;
 
-				ContactConstraint c;
-				c.A = first->Body;
-				c.B = second->Body;
-				c.KeyA = key.A;
-				c.KeyB = key.B;
-				c.Normal = data.Normal;
-				TangentBasis(c.Normal, c.T1, c.T2);
-				c.Friction = std::sqrt(bodyA.Friction * bodyB.Friction);
-				c.Depth = data.Depth;
-				for (int p = 0; p < data.Count; ++p)
-				{
-					PointConstraint point;
-					point.Point = data.Points[static_cast<size_t>(p)];
-					point.Depth = data.Depths[static_cast<size_t>(p)];
-					c.Points.push_back(point);
+					ContactConstraint c;
+					c.A = first->Body;
+					c.B = second->Body;
+					c.KeyA = key.A;
+					c.KeyB = key.B;
+					c.Normal = data.Normal;
+					TangentBasis(c.Normal, c.T1, c.T2);
+					c.Friction = std::sqrt(bodyA.Friction * bodyB.Friction);
+					// A ball or a capsule rolling on something slows down (rolling resistance), like on grass.
+					for (const Shape* shape : { &first->Data, &second->Data })
+					{
+						if (shape->Type != Shape::Kind::Box) c.RollingArm = std::max(c.RollingArm, kRollingFriction * shape->Radius);
+					}
+					c.Depth = data.Depth;
+					for (int p = 0; p < data.Count; ++p)
+					{
+						PointConstraint point;
+						point.Point = data.Points[static_cast<size_t>(p)];
+						point.Depth = data.Depths[static_cast<size_t>(p)];
+						c.Points.push_back(point);
+					}
+					contacts.push_back(std::move(c));
 				}
-				contacts.push_back(std::move(c));
 			}
-		}
 
-		// A sleeping body that lost a contact (its support moved away, was removed or switched off) wakes.
-		for (const auto& [key, touch] : m_LastContacts)
-		{
-			if (stepContacts.count(key)) continue;
-			for (uint64 id : { key.A, key.B })
+			// A sleeping body that lost a contact wakes when the other side is gone (removed, switched
+			// off) or moving away. A contact merely missed for a step (rounding at rest) wakes nothing.
+			for (const auto& [key, touch] : m_LastContacts)
 			{
-				if (!m_Asleep.count(id)) continue;
-				for (Body& body : bodies)
+				if (stepContacts.count(key)) continue;
+				for (int side = 0; side < 2; ++side)
 				{
-					if (body.Owner.GetUUID() == id) { wake(body); break; }
+					const uint64 id = side ? key.B : key.A, otherId = side ? key.A : key.B;
+					auto self = indexOf.find(id);
+					if (self == indexOf.end() || !bodies[static_cast<size_t>(self->second)].Sleeping) continue;
+					auto other = indexOf.find(otherId);
+					if (other == indexOf.end() || moving(bodies[static_cast<size_t>(other->second)])) wake(bodies[static_cast<size_t>(self->second)]);
 				}
 			}
+			if (!wokeAny) break;
 		}
 		m_LastContacts = std::move(stepContacts);
 
@@ -1174,6 +1215,24 @@ namespace TNgine::Physics
 			centre /= static_cast<float>(std::max<size_t>(c.Points.size(), 1));
 			const float approach = glm::dot(PointVelocity(b, centre - b.Position) - PointVelocity(a, centre - a.Position), c.Normal);
 			const float bounce = approach < -kBounceThreshold ? -approach * restitution : 0.0f;
+			c.Centre = centre;
+			c.CentreA = centre - a.Position;
+			c.CentreB = centre - b.Position;
+			c.MassT1 = EffectiveMass(a, b, c.CentreA, c.CentreB, c.T1);
+			c.MassT2 = EffectiveMass(a, b, c.CentreA, c.CentreB, c.T2);
+			c.MassTwist = AngularMass(a, b, c.Normal);
+			for (const PointConstraint& p : c.Points) c.TwistRadius = std::max(c.TwistRadius, glm::length(p.Point - centre));
+			if (auto friction = m_FrictionCache.find(PairKey{ c.KeyA, c.KeyB }); friction != m_FrictionCache.end())
+			{
+				c.FrictionT1 = friction->second.x * kWarmStart;
+				c.FrictionT2 = friction->second.y * kWarmStart;
+				c.FrictionTwist = friction->second.z * kWarmStart;
+				const glm::vec3 impulse = c.T1 * c.FrictionT1 + c.T2 * c.FrictionT2;
+				ApplyImpulse(a, c.CentreA, -impulse);
+				ApplyImpulse(b, c.CentreB, impulse);
+				ApplyAngularImpulse(a, -c.Normal * c.FrictionTwist);
+				ApplyAngularImpulse(b, c.Normal * c.FrictionTwist);
+			}
 			const auto previous = m_Cache.find(PairKey{ c.KeyA, c.KeyB });
 			for (PointConstraint& p : c.Points)
 			{
@@ -1190,9 +1249,7 @@ namespace TNgine::Physics
 					{
 						if (glm::length(old.Point - p.Point) > kMatchDistance) continue;
 						p.Normal = old.Normal * kWarmStart;
-						p.Tangent1 = old.Tangent1 * kWarmStart;
-						p.Tangent2 = old.Tangent2 * kWarmStart;
-						const glm::vec3 impulse = c.Normal * p.Normal + c.T1 * p.Tangent1 + c.T2 * p.Tangent2;
+						const glm::vec3 impulse = c.Normal * p.Normal;
 						ApplyImpulse(a, p.RA, -impulse);
 						ApplyImpulse(b, p.RB, impulse);
 						break;
@@ -1208,29 +1265,59 @@ namespace TNgine::Physics
 			{
 				Body& a = bodies[static_cast<size_t>(c.A)];
 				Body& b = bodies[static_cast<size_t>(c.B)];
+				// Friction at the centre first (it uses last iteration's pushes), limited by them all.
+				float pushed = 0.0f;
+				for (const PointConstraint& p : c.Points) pushed += p.Normal;
+				{
+					const float limit = c.Friction * pushed;
+					auto friction = [&](const glm::vec3& tangent, float mass, float& accumulated)
+					{
+						float impulse = -glm::dot(PointVelocity(b, c.CentreB) - PointVelocity(a, c.CentreA), tangent) * mass;
+						const float previous = accumulated;
+						accumulated = std::clamp(previous + impulse, -limit, limit);
+						impulse = accumulated - previous;
+						ApplyImpulse(a, c.CentreA, -tangent * impulse);
+						ApplyImpulse(b, c.CentreB, tangent * impulse);
+					};
+					friction(c.T1, c.MassT1, c.FrictionT1);
+					friction(c.T2, c.MassT2, c.FrictionT2);
+					// Twist: the two turning against each other around the normal (a box spinning on the floor).
+					const float twistLimit = limit * c.TwistRadius * 0.5f;
+					float twist = -glm::dot(AngularOf(b) - AngularOf(a), c.Normal) * c.MassTwist;
+					const float previousTwist = c.FrictionTwist;
+					c.FrictionTwist = std::clamp(previousTwist + twist, -twistLimit, twistLimit);
+					twist = c.FrictionTwist - previousTwist;
+					ApplyAngularImpulse(a, -c.Normal * twist);
+					ApplyAngularImpulse(b, c.Normal * twist);
+
+					// Rolling resistance: the turning across the normal, up to the push times the arm.
+					if (c.RollingArm > 0.0f)
+					{
+						const float rollingLimit = c.RollingArm * pushed;
+						auto roll = [&](const glm::vec3& axis, float& accumulated)
+						{
+							float impulse = -glm::dot(AngularOf(b) - AngularOf(a), axis) * AngularMass(a, b, axis);
+							const float previous = accumulated;
+							accumulated = std::clamp(previous + impulse, -rollingLimit, rollingLimit);
+							impulse = accumulated - previous;
+							ApplyAngularImpulse(a, -axis * impulse);
+							ApplyAngularImpulse(b, axis * impulse);
+						};
+						roll(c.T1, c.Rolling1);
+						roll(c.T2, c.Rolling2);
+					}
+				}
+
 				// Alternate the order of the points each pass: no point gets all of an impact.
 				const int count = static_cast<int>(c.Points.size());
 				for (int n = 0; n < count; ++n)
 				{
 					PointConstraint& p = c.Points[static_cast<size_t>(iteration % 2 == 0 ? n : count - 1 - n)];
-					// Friction first (it uses last iteration's push), then the push itself.
-					glm::vec3 relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
-					const float limit = c.Friction * p.Normal;
-					auto friction = [&](const glm::vec3& tangent, float mass, float& accumulated)
-					{
-						float impulse = -glm::dot(relative, tangent) * mass;
-						const float previous = accumulated;
-						accumulated = std::clamp(previous + impulse, -limit, limit);
-						impulse = accumulated - previous;
-						ApplyImpulse(a, p.RA, -tangent * impulse);
-						ApplyImpulse(b, p.RB, tangent * impulse);
-						relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
-					};
-					friction(c.T1, p.MassT1, p.Tangent1);
-					friction(c.T2, p.MassT2, p.Tangent2);
-
+					const glm::vec3 relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
 					const float vn = glm::dot(relative, c.Normal);
-					float impulse = (p.Bounce - vn) * p.MassNormal;
+					// A corner still apart (negative depth) may come closer, just not past the surface this step.
+					const float target = p.Bounce > 0.0f ? p.Bounce : std::min(p.Depth, 0.0f) / dt;
+					float impulse = (target - vn) * p.MassNormal;
 					const float previous = p.Normal;
 					p.Normal = std::max(previous + impulse, 0.0f);
 					impulse = p.Normal - previous;
@@ -1365,6 +1452,13 @@ namespace TNgine::Physics
 		}
 		for (auto& [key, points] : keptCache) cache.try_emplace(key, std::move(points));
 		m_Cache = std::move(cache);
+		std::unordered_map<PairKey, glm::vec3, PairHash> frictionCache;
+		for (const ContactConstraint& c : contacts) frictionCache[PairKey{ c.KeyA, c.KeyB }] = { c.FrictionT1, c.FrictionT2, c.FrictionTwist };
+		for (const auto& [key, friction] : m_FrictionCache)
+		{
+			if (keptCache.count(key) || m_LastContacts.count(key)) frictionCache.try_emplace(key, friction);   // sleeping pairs keep theirs
+		}
+		m_FrictionCache = std::move(frictionCache);
 
 		// ---- Rest: a body that has stayed almost still keeps still (no slow creep of stacks). A real
 		// speed (a hit, its support gone, a script) is above the threshold and wakes it at once. ----

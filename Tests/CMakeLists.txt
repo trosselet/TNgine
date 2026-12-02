@@ -60,3 +60,14 @@ if(ENGINE_TESTS_RUN_ON_BUILD)
         add_dependencies(Sandbox TNgineTests)
     endif()
 endif()
+
+# Stress tests (Tests/Stress): the engine under load. Skipped by the run above (they take a while,
+# more so in Debug); build this target to run them and print their timings.
+add_custom_target(TNgineStress
+    COMMAND $<TARGET_FILE:TNgineTests> --no-skip --test-suite=Stress --no-path-filenames --no-intro --success=false
+    DEPENDS TNgineTests
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running TNgine stress tests"
+    VERBATIM
+)
+set_target_properties(TNgineStress PROPERTIES FOLDER "Tests")

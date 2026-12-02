@@ -97,6 +97,7 @@ namespace TNgine::Physics
 		float RestDelay = 0.5f;      // its leftover speeds are dropped, so stacks do not creep
 		bool AllowSleep = true;      // bodies at rest for SleepDelay seconds sleep: no gravity, no solving, no
 		float SleepDelay = 1.0f;     // contact tests against other sleeping or static things (large scenes stay cheap)
+		float WakeSpeed = 0.25f;     // a body this fast (m/s, rad/s) wakes the sleeping ones it touches (piles' small jolts do not)
 
 		// Advances the simulation by dt (in fixed steps) and records this frame's events.
 		void Step(Scene& scene, float dt);
@@ -142,6 +143,7 @@ namespace TNgine::Physics
 		float m_Accumulator = 0.0f;
 		std::unordered_set<PairKey, PairHash> m_Touching;   // pairs in contact at the end of the last Step
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
+		std::unordered_map<PairKey, glm::vec3, PairHash> m_FrictionCache;           // each pair's friction impulses (T1, T2, twist)
 		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
 		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
 		struct SleepState

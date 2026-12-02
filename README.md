@@ -58,6 +58,7 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 * **Automatic.** After each build that changes a test or an engine library, the tests run, and a failing test fails the build with the failing check printed. Building the Sandbox builds and runs them first.
 * **By hand:** `ctest --preset windows-debug` (one CTest entry per test case), or `bin/<Config>/TNgineTests` (`--help` for filters, for example `-ts=Scene`).
 * **Adding tests:** drop a `.cpp` file in `Tests/` (it is picked up automatically). `Tests/TestHelpers.h` makes CPU-only meshes and temporary folders.
+* **Stress tests** (`Tests/Stress`): the engine under load. 600 bodies poured into a pit, a 120-link chain, a 20-box tower, 5000 raycasts checked against a brute-force test, 20000 entities in 100-deep hierarchies (world matrices, save, load, destroy), 1000 prefab copies with overrides, 300 audio voices with effects, 60 particle emitters at full rate, a million profiler scopes. They check that nothing breaks, drifts or explodes, and print their timings. The quick run skips them; build the `TNgineStress` target (or `TNgineTests --no-skip -ts=Stress`) to run them (about 10 s in Release, 3 min in Debug). `Scenes://Stress.tscene` pours 400 bodies into a pit to watch in the game or the Profiler.
 * **Developers only.** The tests are not built when a game pulls TNgine in with `add_subdirectory` / `FetchContent` or when `Tests/` is missing. They are never installed, and `Tests/` is left out of source archives (`git archive`, GitHub "Download ZIP") through `.gitattributes`. Turn them off with `-DENGINE_BUILD_TESTS=OFF`.
 
 ## Running the Sandbox
@@ -346,7 +347,9 @@ TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), 
 
 A collider without a rigidbody is a static obstacle (ground, walls, ramps). **Is trigger** makes a collider report overlaps without blocking anything.
 
-**Sleeping:** a dynamic body at rest for a second falls asleep (`PhysicsWorld::AllowSleep`, `SleepDelay`). It then gets no gravity and no solving, and is not tested against static things or other sleeping bodies, so a big pile of resting crates costs almost nothing. Its contacts carry on (no End events). It wakes when something moving touches it, when its support moves away or disappears, when a script sets its velocity or adds a force, when it is moved by hand, or when a joint ties it to a moving body or its motor turns. In play mode the inspector shows Awake or Sleeping (with a **Wake** button), and the Profiler counts the sleeping bodies.
+**Contacts:** box faces resting on each other keep all four corners (corners up to 2 cm apart count as speculative contacts), friction acts at the centre of each contact with a twist part, impulses are fully warm-started from the last step, and balls and capsules have a little rolling resistance so they come to a stop. A tower of 20 boxes stands still.
+
+**Sleeping:** a dynamic body at rest for a second falls asleep (`PhysicsWorld::AllowSleep`, `SleepDelay`). It then gets no gravity and no solving, and is not tested against static things or other sleeping bodies, so a big pile of resting crates costs almost nothing. Its contacts carry on (no End events). It wakes when something moving (faster than `WakeSpeed`, 0.25 m/s) touches it, when its support moves away or disappears, when a script sets its velocity or adds a force, when it is moved by hand, or when a joint ties it to a moving body or its motor turns. In play mode the inspector shows Awake or Sleeping (with a **Wake** button), and the Profiler counts the sleeping bodies.
 
 ```cpp
 Physics::PhysicsWorld physics;                    // the editor owns one (EditorLayer::GetPhysics)
