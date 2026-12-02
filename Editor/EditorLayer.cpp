@@ -83,14 +83,17 @@ void EditorLayer::OnAttach()
 		m_Scripts.LoadModule(m_Settings.Scripts);
 	}
 
-	// Saved scene if there is one, else the default one (written out so it can be edited).
-	if (!LoadScene())
-	{
-		ResetScene();
-		SaveScene();
-	}
+	// Saved scene if there is one, else the default one: in memory, unsaved (a launch alone
+	// writes nothing to the project; Save writes it).
+	const bool loaded = LoadScene();
+	if (!loaded) ResetScene();
 
 	ResetHistory();
+	if (!loaded)
+	{
+		m_SavedState = SceneSerializer::Json();   // never saved: stays "unsaved" until Save
+		m_Dirty = true;
+	}
 	if (m_Settings.PlayOnStart)
 	{
 		Play();
