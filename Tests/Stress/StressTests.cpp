@@ -15,6 +15,7 @@
 
 #include <Audio/AudioMixer.h>
 #include <Core/Utils/Profiler.h>
+#include <Scene/Navigation.h>
 #include <Scene/Particles.h>
 #include <Scene/Physics.h>
 #include <Scene/Prefab.h>
@@ -450,5 +451,53 @@ TEST_SUITE("Stress" * doctest::skip())
 		CHECK(profiler.GetFrameCount() == Profiler::kHistory);
 		CHECK(ms / 1e6 < 0.01);   // under 10 microseconds a scope, even in Debug
 		profiler.Clear();
+	}
+
+	TEST_CASE("Stress: navigation over a 60 x 60 m maze of 150 blocks, 200 paths, 50 agents")
+	{
+		Scene scene;
+		Entity ground = scene.CreateEntity("Ground");
+		ground.GetTransform().Position = { 0, -0.5f, 0 };
+		ground.GetTransform().Scale = { 60, 1, 60 };
+		ground.AddComponent<BoxColliderComponent>();
+		std::mt19937 random(5);
+		std::uniform_real_distribution<float> place(-27.0f, 27.0f), size(0.5f, 4.0f);
+		for (int i = 0; i < 150; ++i)
+		{
+			Entity e = scene.CreateEntity("Block");
+			e.GetTransform().Position = { place(random), 1.0f, place(random) };
+			e.GetTransform().Scale = { size(random), 2.0f, size(random) };
+			e.AddComponent<BoxColliderComponent>();
+		}
+		const auto bake = Clock::now();
+		const Navigation::NavGrid grid = Navigation::Bake(scene, {});
+		const double bakeMs = Milliseconds(bake);
+		REQUIRE(grid.IsValid());
+
+		int found = 0;
+		std::vector<glm::vec3> path;
+		const auto paths = Clock::now();
+		for (int i = 0; i < 200; ++i)
+		{
+			found += Navigation::FindPath(grid, { place(random), 0, place(random) }, { place(random), 0, place(random) }, path);
+		}
+		const double pathMs = Milliseconds(paths);
+
+		for (int i = 0; i < 50; ++i)
+		{
+			Entity agent = scene.CreateEntity("Agent");
+			agent.GetTransform().Position = { place(random), 0, place(random) };
+			agent.AddComponent<NavAgentComponent>().SetDestination({ place(random), 0, place(random) });
+		}
+		const auto walk = Clock::now();
+		for (int frame = 0; frame < 60 * 30; ++frame) Navigation::UpdateAgents(scene, grid, 1.0f / 60.0f);   // 30 s: paths up to ~100 m
+		const double walkMs = Milliseconds(walk);
+		int arrived = 0, failed = 0;
+		for (auto [handle, agent] : scene.View<NavAgentComponent>().each()) { arrived += agent.Arrived; failed += agent.PathFailed; }
+
+		MESSAGE("navigation: ", grid.Width, " x ", grid.Depth, " cells (", grid.WalkableCount(), " walkable) baked in ", bakeMs, " ms; 200 paths (", found,
+			" found) in ", pathMs, " ms; 50 agents x 1800 frames in ", walkMs, " ms, ", arrived, " arrived, ", failed, " without a way");
+		CHECK(found > 150);                    // most random pairs are joined (some ends sit in closed pockets)
+		CHECK(arrived + failed >= 45);         // nearly all got there, or knew they could not
 	}
 }

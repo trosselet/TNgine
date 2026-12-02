@@ -568,6 +568,27 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "NavAgent",
+			[](Entity e) { return e.HasComponent<NavAgentComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& a = e.GetComponent<NavAgentComponent>();
+				j["speed"] = Num(a.Speed);
+				j["stoppingDistance"] = Num(a.StoppingDistance);
+				j["turnSpeed"] = Num(a.TurnSpeed);
+				if (a.Follow) j["follow"] = std::to_string(a.Follow);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const NavAgentComponent d;
+				auto& a = e.SetComponent<NavAgentComponent>();
+				a.Speed = j.value("speed", d.Speed);
+				a.StoppingDistance = j.value("stoppingDistance", d.StoppingDistance);
+				a.TurnSpeed = j.value("turnSpeed", d.TurnSpeed);
+				a.Follow = j.contains("follow") ? ParseId(j["follow"]) : 0;
+				a.Dirty = a.Follow != 0;
+			} });
+
 		add({ "CharacterController",
 			[](Entity e) { return e.HasComponent<CharacterControllerComponent>(); },
 			[](Entity e, Json& j)
@@ -925,6 +946,7 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 			if (auto* joint = entity.TryGetComponent<JointComponent>(); joint && joint->Connected) remap(joint->Connected);
 			if (auto* animator = entity.TryGetComponent<AnimatorComponent>()) for (uint64& id : animator->Nodes) remap(id);
 			if (auto* skin = entity.TryGetComponent<SkinnedMeshComponent>()) for (uint64& id : skin->Joints) remap(id);
+			if (auto* agent = entity.TryGetComponent<NavAgentComponent>(); agent && agent->Follow) remap(agent->Follow);
 			auto* script = entity.TryGetComponent<ScriptComponent>();
 			if (!script) continue;
 			for (size_t slot = 0; slot < script->Count(); ++slot)

@@ -14,6 +14,25 @@ namespace TNgine
 		m_Physics.Reset();
 		Particles::RestartAll(scene);
 		ModelAnimator::Begin(scene);
+		// Agents walk on a grid baked from the level now (sized for the first agent's character).
+		m_Navigation = {};
+		if (!scene.View<NavAgentComponent>().empty())
+		{
+			TNGINE_PROFILE("Navigation bake");
+			Navigation::BakeSettings settings;
+			for (auto [handle, agent] : scene.View<NavAgentComponent>().each())
+			{
+				if (const auto* controller = scene.Wrap(handle).TryGetComponent<CharacterControllerComponent>())
+				{
+					settings.AgentRadius = controller->Radius;
+					settings.AgentHeight = controller->Height;
+					settings.MaxSlope = controller->SlopeLimit;
+					settings.StepHeight = controller->StepOffset;
+				}
+				break;
+			}
+			m_Navigation = Navigation::Bake(scene, settings);
+		}
 		Animation::StartAll(scene);
 		audio.GetMixer().StopAll();
 		m_SourceVoices.clear();
@@ -37,9 +56,16 @@ namespace TNgine
 			TNGINE_PROFILE("Physics");
 			m_Physics.Step(scene, dt);
 		}
-		TNGINE_PROFILE("Scripts");
-		scripts.DispatchCollisions(scene, m_Physics.GetEvents());
-		scripts.Update(scene, dt);
+		{
+			TNGINE_PROFILE("Scripts");
+			scripts.DispatchCollisions(scene, m_Physics.GetEvents());
+			scripts.Update(scene, dt);
+		}
+		if (m_Navigation.IsValid())
+		{
+			TNGINE_PROFILE("Navigation");
+			Navigation::UpdateAgents(scene, m_Navigation, dt);   // after the scripts: a destination set this frame is used now
+		}
 	}
 
 	void SceneRuntime::UpdateParticles(Scene& scene, float dt)

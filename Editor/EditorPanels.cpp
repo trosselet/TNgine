@@ -661,6 +661,7 @@ namespace
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
 		else if constexpr (std::is_same_v<T, CharacterControllerComponent>) return "CharacterController";
+		else if constexpr (std::is_same_v<T, NavAgentComponent>) return "NavAgent";
 		else return "";
 	}
 
@@ -1484,6 +1485,46 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<NavAgentComponent>() && ComponentHeader<NavAgentComponent>(ui, "Nav Agent"))
+	{
+		ui.PushID("navagent");
+		auto& agent = m_Selected.GetComponent<NavAgentComponent>();
+		ui.DragFloat("Speed", agent.Speed, 0.05f, 0.0f, 50.0f);
+		ui.DragFloat("Stopping distance", agent.StoppingDistance, 0.01f, 0.0f, 20.0f);
+		ui.DragFloat("Turn speed", agent.TurnSpeed, 0.1f, 0.0f, 50.0f);
+		// Follow: an entity dropped from the hierarchy.
+		const Entity target = agent.Follow ? m_Scene.FindEntityByUUID(agent.Follow) : Entity();
+		UI::BoxStyle slot;
+		slot.Dir = UI::Direction::Row;
+		slot.Width = UI::Size::Grow();
+		slot.Gap = 4.0f;
+		slot.CrossAlign = UI::Align::Center;
+		slot.Radius = ui.GetTheme().WidgetRadius;
+		slot.BorderWidth = 1.0f;
+		slot.BorderColor = ui.IsDropHovered("##nav_follow_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+		ui.BeginBox("##nav_follow_slot", slot);
+		ui.LabelDim("Follow");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.Button((target ? target.GetName() : agent.Follow ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###nav_follow",
+			{ .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+		if (agent.Follow && ui.Button("x###nav_follow_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f })) agent.Follow = 0;
+		ui.EndBox();
+		UI::DragPayload dropped;
+		if (ui.AcceptDrop("##nav_follow_slot", "entity", &dropped))
+		{
+			const uint64 id = std::strtoull(dropped.Data.c_str(), nullptr, 10);
+			if (id != m_Selected.GetUUID()) agent.SetFollow(id);
+		}
+		ui.SetTooltip("It goes after this entity; scripts: Get<NavAgentComponent>().SetDestination(point)");
+		if (IsPlaying())
+		{
+			const char* state = agent.PathFailed ? "No way there" : agent.Arrived ? "Arrived" : agent.Path.empty() ? "Idle" : "Walking";
+			ui.LabelDim(std::string(state) + "  (" + std::to_string(agent.Path.size()) + " path points)");
+		}
+		if (!m_Selected.HasComponent<CharacterControllerComponent>()) ui.LabelDim("No Character Controller: it glides along the surface");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<CharacterControllerComponent>() && ComponentHeader<CharacterControllerComponent>(ui, "Character Controller"))
 	{
 		ui.PushID("character");
@@ -1601,6 +1642,8 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		device.SetVSync(vsync);
 	}
 	ui.Toggle("Show all colliders", m_ShowColliders);
+	ui.Toggle("Show navigation", m_ShowNavigation);
+	ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
 	ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
 	ui.LabelDim("Audio: " + Application::Get().GetAudio().GetDeviceName());
 	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
@@ -2088,6 +2131,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
+		{ "Nav Agent", "navigation navmesh agent ai pathfinding follow chase", [](Entity e) { return e.HasComponent<NavAgentComponent>(); },
+			[](Entity e) { e.AddComponent<NavAgentComponent>(); } },
 		{ "Character Controller", "character controller player walk move fps third person", [](Entity e) { return e.HasComponent<CharacterControllerComponent>(); },
 			[](Entity e) { e.AddComponent<CharacterControllerComponent>(); } },
 		{ "Capsule Collider", "physics collision capsule character pill trigger", [](Entity e) { return e.HasComponent<CapsuleColliderComponent>(); },

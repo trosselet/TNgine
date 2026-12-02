@@ -345,6 +345,32 @@ namespace TNgine
 		glm::vec3 GroundNormal = glm::vec3(0.0f, 1.0f, 0.0f);
 	};
 
+	// Walks to a destination along the navigation grid (Scene/Navigation.h), like Unity's
+	// NavMeshAgent: round obstacles, up ramps and stairs. Moves through the entity's Character
+	// Controller when it has one (then bodies and walls stop it too), else along the surface.
+	struct NavAgentComponent
+	{
+		float Speed = 3.5f;                  // metres per second
+		float StoppingDistance = 0.6f;       // close enough to the destination
+		float TurnSpeed = 10.0f;             // how fast it faces where it goes (0: never turns)
+		uint64 Follow = 0;                   // an entity to go to, again and again (0: the destination)
+
+		// Runtime (not saved).
+		glm::vec3 Destination = glm::vec3(0.0f);
+		bool HasDestination = false;
+		bool Arrived = false;
+		bool PathFailed = false;             // no way there
+		std::vector<glm::vec3> Path;
+		size_t Next = 0;
+		glm::vec3 PlannedGoal = glm::vec3(0.0f);
+		float RepathTimer = 0.0f;
+		float Vertical = 0.0f;               // falling speed (with a Character Controller)
+		bool Dirty = false;
+		void SetDestination(const glm::vec3& point) { Destination = point; HasDestination = true; Follow = 0; Dirty = true; Arrived = false; }
+		void SetFollow(uint64 entity) { Follow = entity; Dirty = true; Arrived = false; }
+		void Stop() { HasDestination = false; Follow = 0; Path.clear(); }
+	};
+
 	struct SphereColliderComponent
 	{
 		float Radius = 0.5f;                // before the entity's scale (largest axis)

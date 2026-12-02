@@ -21,6 +21,7 @@
 #include <Scene/Particles.h>
 #include <Scene/Physics.h>
 #include <Scene/Prefab.h>
+#include <Scene/Navigation.h>
 #include <Scene/Scene.h>
 #include <Scene/SceneHistory.h>
 #include <Scene/ScenePicking.h>
@@ -283,6 +284,9 @@ namespace TNgine
 		ScriptEngine m_Scripts;
 		SceneRuntime m_Runtime;                   // the game while playing: animation, physics, scripts, sounds
 		bool m_ShowColliders = false;             // every collider, not only the selection's
+		bool m_ShowNavigation = false;            // the walkable grid (and agents' paths while playing)
+		Navigation::NavGrid m_NavPreview;         // baked in edit mode for the display
+		float m_NavPreviewAge = 1e9f;
 		AudioVoiceId m_PreviewVoice = 0;
 		std::string m_PreviewPath;
 		float m_MasterVolume = 1.0f;

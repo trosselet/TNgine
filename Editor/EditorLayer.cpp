@@ -955,6 +955,52 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		}
 	}
 
+	// Navigation: the walkable cells (re-baked every couple of seconds in edit mode), agents' paths.
+	if (m_ShowNavigation)
+	{
+		m_NavPreviewAge += 1.0f / 60.0f;
+		if (!IsPlaying() && m_NavPreviewAge > 2.0f)
+		{
+			Navigation::BakeSettings settings;
+			for (auto [handle, agent] : m_Scene.View<NavAgentComponent>().each())
+			{
+				if (const auto* controller = m_Scene.Wrap(handle).TryGetComponent<CharacterControllerComponent>())
+				{
+					settings.AgentRadius = controller->Radius;
+					settings.AgentHeight = controller->Height;
+					settings.MaxSlope = controller->SlopeLimit;
+					settings.StepHeight = controller->StepOffset;
+				}
+				break;
+			}
+			m_NavPreview = Navigation::Bake(m_Scene, settings);
+			m_NavPreviewAge = 0.0f;
+		}
+		const Navigation::NavGrid& grid = IsPlaying() && m_Runtime.GetNavigation().IsValid() ? m_Runtime.GetNavigation() : m_NavPreview;
+		const glm::vec4 walkable(0.3f, 0.95f, 0.55f, 0.55f);
+		const float half = grid.Settings.CellSize * 0.35f;
+		for (int z = 0; z < grid.Depth; ++z)
+		{
+			for (int x = 0; x < grid.Width; ++x)
+			{
+				if (!grid.IsWalkable(x, z)) continue;
+				const glm::vec3 c = grid.CellCenter(x, z) + glm::vec3(0.0f, 0.03f, 0.0f);
+				m_Renderer->DrawLine(c - glm::vec3(half, 0, 0), c + glm::vec3(half, 0, 0), walkable);
+				m_Renderer->DrawLine(c - glm::vec3(0, 0, half), c + glm::vec3(0, 0, half), walkable);
+			}
+		}
+		if (IsPlaying())
+		{
+			for (auto [handle, agent] : m_Scene.View<NavAgentComponent>().each())
+			{
+				for (size_t i = 1; i < agent.Path.size(); ++i)
+				{
+					m_Renderer->DrawLine(agent.Path[i - 1] + glm::vec3(0, 0.1f, 0), agent.Path[i] + glm::vec3(0, 0.1f, 0), glm::vec4(1.0f, 0.85f, 0.2f, 1.0f));
+				}
+			}
+		}
+	}
+
 	// A selected animation: its path through the keys (dots at the keys).
 	for (const Entity& entity : GetSelection())
 	{

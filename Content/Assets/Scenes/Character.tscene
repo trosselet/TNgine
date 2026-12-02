@@ -1213,6 +1213,387 @@
           "linearDamping": 0.1
         }
       }
+    },
+    {
+      "id": "7832010434318124372",
+      "name": "Chaser 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -12.0,
+            0.0,
+            8.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "CharacterController": {
+          "radius": 0.4,
+          "height": 1.4,
+          "offset": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "slopeLimit": 45.0,
+          "stepOffset": 0.35,
+          "pushStrength": 0.5
+        },
+        "NavAgent": {
+          "speed": 2.6,
+          "stoppingDistance": 1.2,
+          "turnSpeed": 8.0,
+          "follow": "7567871573880632058"
+        }
+      }
+    },
+    {
+      "id": "5289762599753764785",
+      "name": "Body",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            1.4,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.3,
+            0.25,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        }
+      },
+      "parent": "7832010434318124372"
+    },
+    {
+      "id": "8466129089610512212",
+      "name": "Eyes",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.05,
+            -0.38
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.45,
+            0.12,
+            0.1
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            1.0,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      },
+      "parent": "7832010434318124372"
+    },
+    {
+      "id": "4719868245913603025",
+      "name": "Chaser 2",
+      "components": {
+        "Transform": {
+          "position": [
+            10.0,
+            0.0,
+            9.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "CharacterController": {
+          "radius": 0.4,
+          "height": 1.4,
+          "offset": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "slopeLimit": 45.0,
+          "stepOffset": 0.35,
+          "pushStrength": 0.5
+        },
+        "NavAgent": {
+          "speed": 2.2,
+          "stoppingDistance": 1.2,
+          "turnSpeed": 8.0,
+          "follow": "7567871573880632058"
+        }
+      }
+    },
+    {
+      "id": "3515361010165762563",
+      "name": "Body",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            1.4,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.3,
+            0.25,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        }
+      },
+      "parent": "4719868245913603025"
+    },
+    {
+      "id": "841534348260959250",
+      "name": "Eyes",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.05,
+            -0.38
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.45,
+            0.12,
+            0.1
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            1.0,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      },
+      "parent": "4719868245913603025"
+    },
+    {
+      "id": "3968773392452752370",
+      "name": "Chaser 3",
+      "components": {
+        "Transform": {
+          "position": [
+            9.0,
+            0.0,
+            -8.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "CharacterController": {
+          "radius": 0.4,
+          "height": 1.4,
+          "offset": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "slopeLimit": 45.0,
+          "stepOffset": 0.35,
+          "pushStrength": 0.5
+        },
+        "NavAgent": {
+          "speed": 3.0,
+          "stoppingDistance": 1.2,
+          "turnSpeed": 8.0,
+          "follow": "7567871573880632058"
+        }
+      }
+    },
+    {
+      "id": "5528271841245515630",
+      "name": "Body",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.7,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            1.4,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.3,
+            0.25,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "sphere"
+        }
+      },
+      "parent": "3968773392452752370"
+    },
+    {
+      "id": "90902169200966447",
+      "name": "Eyes",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.05,
+            -0.38
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.45,
+            0.12,
+            0.1
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            1.0,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        }
+      },
+      "parent": "3968773392452752370"
     }
   ]
 }

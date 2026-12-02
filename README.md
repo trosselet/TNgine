@@ -380,6 +380,16 @@ Physics::Raycast(scene, origin, direction, 50.0f, hit);   // the closest collide
   * A wrecking ball on a rope (a Joint) swings through the crate towers at the start. Watch the bouncy balls, the logs (capsules) rolling down the ramp and the kinematic `Pusher` (`Mover` script). Roll into the swing door (a Hinge with limits); the windmill turns on a motorized Hinge; the lift rides a Slider driven by the `Piston` script.
   * The green `Paint zone` trigger paints what enters it (`TriggerZone` script, logged in the console).
 
+## Navigation
+
+Agents find their way round the level, like Unity's NavMesh and NavMeshAgent, on a grid (`Scene/Navigation.h`):
+
+* **Bake:** when the game starts (if the scene has Nav Agents), a grid over the static colliders records, per cell, the topmost surface and whether an agent fits there. A cell must be gentle enough (**Slope limit**) and give room for the agent's radius and height, so walls are kept at a distance. Neighbouring cells connect when the height between them is a step. The agent's size comes from its Character Controller. Shapes are bucketed by area: a 60 x 60 m level with 150 blocks (22 500 cells) bakes in about 14 ms (Release).
+* **Paths:** A* over the 8 neighbours (no cutting corners), smoothed into straight runs, from and to the nearest walkable cells. `Navigation::FindPath` is false when nothing joins them.
+* **`NavAgentComponent`:** **Speed**, **Stopping distance**, **Turn speed** and **Follow** (an entity it goes after, re-planned when the entity moves away). Scripts call `Get<NavAgentComponent>().SetDestination(point)`, `SetFollow(id)` or `Stop()`, and read `Arrived` and `PathFailed`. With a Character Controller it walks through it (gravity, bodies and walls included), else it glides along the surface, turning to face where it goes. Agents move after the scripts each frame.
+* **Editor:** Settings > **Show navigation** draws the walkable cells (re-baked every couple of seconds in edit mode) and, while playing, the agents' paths. The inspector has a Nav Agent section with a Follow slot (drop an entity) and the agent's state.
+* `Scenes://Character.tscene` has three chasers that go after the hero round ramps, stairs and crates. Only the topmost surface of each cell is kept (no walking under bridges yet).
+
 ## Animation
 
 `AnimationComponent` animates an entity's transform with keyframes (`Scene/Animation.h`): doors, lifts, platforms, spinning signs.

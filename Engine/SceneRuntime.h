@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include <Audio/AudioEngine.h>
+#include <Scene/Navigation.h>
 #include <Scene/Physics.h>
 #include <Scene/Scene.h>
 #include <Scripting/ScriptEngine.h>
@@ -39,9 +40,12 @@ namespace TNgine
 		static bool ListenFromCamera(Scene& scene, AudioMixer& mixer);
 
 		Physics::PhysicsWorld& GetPhysics() { return m_Physics; }
+		// The walkable grid baked when the game started (only when the scene has NavAgents).
+		const Navigation::NavGrid& GetNavigation() const { return m_Navigation; }
 
 	private:
 		Physics::PhysicsWorld m_Physics;
+		Navigation::NavGrid m_Navigation;
 		std::unordered_map<uint64, AudioVoiceId> m_SourceVoices;
 	};
 }
