@@ -156,6 +156,7 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 		ui.EndRow();
 		ui.PopID();
 	}
+	if (IsPlaying()) ui.LabelDim(std::format("Physics: {} bod{} asleep (at rest: skipped until woken)", GetPhysics().GetSleepingCount(), GetPhysics().GetSleepingCount() == 1 ? "y" : "ies"));
 	ui.LabelDim("Times in ms on the CPU. Game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\").");
 	ui.EndWindow();
 }

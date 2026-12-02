@@ -1237,6 +1237,15 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.PushID("rigidbody");
 		auto& body = m_Selected.GetComponent<RigidbodyComponent>();
+		if (IsPlaying() && body.Type == BodyType::Dynamic)
+		{
+			const bool asleep = GetPhysics().IsSleeping(m_Selected);
+			ui.BeginRow();
+			ui.LabelColored(asleep ? "Sleeping (at rest: not simulated until something wakes it)" : "Awake", asleep ? UI::Color::Hex(0x7FB8FF) : UI::Color::Hex(0x5CD6A9));
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			if (asleep && ui.Button("Wake###wake_body", { .Height = 22.0f })) GetPhysics().WakeUp(m_Selected);
+			ui.EndRow();
+		}
 		ui.BeginRow();
 		const char* names[] = { "Static", "Dynamic", "Kinematic" };
 		const BodyType types[] = { BodyType::Static, BodyType::Dynamic, BodyType::Kinematic };

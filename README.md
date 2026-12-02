@@ -346,6 +346,8 @@ TNgine has its own rigid body physics (`Scene/Physics.h`, no external library), 
 
 A collider without a rigidbody is a static obstacle (ground, walls, ramps). **Is trigger** makes a collider report overlaps without blocking anything.
 
+**Sleeping:** a dynamic body at rest for a second falls asleep (`PhysicsWorld::AllowSleep`, `SleepDelay`). It then gets no gravity and no solving, and is not tested against static things or other sleeping bodies, so a big pile of resting crates costs almost nothing. Its contacts carry on (no End events). It wakes when something moving touches it, when its support moves away or disappears, when a script sets its velocity or adds a force, when it is moved by hand, or when a joint ties it to a moving body or its motor turns. In play mode the inspector shows Awake or Sleeping (with a **Wake** button), and the Profiler counts the sleeping bodies.
+
 ```cpp
 Physics::PhysicsWorld physics;                    // the editor owns one (EditorLayer::GetPhysics)
 physics.Step(scene, dt);                          // fixed 60 Hz steps, Begin / End events
@@ -734,5 +736,5 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
 * Shadows for point and spot lights; light culling (clustered) for scenes with many lights
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics: mesh colliders, islands and sleeping for large scenes
+* Physics: mesh colliders, a broad phase for very large scenes (grid or tree), islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

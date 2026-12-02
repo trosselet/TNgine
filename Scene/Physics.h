@@ -95,6 +95,8 @@ namespace TNgine::Physics
 		int MaxSubSteps = 5;   // a slow frame does not make the physics spiral
 		float RestSpeed = 0.04f;     // below this (m/s and rad/s) for RestDelay seconds, a body is at rest:
 		float RestDelay = 0.5f;      // its leftover speeds are dropped, so stacks do not creep
+		bool AllowSleep = true;      // bodies at rest for SleepDelay seconds sleep: no gravity, no solving, no
+		float SleepDelay = 1.0f;     // contact tests against other sleeping or static things (large scenes stay cheap)
 
 		// Advances the simulation by dt (in fixed steps) and records this frame's events.
 		void Step(Scene& scene, float dt);
@@ -105,6 +107,12 @@ namespace TNgine::Physics
 		const std::vector<CollisionEvent>& GetEvents() const { return m_Events; }
 		// Forget contacts and time (play mode stopped, scene reloaded).
 		void Reset();
+
+		// Sleeping bodies wake when something moving touches them, their support goes, a script
+		// sets their velocity or a force, they are moved, or a joint ties them to a moving body.
+		bool IsSleeping(Entity entity) const { return entity && m_Asleep.count(entity.GetUUID()) > 0; }
+		size_t GetSleepingCount() const { return m_Asleep.size(); }
+		void WakeUp(Entity entity) { if (entity) { m_Asleep.erase(entity.GetUUID()); m_RestTime.erase(entity.GetUUID()); } }
 
 	private:
 		struct PairKey
@@ -136,6 +144,13 @@ namespace TNgine::Physics
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
 		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
 		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
+		struct SleepState
+		{
+			glm::vec3 Position = glm::vec3(0.0f);   // where it fell asleep (moved since: woken)
+			glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+		};
+		std::unordered_map<uint64, SleepState> m_Asleep;
+		std::unordered_map<PairKey, Touch, PairHash> m_LastContacts;   // pairs touching in the last fixed step
 		std::unordered_map<uint64, glm::quat> m_HingeRest;   // each hinge's rotation against its other end at the start (angle 0)
 		std::vector<CollisionEvent> m_Events;
 	};

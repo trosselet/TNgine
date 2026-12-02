@@ -763,4 +763,117 @@ TEST_SUITE("Physics")
 			CHECK(Near(copy.Anchor, { -0.8f, 0, 0 }));
 		}
 	}
+
+	TEST_CASE("Sleeping: bodies at rest sleep, and wake when hit, unsupported, pushed or moved")
+	{
+		auto makeScene = [](Scene& scene) -> std::pair<Entity, Entity>
+		{
+			Entity ground = scene.CreateEntity("Ground");
+			ground.GetTransform().Position = { 0, -0.5f, 0 };
+			ground.GetTransform().Scale = { 20, 1, 20 };
+			ground.AddComponent<BoxColliderComponent>();
+			Entity box = scene.CreateEntity("Box");
+			box.GetTransform().Position = { 0, 0.5f, 0 };
+			box.AddComponent<BoxColliderComponent>();
+			box.AddComponent<RigidbodyComponent>();
+			return { ground, box };
+		};
+
+		// At rest for a while: asleep, and its contact with the ground goes on (no End event).
+		{
+			Scene scene;
+			auto [ground, box] = makeScene(scene);
+			PhysicsWorld world;
+			Run(world, scene, 0.5f);
+			CHECK_FALSE(world.IsSleeping(box));
+			Run(world, scene, 1.5f);
+			CHECK(world.IsSleeping(box));
+			CHECK_FALSE(world.IsSleeping(ground));   // static things are not bodies that sleep
+			CHECK(world.GetSleepingCount() == 1);
+			bool ended = false;
+			for (int i = 0; i < 60; ++i)
+			{
+				world.StepOnce(scene);
+				for (const auto& e : world.GetEvents()) ended = ended || e.Type == CollisionEvent::Phase::End;
+			}
+			CHECK_FALSE(ended);
+			CHECK(world.IsSleeping(box));
+			CHECK(box.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.01));
+
+			// A script's push wakes it.
+			box.GetComponent<RigidbodyComponent>().Velocity = { 3, 0, 0 };
+			world.StepOnce(scene);
+			CHECK_FALSE(world.IsSleeping(box));
+			CHECK(box.GetTransform().Position.x > 0.0f);
+		}
+
+		// Its support removed: it wakes and falls.
+		{
+			Scene scene;
+			auto [ground, box] = makeScene(scene);
+			PhysicsWorld world;
+			Run(world, scene, 2.0f);
+			REQUIRE(world.IsSleeping(box));
+			scene.DestroyEntity(ground);
+			scene.FlushDestroyed();
+			Run(world, scene, 0.5f);
+			CHECK_FALSE(world.IsSleeping(box));
+			CHECK(box.GetTransform().Position.y < -0.3f);
+		}
+
+		// Hit by a falling ball: it wakes and gets pushed.
+		{
+			Scene scene;
+			auto [ground, box] = makeScene(scene);
+			PhysicsWorld world;
+			Run(world, scene, 2.0f);
+			REQUIRE(world.IsSleeping(box));
+			Entity ball = Ball(scene, "Ball", { -0.3f, 4.0f, 0 }, 0.3f);
+			bool woke = false;
+			for (int i = 0; i < 60; ++i)
+			{
+				world.StepOnce(scene);
+				woke = woke || !world.IsSleeping(box);
+			}
+			CHECK(woke);
+			CHECK(ball.GetTransform().Position.y > 1.2f);   // it landed on the box, not through it
+		}
+
+		// Moved by hand (editor, script): it wakes.
+		{
+			Scene scene;
+			auto [ground, box] = makeScene(scene);
+			PhysicsWorld world;
+			Run(world, scene, 2.0f);
+			REQUIRE(world.IsSleeping(box));
+			box.GetTransform().Position.y = 3.0f;
+			Run(world, scene, 0.3f);
+			CHECK_FALSE(world.IsSleeping(box));
+			CHECK(box.GetTransform().Position.y < 3.0f);
+
+			// Sleep turned off: nothing sleeps.
+			world.AllowSleep = false;
+			Run(world, scene, 3.0f);
+			CHECK(world.GetSleepingCount() == 0);
+		}
+
+		// A stack falls asleep as a whole and stays put.
+		{
+			Scene scene;
+			auto [ground, box] = makeScene(scene);
+			std::vector<Entity> stack{ box };
+			for (int i = 1; i < 5; ++i)
+			{
+				Entity crate = scene.CreateEntity("Crate");
+				crate.GetTransform().Position = { 0, 0.5f + i, 0 };
+				crate.AddComponent<BoxColliderComponent>();
+				crate.AddComponent<RigidbodyComponent>();
+				stack.push_back(crate);
+			}
+			PhysicsWorld world;
+			Run(world, scene, 6.0f);
+			CHECK(world.GetSleepingCount() == 5);
+			CHECK(stack.back().GetTransform().Position.y == doctest::Approx(4.5f).epsilon(0.02));
+		}
+	}
 }

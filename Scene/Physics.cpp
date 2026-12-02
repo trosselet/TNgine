@@ -427,7 +427,24 @@ namespace TNgine::Physics
 			glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 			float Restitution = 0.0f;
 			float Friction = 0.5f;
+			// Asleep: it acts like a static body (its real mass kept to wake up with).
+			bool Sleeping = false;
+			bool Woke = false;                            // woken this step (its rest time starts over)
+			float AwakeInverseMass = 0.0f;
+			glm::mat3 AwakeInverseInertia = glm::mat3(0.0f);
+			bool AwakeMoves = false;
 		};
+
+		void Sleep(Body& body)
+		{
+			body.Sleeping = true;
+			body.AwakeInverseMass = body.InverseMass;
+			body.AwakeInverseInertia = body.InverseInertia;
+			body.AwakeMoves = body.Moves;
+			body.InverseMass = 0.0f;
+			body.InverseInertia = glm::mat3(0.0f);
+			body.Moves = false;
+		}
 
 		glm::vec3 LinearOf(const Body& body) { return body.Rigidbody && body.Moves ? body.Rigidbody->Velocity : glm::vec3(0.0f); }
 		glm::vec3 AngularOf(const Body& body) { return body.Rigidbody && body.Moves ? body.Rigidbody->AngularVelocity : glm::vec3(0.0f); }
@@ -754,6 +771,8 @@ namespace TNgine::Physics
 		m_RestTime.clear();
 		m_ConfiguredJoints.clear();
 		m_HingeRest.clear();
+		m_Asleep.clear();
+		m_LastContacts.clear();
 		m_Events.clear();
 	}
 
@@ -871,8 +890,41 @@ namespace TNgine::Physics
 			const glm::mat3 r = glm::mat3_cast(body.Rotation);
 			body.InverseInertia = r * glm::mat3(glm::vec3(body.InverseInertiaLocal.x, 0, 0), glm::vec3(0, body.InverseInertiaLocal.y, 0),
 				glm::vec3(0, 0, body.InverseInertiaLocal.z)) * glm::transpose(r);
+			// Asleep since an earlier step: stays so unless something changed it from outside.
+			if (auto asleep = m_Asleep.find(entity.GetUUID()); asleep != m_Asleep.end())
+			{
+				const RigidbodyComponent* rb = body.Rigidbody;
+				const bool disturbed = !AllowSleep || !rb || rb->Type != BodyType::Dynamic || glm::dot(rb->Velocity, rb->Velocity) > 0.0f ||
+					glm::dot(rb->AngularVelocity, rb->AngularVelocity) > 0.0f || glm::dot(rb->Force, rb->Force) > 0.0f ||
+					glm::length(body.Position - asleep->second.Position) > 1e-4f || std::abs(glm::dot(body.Rotation, asleep->second.Rotation)) < 0.99999f;
+				if (disturbed)
+				{
+					m_Asleep.erase(asleep);
+					body.Woke = true;
+				}
+				else
+				{
+					Sleep(body);
+				}
+			}
 			bodyOf[handle] = static_cast<int>(bodies.size());
 			bodies.push_back(body);
+		};
+		auto wake = [&](Body& body)
+		{
+			if (!body.Sleeping) return;
+			body.Sleeping = false;
+			body.Woke = true;
+			body.InverseMass = body.AwakeInverseMass;
+			body.InverseInertia = body.AwakeInverseInertia;
+			body.Moves = body.AwakeMoves;
+			m_Asleep.erase(body.Owner.GetUUID());
+		};
+		// Moving: fast enough to wake what it touches (bodies merely at rest do not wake their neighbours).
+		auto moving = [&](const Body& body)
+		{
+			if (!body.Moves || body.Sleeping) return false;
+			return glm::length(LinearOf(body)) > 2.0f * RestSpeed || glm::length(AngularOf(body)) > 2.0f * RestSpeed;
 		};
 		for (auto handle : scene.View<RigidbodyComponent>()) addBody(handle);
 		for (auto handle : scene.View<BoxColliderComponent>()) addBody(handle);
@@ -882,7 +934,7 @@ namespace TNgine::Physics
 		// ---- Forces ----
 		for (Body& body : bodies)
 		{
-			if (!body.Rigidbody || body.Rigidbody->Type != BodyType::Dynamic) continue;
+			if (!body.Rigidbody || body.Rigidbody->Type != BodyType::Dynamic || body.Sleeping) continue;
 			RigidbodyComponent& rb = *body.Rigidbody;
 			rb.Velocity += (Gravity * rb.GravityScale + rb.Force * body.InverseMass) * dt;
 			rb.Velocity /= 1.0f + std::max(rb.LinearDamping, 0.0f) * dt;
@@ -922,6 +974,18 @@ namespace TNgine::Physics
 				const glm::mat4 otherWorld = other ? scene.GetWorldMatrix(other) : glm::mat4(1.0f);
 				if (joint.Type == JointComponent::Kind::Ball || joint.Type == JointComponent::Kind::Hinge || joint.Type == JointComponent::Kind::Slider) joint.ConnectedAnchor = glm::vec3(glm::inverse(otherWorld) * glm::vec4(pointA, 1.0f));
 				else joint.Length = glm::length(pointA - glm::vec3(otherWorld * glm::vec4(joint.ConnectedAnchor, 1.0f)));
+			}
+			{
+				Body& selfBody = bodies[static_cast<size_t>(bodyIt->second)];
+				auto otherIt = other ? bodyOf.find(other.GetHandle()) : bodyOf.end();
+				Body* otherBody = otherIt != bodyOf.end() ? &bodies[static_cast<size_t>(otherIt->second)] : nullptr;
+				const bool driven = joint.UseMotor && joint.MotorSpeed != 0.0f && (joint.Type == JointComponent::Kind::Hinge || joint.Type == JointComponent::Kind::Slider);
+				if (driven || (otherBody && moving(*otherBody)))
+				{
+					wake(selfBody);
+					if (otherBody) wake(*otherBody);
+				}
+				else if (otherBody && moving(selfBody)) wake(*otherBody);
 			}
 			JointConstraint c;
 			c.Joint = &joint;
@@ -1010,6 +1074,8 @@ namespace TNgine::Physics
 		std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.Min.x < b.Min.x; });
 
 		std::vector<ContactConstraint> contacts;
+		std::unordered_map<PairKey, Touch, PairHash> stepContacts;   // this step's pairs (m_LastContacts next step)
+		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> keptCache;   // sleeping pairs' impulses, kept
 		for (size_t i = 0; i < items.size(); ++i)
 		{
 			for (size_t j = i + 1; j < items.size() && items[j].Min.x <= items[i].Max.x; ++j)
@@ -1019,14 +1085,33 @@ namespace TNgine::Physics
 				if (first->Body == second->Body) continue;
 				// Same order every step (by UUID): the cache and the normals stay consistent.
 				if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
-				const Body& bodyA = bodies[static_cast<size_t>(first->Body)];
-				const Body& bodyB = bodies[static_cast<size_t>(second->Body)];
-				if (!bodyA.Moves && !bodyB.Moves) continue;   // two static things never meet
+				Body& bodyA = bodies[static_cast<size_t>(first->Body)];
+				Body& bodyB = bodies[static_cast<size_t>(second->Body)];
+				if (!bodyA.Moves && !bodyB.Moves)
+				{
+					// Two static things never meet; a sleeping body keeps its contacts as they were.
+					if (bodyA.Sleeping || bodyB.Sleeping)
+					{
+						const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
+						if (auto last = m_LastContacts.find(key); last != m_LastContacts.end())
+						{
+							touching.try_emplace(key, last->second);
+							stepContacts.try_emplace(key, last->second);
+							if (auto cached = m_Cache.find(key); cached != m_Cache.end()) keptCache[key] = cached->second;
+						}
+					}
+					continue;
+				}
 				if (first->Min.y > second->Max.y || second->Min.y > first->Max.y || first->Min.z > second->Max.z || second->Min.z > first->Max.z) continue;
 
 				Contact data;
 				if (!Collide(first->Data, second->Data, data)) continue;
 				const bool trigger = first->Data.IsTrigger || second->Data.IsTrigger;
+				if (!trigger)
+				{
+					if (bodyA.Sleeping && moving(bodyB)) wake(bodyA);
+					if (bodyB.Sleeping && moving(bodyA)) wake(bodyB);
+				}
 
 				const PairKey key{ bodyA.Owner.GetUUID(), bodyB.Owner.GetUUID() };
 				auto [it, inserted] = touching.try_emplace(key);
@@ -1037,6 +1122,7 @@ namespace TNgine::Physics
 					it->second.First = data;
 				}
 				it->second.Trigger = it->second.Trigger || trigger;
+				stepContacts.try_emplace(key, it->second);
 				if (trigger || bodyA.InverseMass + bodyB.InverseMass <= 0.0f) continue;
 
 				ContactConstraint c;
@@ -1058,6 +1144,21 @@ namespace TNgine::Physics
 				contacts.push_back(std::move(c));
 			}
 		}
+
+		// A sleeping body that lost a contact (its support moved away, was removed or switched off) wakes.
+		for (const auto& [key, touch] : m_LastContacts)
+		{
+			if (stepContacts.count(key)) continue;
+			for (uint64 id : { key.A, key.B })
+			{
+				if (!m_Asleep.count(id)) continue;
+				for (Body& body : bodies)
+				{
+					if (body.Owner.GetUUID() == id) { wake(body); break; }
+				}
+			}
+		}
+		m_LastContacts = std::move(stepContacts);
 
 		// ---- Prepare: lever arms, masses, bounce, warm starting ----
 		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> cache;
@@ -1262,11 +1363,13 @@ namespace TNgine::Physics
 			auto& points = cache[PairKey{ c.KeyA, c.KeyB }];
 			for (const PointConstraint& p : c.Points) points.push_back({ p.Point, p.Normal, p.Tangent1, p.Tangent2 });
 		}
+		for (auto& [key, points] : keptCache) cache.try_emplace(key, std::move(points));
 		m_Cache = std::move(cache);
 
 		// ---- Rest: a body that has stayed almost still keeps still (no slow creep of stacks). A real
 		// speed (a hit, its support gone, a script) is above the threshold and wakes it at once. ----
 		std::unordered_map<uint64, float> rest;
+		std::vector<Entity> fallingAsleep;   // recorded where they end this step (after the last corrections)
 		for (Body& body : bodies)
 		{
 			if (!body.Rigidbody || body.Rigidbody->Type != BodyType::Dynamic) continue;
@@ -1274,12 +1377,13 @@ namespace TNgine::Physics
 			const uint64 id = body.Owner.GetUUID();
 			const bool slow = glm::length(rb.Velocity) < RestSpeed && glm::length(rb.AngularVelocity) < RestSpeed && rb.GravityScale != 0.0f;
 			float& time = rest[id];
-			time = slow ? (m_RestTime.count(id) ? m_RestTime[id] : 0.0f) + dt : 0.0f;
+			time = slow && !body.Woke ? (m_RestTime.count(id) ? m_RestTime[id] : 0.0f) + dt : 0.0f;
 			if (time >= RestDelay)
 			{
 				rb.Velocity = glm::vec3(0.0f);
 				rb.AngularVelocity = glm::vec3(0.0f);
 			}
+			if (AllowSleep && !body.Sleeping && time >= SleepDelay) fallingAsleep.push_back(body.Owner);
 		}
 		m_RestTime = std::move(rest);
 
@@ -1309,6 +1413,13 @@ namespace TNgine::Physics
 			if (push <= 0.0f) continue;
 			if (a.InverseMass > 0.0f) MoveWorld(scene, a.Owner, -c.Normal * (push * a.InverseMass));
 			if (b.InverseMass > 0.0f) MoveWorld(scene, b.Owner, c.Normal * (push * b.InverseMass));
+		}
+
+		// Fallen asleep: remembered where they stand now (moved from there: woken).
+		for (Entity entity : fallingAsleep)
+		{
+			const glm::mat4 world = scene.GetWorldMatrix(entity);
+			m_Asleep[entity.GetUUID()] = { glm::vec3(world[3]), RotationOf(world) };
 		}
 	}
 }
