@@ -568,6 +568,30 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "CharacterController",
+			[](Entity e) { return e.HasComponent<CharacterControllerComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<CharacterControllerComponent>();
+				j["radius"] = Num(c.Radius);
+				j["height"] = Num(c.Height);
+				j["offset"] = Vec(c.Offset);
+				j["slopeLimit"] = Num(c.SlopeLimit);
+				j["stepOffset"] = Num(c.StepOffset);
+				j["pushStrength"] = Num(c.PushStrength);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const CharacterControllerComponent d;
+				auto& c = e.SetComponent<CharacterControllerComponent>();
+				c.Radius = j.value("radius", d.Radius);
+				c.Height = j.value("height", d.Height);
+				c.Offset = ReadVec3(j, "offset", d.Offset);
+				c.SlopeLimit = j.value("slopeLimit", d.SlopeLimit);
+				c.StepOffset = j.value("stepOffset", d.StepOffset);
+				c.PushStrength = j.value("pushStrength", d.PushStrength);
+			} });
+
 		add({ "SphereCollider",
 			[](Entity e) { return e.HasComponent<SphereColliderComponent>(); },
 			[](Entity e, Json& j)

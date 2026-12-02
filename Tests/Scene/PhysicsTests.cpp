@@ -876,4 +876,125 @@ TEST_SUITE("Physics")
 			CHECK(stack.back().GetTransform().Position.y == doctest::Approx(4.5f).epsilon(0.02));
 		}
 	}
+
+	TEST_CASE("Character controller: ground, walls, slopes, steps, going down, pushing")
+	{
+		auto makeWorld = [](Scene& scene) -> Entity
+		{
+			Entity ground = scene.CreateEntity("Ground");
+			ground.GetTransform().Position = { 0, -0.5f, 0 };
+			ground.GetTransform().Scale = { 60, 1, 60 };
+			ground.AddComponent<BoxColliderComponent>();
+			Entity hero = scene.CreateEntity("Hero");
+			hero.GetTransform().Position = { 0, 2, 0 };
+			hero.AddComponent<CharacterControllerComponent>();
+			return hero;
+		};
+		auto walk = [](Scene& scene, Entity hero, const glm::vec3& velocity, float seconds)
+		{
+			float vertical = 0.0f;
+			for (float t = 0.0f; t < seconds; t += 1.0f / 60.0f)
+			{
+				vertical = hero.GetComponent<CharacterControllerComponent>().Grounded ? -1.0f : vertical - 9.81f / 60.0f;   // gravity, kept to the ground
+				Physics::MoveCharacter(scene, hero, (velocity + glm::vec3(0, vertical, 0)) / 60.0f);
+			}
+		};
+		auto box = [](Scene& scene, const glm::vec3& position, const glm::vec3& size, const glm::vec3& rotation = glm::vec3(0.0f))
+		{
+			Entity e = scene.CreateEntity("Block");
+			e.GetTransform().Position = position;
+			e.GetTransform().Scale = size;
+			e.GetTransform().Rotation = glm::radians(rotation);
+			e.AddComponent<BoxColliderComponent>();
+			return e;
+		};
+
+		// Falls, lands with its feet on the ground, and says so.
+		{
+			Scene scene;
+			Entity hero = makeWorld(scene);
+			walk(scene, hero, glm::vec3(0.0f), 1.5f);
+			CHECK(hero.GetComponent<CharacterControllerComponent>().Grounded);
+			CHECK(hero.GetTransform().Position.y == doctest::Approx(0.0f).epsilon(0.02));
+
+			// A wall: stops at it (radius away), slides along it.
+			box(scene, { 3, 1, 0 }, { 1, 2, 10 });
+			walk(scene, hero, { 4, 0, 1 }, 2.0f);
+			CHECK(hero.GetTransform().Position.x == doctest::Approx(2.5f - 0.4f).epsilon(0.02));
+			CHECK(hero.GetTransform().Position.z > 1.5f);   // slid along the wall
+			CHECK(hero.GetComponent<CharacterControllerComponent>().HitSide);
+		}
+
+		// A gentle ramp (20 degrees) is walked up; a steep one (60 degrees) is a wall.
+		for (const float angle : { 20.0f, 60.0f })
+		{
+			Scene scene;
+			Entity hero = makeWorld(scene);
+			hero.GetTransform().Position = { -3, 0, 0 };
+			box(scene, { 2, 0, 0 }, { 6, 0.2f, 4 }, { 0, 0, angle });
+			walk(scene, hero, { 2, 0, 0 }, 3.0f);
+			const float y = hero.GetTransform().Position.y;
+			if (angle < 45.0f) CHECK(y > 0.4f);   // climbed (1 m up the ramp: about 0.5 m)
+			else CHECK(y < 0.35f);                 // stopped at the foot
+		}
+
+		// A step lower than StepOffset (0.3) is climbed; a higher one stops it.
+		for (const float height : { 0.25f, 0.6f })
+		{
+			Scene scene;
+			Entity hero = makeWorld(scene);
+			hero.GetTransform().Position = { -2, 0, 0 };
+			box(scene, { 2, height * 0.5f, 0 }, { 4, height, 4 });
+			walk(scene, hero, { 2, 0, 0 }, 2.5f);
+			const glm::vec3 p = hero.GetTransform().Position;
+			if (height < 0.3f) { CHECK(p.y == doctest::Approx(height).epsilon(0.05)); CHECK(p.x > 0.5f); }
+			else { CHECK(p.y < 0.05f); CHECK(p.x < 0.0f); }
+		}
+
+		// Walking down stairs keeps to them (grounded all the way, no flying off).
+		{
+			Scene scene;
+			Entity hero = makeWorld(scene);
+			for (int i = 0; i < 4; ++i) box(scene, { 1.0f + i * 0.6f, 0.9f - i * 0.25f, 0 }, { 0.6f, 0.25f, 3 });
+			// A platform at the top (its top at 1.025 m) to start from.
+			box(scene, { -1.0f, 0.5f, 0 }, { 3.4f, 1.05f, 3 });
+			hero.GetTransform().Position = { -1.0f, 1.5f, 0 };
+			walk(scene, hero, glm::vec3(0.0f), 0.5f);
+			int airborne = 0;
+			for (int i = 0; i < 150; ++i)
+			{
+				walk(scene, hero, { 1.5f, 0, 0 }, 1.0f / 60.0f);
+				airborne += !hero.GetComponent<CharacterControllerComponent>().Grounded;
+			}
+			CHECK(airborne < 10);
+			CHECK(hero.GetTransform().Position.y < 0.3f);   // reached the bottom
+		}
+
+		// A dynamic crate in the way gets pushed; raycasts see the character.
+		{
+			Scene scene;
+			Entity hero = makeWorld(scene);
+			hero.GetTransform().Position = { 0, 0, 0 };
+			Entity crate = scene.CreateEntity("Crate");
+			crate.GetTransform().Position = { 1.2f, 0.5f, 0 };
+			crate.AddComponent<BoxColliderComponent>();
+			crate.AddComponent<RigidbodyComponent>();
+			PhysicsWorld world;
+			for (int i = 0; i < 90; ++i)
+			{
+				walk(scene, hero, { 2, 0, 0 }, 1.0f / 60.0f);
+				world.StepOnce(scene);
+			}
+			CHECK(crate.GetTransform().Position.x > 2.0f);
+			RaycastHit hit;
+			REQUIRE(Raycast(scene, hero.GetTransform().Position + glm::vec3(-5, 1, 0), { 1, 0, 0 }, 10.0f, hit));
+			CHECK(hit.Hit == hero);
+
+			SceneSerializerContext context;
+			hero.GetComponent<CharacterControllerComponent>().SlopeLimit = 30.0f;
+			Scene loaded;
+			REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+			CHECK(loaded.FindEntityByName("Hero").GetComponent<CharacterControllerComponent>().SlopeLimit == doctest::Approx(30.0f));
+		}
+	}
 }

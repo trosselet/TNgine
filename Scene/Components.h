@@ -325,6 +325,26 @@ namespace TNgine
 		bool IsTrigger = false;
 	};
 
+	// A character moved by scripts (Physics::MoveCharacter, Script::Move), like Unity's Character
+	// Controller: an upright capsule that slides along walls, walks up slopes up to SlopeLimit and
+	// steps up to StepOffset, keeps to the ground going down, and pushes dynamic bodies. Other
+	// bodies and raycasts see its capsule. Gravity and jumps are the script's (Grounded tells).
+	struct CharacterControllerComponent
+	{
+		float Radius = 0.4f;
+		float Height = 1.8f;                 // end to end
+		glm::vec3 Offset = glm::vec3(0.0f, 0.9f, 0.0f);   // the capsule's centre from the entity (its feet at the origin)
+		float SlopeLimit = 45.0f;            // degrees: steeper is a wall
+		float StepOffset = 0.3f;             // metres: higher is a wall
+		float PushStrength = 1.0f;           // how hard it pushes dynamic bodies (0: not at all)
+
+		// Results of the last move (not saved).
+		bool Grounded = false;
+		bool HitSide = false;
+		bool HitCeiling = false;
+		glm::vec3 GroundNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+	};
+
 	struct SphereColliderComponent
 	{
 		float Radius = 0.5f;                // before the entity's scale (largest axis)

@@ -910,6 +910,10 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		{
 			if (!m_Scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
 		}
+		for (auto handle : m_Scene.View<CharacterControllerComponent>())
+		{
+			if (!m_Scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
+		}
 	}
 	else
 	{

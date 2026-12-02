@@ -660,6 +660,7 @@ namespace
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
+		else if constexpr (std::is_same_v<T, CharacterControllerComponent>) return "CharacterController";
 		else return "";
 	}
 
@@ -1483,6 +1484,27 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<CharacterControllerComponent>() && ComponentHeader<CharacterControllerComponent>(ui, "Character Controller"))
+	{
+		ui.PushID("character");
+		auto& cc = m_Selected.GetComponent<CharacterControllerComponent>();
+		ui.DragFloat("Radius", cc.Radius, 0.01f, 0.05f, 10.0f);
+		ui.DragFloat("Height", cc.Height, 0.01f, 0.1f, 20.0f);
+		cc.Height = std::max(cc.Height, cc.Radius * 2.0f);
+		float offset[3] = { cc.Offset.x, cc.Offset.y, cc.Offset.z };
+		if (ui.DragFloat3("Centre", offset, 0.01f)) cc.Offset = { offset[0], offset[1], offset[2] };
+		ui.SetTooltip("The capsule's centre from the entity (half the height: the feet at the entity's position)");
+		ui.SliderFloat("Slope limit", cc.SlopeLimit, 0.0f, 89.0f, "%.0f deg");
+		ui.SetTooltip("Steeper ground is a wall");
+		ui.DragFloat("Step offset", cc.StepOffset, 0.01f, 0.0f, 2.0f);
+		ui.SetTooltip("Edges up to this height are stepped over (stairs, kerbs)");
+		ui.DragFloat("Push strength", cc.PushStrength, 0.05f, 0.0f, 10.0f);
+		ui.SetTooltip("How hard it shoves dynamic bodies (0: not at all)");
+		if (IsPlaying()) ui.LabelColored(cc.Grounded ? "Grounded" : "In the air", cc.Grounded ? UI::Color::Hex(0x5CD6A9) : UI::Color::Hex(0xFFB35C));
+		else ui.LabelDim("Scripts: Move(velocity * dt), then Grounded");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<CapsuleColliderComponent>() && ComponentHeader<CapsuleColliderComponent>(ui, "Capsule Collider"))
 	{
 		ui.PushID("capsule_collider");
@@ -2066,6 +2088,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
+		{ "Character Controller", "character controller player walk move fps third person", [](Entity e) { return e.HasComponent<CharacterControllerComponent>(); },
+			[](Entity e) { e.AddComponent<CharacterControllerComponent>(); } },
 		{ "Capsule Collider", "physics collision capsule character pill trigger", [](Entity e) { return e.HasComponent<CapsuleColliderComponent>(); },
 			[](Entity e)
 			{

@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 17u   // 17: Animator cross-fade
+#define TNGINE_SCRIPT_API_VERSION 18u   // 18: Character Controller
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -328,6 +328,9 @@ namespace TNgine
 		{
 			return Physics::Raycast(GetScene(), origin, direction, maxDistance, hit, false, m_Entity);
 		}
+		// Moves this entity's Character Controller by `motion` (velocity x dt) through the world;
+		// then Get<CharacterControllerComponent>().Grounded says whether it stands on something.
+		glm::vec3 Move(const glm::vec3& motion) const { return Physics::MoveCharacter(GetScene(), m_Entity, motion); }
 		// Pushes this entity's dynamic rigidbody during the next physics step (newtons).
 		void AddForce(const glm::vec3& force) const
 		{

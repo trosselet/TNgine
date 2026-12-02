@@ -61,7 +61,12 @@ namespace TNgine::Physics
 	// The entity's colliders in world space (none when it has none).
 	std::vector<Shape> GetShapes(Scene& scene, Entity entity);
 	// The same without allocating (hot paths): writes up to 3 shapes, returns how many.
-	int GetShapes(Scene& scene, Entity entity, Shape (&out)[3]);
+	int GetShapes(Scene& scene, Entity entity, Shape (&out)[4]);
+
+	// Moves a character (CharacterControllerComponent) by `delta` (world space, this frame's
+	// motion: velocity x dt) through the colliders. The component's Grounded, HitSide, HitCeiling
+	// and GroundNormal tell what happened; returns how far it really went.
+	glm::vec3 MoveCharacter(Scene& scene, Entity entity, const glm::vec3& delta);
 	// Overlap test. False when the shapes are apart.
 	bool Collide(const Shape& a, const Shape& b, Contact& contact);
 

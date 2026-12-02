@@ -537,18 +537,19 @@ namespace TNgine::Physics
 
 	std::vector<Shape> GetShapes(Scene& scene, Entity entity)
 	{
-		Shape out[3];
+		Shape out[4];
 		const int count = GetShapes(scene, entity, out);
 		return std::vector<Shape>(out, out + count);
 	}
 
-	int GetShapes(Scene& scene, Entity entity, Shape (&out)[3])
+	int GetShapes(Scene& scene, Entity entity, Shape (&out)[4])
 	{
 		int count = 0;
 		auto* box = entity.TryGetComponent<BoxColliderComponent>();
 		auto* sphere = entity.TryGetComponent<SphereColliderComponent>();
 		auto* capsule = entity.TryGetComponent<CapsuleColliderComponent>();
-		if (!box && !sphere && !capsule) return 0;
+		auto* character = entity.TryGetComponent<CharacterControllerComponent>();
+		if (!box && !sphere && !capsule && !character) return 0;
 
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		glm::vec3 scale;
@@ -592,6 +593,18 @@ namespace TNgine::Physics
 			shape.Radius = std::abs(capsule->Radius) * std::max(scale.x, scale.z);
 			shape.HalfSegment = std::max(std::abs(capsule->Height) * scale.y * 0.5f - shape.Radius, 0.0f);
 			shape.IsTrigger = capsule->IsTrigger;
+			out[count++] = shape;
+		}
+		if (character)
+		{
+			// Always upright and unscaled (a character does not tip over).
+			Shape shape;
+			shape.Type = Shape::Kind::Capsule;
+			shape.Owner = entity;
+			shape.Center = glm::vec3(world[3]) + character->Offset;
+			shape.Axes = glm::mat3(1.0f);
+			shape.Radius = std::max(character->Radius, 0.01f);
+			shape.HalfSegment = std::max(character->Height * 0.5f - shape.Radius, 0.0f);
 			out[count++] = shape;
 		}
 		return count;
@@ -716,7 +729,7 @@ namespace TNgine::Physics
 		auto consider = [&](entt::entity handle)
 		{
 			Entity entity = scene.Wrap(handle);
-			Shape shapes[3];
+			Shape shapes[4];
 			const int count = GetShapes(scene, entity, shapes);
 			bool checked = false;   // active, not ignored: looked up only for a shape the ray may hit
 			for (int s = 0; s < count; ++s)
@@ -761,6 +774,10 @@ namespace TNgine::Physics
 		{
 			if (!scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle)) consider(handle);
 		}
+		for (auto handle : scene.View<CharacterControllerComponent>())
+		{
+			if (!scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent>(handle)) consider(handle);
+		}
 		return found;
 	}
 
@@ -796,6 +813,196 @@ namespace TNgine::Physics
 			rb.Velocity -= hit.Normal * (into * (1.0f + restitution));
 		}
 		return direction * allowed;
+	}
+
+	glm::vec3 MoveCharacter(Scene& scene, Entity entity, const glm::vec3& delta)
+	{
+		auto* controller = entity ? entity.TryGetComponent<CharacterControllerComponent>() : nullptr;
+		if (!controller) return glm::vec3(0.0f);
+		CharacterControllerComponent& cc = *controller;
+		const bool wasGrounded = cc.Grounded;
+		cc.Grounded = cc.HitSide = cc.HitCeiling = false;
+		cc.GroundNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+
+		const glm::vec3 start = glm::vec3(scene.GetWorldMatrix(entity)[3]);
+		const float radius = std::max(cc.Radius, 0.01f);
+		const float halfSegment = std::max(cc.Height * 0.5f - radius, 0.0f);
+		const float slopeCos = std::cos(glm::radians(std::clamp(cc.SlopeLimit, 0.0f, 89.0f)));
+		const float step = std::max(cc.StepOffset, 0.0f);
+
+		// What it may touch on the way: every solid collider near the path (not itself, its children or triggers).
+		struct Obstacle { Shape Data; RigidbodyComponent* Body; };
+		std::vector<Obstacle> obstacles;
+		const glm::vec3 reach = glm::abs(delta) + glm::vec3(radius + step + 0.1f) + glm::vec3(0.0f, halfSegment, 0.0f);
+		const glm::vec3 lo = glm::min(start, start + delta) + cc.Offset - reach, hi = glm::max(start, start + delta) + cc.Offset + reach;
+		auto gather = [&](entt::entity handle)
+		{
+			Entity other = scene.Wrap(handle);
+			if (!scene.IsActive(other)) return;
+			for (Entity p = other; p; p = p.GetParent())
+			{
+				if (p == entity) return;
+			}
+			Shape shapes[4];
+			const int count = GetShapes(scene, other, shapes);
+			RigidbodyComponent* body = other.TryGetComponent<RigidbodyComponent>();
+			if (body && body->Type != BodyType::Dynamic) body = nullptr;
+			for (int i = 0; i < count; ++i)
+			{
+				if (shapes[i].IsTrigger) continue;
+				const glm::vec3 smin = shapes[i].BoundsMin(), smax = shapes[i].BoundsMax();
+				if (glm::any(glm::lessThan(smax, lo)) || glm::any(glm::greaterThan(smin, hi))) continue;
+				obstacles.push_back({ shapes[i], body });
+			}
+		};
+		std::vector<entt::entity> seen;
+		for (auto handle : scene.View<BoxColliderComponent>()) seen.push_back(handle);
+		for (auto handle : scene.View<SphereColliderComponent>()) seen.push_back(handle);
+		for (auto handle : scene.View<CapsuleColliderComponent>()) seen.push_back(handle);
+		for (auto handle : scene.View<CharacterControllerComponent>()) seen.push_back(handle);
+		std::sort(seen.begin(), seen.end());
+		seen.erase(std::unique(seen.begin(), seen.end()), seen.end());
+		for (entt::entity handle : seen) gather(handle);
+
+		auto capsuleAt = [&](const glm::vec3& feet)
+		{
+			Shape shape;
+			shape.Type = Shape::Kind::Capsule;
+			shape.Center = feet + cc.Offset;
+			shape.Radius = radius;
+			shape.HalfSegment = halfSegment;
+			return shape;
+		};
+
+		// Pushed out of whatever it overlaps at `feet`: straight up off walkable ground (no sliding
+		// down slopes), sideways off walls (sliding along them), down off ceilings.
+		struct Resolve { bool Ground = false, Side = false, Ceiling = false; glm::vec3 Normal = glm::vec3(0.0f, 1.0f, 0.0f); };
+		std::vector<std::pair<RigidbodyComponent*, glm::vec3>> pushes;
+		// stepping: coming down onto a step, anything below the step height holds the feet (the
+		// rounded bottom meets an edge at an angle that would otherwise read as a wall).
+		auto resolve = [&](glm::vec3& feet, bool collectPushes, bool stepping = false) -> Resolve
+		{
+			Resolve result;
+			for (int iteration = 0; iteration < 4; ++iteration)
+			{
+				bool moved = false;
+				for (const Obstacle& obstacle : obstacles)
+				{
+					Contact contact;
+					if (!Collide(capsuleAt(feet), obstacle.Data, contact) || contact.Depth <= 1e-5f) continue;
+					const glm::vec3 out = -contact.Normal;   // from the obstacle towards the character
+					if (out.y >= slopeCos || (stepping && out.y > 0.05f && contact.Point.y <= feet.y + step + 0.01f))
+					{
+						feet.y += contact.Depth / std::max(out.y, 0.2f);
+						result.Ground = true;
+						result.Normal = out;
+					}
+					else if (out.y <= -0.7f)
+					{
+						feet += out * contact.Depth;
+						result.Ceiling = true;
+					}
+					else
+					{
+						glm::vec3 flat(out.x, 0.0f, out.z);
+						const float length = glm::length(flat);
+						flat = length > 1e-4f ? flat / length : out;
+						feet += flat * (contact.Depth / std::max(glm::dot(flat, out), 0.2f));
+						result.Side = true;
+						if (collectPushes && obstacle.Body) pushes.push_back({ obstacle.Body, -flat });
+					}
+					moved = true;
+				}
+				if (!moved) break;
+			}
+			return result;
+		};
+
+		const glm::vec3 horizontal(delta.x, 0.0f, delta.z);
+		const float distance = glm::length(delta);
+		const int steps = std::clamp(static_cast<int>(std::ceil(distance / (radius * 0.5f))), 1, 16);
+		glm::vec3 feet = start;
+		bool grounded = false;
+		for (int i = 0; i < steps; ++i)
+		{
+			// Across, then (if a wall stopped it while on the ground) over it as a step.
+			const glm::vec3 before = feet;
+			const glm::vec3 across = horizontal / static_cast<float>(steps);
+			feet += across;
+			const Resolve side = resolve(feet, true);
+			cc.HitSide = cc.HitSide || side.Side;
+			grounded = grounded || side.Ground;
+			const float wanted = glm::length(across);
+			const float made = glm::dot(feet - before, wanted > 1e-6f ? across / wanted : glm::vec3(0.0f));
+			// A step, not a steep slope: just past the capsule, a short ray down finds a walkable top.
+			auto stepTop = [&]() -> bool
+			{
+				const glm::vec3 direction = across / wanted;
+				const glm::vec3 origin = before + direction * (radius + 0.05f) + glm::vec3(0.0f, step + 0.05f, 0.0f);
+				float best = step + 0.1f;
+				glm::vec3 normal(0.0f), bestNormal(0.0f);
+				bool found = false;
+				for (const Obstacle& obstacle : obstacles)
+				{
+					float t = 0.0f;
+					if (RaycastShape(obstacle.Data, origin, glm::vec3(0.0f, -1.0f, 0.0f), best, t, normal)) { best = t; bestNormal = normal; found = true; }
+				}
+				return found && bestNormal.y >= slopeCos;
+			};
+			if (side.Side && step > 0.0f && (wasGrounded || grounded) && made < wanted * 0.9f && stepTop())
+			{
+				glm::vec3 raised = before + glm::vec3(0.0f, step, 0.0f);
+				const Resolve up = resolve(raised, false);
+				if (!up.Ceiling)
+				{
+					raised += across;
+					resolve(raised, false);
+					raised.y -= step;
+					const Resolve down = resolve(raised, false, true);
+					const float madeRaised = glm::dot(raised - before, across / wanted);
+					if (down.Ground && madeRaised > made + wanted * 0.25f && raised.y <= before.y + step + 1e-3f)
+					{
+						feet = raised;
+						grounded = true;
+					}
+				}
+			}
+
+			// Then up or down.
+			feet.y += delta.y / static_cast<float>(steps);
+			const Resolve vertical = resolve(feet, false);
+			grounded = grounded || vertical.Ground;
+			cc.HitCeiling = cc.HitCeiling || vertical.Ceiling;
+			if (vertical.Ground) cc.GroundNormal = vertical.Normal;
+		}
+
+		// Walking down slopes and steps: keep to the ground instead of flying off it.
+		if (wasGrounded && !grounded && delta.y <= 0.0f && step > 0.0f)
+		{
+			glm::vec3 probe = feet - glm::vec3(0.0f, step, 0.0f);
+			const Resolve below = resolve(probe, false);
+			if (below.Ground)
+			{
+				feet = probe;
+				grounded = true;
+				cc.GroundNormal = below.Normal;
+			}
+		}
+
+		// Dynamic bodies in the way get pushed along (faster than they go, never slower).
+		if (cc.PushStrength > 0.0f && !pushes.empty())
+		{
+			const float speed = glm::length(horizontal) * 60.0f * cc.PushStrength;   // delta per frame at ~60 Hz -> m/s
+			for (const auto& [body, direction] : pushes)
+			{
+				const float along = glm::dot(body->Velocity, direction);
+				if (along < speed) body->Velocity += direction * (speed - along) / std::max(body->Mass, 0.1f);
+			}
+		}
+
+		cc.Grounded = grounded;
+		MoveWorld(scene, entity, feet - start);
+		return feet - start;
 	}
 
 	void PhysicsWorld::Reset()
@@ -969,6 +1176,7 @@ namespace TNgine::Physics
 		for (auto handle : scene.View<BoxColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<SphereColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<CapsuleColliderComponent>()) addBody(handle);
+		for (auto handle : scene.View<CharacterControllerComponent>()) addBody(handle);   // an obstacle for the bodies
 
 		// ---- Forces ----
 		for (Body& body : bodies)
@@ -1105,7 +1313,7 @@ namespace TNgine::Physics
 		std::vector<Item> items;
 		for (int i = 0; i < static_cast<int>(bodies.size()); ++i)
 		{
-			Shape shapes[3];
+			Shape shapes[4];
 			const int count = GetShapes(scene, bodies[static_cast<size_t>(i)].Owner, shapes);
 			for (int s = 0; s < count; ++s) items.push_back({ shapes[s], i, shapes[s].BoundsMin(), shapes[s].BoundsMax() });
 		}
