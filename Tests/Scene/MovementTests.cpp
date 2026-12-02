@@ -3,6 +3,7 @@
 #include <Scene/Components.h>
 #include <Scene/Movement.h>
 #include <Scene/SceneSerializer.h>
+#include <Scene/Spline.h>
 
 #include "TestHelpers.h"
 
@@ -13,7 +14,8 @@ namespace
 {
 	void Run(Scene& scene, float seconds)
 	{
-		for (float t = 0.0f; t < seconds; t += 1.0f / 60.0f)
+		const int steps = std::max(1, static_cast<int>(std::lround(seconds * 60.0f)));   // a whole number of 1/60 s steps
+		for (int i = 0; i < steps; ++i)
 		{
 			Movement::Update(scene, 1.0f / 60.0f);
 			Movement::UpdateSpringArms(scene, 1.0f / 60.0f);
@@ -182,5 +184,101 @@ TEST_SUITE("Scene")
 		CHECK(copy.GetComponent<ProjectileMovementComponent>().ShouldBounce);
 		CHECK(Near(copy.GetComponent<RotatingMovementComponent>().RotationRate, { 10, 20, 30 }));
 		CHECK(loaded.FindEntityByName("Arm").GetComponent<SpringArmComponent>().TargetArmLength == doctest::Approx(7.0f));
+	}
+
+	TEST_CASE("Spline: through its points, length, distance; followers loop, ping-pong, stop")
+	{
+		SplineComponent line;
+		line.Points = { { 0, 0, 0 }, { 5, 0, 0 }, { 10, 0, 0 } };
+		CHECK(Spline::SegmentCount(line) == 2);
+		CHECK(Near(Spline::Evaluate(line, 0.0f), { 0, 0, 0 }));
+		CHECK(Near(Spline::Evaluate(line, 1.0f), { 5, 0, 0 }));   // through every point
+		CHECK(Near(Spline::Evaluate(line, 2.0f), { 10, 0, 0 }));
+		CHECK(Spline::Length(line) == doctest::Approx(10.0f).epsilon(0.001));
+		CHECK(Near(Spline::Evaluate(line, Spline::ParameterAtDistance(line, 2.5f)), { 2.5f, 0, 0 }, 0.02f));
+
+		// A closed square-ish loop: it comes back to the start, smoothly.
+		SplineComponent loop;
+		loop.Points = { { 0, 0, 0 }, { 4, 0, 0 }, { 4, 0, 4 }, { 0, 0, 4 } };
+		loop.Closed = true;
+		CHECK(Spline::SegmentCount(loop) == 4);
+		CHECK(Near(Spline::Evaluate(loop, 4.0f), { 0, 0, 0 }, 1e-4f));
+		CHECK(Spline::Length(loop) > 16.0f * 0.85f);
+
+		Scene scene;
+		Entity rail = scene.CreateEntity("Rail");
+		rail.GetTransform().Position = { 0, 1, 0 };   // the curve moves with its entity
+		rail.AddComponent<SplineComponent>(line);
+		auto follow = [&](const char* name, SplineFollowerComponent::Mode mode)
+		{
+			Entity e = scene.CreateEntity(name);
+			auto& f = e.AddComponent<SplineFollowerComponent>();
+			f.Spline = rail.GetUUID();
+			f.Speed = 4.0f;
+			f.Repeat = mode;
+			return e;
+		};
+		Entity looper = follow("Looper", SplineFollowerComponent::Mode::Loop);
+		Entity bouncer = follow("Bouncer", SplineFollowerComponent::Mode::PingPong);
+		Entity once = follow("Once", SplineFollowerComponent::Mode::Once);
+		Movement::Begin(scene);
+		Run(scene, 1.0f);   // 4 m along
+		CHECK(Near(scene.GetWorldPosition(looper), { 4, 1, 0 }, 0.05f));
+		CHECK(Near(looper.GetTransform().Forward(), { 1, 0, 0 }, 0.02f));   // facing along the rail
+		Run(scene, 2.0f);   // 12 m: past the 10 m end
+		CHECK(Near(scene.GetWorldPosition(looper), { 2, 1, 0 }, 0.1f));     // round again from the start
+		CHECK(Near(scene.GetWorldPosition(bouncer), { 8, 1, 0 }, 0.1f));    // coming back
+		CHECK(Near(bouncer.GetTransform().Forward(), { -1, 0, 0 }, 0.02f));
+		CHECK(Near(scene.GetWorldPosition(once), { 10, 1, 0 }, 0.05f));     // stopped at the end
+		CHECK(once.GetComponent<SplineFollowerComponent>().Finished);
+	}
+
+	TEST_CASE("Radial force: a blast outwards (falling off), a steady pull, saved")
+	{
+		Scene scene;
+		Entity bomb = scene.CreateEntity("Bomb");
+		auto& force = bomb.AddComponent<RadialForceComponent>();
+		force.Radius = 5.0f;
+		force.ImpulseStrength = 10.0f;
+		force.UpwardBias = 0.0f;
+		auto body = [&](const char* name, const glm::vec3& p)
+		{
+			Entity e = scene.CreateEntity(name);
+			e.GetTransform().Position = p;
+			e.AddComponent<RigidbodyComponent>();
+			return e;
+		};
+		Entity near = body("Near", { 1, 0, 0 });
+		Entity far = body("Far", { 0, 0, 4 });
+		Entity outside = body("Outside", { 8, 0, 0 });
+		Movement::Begin(scene);
+		Run(scene, 1.0f / 60.0f);   // nothing yet: not fired
+		CHECK(near.GetComponent<RigidbodyComponent>().Velocity == glm::vec3(0.0f));
+		force.FireImpulse();
+		Run(scene, 1.0f / 60.0f);
+		CHECK(Near(near.GetComponent<RigidbodyComponent>().Velocity, { 8, 0, 0 }, 1e-3f));   // 10 x (1 - 1/5), outwards
+		CHECK(Near(far.GetComponent<RigidbodyComponent>().Velocity, { 0, 0, 2 }, 1e-3f));    // 10 x (1 - 4/5)
+		CHECK(outside.GetComponent<RigidbodyComponent>().Velocity == glm::vec3(0.0f));
+		CHECK(force.Fired == 1);
+
+		// Every half second, by itself.
+		force.RepeatInterval = 0.5f;
+		Run(scene, 1.05f);
+		CHECK(force.Fired == 3);
+
+		// A steady pull towards it: a force on the bodies inside (applied by the next physics step).
+		force.RepeatInterval = 0.0f;
+		force.ForceStrength = -20.0f;
+		near.GetComponent<RigidbodyComponent>().Force = glm::vec3(0.0f);
+		Run(scene, 1.0f / 60.0f);
+		CHECK(near.GetComponent<RigidbodyComponent>().Force.x < 0.0f);
+
+		bomb.AddComponent<BillboardComponent>().LockY = false;
+		SceneSerializerContext context;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+		Entity copy = loaded.FindEntityByName("Bomb");
+		CHECK(copy.GetComponent<RadialForceComponent>().ForceStrength == doctest::Approx(-20.0f));
+		CHECK_FALSE(copy.GetComponent<BillboardComponent>().LockY);
 	}
 }

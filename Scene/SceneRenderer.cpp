@@ -517,6 +517,22 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 		ObjectData object{};
 		object.Model = scene.GetWorldMatrix(scene.Wrap(handle));
+		if (const auto* billboard = scene.GetRegistry().try_get<BillboardComponent>(handle))
+		{
+			// Facing the camera: its +Z towards the eye (upright when locked), its scale kept.
+			const glm::vec3 position(object.Model[3]);
+			const glm::vec3 scale(glm::length(glm::vec3(object.Model[0])), glm::length(glm::vec3(object.Model[1])), glm::length(glm::vec3(object.Model[2])));
+			glm::vec3 toEye = cameraPosition - position;
+			if (billboard->LockY) toEye.y = 0.0f;
+			if (glm::length(toEye) > 1e-5f)
+			{
+				const glm::vec3 back = glm::normalize(toEye);
+				const glm::vec3 up = std::abs(back.y) > 0.999f ? glm::vec3(0.0f, 0.0f, -1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+				const glm::vec3 right = glm::normalize(glm::cross(up, back));
+				const glm::mat4 facing(glm::vec4(right, 0.0f), glm::vec4(glm::cross(back, right), 0.0f), glm::vec4(back, 0.0f), glm::vec4(position, 1.0f));
+				object.Model = facing * glm::mat4_cast(glm::quat(glm::radians(billboard->RotationOffset))) * glm::scale(glm::mat4(1.0f), scale);
+			}
+		}
 		object.Normal = glm::transpose(glm::inverse(object.Model));
 		object.Color = renderer.Color;
 		object.Emissive = glm::vec4(renderer.Emissive, renderer.EmissiveStrength);

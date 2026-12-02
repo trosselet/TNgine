@@ -1,5 +1,7 @@
 #include "EditorLayer.h"
 
+#include <Scene/Spline.h>
+
 #include <Engine/InputActions.h>
 
 #include <Scene/MaterialAsset.h>
@@ -998,6 +1000,33 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 					m_Renderer->DrawLine(agent.Path[i - 1] + glm::vec3(0, 0.1f, 0), agent.Path[i] + glm::vec3(0, 0.1f, 0), glm::vec4(1.0f, 0.85f, 0.2f, 1.0f));
 				}
 			}
+		}
+	}
+
+	// Splines: every curve (brighter when selected, its points marked); radial forces: their reach.
+	for (auto [handle, spline] : m_Scene.View<SplineComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		if (!m_Scene.IsActive(entity)) continue;
+		const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+		const bool selected = IsSelected(entity);
+		const glm::vec4 color = selected ? glm::vec4(1.0f, 0.85f, 0.3f, 1.0f) : glm::vec4(0.9f, 0.75f, 0.35f, 0.5f);
+		const std::vector<glm::vec3> points = Spline::Sample(spline, 16);
+		for (size_t i = 1; i < points.size(); ++i) m_Renderer->DrawLine(glm::vec3(world * glm::vec4(points[i - 1], 1.0f)), glm::vec3(world * glm::vec4(points[i], 1.0f)), color);
+		if (selected)
+		{
+			for (const glm::vec3& p : spline.Points) m_Renderer->DrawCircle(glm::vec3(world * glm::vec4(p, 1.0f)), { 1, 0, 0 }, { 0, 0, 1 }, 0.12f, color, 10);
+		}
+	}
+	for (const Entity& entity : GetSelection())
+	{
+		if (const auto* force = entity.TryGetComponent<RadialForceComponent>())
+		{
+			const glm::vec3 c = m_Scene.GetWorldPosition(entity);
+			const glm::vec4 color(1.0f, 0.4f, 0.3f, 0.8f);
+			m_Renderer->DrawCircle(c, { 1, 0, 0 }, { 0, 0, 1 }, force->Radius, color, 40);
+			m_Renderer->DrawCircle(c, { 1, 0, 0 }, { 0, 1, 0 }, force->Radius, color, 40);
+			m_Renderer->DrawCircle(c, { 0, 1, 0 }, { 0, 0, 1 }, force->Radius, color, 40);
 		}
 	}
 

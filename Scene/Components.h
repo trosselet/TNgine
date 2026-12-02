@@ -413,6 +413,60 @@ namespace TNgine
 		std::vector<Point> Points;           // runtime: oldest first
 	};
 
+	// A smooth curve through points (Scene/Spline.h), like Unreal's Spline component: rails,
+	// patrol routes, camera paths. Points are in the entity's space.
+	struct SplineComponent
+	{
+		std::vector<glm::vec3> Points = { { -2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -2.0f }, { 2.0f, 0.0f, 0.0f } };
+		bool Closed = false;                 // back to the first point (a loop)
+	};
+
+	// Travels along a spline at a speed (wagons, platforms, patrols).
+	struct SplineFollowerComponent
+	{
+		enum class Mode : uint8 { Loop, PingPong, Once };
+		uint64 Spline = 0;                   // the entity with the SplineComponent
+		float Speed = 2.0f;                  // metres per second
+		Mode Repeat = Mode::Loop;
+		bool OrientToPath = true;            // faces along the curve (forward is -Z)
+		float StartDistance = 0.0f;          // metres along the curve at the start
+
+		// Runtime (not saved).
+		float Distance = 0.0f;
+		float Direction = 1.0f;
+		bool Started = false;
+		bool Finished = false;
+	};
+
+	// Pushes rigidbodies out from (or in towards) the entity within a radius, like Unreal's Radial
+	// Force: a blast (FireImpulse, on start, or every RepeatInterval seconds) and / or a steady force.
+	struct RadialForceComponent
+	{
+		enum class Falloff : uint8 { Constant, Linear };
+		float Radius = 5.0f;
+		float ImpulseStrength = 10.0f;       // a blast: the speed given at the centre (negative: pulls in)
+		bool VelocityChange = true;          // the same speed whatever the mass (off: heavier bodies move less)
+		float ForceStrength = 0.0f;          // a steady push, newtons (negative: a pull, like a vortex)
+		Falloff Decay = Falloff::Linear;     // weaker towards the radius
+		bool FireOnStart = false;
+		float RepeatInterval = 0.0f;         // seconds between blasts (0: none)
+		float UpwardBias = 0.3f;             // the blast direction lifted (debris flies up)
+
+		// Runtime (not saved).
+		bool FireRequested = false;
+		float Timer = 0.0f;
+		int Fired = 0;
+		void FireImpulse() { FireRequested = true; }
+	};
+
+	// Always faces the camera when drawn (sprites, signs, far trees), like Unreal's Billboard.
+	// Only the drawing turns: the entity's own rotation (and its colliders) stay as they are.
+	struct BillboardComponent
+	{
+		bool LockY = true;                   // turns around the vertical only (stays upright)
+		glm::vec3 RotationOffset = glm::vec3(0.0f);   // degrees, after facing (a flat plane: X 90)
+	};
+
 	// Walks to a destination along the navigation grid (Scene/Navigation.h), like Unity's
 	// NavMeshAgent: round obstacles, up ramps and stairs. Moves through the entity's Character
 	// Controller when it has one (then bodies and walls stop it too), else along the surface.

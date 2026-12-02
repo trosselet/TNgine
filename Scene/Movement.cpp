@@ -7,6 +7,7 @@
 
 #include "Components.h"
 #include "Physics.h"
+#include "Spline.h"
 
 namespace TNgine::Movement
 {
@@ -44,6 +45,17 @@ namespace TNgine::Movement
 		}
 		for (auto [handle, trail] : scene.View<TrailComponent>().each()) trail.Points.clear();
 		for (auto [handle, arm] : scene.View<SpringArmComponent>().each()) arm.Started = false;
+		for (auto [handle, follower] : scene.View<SplineFollowerComponent>().each())
+		{
+			follower.Started = false;
+			follower.Finished = false;
+		}
+		for (auto [handle, force] : scene.View<RadialForceComponent>().each())
+		{
+			force.Timer = 0.0f;
+			force.Fired = 0;
+			force.FireRequested = force.FireOnStart;
+		}
 	}
 
 	void Update(Scene& scene, float dt)
@@ -116,6 +128,88 @@ namespace TNgine::Movement
 			}
 		}
 		for (Entity entity : expired) scene.DestroyEntity(entity);
+
+		// ---- Spline followers ----
+		for (auto [handle, follower] : scene.View<SplineFollowerComponent>().each())
+		{
+			Entity entity = scene.Wrap(handle);
+			if (!scene.IsActive(entity) || !follower.Spline) continue;
+			Entity splineEntity = scene.FindEntityByUUID(follower.Spline);
+			const auto* spline = splineEntity ? splineEntity.TryGetComponent<SplineComponent>() : nullptr;
+			if (!spline || Spline::SegmentCount(*spline) == 0) continue;
+			const float length = Spline::Length(*spline);
+			if (!follower.Started)
+			{
+				follower.Started = true;
+				follower.Distance = std::clamp(follower.StartDistance, 0.0f, length);
+				follower.Direction = 1.0f;
+			}
+			if (!follower.Finished)
+			{
+				follower.Distance += follower.Speed * follower.Direction * dt;
+				switch (follower.Repeat)
+				{
+				case SplineFollowerComponent::Mode::Loop:
+					follower.Distance = length > 1e-4f ? std::fmod(follower.Distance, length) : 0.0f;
+					if (follower.Distance < 0.0f) follower.Distance += length;
+					break;
+				case SplineFollowerComponent::Mode::PingPong:
+					if (follower.Distance > length) { follower.Distance = 2.0f * length - follower.Distance; follower.Direction = -1.0f; }
+					if (follower.Distance < 0.0f) { follower.Distance = -follower.Distance; follower.Direction = 1.0f; }
+					follower.Distance = std::clamp(follower.Distance, 0.0f, length);
+					break;
+				case SplineFollowerComponent::Mode::Once:
+					if (follower.Distance >= length || follower.Distance <= 0.0f) { follower.Distance = std::clamp(follower.Distance, 0.0f, length); follower.Finished = true; }
+					break;
+				}
+			}
+			const float t = Spline::ParameterAtDistance(*spline, follower.Distance);
+			const glm::mat4 world = scene.GetWorldMatrix(splineEntity);
+			SetWorldPosition(scene, entity, glm::vec3(world * glm::vec4(Spline::Evaluate(*spline, t), 1.0f)));
+			if (follower.OrientToPath)
+			{
+				glm::vec3 along = glm::vec3(world * glm::vec4(Spline::Tangent(*spline, t), 0.0f)) * follower.Direction;
+				if (glm::length(along) > 1e-5f)
+				{
+					along = glm::normalize(along);
+					entity.GetTransform().Rotation = glm::vec3(std::asin(std::clamp(along.y, -1.0f, 1.0f)), std::atan2(-along.x, -along.z), 0.0f);
+				}
+			}
+		}
+
+		// ---- Radial forces: blasts and steady pushes on the dynamic rigidbodies around ----
+		for (auto [handle, force] : scene.View<RadialForceComponent>().each())
+		{
+			Entity source = scene.Wrap(handle);
+			if (!scene.IsActive(source)) continue;
+			if (force.RepeatInterval > 0.0f)
+			{
+				force.Timer += dt;
+				if (force.Timer >= force.RepeatInterval) { force.Timer = 0.0f; force.FireRequested = true; }
+			}
+			const bool blast = force.FireRequested;
+			force.FireRequested = false;
+			if (!blast && force.ForceStrength == 0.0f) continue;
+			if (blast) ++force.Fired;
+			const glm::vec3 center = scene.GetWorldPosition(source);
+			const float radius = std::max(force.Radius, 0.01f);
+			for (auto [bodyHandle, body] : scene.View<RigidbodyComponent>().each())
+			{
+				if (body.Type != BodyType::Dynamic || bodyHandle == handle || !scene.IsActive(scene.Wrap(bodyHandle))) continue;
+				const glm::vec3 offset = scene.GetWorldPosition(scene.Wrap(bodyHandle)) - center;
+				const float distance = glm::length(offset);
+				if (distance > radius) continue;
+				const float scale = force.Decay == RadialForceComponent::Falloff::Linear ? 1.0f - distance / radius : 1.0f;
+				const glm::vec3 direction = distance > 1e-4f ? offset / distance : glm::vec3(0.0f, 1.0f, 0.0f);
+				if (blast)
+				{
+					const glm::vec3 lifted = glm::normalize(direction + glm::vec3(0.0f, std::max(force.UpwardBias, 0.0f), 0.0f));
+					const float speed = force.ImpulseStrength * scale / (force.VelocityChange ? 1.0f : std::max(body.Mass, 0.01f));
+					body.Velocity += lifted * speed;
+				}
+				if (force.ForceStrength != 0.0f) body.Force += direction * (force.ForceStrength * scale);
+			}
+		}
 
 		// ---- Trails: points age and go; a new one each time the head has moved far enough ----
 		for (auto [handle, trail] : scene.View<TrailComponent>().each())

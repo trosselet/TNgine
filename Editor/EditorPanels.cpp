@@ -3,6 +3,7 @@
 #include "EditorLayer.h"
 
 #include <Scene/ModelAnimator.h>
+#include <Scene/Spline.h>
 
 #include <Scene/PrefabOverrides.h>
 
@@ -666,6 +667,10 @@ namespace
 		else if constexpr (std::is_same_v<T, ProjectileMovementComponent>) return "ProjectileMovement";
 		else if constexpr (std::is_same_v<T, SpringArmComponent>) return "SpringArm";
 		else if constexpr (std::is_same_v<T, TrailComponent>) return "Trail";
+		else if constexpr (std::is_same_v<T, SplineComponent>) return "Spline";
+		else if constexpr (std::is_same_v<T, SplineFollowerComponent>) return "SplineFollower";
+		else if constexpr (std::is_same_v<T, RadialForceComponent>) return "RadialForce";
+		else if constexpr (std::is_same_v<T, BillboardComponent>) return "Billboard";
 		else return "";
 	}
 
@@ -1489,6 +1494,111 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<SplineComponent>() && ComponentHeader<SplineComponent>(ui, "Spline"))
+	{
+		ui.PushID("spline");
+		auto& spline = m_Selected.GetComponent<SplineComponent>();
+		ui.Checkbox("Closed loop", spline.Closed);
+		char text[64];
+		std::snprintf(text, sizeof(text), "%zu points, %.2f m long", spline.Points.size(), Spline::Length(spline));
+		ui.LabelDim(text);
+		int remove = -1;
+		for (size_t i = 0; i < spline.Points.size(); ++i)
+		{
+			ui.PushID(static_cast<int32>(i));
+			ui.BeginRow();
+			float p[3] = { spline.Points[i].x, spline.Points[i].y, spline.Points[i].z };
+			if (ui.DragFloat3("###point", p, 0.02f)) spline.Points[i] = { p[0], p[1], p[2] };
+			if (spline.Points.size() > 2 && ui.Button("x###remove_point", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f })) remove = static_cast<int>(i);
+			ui.EndRow();
+			ui.PopID();
+		}
+		if (remove >= 0) spline.Points.erase(spline.Points.begin() + remove);
+		if (ui.Button("Add point###add_point", { .Width = UI::Size::Grow(), .Height = 22.0f }))
+		{
+			// Carried on past the last point, in the direction of the last segment.
+			const glm::vec3 last = spline.Points.back();
+			const glm::vec3 before = spline.Points.size() > 1 ? spline.Points[spline.Points.size() - 2] : last - glm::vec3(1, 0, 0);
+			spline.Points.push_back(last + (last - before));
+		}
+		ui.SetTooltip("Points are in this entity's space (move the entity to move the whole curve)");
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<SplineFollowerComponent>() && ComponentHeader<SplineFollowerComponent>(ui, "Spline Follower"))
+	{
+		ui.PushID("splinefollower");
+		auto& follower = m_Selected.GetComponent<SplineFollowerComponent>();
+		const Entity target = follower.Spline ? m_Scene.FindEntityByUUID(follower.Spline) : Entity();
+		UI::BoxStyle slot;
+		slot.Dir = UI::Direction::Row;
+		slot.Width = UI::Size::Grow();
+		slot.Gap = 4.0f;
+		slot.CrossAlign = UI::Align::Center;
+		slot.Radius = ui.GetTheme().WidgetRadius;
+		slot.BorderWidth = 1.0f;
+		slot.BorderColor = ui.IsDropHovered("##follower_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+		ui.BeginBox("##follower_slot", slot);
+		ui.LabelDim("Spline");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.Button((target ? target.GetName() : follower.Spline ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###follower_spline",
+			{ .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+		ui.EndBox();
+		UI::DragPayload dropped;
+		if (ui.AcceptDrop("##follower_slot", "entity", &dropped))
+		{
+			const uint64 id = std::strtoull(dropped.Data.c_str(), nullptr, 10);
+			if (Entity e = m_Scene.FindEntityByUUID(id); e && e.HasComponent<SplineComponent>()) follower.Spline = id;
+			else m_SceneStatus = "Drop an entity with a Spline";
+		}
+		if (target && !target.HasComponent<SplineComponent>()) ui.LabelColored("That entity has no Spline", UI::Color::Hex(0xFFB35C));
+		ui.DragFloat("Speed (m/s)", follower.Speed, 0.05f, -100.0f, 100.0f);
+		ui.BeginRow();
+		const char* modes[] = { "Loop", "Ping-pong", "Once" };
+		for (int i = 0; i < 3; ++i)
+		{
+			if (ui.Button(modes[i], { .Width = UI::Size::Grow(), .Primary = static_cast<int>(follower.Repeat) == i, .Height = 22.0f })) follower.Repeat = static_cast<SplineFollowerComponent::Mode>(i);
+		}
+		ui.EndRow();
+		ui.Checkbox("Orient to path", follower.OrientToPath);
+		ui.DragFloat("Start distance (m)", follower.StartDistance, 0.05f, 0.0f, 10000.0f);
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<RadialForceComponent>() && ComponentHeader<RadialForceComponent>(ui, "Radial Force"))
+	{
+		ui.PushID("radialforce");
+		auto& force = m_Selected.GetComponent<RadialForceComponent>();
+		ui.DragFloat("Radius", force.Radius, 0.05f, 0.1f, 500.0f);
+		ui.DragFloat("Impulse strength", force.ImpulseStrength, 0.1f, -1000.0f, 1000.0f);
+		ui.SetTooltip("A blast: the speed given at the centre (negative pulls in). Scripts: FireImpulse()");
+		ui.Checkbox("Velocity change", force.VelocityChange);
+		ui.SetTooltip("The same speed whatever the mass; off: heavier bodies move less");
+		ui.DragFloat("Upward bias", force.UpwardBias, 0.01f, 0.0f, 5.0f);
+		ui.DragFloat("Force strength", force.ForceStrength, 0.5f, -100000.0f, 100000.0f);
+		ui.SetTooltip("A steady push every step (newtons); negative: a pull, like a vortex");
+		bool linear = force.Decay == RadialForceComponent::Falloff::Linear;
+		if (ui.Checkbox("Linear falloff", linear)) force.Decay = linear ? RadialForceComponent::Falloff::Linear : RadialForceComponent::Falloff::Constant;
+		ui.SetTooltip("Weaker towards the radius; off: the same everywhere inside");
+		ui.Checkbox("Fire on start", force.FireOnStart);
+		ui.DragFloat("Repeat every (s)", force.RepeatInterval, 0.05f, 0.0f, 600.0f);
+		ui.SetTooltip("A blast every so often; 0: never");
+		if (IsPlaying() && ui.Button("Fire now###fire_now", { .Width = UI::Size::Grow(), .Height = 24.0f })) force.FireImpulse();
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<BillboardComponent>() && ComponentHeader<BillboardComponent>(ui, "Billboard"))
+	{
+		ui.PushID("billboard");
+		auto& billboard = m_Selected.GetComponent<BillboardComponent>();
+		ui.Checkbox("Stay upright", billboard.LockY);
+		ui.SetTooltip("Turns around the vertical only; off: faces the camera fully (sprites)");
+		float offset[3] = { billboard.RotationOffset.x, billboard.RotationOffset.y, billboard.RotationOffset.z };
+		if (ui.DragFloat3("Rotation offset", offset, 1.0f)) billboard.RotationOffset = { offset[0], offset[1], offset[2] };
+		ui.SetTooltip("After facing the camera (a flat plane: X 90); its +Z faces the camera");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<TrailComponent>() && ComponentHeader<TrailComponent>(ui, "Trail"))
 	{
 		ui.PushID("trail");
@@ -2217,6 +2327,14 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
+		{ "Spline", "spline curve path rail route bezier", [](Entity e) { return e.HasComponent<SplineComponent>(); },
+			[](Entity e) { e.AddComponent<SplineComponent>(); } },
+		{ "Spline Follower", "spline follower path rail move along platform patrol", [](Entity e) { return e.HasComponent<SplineFollowerComponent>(); },
+			[](Entity e) { e.AddComponent<SplineFollowerComponent>(); } },
+		{ "Radial Force", "radial force explosion blast vortex push pull impulse", [](Entity e) { return e.HasComponent<RadialForceComponent>(); },
+			[](Entity e) { e.AddComponent<RadialForceComponent>(); } },
+		{ "Billboard", "billboard sprite face camera always facing", [](Entity e) { return e.HasComponent<BillboardComponent>(); },
+			[](Entity e) { e.AddComponent<BillboardComponent>(); } },
 		{ "Trail", "trail ribbon streak sword rocket magic renderer", [](Entity e) { return e.HasComponent<TrailComponent>(); },
 			[](Entity e) { e.AddComponent<TrailComponent>(); } },
 		{ "Rotating Movement", "rotating movement spin turn rotate coin fan", [](Entity e) { return e.HasComponent<RotatingMovementComponent>(); },

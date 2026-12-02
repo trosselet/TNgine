@@ -674,6 +674,95 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.Offset = ReadVec3(j, "offset", d.Offset);
 			} });
 
+		add({ "Spline",
+			[](Entity e) { return e.HasComponent<SplineComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<SplineComponent>();
+				Json points = Json::array();
+				for (const glm::vec3& p : c.Points) points.push_back(Vec(p));
+				j["points"] = points;
+				j["closed"] = c.Closed;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& c = e.SetComponent<SplineComponent>();
+				if (j.contains("points") && j["points"].is_array())
+				{
+					c.Points.clear();
+					for (const Json& p : j["points"])
+						if (p.is_array() && p.size() == 3) c.Points.push_back({ p[0].get<float>(), p[1].get<float>(), p[2].get<float>() });
+				}
+				c.Closed = j.value("closed", false);
+			} });
+
+		add({ "SplineFollower",
+			[](Entity e) { return e.HasComponent<SplineFollowerComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<SplineFollowerComponent>();
+				if (c.Spline) j["spline"] = std::to_string(c.Spline);
+				j["speed"] = Num(c.Speed);
+				j["repeat"] = c.Repeat == SplineFollowerComponent::Mode::PingPong ? "pingpong" : c.Repeat == SplineFollowerComponent::Mode::Once ? "once" : "loop";
+				j["orient"] = c.OrientToPath;
+				j["startDistance"] = Num(c.StartDistance);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const SplineFollowerComponent d;
+				auto& c = e.SetComponent<SplineFollowerComponent>();
+				c.Spline = j.contains("spline") ? ParseId(j["spline"]) : 0;
+				c.Speed = j.value("speed", d.Speed);
+				const std::string repeat = j.value("repeat", std::string("loop"));
+				c.Repeat = repeat == "pingpong" ? SplineFollowerComponent::Mode::PingPong : repeat == "once" ? SplineFollowerComponent::Mode::Once : SplineFollowerComponent::Mode::Loop;
+				c.OrientToPath = j.value("orient", d.OrientToPath);
+				c.StartDistance = j.value("startDistance", d.StartDistance);
+			} });
+
+		add({ "RadialForce",
+			[](Entity e) { return e.HasComponent<RadialForceComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<RadialForceComponent>();
+				j["radius"] = Num(c.Radius);
+				j["impulse"] = Num(c.ImpulseStrength);
+				j["velocityChange"] = c.VelocityChange;
+				j["force"] = Num(c.ForceStrength);
+				j["falloff"] = c.Decay == RadialForceComponent::Falloff::Constant ? "constant" : "linear";
+				j["fireOnStart"] = c.FireOnStart;
+				j["repeat"] = Num(c.RepeatInterval);
+				j["upwardBias"] = Num(c.UpwardBias);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const RadialForceComponent d;
+				auto& c = e.SetComponent<RadialForceComponent>();
+				c.Radius = j.value("radius", d.Radius);
+				c.ImpulseStrength = j.value("impulse", d.ImpulseStrength);
+				c.VelocityChange = j.value("velocityChange", d.VelocityChange);
+				c.ForceStrength = j.value("force", d.ForceStrength);
+				c.Decay = j.value("falloff", std::string("linear")) == "constant" ? RadialForceComponent::Falloff::Constant : RadialForceComponent::Falloff::Linear;
+				c.FireOnStart = j.value("fireOnStart", d.FireOnStart);
+				c.RepeatInterval = j.value("repeat", d.RepeatInterval);
+				c.UpwardBias = j.value("upwardBias", d.UpwardBias);
+			} });
+
+		add({ "Billboard",
+			[](Entity e) { return e.HasComponent<BillboardComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<BillboardComponent>();
+				j["lockY"] = c.LockY;
+				j["rotationOffset"] = Vec(c.RotationOffset);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const BillboardComponent d;
+				auto& c = e.SetComponent<BillboardComponent>();
+				c.LockY = j.value("lockY", d.LockY);
+				c.RotationOffset = ReadVec3(j, "rotationOffset", d.RotationOffset);
+			} });
+
 		add({ "NavAgent",
 			[](Entity e) { return e.HasComponent<NavAgentComponent>(); },
 			[](Entity e, Json& j)
@@ -1053,6 +1142,7 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 			if (auto* animator = entity.TryGetComponent<AnimatorComponent>()) for (uint64& id : animator->Nodes) remap(id);
 			if (auto* skin = entity.TryGetComponent<SkinnedMeshComponent>()) for (uint64& id : skin->Joints) remap(id);
 			if (auto* agent = entity.TryGetComponent<NavAgentComponent>(); agent && agent->Follow) remap(agent->Follow);
+			if (auto* follower = entity.TryGetComponent<SplineFollowerComponent>(); follower && follower->Spline) remap(follower->Spline);
 			auto* script = entity.TryGetComponent<ScriptComponent>();
 			if (!script) continue;
 			for (size_t slot = 0; slot < script->Count(); ++slot)

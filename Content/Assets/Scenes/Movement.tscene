@@ -1894,6 +1894,1020 @@
           }
         }
       }
+    },
+    {
+      "id": "4434229033599396820",
+      "name": "Track",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Spline": {
+          "points": [
+            [
+              6.0,
+              1.0,
+              0.0
+            ],
+            [
+              4.242640687119286,
+              1.6,
+              3.1819805153394642
+            ],
+            [
+              3.6739403974420594e-16,
+              1.0,
+              4.5
+            ],
+            [
+              -4.242640687119285,
+              0.4,
+              3.1819805153394642
+            ],
+            [
+              -6.0,
+              0.9999999999999998,
+              5.51091059616309e-16
+            ],
+            [
+              -4.242640687119286,
+              1.6,
+              -3.181980515339464
+            ],
+            [
+              -1.102182119232618e-15,
+              1.0000000000000002,
+              -4.5
+            ],
+            [
+              4.242640687119284,
+              0.4,
+              -3.1819805153394647
+            ]
+          ],
+          "closed": true
+        }
+      }
+    },
+    {
+      "id": "213445731229415242",
+      "name": "Wagon 1",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.35,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.85,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.5,
+          "roughness": 0.35,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "SplineFollower": {
+          "spline": "4434229033599396820",
+          "speed": 4.0,
+          "repeat": "loop",
+          "orient": true,
+          "startDistance": 0.0
+        },
+        "Trail": {
+          "lifetime": 0.6,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            0.3,
+            0.85,
+            1.0,
+            1.0
+          ],
+          "colorEnd": [
+            0.3,
+            0.85,
+            1.0,
+            0.0
+          ],
+          "intensity": 2.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "5908136635901283923",
+      "name": "Wagon 2",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.35,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.5,
+            0.9,
+            1.0
+          ],
+          "metallic": 0.5,
+          "roughness": 0.35,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "SplineFollower": {
+          "spline": "4434229033599396820",
+          "speed": 4.0,
+          "repeat": "loop",
+          "orient": true,
+          "startDistance": 10.0
+        },
+        "Trail": {
+          "lifetime": 0.6,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.5,
+            0.9,
+            1.0
+          ],
+          "colorEnd": [
+            1.0,
+            0.5,
+            0.9,
+            0.0
+          ],
+          "intensity": 2.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "8935871668691456115",
+      "name": "Wagon 3",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.35,
+            0.8
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            1.0,
+            0.9,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.5,
+          "roughness": 0.35,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "SplineFollower": {
+          "spline": "4434229033599396820",
+          "speed": 4.0,
+          "repeat": "loop",
+          "orient": true,
+          "startDistance": 20.0
+        },
+        "Trail": {
+          "lifetime": 0.6,
+          "minDistance": 0.08,
+          "widthStart": 0.25,
+          "widthEnd": 0.0,
+          "colorStart": [
+            1.0,
+            0.9,
+            0.3,
+            1.0
+          ],
+          "colorEnd": [
+            1.0,
+            0.9,
+            0.3,
+            0.0
+          ],
+          "intensity": 2.0,
+          "additive": true,
+          "emitting": true,
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "9174522840562866944",
+      "name": "Lift curve",
+      "components": {
+        "Transform": {
+          "position": [
+            -11.0,
+            0.0,
+            4.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "Spline": {
+          "points": [
+            [
+              0,
+              0.3,
+              4
+            ],
+            [
+              0,
+              1.5,
+              1
+            ],
+            [
+              0,
+              4.0,
+              -2
+            ],
+            [
+              0,
+              4.2,
+              -5
+            ]
+          ],
+          "closed": false
+        }
+      }
+    },
+    {
+      "id": "5434214238826960308",
+      "name": "Lift",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.2,
+            0.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.4,
+            0.75,
+            0.6,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "SplineFollower": {
+          "spline": "9174522840562866944",
+          "speed": 1.5,
+          "repeat": "pingpong",
+          "orient": false,
+          "startDistance": 0.0
+        }
+      }
+    },
+    {
+      "id": "8527820685919648629",
+      "name": "Crate 0-0",
+      "components": {
+        "Transform": {
+          "position": [
+            11.0,
+            0.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "4739589094449208350",
+      "name": "Crate 0-1",
+      "components": {
+        "Transform": {
+          "position": [
+            12.05,
+            0.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "4734250340026371754",
+      "name": "Crate 0-2",
+      "components": {
+        "Transform": {
+          "position": [
+            13.1,
+            0.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "5015070294989153662",
+      "name": "Crate 1-0",
+      "components": {
+        "Transform": {
+          "position": [
+            11.5,
+            1.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "7861751891721228289",
+      "name": "Crate 1-1",
+      "components": {
+        "Transform": {
+          "position": [
+            12.55,
+            1.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "6565499215674212684",
+      "name": "Crate 2-0",
+      "components": {
+        "Transform": {
+          "position": [
+            12.0,
+            2.5,
+            -2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.82,
+            0.55,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "emissiveStrength": 1.0,
+          "mesh": "cube"
+        },
+        "BoxCollider": {
+          "size": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "Rigidbody": {
+          "type": "dynamic",
+          "mass": 1.0,
+          "gravityScale": 1.0,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "linearDamping": 0.05
+        }
+      }
+    },
+    {
+      "id": "9096943677593137108",
+      "name": "Bomb",
+      "components": {
+        "Transform": {
+          "position": [
+            12.0,
+            0.4,
+            0.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.6,
+            0.6
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.9,
+            0.15,
+            0.1,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            1.0,
+            0.2,
+            0.05
+          ],
+          "emissiveStrength": 3.0,
+          "mesh": "sphere"
+        },
+        "RadialForce": {
+          "radius": 6.0,
+          "impulse": 9.0,
+          "velocityChange": true,
+          "force": 0.0,
+          "falloff": "linear",
+          "fireOnStart": false,
+          "repeat": 4.0,
+          "upwardBias": 0.6
+        }
+      }
+    },
+    {
+      "id": "4834360112486777742",
+      "name": "Sign 1",
+      "components": {
+        "Transform": {
+          "position": [
+            9.05718722151315,
+            2.2,
+            9.325629181693797
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.0,
+            1.2,
+            0.08
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.35,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.95,
+            0.35,
+            0.3
+          ],
+          "emissiveStrength": 0.8,
+          "mesh": "cube"
+        },
+        "Billboard": {
+          "lockY": true,
+          "rotationOffset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "8759020546702003179",
+      "name": "Sign 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -9.325629181693794,
+            2.2,
+            9.057187221513153
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.0,
+            1.2,
+            0.08
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.3,
+            0.6,
+            0.95,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.3,
+            0.6,
+            0.95
+          ],
+          "emissiveStrength": 0.8,
+          "mesh": "cube"
+        },
+        "Billboard": {
+          "lockY": true,
+          "rotationOffset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "1811317550191057251",
+      "name": "Sign 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -9.057187221513153,
+            2.2,
+            -9.325629181693794
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.0,
+            1.2,
+            0.08
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.4,
+            0.85,
+            0.45,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.4,
+            0.85,
+            0.45
+          ],
+          "emissiveStrength": 0.8,
+          "mesh": "cube"
+        },
+        "Billboard": {
+          "lockY": true,
+          "rotationOffset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "629838672330335342",
+      "name": "Sign 4",
+      "components": {
+        "Transform": {
+          "position": [
+            9.325629181693792,
+            2.2,
+            -9.057187221513153
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            2.0,
+            1.2,
+            0.08
+          ]
+        },
+        "MeshRenderer": {
+          "color": [
+            0.95,
+            0.8,
+            0.3,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "normalScale": 1.0,
+          "occlusionStrength": 1.0,
+          "emissive": [
+            0.95,
+            0.8,
+            0.3
+          ],
+          "emissiveStrength": 0.8,
+          "mesh": "cube"
+        },
+        "Billboard": {
+          "lockY": true,
+          "rotationOffset": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
     }
   ]
 }
