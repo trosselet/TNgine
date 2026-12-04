@@ -111,6 +111,8 @@ namespace TNgine
 
 		// Runtime (not saved).
 		uint64 BuiltVersion = 0;            // the version the mesh was built from
+		int DirtyRow0 = -1, DirtyRow1 = -1; // rows of vertices sculpted since then (-1: none): only they are rebuilt
+		glm::vec4 BuiltShape = glm::vec4(0.0f);   // Size, Resolution, Height, TextureTiling the mesh was built with
 	};
 
 	// Shines along the entity's forward axis (-Z rotated by its transform).

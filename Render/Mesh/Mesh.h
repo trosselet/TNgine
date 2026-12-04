@@ -30,11 +30,23 @@ namespace TNgine
 	{
 	public:
 		Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name);
+		// outline: compute the editor outline (feature edges); off for big generated meshes (terrains).
+		Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name, bool outline);
 		// CPU-only mesh (no GPU buffers, IsValid() is false): bounds and outline for headless tools,
 		// servers and unit tests. The renderer skips it.
-		Mesh(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name);
+		Mesh(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name, bool outline = true);
 
-		RHIBuffer* GetVertexBuffer() const { return m_VertexBuffer.get(); }
+		RHIBuffer* GetVertexBuffer() const { return m_Dynamic.empty() ? m_VertexBuffer.get() : m_Dynamic[m_DynamicCurrent].get(); }
+
+		// Vertices the CPU rewrites often (a terrain being sculpted): CPU-visible vertex buffers, one
+		// more than the frames in flight, written in turn, so the GPU never reads one being written.
+		// Each update sends only the changed range (plus what the buffer missed since it was last written).
+		void EnableVertexUpdates(RHIDevice& device);
+		bool HasVertexUpdates() const { return !m_Dynamic.empty(); }
+		size_t GetVertexCount() const { return m_VertexCount; }
+		const std::vector<MeshVertex>& GetCpuVertices() const { return m_CpuVertices; }   // generated meshes (outline off)
+		// Replaces `vertices.size()` vertices from `first` on (bounds grow to hold them).
+		void UpdateVertices(uint32 first, const std::vector<MeshVertex>& vertices);
 		RHIBuffer* GetIndexBuffer() const { return m_IndexBuffer.get(); }
 		uint32 GetIndexCount() const { return m_IndexCount; }
 		const std::string& GetName() const { return m_Name; }
@@ -69,6 +81,12 @@ namespace TNgine
 		glm::vec3 m_BoundsMax = glm::vec3(0.0f);
 		std::vector<glm::vec3> m_Outline;
 		std::string m_Name;
+		size_t m_VertexCount = 0;
+		// Updatable vertices: the CPU copy, the ring of buffers, the range each one still misses.
+		std::vector<MeshVertex> m_CpuVertices;
+		std::vector<Ref<RHIBuffer>> m_Dynamic;
+		std::vector<glm::uvec2> m_DynamicStale;   // [first, end) per buffer (empty: first >= end)
+		uint32 m_DynamicCurrent = 0;
 	};
 
 	// Geometry on the CPU (before any GPU upload).

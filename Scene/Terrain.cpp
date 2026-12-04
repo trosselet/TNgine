@@ -151,27 +151,42 @@ namespace TNgine::Terrain
 		}
 	}
 
+	namespace
+	{
+		// The vertices of rows [row0, row1] (all columns), appended.
+		void BuildRows(const TerrainComponent& terrain, uint32 row0, uint32 row1, std::vector<MeshVertex>& out)
+		{
+			const uint32 r = Resolution(terrain);
+			const float spacing = Spacing(terrain);
+			const float half = std::max(terrain.Size, 0.01f) * 0.5f;
+			const float tiling = std::max(terrain.TextureTiling, 0.01f);
+			for (uint32 z = row0; z <= row1 && z < r; ++z)
+			{
+				for (uint32 x = 0; x < r; ++x)
+				{
+					const int ix = int(x), iz = int(z);
+					// Smooth normal from the neighbours (central differences).
+					const float dx = HeightAt(terrain, ix + 1, iz) - HeightAt(terrain, ix - 1, iz);
+					const float dz = HeightAt(terrain, ix, iz + 1) - HeightAt(terrain, ix, iz - 1);
+					const glm::vec3 position(-half + float(x) * spacing, HeightAt(terrain, ix, iz), -half + float(z) * spacing);
+					const glm::vec3 normal = glm::normalize(glm::vec3(-dx, 2.0f * spacing, -dz));
+					out.push_back({ position, normal, glm::vec2(position.x, position.z) / tiling });
+				}
+			}
+		}
+
+		glm::vec4 ShapeKey(const TerrainComponent& terrain)
+		{
+			return { terrain.Size, float(Resolution(terrain)), terrain.Height, terrain.TextureTiling };
+		}
+	}
+
 	MeshData BuildMesh(const TerrainComponent& terrain)
 	{
 		MeshData data;
 		const uint32 r = Resolution(terrain);
-		const float spacing = Spacing(terrain);
-		const float half = std::max(terrain.Size, 0.01f) * 0.5f;
-		const float tiling = std::max(terrain.TextureTiling, 0.01f);
 		data.Vertices.reserve(size_t(r) * r);
-		for (uint32 z = 0; z < r; ++z)
-		{
-			for (uint32 x = 0; x < r; ++x)
-			{
-				const int ix = int(x), iz = int(z);
-				// Smooth normal from the neighbours (central differences).
-				const float dx = HeightAt(terrain, ix + 1, iz) - HeightAt(terrain, ix - 1, iz);
-				const float dz = HeightAt(terrain, ix, iz + 1) - HeightAt(terrain, ix, iz - 1);
-				const glm::vec3 position(-half + float(x) * spacing, HeightAt(terrain, ix, iz), -half + float(z) * spacing);
-				const glm::vec3 normal = glm::normalize(glm::vec3(-dx, 2.0f * spacing, -dz));
-				data.Vertices.push_back({ position, normal, glm::vec2(position.x, position.z) / tiling });
-			}
-		}
+		BuildRows(terrain, 0, r - 1, data.Vertices);
 		data.Indices.reserve(size_t(r - 1) * (r - 1) * 6);
 		for (uint32 z = 0; z + 1 < r; ++z)
 		{
@@ -195,10 +210,27 @@ namespace TNgine::Terrain
 			const bool own = renderer->MeshAsset && renderer->MeshAsset->GetName() == "Terrain" && (!device || renderer->MeshAsset->IsValid());
 			if (terrain.BuiltVersion == terrain.Version && own) continue;
 			EnsureHeights(terrain);
-			const MeshData data = BuildMesh(terrain);
-			renderer->MeshAsset = device ? std::make_shared<Mesh>(*device, data.Vertices, data.Indices, "Terrain")
-				: std::make_shared<Mesh>(data.Vertices, data.Indices, "Terrain");
+
+			// Only sculpted (same shape, rows known): just those rows, into the mesh's updatable vertices.
+			const uint32 r = Resolution(terrain);
+			if (own && terrain.DirtyRow0 >= 0 && terrain.BuiltShape == ShapeKey(terrain) && renderer->MeshAsset->GetVertexCount() == size_t(r) * r)
+			{
+				const uint32 row0 = uint32(std::max(terrain.DirtyRow0, 0)), row1 = std::min(uint32(terrain.DirtyRow1), r - 1);
+				std::vector<MeshVertex> rows;
+				rows.reserve(size_t(row1 - row0 + 1) * r);
+				BuildRows(terrain, row0, row1, rows);
+				renderer->MeshAsset->UpdateVertices(row0 * r, rows);
+			}
+			else
+			{
+				const MeshData data = BuildMesh(terrain);
+				renderer->MeshAsset = device ? std::make_shared<Mesh>(*device, data.Vertices, data.Indices, "Terrain", false)
+					: std::make_shared<Mesh>(data.Vertices, data.Indices, "Terrain", false);
+				if (device) renderer->MeshAsset->EnableVertexUpdates(*device);
+			}
 			terrain.BuiltVersion = terrain.Version;
+			terrain.BuiltShape = ShapeKey(terrain);
+			terrain.DirtyRow0 = terrain.DirtyRow1 = -1;
 		}
 	}
 
@@ -253,6 +285,10 @@ namespace TNgine::Terrain
 				h = std::clamp(h, 0.0f, 1.0f);
 			}
 		}
+		// The mesh only rebuilds these rows (and their neighbours, whose normals changed).
+		const int row0 = std::max(z0 - 1, 0), row1 = std::min(z1 + 1, r - 1);
+		terrain.DirtyRow0 = terrain.DirtyRow0 < 0 ? row0 : std::min(terrain.DirtyRow0, row0);
+		terrain.DirtyRow1 = std::max(terrain.DirtyRow1, row1);
 		++terrain.Version;
 	}
 }

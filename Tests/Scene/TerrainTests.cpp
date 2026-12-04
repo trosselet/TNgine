@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <Scene/Physics.h>
+#include <Scene/ScenePicking.h>
 #include <Scene/Scene.h>
 #include <Scene/SceneSerializer.h>
 #include <Scene/Terrain.h>
@@ -66,9 +67,25 @@ TEST_SUITE("Terrain")
 		CHECK(renderer.MeshAsset.get() == before);   // unchanged: kept
 		Terrain::Sculpt(t, { -10.0f, 0.0f }, 3.0f, 4.0f, Terrain::Brush::Raise, 0.5f);
 		Terrain::UpdateMeshes(scene, nullptr);
-		CHECK(renderer.MeshAsset.get() != before);
+		// Sculpted: the same mesh, only the touched rows rebuilt, exactly as a full rebuild would be.
+		CHECK(renderer.MeshAsset.get() == before);
+		const MeshData full = Terrain::BuildMesh(t);
+		const auto& updated = renderer.MeshAsset->GetCpuVertices();
+		REQUIRE(updated.size() == full.Vertices.size());
+		float worst = 0.0f;
+		for (size_t i = 0; i < updated.size(); ++i)
+		{
+			worst = std::max(worst, glm::length(updated[i].Position - full.Vertices[i].Position));
+			worst = std::max(worst, glm::length(updated[i].Normal - full.Vertices[i].Normal));
+		}
+		CHECK(worst < 1e-6f);
 		REQUIRE(Terrain::Sample(t, -10.0f, 0.0f, h, n));
 		CHECK(h == doctest::Approx(2.0f).epsilon(0.05));   // 4 m/s for half a second at the centre
+		// A new size: rebuilt whole.
+		t.Size = 50.0f;
+		++t.Version;
+		Terrain::UpdateMeshes(scene, nullptr);
+		CHECK(renderer.MeshAsset.get() != before);
 	}
 
 	TEST_CASE("Brushes: raise, lower, smooth, flatten; resizing keeps the shape")
@@ -126,6 +143,13 @@ TEST_SUITE("Terrain")
 		REQUIRE(Physics::Raycast(scene, { 90, 3, 0 }, { 1, 0, 0 }, 100.0f, hit));
 		CHECK(hit.Point.x == doctest::Approx(106.0f).epsilon(0.01));   // the ramp reaches 3 m at x = 6
 		CHECK_FALSE(Physics::Raycast(scene, { 90, 30, 0 }, { 1, 0, 0 }, 100.0f, hit));   // over it
+
+		// Clicking in the editor picks its surface, not its box: the sky over the flat half is empty.
+		Terrain::UpdateMeshes(scene, nullptr);
+		Ray down{ { 110, 50, 2 }, { 0, -1, 0 } };
+		CHECK(PickEntity(scene, down).Hit == e);
+		Ray over{ { 85, 9, 0 }, glm::normalize(glm::vec3(1, 0.05f, 0)) };   // through the box, above the ground
+		CHECK_FALSE(PickEntity(scene, over).Hit);
 	}
 
 	TEST_CASE("Bodies rest on it and roll down it; characters walk on it")

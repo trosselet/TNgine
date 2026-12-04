@@ -1,21 +1,74 @@
 #include "Mesh.h"
 #include "MeshUtils.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 #include <cstddef>
 
 #include <glm/gtc/constants.hpp>
 
 using namespace TNgine;
 
-Mesh::Mesh(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
-	: m_IndexCount(static_cast<uint32>(indices.size())), m_Name(name)
+Mesh::Mesh(const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name, bool outline)
+	: m_IndexCount(static_cast<uint32>(indices.size())), m_Name(name), m_VertexCount(vertices.size())
 {
-	ComputeCpuData(vertices, indices);
+	ComputeCpuData(vertices, outline ? indices : std::vector<uint32>{});
+	if (!outline) m_CpuVertices = vertices;   // generated meshes may be updated (UpdateVertices)
+}
+
+Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name, bool outline)
+	: Mesh(vertices, indices, name, outline)
+{
+	Upload(device, vertices, indices);
+}
+
+void Mesh::EnableVertexUpdates(RHIDevice& device)
+{
+	if (!m_Dynamic.empty() || m_CpuVertices.size() != m_VertexCount || m_VertexCount == 0) return;
+	const uint32 count = device.GetFramesInFlight() + 1;
+	for (uint32 i = 0; i < count; ++i)
+	{
+		BufferDesc desc;
+		desc.Size = m_CpuVertices.size() * sizeof(MeshVertex);
+		desc.Usage = BufferUsage::Vertex;
+		desc.Memory = MemoryUsage::CPUToGPU;
+		desc.InitialData = m_CpuVertices.data();
+		desc.DebugName = m_Name + " VB " + std::to_string(i);
+		Ref<RHIBuffer> buffer = device.CreateBuffer(desc);
+		if (!buffer) { m_Dynamic.clear(); return; }
+		m_Dynamic.push_back(buffer);
+	}
+	m_DynamicStale.assign(m_Dynamic.size(), glm::uvec2(0u));
+	m_DynamicCurrent = 0;
+}
+
+void Mesh::UpdateVertices(uint32 first, const std::vector<MeshVertex>& vertices)
+{
+	if (vertices.empty() || first >= m_CpuVertices.size()) return;
+	const uint32 end = std::min<uint32>(first + static_cast<uint32>(vertices.size()), static_cast<uint32>(m_CpuVertices.size()));
+	std::copy(vertices.begin(), vertices.begin() + (end - first), m_CpuVertices.begin() + first);
+	for (uint32 i = first; i < end; ++i)
+	{
+		m_BoundsMin = glm::min(m_BoundsMin, m_CpuVertices[i].Position);
+		m_BoundsMax = glm::max(m_BoundsMax, m_CpuVertices[i].Position);
+	}
+	if (m_Dynamic.empty()) return;
+
+	// Every buffer now misses this range; the next one in turn (the GPU is done with it: it was
+	// last drawn at least a full ring of frames ago) catches up on all it missed.
+	for (glm::uvec2& stale : m_DynamicStale)
+	{
+		stale = stale.x >= stale.y ? glm::uvec2(first, end) : glm::uvec2(std::min(stale.x, first), std::max(stale.y, end));
+	}
+	m_DynamicCurrent = (m_DynamicCurrent + 1) % static_cast<uint32>(m_Dynamic.size());
+	glm::uvec2& range = m_DynamicStale[m_DynamicCurrent];
+	m_Dynamic[m_DynamicCurrent]->Upload(m_CpuVertices.data() + range.x, DeviceSize(range.y - range.x) * sizeof(MeshVertex), DeviceSize(range.x) * sizeof(MeshVertex));
+	range = glm::uvec2(0u);
 }
 
 Mesh::Mesh(RHIDevice& device, const std::vector<MeshVertex>& vertices, const std::vector<uint32>& indices, const std::string& name)
-	: Mesh(vertices, indices, name)
+	: Mesh(vertices, indices, name, true)
 {
 	Upload(device, vertices, indices);
 }

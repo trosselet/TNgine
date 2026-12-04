@@ -486,6 +486,23 @@ namespace TNgine::Physics
 			t2 = glm::cross(n, t1);
 		}
 
+		// A short list kept inline (a contact has at most 4 points): no heap allocation per contact.
+		template<typename T, size_t N>
+		struct InlineList
+		{
+			T Items[N];
+			size_t Count = 0;
+			void push_back(const T& item) { if (Count < N) Items[Count++] = item; }
+			size_t size() const { return Count; }
+			bool empty() const { return Count == 0; }
+			T& operator[](size_t i) { return Items[i]; }
+			const T& operator[](size_t i) const { return Items[i]; }
+			T* begin() { return Items; }
+			T* end() { return Items + Count; }
+			const T* begin() const { return Items; }
+			const T* end() const { return Items + Count; }
+		};
+
 		struct PointConstraint
 		{
 			glm::vec3 Point;
@@ -494,6 +511,10 @@ namespace TNgine::Physics
 			float MassNormal = 0.0f, MassT1 = 0.0f, MassT2 = 0.0f;
 			float Bounce = 0.0f;
 			float Normal = 0.0f, Tangent1 = 0.0f, Tangent2 = 0.0f;   // accumulated impulses
+			// Solver, constant over a step: the lever arms crossed with the normal, and the turn a
+			// unit push gives each body (inverse inertia times them).
+			glm::vec3 CrossA = glm::vec3(0.0f), CrossB = glm::vec3(0.0f);
+			glm::vec3 TurnA = glm::vec3(0.0f), TurnB = glm::vec3(0.0f);
 		};
 
 		struct ContactConstraint
@@ -502,7 +523,7 @@ namespace TNgine::Physics
 			glm::vec3 Normal, T1, T2;
 			float Friction = 0.5f;
 			float Depth = 0.0f;
-			std::vector<PointConstraint> Points;
+			InlineList<PointConstraint, 4> Points;
 			uint64 KeyA = 0, KeyB = 0;   // the pair, ordered like the cache
 			// Friction for the whole manifold at its centre (per-point friction solved one point
 			// after another pushes stacks sideways): two directions and a twist around the normal.
@@ -512,9 +533,49 @@ namespace TNgine::Physics
 			float FrictionT1 = 0.0f, FrictionT2 = 0.0f, FrictionTwist = 0.0f;   // accumulated
 			float RollingArm = 0.0f;                 // round shapes: rolling resistance x radius (0: none)
 			float Rolling1 = 0.0f, Rolling2 = 0.0f;  // accumulated
+			// Solver, constant over a step (see PointConstraint): friction directions at the centre,
+			// the twist and rolling axes.
+			glm::vec3 CrossA1, CrossB1, TurnA1, TurnB1, CrossA2, CrossB2, TurnA2, TurnB2;
+			glm::vec3 TwistA, TwistB, RollA1, RollB1, RollA2, RollB2;
+			float MassRoll1 = 0.0f, MassRoll2 = 0.0f;
 		};
 
 		float EffectiveMass(const Body& a, const Body& b, const glm::vec3& ra, const glm::vec3& rb, const glm::vec3& direction)
+		{
+			const glm::vec3 ca = glm::cross(ra, direction), cb = glm::cross(rb, direction);
+			const float k = a.InverseMass + b.InverseMass + glm::dot(ca, a.InverseInertia * ca) + glm::dot(cb, b.InverseInertia * cb);
+			return k > 1e-9f ? 1.0f / k : 0.0f;
+		}
+
+		// What the velocity solver needs of a body, packed together (its iterations touch nothing
+		// else): read from the rigidbodies before, written back after. A body that does not move,
+		// or sleeps, has zero velocities here (like LinearOf / AngularOf).
+		struct SolverBody
+		{
+			glm::vec3 V = glm::vec3(0.0f);
+			glm::vec3 W = glm::vec3(0.0f);
+			glm::mat3 InverseInertia = glm::mat3(0.0f);
+			float InverseMass = 0.0f;
+		};
+		glm::vec3 AngularOf(const SolverBody& body) { return body.W; }
+		glm::vec3 PointVelocity(const SolverBody& body, const glm::vec3& r) { return body.V + glm::cross(body.W, r); }
+		void ApplyImpulse(SolverBody& body, const glm::vec3& r, const glm::vec3& impulse)
+		{
+			if (body.InverseMass <= 0.0f) return;
+			body.V += impulse * body.InverseMass;
+			body.W += body.InverseInertia * glm::cross(r, impulse);
+		}
+		void ApplyAngularImpulse(SolverBody& body, const glm::vec3& impulse)
+		{
+			if (body.InverseMass <= 0.0f) return;
+			body.W += body.InverseInertia * impulse;
+		}
+		float AngularMass(const SolverBody& a, const SolverBody& b, const glm::vec3& direction)
+		{
+			const float k = glm::dot(direction, a.InverseInertia * direction) + glm::dot(direction, b.InverseInertia * direction);
+			return k > 1e-9f ? 1.0f / k : 0.0f;
+		}
+		float EffectiveMass(const SolverBody& a, const SolverBody& b, const glm::vec3& ra, const glm::vec3& rb, const glm::vec3& direction)
 		{
 			const glm::vec3 ca = glm::cross(ra, direction), cb = glm::cross(rb, direction);
 			const float k = a.InverseMass + b.InverseMass + glm::dot(ca, a.InverseInertia * ca) + glm::dot(cb, b.InverseInertia * cb);
@@ -1803,53 +1864,93 @@ namespace TNgine::Physics
 			}
 		}
 
-		// ---- Velocities: sequential impulses ----
+		// ---- Velocities: sequential impulses (on packed copies of the bodies' velocities) ----
+		std::vector<SolverBody> solverBodies(bodies.size());
+		for (size_t i = 0; i < bodies.size(); ++i)
+		{
+			const Body& body = bodies[i];
+			SolverBody& s = solverBodies[i];
+			s.V = LinearOf(body);
+			s.W = AngularOf(body);
+			s.InverseMass = body.InverseMass;
+			s.InverseInertia = body.InverseInertia;
+		}
+		SolverBody solverWorld;   // joints to a world point
+		// What does not change during the iterations, once (crossed arms, the turn a unit push gives).
+		for (ContactConstraint& c : contacts)
+		{
+			const SolverBody& a = solverBodies[static_cast<size_t>(c.A)];
+			const SolverBody& b = solverBodies[static_cast<size_t>(c.B)];
+			// A body that does not respond turns by nothing (its inverse inertia may not be zero: kinematic).
+			const glm::mat3 ia = a.InverseMass > 0.0f ? a.InverseInertia : glm::mat3(0.0f);
+			const glm::mat3 ib = b.InverseMass > 0.0f ? b.InverseInertia : glm::mat3(0.0f);
+			for (PointConstraint& p : c.Points)
+			{
+				p.CrossA = glm::cross(p.RA, c.Normal);
+				p.CrossB = glm::cross(p.RB, c.Normal);
+				p.TurnA = ia * p.CrossA;
+				p.TurnB = ib * p.CrossB;
+			}
+			c.CrossA1 = glm::cross(c.CentreA, c.T1); c.CrossB1 = glm::cross(c.CentreB, c.T1);
+			c.CrossA2 = glm::cross(c.CentreA, c.T2); c.CrossB2 = glm::cross(c.CentreB, c.T2);
+			c.TurnA1 = ia * c.CrossA1; c.TurnB1 = ib * c.CrossB1;
+			c.TurnA2 = ia * c.CrossA2; c.TurnB2 = ib * c.CrossB2;
+			c.TwistA = ia * c.Normal; c.TwistB = ib * c.Normal;
+			c.RollA1 = ia * c.T1; c.RollB1 = ib * c.T1;
+			c.RollA2 = ia * c.T2; c.RollB2 = ib * c.T2;
+			c.MassRoll1 = AngularMass(a, b, c.T1);
+			c.MassRoll2 = AngularMass(a, b, c.T2);
+		}
 		for (int iteration = 0; iteration < Iterations; ++iteration)
 		{
 			for (ContactConstraint& c : contacts)
 			{
-				Body& a = bodies[static_cast<size_t>(c.A)];
-				Body& b = bodies[static_cast<size_t>(c.B)];
+				SolverBody& a = solverBodies[static_cast<size_t>(c.A)];
+				SolverBody& b = solverBodies[static_cast<size_t>(c.B)];
 				// Friction at the centre first (it uses last iteration's pushes), limited by them all.
 				float pushed = 0.0f;
 				for (const PointConstraint& p : c.Points) pushed += p.Normal;
 				{
 					const float limit = c.Friction * pushed;
-					auto friction = [&](const glm::vec3& tangent, float mass, float& accumulated)
+					// (relative speed along a direction: linear part plus the turns times the crossed arms)
+					auto friction = [&](const glm::vec3& tangent, const glm::vec3& crossA, const glm::vec3& crossB,
+						const glm::vec3& turnA, const glm::vec3& turnB, float mass, float& accumulated)
 					{
-						float impulse = -glm::dot(PointVelocity(b, c.CentreB) - PointVelocity(a, c.CentreA), tangent) * mass;
+						const float speed = glm::dot(b.V - a.V, tangent) + glm::dot(b.W, crossB) - glm::dot(a.W, crossA);
 						const float previous = accumulated;
-						accumulated = std::clamp(previous + impulse, -limit, limit);
-						impulse = accumulated - previous;
-						ApplyImpulse(a, c.CentreA, -tangent * impulse);
-						ApplyImpulse(b, c.CentreB, tangent * impulse);
+						accumulated = std::clamp(previous - speed * mass, -limit, limit);
+						const float impulse = accumulated - previous;
+						a.V -= tangent * (impulse * a.InverseMass);
+						a.W -= turnA * impulse;
+						b.V += tangent * (impulse * b.InverseMass);
+						b.W += turnB * impulse;
 					};
-					friction(c.T1, c.MassT1, c.FrictionT1);
-					friction(c.T2, c.MassT2, c.FrictionT2);
+					friction(c.T1, c.CrossA1, c.CrossB1, c.TurnA1, c.TurnB1, c.MassT1, c.FrictionT1);
+					friction(c.T2, c.CrossA2, c.CrossB2, c.TurnA2, c.TurnB2, c.MassT2, c.FrictionT2);
 					// Twist: the two turning against each other around the normal (a box spinning on the floor).
 					const float twistLimit = limit * c.TwistRadius * 0.5f;
-					float twist = -glm::dot(AngularOf(b) - AngularOf(a), c.Normal) * c.MassTwist;
+					const float twistSpeed = glm::dot(b.W - a.W, c.Normal);
 					const float previousTwist = c.FrictionTwist;
-					c.FrictionTwist = std::clamp(previousTwist + twist, -twistLimit, twistLimit);
-					twist = c.FrictionTwist - previousTwist;
-					ApplyAngularImpulse(a, -c.Normal * twist);
-					ApplyAngularImpulse(b, c.Normal * twist);
+					c.FrictionTwist = std::clamp(previousTwist - twistSpeed * c.MassTwist, -twistLimit, twistLimit);
+					const float twist = c.FrictionTwist - previousTwist;
+					a.W -= c.TwistA * twist;
+					b.W += c.TwistB * twist;
 
 					// Rolling resistance: the turning across the normal, up to the push times the arm.
 					if (c.RollingArm > 0.0f)
 					{
 						const float rollingLimit = c.RollingArm * pushed;
-						auto roll = [&](const glm::vec3& axis, float& accumulated)
+						auto roll = [&](const glm::vec3& axis, const glm::vec3& turnA, const glm::vec3& turnB, float mass, float& accumulated)
 						{
-							float impulse = -glm::dot(AngularOf(b) - AngularOf(a), axis) * AngularMass(a, b, axis);
+							const float speed = glm::dot(b.W - a.W, axis);
 							const float previous = accumulated;
-							accumulated = std::clamp(previous + impulse, -rollingLimit, rollingLimit);
-							impulse = accumulated - previous;
-							ApplyAngularImpulse(a, -axis * impulse);
-							ApplyAngularImpulse(b, axis * impulse);
+							accumulated = std::clamp(previous - speed * mass, -rollingLimit, rollingLimit);
+							const float impulse = accumulated - previous;
+							a.W -= turnA * impulse;
+							b.W += turnB * impulse;
 						};
-						roll(c.T1, c.Rolling1);
-						roll(c.T2, c.Rolling2);
+						roll(c.T1, c.RollA1, c.RollB1, c.MassRoll1, c.Rolling1);
+						roll(c.T2, c.RollA2, c.RollB2, c.MassRoll2, c.Rolling2);
 					}
 				}
 
@@ -1858,16 +1959,16 @@ namespace TNgine::Physics
 				for (int n = 0; n < count; ++n)
 				{
 					PointConstraint& p = c.Points[static_cast<size_t>(iteration % 2 == 0 ? n : count - 1 - n)];
-					const glm::vec3 relative = PointVelocity(b, p.RB) - PointVelocity(a, p.RA);
-					const float vn = glm::dot(relative, c.Normal);
+					const float vn = glm::dot(b.V - a.V, c.Normal) + glm::dot(b.W, p.CrossB) - glm::dot(a.W, p.CrossA);
 					// A corner still apart (negative depth) may come closer, just not past the surface this step.
 					const float target = p.Bounce > 0.0f ? p.Bounce : std::min(p.Depth, 0.0f) / dt;
-					float impulse = (target - vn) * p.MassNormal;
 					const float previous = p.Normal;
-					p.Normal = std::max(previous + impulse, 0.0f);
-					impulse = p.Normal - previous;
-					ApplyImpulse(a, p.RA, -c.Normal * impulse);
-					ApplyImpulse(b, p.RB, c.Normal * impulse);
+					p.Normal = std::max(previous + (target - vn) * p.MassNormal, 0.0f);
+					const float impulse = p.Normal - previous;
+					a.V -= c.Normal * (impulse * a.InverseMass);
+					a.W -= p.TurnA * impulse;
+					b.V += c.Normal * (impulse * b.InverseMass);
+					b.W += p.TurnB * impulse;
 				}
 			}
 
@@ -1875,8 +1976,8 @@ namespace TNgine::Physics
 			for (JointConstraint& j : joints)
 			{
 				if (j.Joint->Type == JointComponent::Kind::Spring) continue;
-				Body& a = bodies[static_cast<size_t>(j.A)];
-				Body& b = bodyB(j);
+				SolverBody& a = solverBodies[static_cast<size_t>(j.A)];
+				SolverBody& b = j.B >= 0 ? solverBodies[static_cast<size_t>(j.B)] : solverWorld;
 				const glm::vec3 gap = j.PointA - j.PointB;
 				if (j.Joint->Type == JointComponent::Kind::Hinge)
 				{
@@ -1987,6 +2088,14 @@ namespace TNgine::Physics
 					ApplyImpulse(b, j.RB, -n * impulse);
 				}
 			}
+		}
+
+		// The solved velocities back into the bodies that respond (the others were not changed).
+		for (size_t i = 0; i < bodies.size(); ++i)
+		{
+			if (bodies[i].InverseMass <= 0.0f || !bodies[i].Rigidbody) continue;
+			bodies[i].Rigidbody->Velocity = solverBodies[i].V;
+			bodies[i].Rigidbody->AngularVelocity = solverBodies[i].W;
 		}
 
 		// Remember the impulses for the next step.

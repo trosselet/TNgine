@@ -21,6 +21,7 @@
 #include <Scene/Prefab.h>
 #include <Scene/PrefabOverrides.h>
 #include <Scene/SceneSerializer.h>
+#include <Scene/Terrain.h>
 
 #include "TestHelpers.h"
 
@@ -207,6 +208,41 @@ TEST_SUITE("Stress" * doctest::skip())
 		CHECK(broken == 0);
 		CHECK(escaped == 0);      // none went through the glass, the pegs or the ground
 		CHECK(highest < 57.0f);   // they all fell into the board
+	}
+
+	TEST_CASE("Stress: sculpting a 513 x 513 terrain only rebuilds the rows the brush touches")
+	{
+		Scene scene;
+		Entity e = scene.CreateEntity("Terrain");
+		auto& terrain = e.AddComponent<TerrainComponent>();
+		terrain.Size = 256.0f;
+		terrain.Resolution = 513;
+		Terrain::EnsureHeights(terrain);
+		e.AddComponent<MeshRendererComponent>();
+		Terrain::UpdateMeshes(scene, nullptr);
+
+		// The old way, for comparison: the whole mesh again (with its editor outline) after each stroke.
+		const auto fullStart = Clock::now();
+		for (int i = 0; i < 5; ++i)
+		{
+			const MeshData data = Terrain::BuildMesh(terrain);
+			Mesh mesh(data.Vertices, data.Indices, "Full", true);
+		}
+		const double fullMs = Milliseconds(fullStart) / 5.0;
+
+		// A brush stroke across it: 120 frames, each a sculpt and the mesh update.
+		const auto start = Clock::now();
+		double worst = 0.0;
+		for (int frame = 0; frame < 120; ++frame)
+		{
+			const auto t = Clock::now();
+			Terrain::Sculpt(terrain, { -100.0f + frame * 1.6f, 10.0f }, 6.0f, 5.0f, Terrain::Brush::Raise, 1.0f / 60.0f);
+			Terrain::UpdateMeshes(scene, nullptr);
+			worst = std::max(worst, Milliseconds(t));
+		}
+		const double strokeMs = Milliseconds(start) / 120.0;
+		MESSAGE("513 x 513 terrain (263169 vertices): a brush frame ", strokeMs, " ms (worst ", worst, "), a full rebuild ", fullMs, " ms");
+		CHECK(strokeMs < fullMs * 0.2);   // a few rows, not the whole grid
 	}
 
 	TEST_CASE("Stress: a 120-link chain and a stack of 20 boxes keep their shape")

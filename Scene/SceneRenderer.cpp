@@ -549,6 +549,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 		ObjectData object{};
 		object.Model = scene.GetWorldMatrix(scene.Wrap(handle));
+		if (scene.GetRegistry().all_of<TerrainComponent>(handle))
+		{
+			// Terrains keep their size (Size, Height): the entity's scale is not theirs (as for physics).
+			for (int i = 0; i < 3; ++i) object.Model[i] = glm::vec4(glm::normalize(glm::vec3(object.Model[i])), 0.0f);
+		}
 		if (const auto* billboard = scene.GetRegistry().try_get<BillboardComponent>(handle))
 		{
 			// Facing the camera: its +Z towards the eye (upright when locked), its scale kept.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include "Terrain.h"
 
 using namespace TNgine;
 
@@ -62,6 +63,23 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 		if (!scene.IsActive(scene.Wrap(handle))) continue;   // what is not drawn cannot be clicked
 		if (!renderer.MeshAsset)
 		{
+			continue;
+		}
+
+		// Terrains: their surface, not their box (which holds a lot of sky above the hills).
+		if (const auto* terrain = scene.GetRegistry().try_get<TerrainComponent>(handle))
+		{
+			const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
+			glm::mat3 axes;
+			for (int i = 0; i < 3; ++i) axes[i] = glm::normalize(glm::vec3(world[i]));
+			const glm::mat3 toLocal = glm::transpose(axes);
+			float distance = 0.0f;
+			glm::vec3 normal;
+			if (Terrain::Raycast(*terrain, toLocal * (ray.Origin - glm::vec3(world[3])), toLocal * glm::normalize(ray.Direction), best.Distance, distance, normal) && distance < best.Distance)
+			{
+				best.Hit = scene.Wrap(handle);
+				best.Distance = distance;
+			}
 			continue;
 		}
 
