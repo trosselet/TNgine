@@ -747,6 +747,31 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.UpwardBias = j.value("upwardBias", d.UpwardBias);
 			} });
 
+		add({ "TextRender",
+			[](Entity e) { return e.HasComponent<TextRenderComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<TextRenderComponent>();
+				j["text"] = c.Text;
+				j["size"] = Num(c.Size);
+				j["color"] = Vec(c.Color);
+				j["intensity"] = Num(c.Intensity);
+				j["align"] = c.Align == TextRenderComponent::Alignment::Left ? "left" : c.Align == TextRenderComponent::Alignment::Right ? "right" : "center";
+				j["faceCamera"] = c.FaceCamera;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const TextRenderComponent d;
+				auto& c = e.SetComponent<TextRenderComponent>();
+				c.Text = j.value("text", d.Text);
+				c.Size = j.value("size", d.Size);
+				c.Color = ReadVec4(j, "color", d.Color);
+				c.Intensity = j.value("intensity", d.Intensity);
+				const std::string align = j.value("align", std::string("center"));
+				c.Align = align == "left" ? TextRenderComponent::Alignment::Left : align == "right" ? TextRenderComponent::Alignment::Right : TextRenderComponent::Alignment::Center;
+				c.FaceCamera = j.value("faceCamera", d.FaceCamera);
+			} });
+
 		add({ "Billboard",
 			[](Entity e) { return e.HasComponent<BillboardComponent>(); },
 			[](Entity e, Json& j)

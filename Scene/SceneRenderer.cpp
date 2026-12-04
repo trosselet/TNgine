@@ -148,6 +148,9 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	// Trails: camera-facing ribbons from a bindless buffer, blended like the particles.
 	particles.DebugName = "Scene Trails";
 	m_TrailPipeline = shaders.CreatePipeline(particles, "Shaders://Engine/trail.vert", "Shaders://Engine/trail.frag");
+	// World text: glyph quads from a bindless buffer, the SDF font atlas, blended like the trails.
+	particles.DebugName = "Scene Text";
+	m_TextPipeline = shaders.CreatePipeline(particles, "Shaders://Engine/text.vert", "Shaders://Engine/text.frag");
 
 	// Same lines, always on top (gizmos, handles).
 	lines.DebugName = "Scene Overlay Lines";
@@ -786,6 +789,104 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			previousSide = side;
 		}
 	}
+	// ---- World text: glyph quads laid out in each entity's plane (or facing the camera) ----
+	m_TextVertices.clear();
+	if (m_TextFont.Atlas != 0 && m_TextFont.GetGlyph)
+	{
+		for (auto [handle, text] : scene.View<TextRenderComponent>().each())
+		{
+			Entity entity = scene.Wrap(handle);
+			if (text.Text.empty() || !scene.IsActive(entity)) continue;
+			glm::mat4 world = scene.GetWorldMatrix(entity);
+			if (text.FaceCamera)
+			{
+				// Upright, its +Z towards the camera, its scale kept.
+				const glm::vec3 position(world[3]);
+				const glm::vec3 scale(glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])));
+				glm::vec3 back = cameraPosition - position;
+				back.y = 0.0f;
+				if (glm::length(back) > 1e-5f)
+				{
+					back = glm::normalize(back);
+					const glm::vec3 right = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), back));
+					world = glm::mat4(glm::vec4(right * scale.x, 0.0f), glm::vec4(glm::vec3(0.0f, 1.0f, 0.0f) * scale.y, 0.0f), glm::vec4(back * scale.z, 0.0f), glm::vec4(position, 1.0f));
+				}
+			}
+			const float scale = std::max(text.Size, 0.0f) / std::max(m_TextFont.LineHeight, 1.0f);   // atlas pixels -> metres
+			const glm::vec4 color(glm::pow(glm::max(glm::vec3(text.Color), glm::vec3(0.0f)), glm::vec3(2.2f)) * std::max(text.Intensity, 0.0f), text.Color.a);
+
+			// Lines and their widths (in font pixels), then each centred as asked; the block centred vertically.
+			std::vector<std::pair<std::vector<uint32>, float>> lines(1);
+			for (size_t i = 0; i < text.Text.size();)
+			{
+				const unsigned char c = static_cast<unsigned char>(text.Text[i]);
+				uint32 codepoint = c;
+				// UTF-8 (2 and 3 byte sequences cover Latin-1 and the symbols the atlas bakes).
+				if (c >= 0xE0 && i + 2 < text.Text.size()) { codepoint = ((c & 0x0Fu) << 12) | ((text.Text[i + 1] & 0x3Fu) << 6) | (text.Text[i + 2] & 0x3Fu); i += 3; }
+				else if (c >= 0xC0 && i + 1 < text.Text.size()) { codepoint = ((c & 0x1Fu) << 6) | (text.Text[i + 1] & 0x3Fu); i += 2; }
+				else ++i;
+				if (codepoint == '\n') { lines.emplace_back(); continue; }
+				lines.back().first.push_back(codepoint);
+			}
+			for (auto& [codepoints, width] : lines)
+			{
+				uint32 previous = 0;
+				for (uint32 codepoint : codepoints)
+				{
+					WorldTextFont::Glyph glyph;
+					if (!m_TextFont.GetGlyph(codepoint, glyph)) continue;
+					if (previous && m_TextFont.GetKerning) width += m_TextFont.GetKerning(previous, codepoint);
+					width += glyph.Advance;
+					previous = codepoint;
+				}
+			}
+			const float blockHeight = m_TextFont.LineHeight * static_cast<float>(lines.size());
+			float baseline = blockHeight * 0.5f - m_TextFont.Ascent;   // the first line's baseline (Y up), the block centred on the origin
+			for (const auto& [codepoints, width] : lines)
+			{
+				float pen = text.Align == TextRenderComponent::Alignment::Left ? 0.0f : text.Align == TextRenderComponent::Alignment::Right ? -width : -width * 0.5f;
+				uint32 previous = 0;
+				for (uint32 codepoint : codepoints)
+				{
+					WorldTextFont::Glyph glyph;
+					if (!m_TextFont.GetGlyph(codepoint, glyph)) continue;
+					if (previous && m_TextFont.GetKerning) pen += m_TextFont.GetKerning(previous, codepoint);
+					previous = codepoint;
+					if (glyph.Visible)
+					{
+						const float x0 = (pen + glyph.OffsetX) * scale, x1 = (pen + glyph.OffsetX + glyph.Width) * scale;
+						const float y0 = (baseline - glyph.OffsetY) * scale, y1 = (baseline - glyph.OffsetY - glyph.Height) * scale;
+						auto corner = [&](float x, float y, float u, float v)
+						{
+							return TextVertex{ world * glm::vec4(x, y, 0.0f, 1.0f), glm::vec4(u, v, 0.0f, 0.0f), color };
+						};
+						const TextVertex quad[4] = { corner(x0, y0, glyph.U0, glyph.V0), corner(x1, y0, glyph.U1, glyph.V0), corner(x1, y1, glyph.U1, glyph.V1), corner(x0, y1, glyph.U0, glyph.V1) };
+						for (int k : { 0, 1, 2, 0, 2, 3 }) m_TextVertices.push_back(quad[k]);
+					}
+					pen += glyph.Advance;
+				}
+				baseline -= m_TextFont.LineHeight;
+			}
+		}
+	}
+	const uint32 textVertices = static_cast<uint32>(m_TextVertices.size());
+	m_Stats.TextGlyphs = textVertices / 6;
+	if (textVertices > 0)
+	{
+		if (!frame.Texts || frame.TextCapacity < textVertices)
+		{
+			const uint32 capacity = std::max(6144u, textVertices + textVertices / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(TextVertex);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Text";
+			frame.Texts = m_Device.CreateBuffer(desc);
+			frame.TextCapacity = frame.Texts ? capacity : 0;
+		}
+		if (frame.Texts) frame.Texts->Upload(m_TextVertices.data(), m_TextVertices.size() * sizeof(TextVertex));
+	}
+
 	const uint32 trailVertices = static_cast<uint32>(m_TrailVertices.size());
 	m_Stats.TrailSegments = trailVertices / 6;
 	if (trailVertices > 0)
@@ -986,6 +1087,18 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		{
 			drawAll(blended, m_BlendPipeline.get(), m_BlendPipelineTwoSided.get());
 		}
+	}
+	if (textVertices > 0 && frame.Texts && frame.Frame && m_TextPipeline && m_TextPipeline->IsValid() && m_PostSampler)
+	{
+		cmd.BindPipeline(m_TextPipeline->Get());
+		PushConstants constants{};
+		constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+		constants.ObjectBuffer = frame.Texts->GetBindlessIndex();   // text.vert reads its vertices here
+		constants.ObjectIndex = m_TextFont.Atlas;                     // text.frag samples the font atlas
+		constants.Cascade = m_PostSampler->GetBindlessIndex();        // with a linear, clamped sampler
+		cmd.PushConstants(constants);
+		cmd.Draw(textVertices);
+		++m_Stats.DrawCalls;
 	}
 	if (trailVertices > 0 && frame.Trails && frame.Frame && m_TrailPipeline && m_TrailPipeline->IsValid())
 	{

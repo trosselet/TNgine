@@ -1,6 +1,7 @@
 #ifndef SCENE_RENDERER_H__INCLUDED
 #define SCENE_RENDERER_H__INCLUDED
 
+#include <functional>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -36,6 +37,26 @@ namespace TNgine
 		bool AntiAliasing = true;
 	};
 
+	// The font world text is drawn with (TextRenderComponent): an SDF atlas and its glyphs, given
+	// by whoever owns a font (the engine's interface font), so the scene needs no UI module.
+	struct WorldTextFont
+	{
+		struct Glyph
+		{
+			float Advance = 0.0f;            // at BaseSize, pixels
+			float OffsetX = 0.0f, OffsetY = 0.0f, Width = 0.0f, Height = 0.0f;   // quad from the pen (Y down)
+			float U0 = 0.0f, V0 = 0.0f, U1 = 0.0f, V1 = 0.0f;
+			bool Visible = false;
+		};
+		uint32 Atlas = 0;                    // bindless texture (0: no font, no text drawn)
+		float BaseSize = 40.0f;              // the glyph metrics' size
+		float LineHeight = 48.0f;            // at BaseSize
+		float Ascent = 36.0f;
+		float EdgeValue = 180.0f / 255.0f;   // the atlas value on the outline
+		std::function<bool(uint32 codepoint, Glyph& glyph)> GetGlyph;
+		std::function<float(uint32 left, uint32 right)> GetKerning;   // optional
+	};
+
 	struct SceneRenderStats
 	{
 		uint32 DrawCalls = 0;
@@ -47,6 +68,7 @@ namespace TNgine
 		uint32 PostPasses = 0;          // bloom + tone mapping
 		uint32 Particles = 0;           // drawn this frame
 		uint32 TrailSegments = 0;
+		uint32 TextGlyphs = 0;
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.
@@ -62,6 +84,9 @@ namespace TNgine
 
 		// target == nullptr: current back buffer. size: render target size in pixels.
 		void Render(Scene& scene, RHICommandList& cmd, RHITexture* target, Extent2D size, const SceneRenderSettings& settings = {});
+
+		// The font for TextRenderComponents (none set: they are not drawn).
+		void SetTextFont(WorldTextFont font) { m_TextFont = std::move(font); }
 
 		const SceneRenderStats& GetStats() const { return m_Stats; }
 
@@ -186,6 +211,8 @@ namespace TNgine
 			uint32 ParticleCapacity = 0;
 			Ref<RHIBuffer> Trails;
 			uint32 TrailCapacity = 0;   // in vertices
+			Ref<RHIBuffer> Texts;
+			uint32 TextCapacity = 0;    // in vertices
 			Ref<RHIBuffer> ShadowTiles;
 			Ref<RHIBuffer> Joints;      // skinning matrices of this frame
 			uint32 JointCapacity = 0;
@@ -197,6 +224,14 @@ namespace TNgine
 			glm::vec4 Position;   // xyz world, w: across the ribbon (-1..1)
 			glm::vec4 Color;      // linear rgb x intensity, a: alpha
 			glm::vec4 Params;     // x: 1 additive / 0 alpha blended
+		};
+
+		// Mirror of text.vert: one vertex of a glyph quad.
+		struct alignas(16) TextVertex
+		{
+			glm::vec4 Position;   // xyz world
+			glm::vec4 UV;         // xy atlas
+			glm::vec4 Color;      // linear rgb x intensity, a: alpha
 		};
 
 		// Mirror of particles.vert.
@@ -239,6 +274,9 @@ namespace TNgine
 		std::vector<ParticleData> m_Particles;
 		std::vector<TrailVertex> m_TrailVertices;
 		Ref<ReloadablePipeline> m_TrailPipeline;
+		std::vector<TextVertex> m_TextVertices;
+		Ref<ReloadablePipeline> m_TextPipeline;
+		WorldTextFont m_TextFont;
 		std::vector<glm::mat4> m_Joints;              // this frame's skinning matrices, all skinned meshes
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

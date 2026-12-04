@@ -671,6 +671,7 @@ namespace
 		else if constexpr (std::is_same_v<T, SplineFollowerComponent>) return "SplineFollower";
 		else if constexpr (std::is_same_v<T, RadialForceComponent>) return "RadialForce";
 		else if constexpr (std::is_same_v<T, BillboardComponent>) return "Billboard";
+		else if constexpr (std::is_same_v<T, TextRenderComponent>) return "TextRender";
 		else return "";
 	}
 
@@ -1587,6 +1588,42 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<TextRenderComponent>() && ComponentHeader<TextRenderComponent>(ui, "Text Render"))
+	{
+		ui.PushID("textrender");
+		auto& text = m_Selected.GetComponent<TextRenderComponent>();
+		// One line of input: "\n" (typed) starts a new line in the text.
+		std::string edited;
+		for (char c : text.Text) edited += c == '\n' ? std::string("\\n") : std::string(1, c);
+		if (ui.InputText("###text", edited, { .Placeholder = "Text (\\n: new line)", .MaxLength = 512 }))
+		{
+			std::string value;
+			for (size_t i = 0; i < edited.size(); ++i)
+			{
+				if (edited[i] == '\\' && i + 1 < edited.size() && edited[i + 1] == 'n') { value += '\n'; ++i; }
+				else value += edited[i];
+			}
+			text.Text = value;
+		}
+		ui.DragFloat("Size (m)", text.Size, 0.01f, 0.01f, 100.0f);
+		ui.SetTooltip("Height of a line");
+		ColorEdit(ui, "Colour", &text.Color.r);
+		ui.SliderFloat("Alpha", text.Color.a, 0.0f, 1.0f);
+		ui.DragFloat("Intensity", text.Intensity, 0.05f, 0.0f, 50.0f);
+		ui.SetTooltip("Above 1 it glows through the bloom");
+		ui.BeginRow();
+		const char* aligns[] = { "Left", "Centre", "Right" };
+		for (int i = 0; i < 3; ++i)
+		{
+			if (ui.Button(aligns[i], { .Width = UI::Size::Grow(), .Primary = static_cast<int>(text.Align) == i, .Height = 22.0f })) text.Align = static_cast<TextRenderComponent::Alignment>(i);
+		}
+		ui.EndRow();
+		ui.Checkbox("Face camera", text.FaceCamera);
+		ui.SetTooltip("Turned to the camera (upright); off: in the entity's XY plane, facing +Z");
+		ui.LabelDim("Scripts: Get<TextRenderComponent>().Text = \"Score: 10\";");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<BillboardComponent>() && ComponentHeader<BillboardComponent>(ui, "Billboard"))
 	{
 		ui.PushID("billboard");
@@ -2333,6 +2370,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			[](Entity e) { e.AddComponent<SplineFollowerComponent>(); } },
 		{ "Radial Force", "radial force explosion blast vortex push pull impulse", [](Entity e) { return e.HasComponent<RadialForceComponent>(); },
 			[](Entity e) { e.AddComponent<RadialForceComponent>(); } },
+		{ "Text Render", "text render label sign 3d world font score name", [](Entity e) { return e.HasComponent<TextRenderComponent>(); },
+			[](Entity e) { e.AddComponent<TextRenderComponent>(); } },
 		{ "Billboard", "billboard sprite face camera always facing", [](Entity e) { return e.HasComponent<BillboardComponent>(); },
 			[](Entity e) { e.AddComponent<BillboardComponent>(); } },
 		{ "Trail", "trail ribbon streak sword rocket magic renderer", [](Entity e) { return e.HasComponent<TrailComponent>(); },

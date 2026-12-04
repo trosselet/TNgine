@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 21u   // 21: Spline, Spline Follower, Radial Force, Billboard
+#define TNGINE_SCRIPT_API_VERSION 22u   // 22: Text Render
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)

@@ -1,3 +1,5 @@
+#include <UI/Native/Font.h>
+#include <UI/Native/UIContext.h>
 #include "GameLayer.h"
 #include "InputActions.h"
 
@@ -42,6 +44,26 @@ namespace TNgine
 		m_Assets = std::make_unique<AssetManager>(&device);
 		m_Assets->GetMeshes().RegisterPrimitives(device);
 		m_Renderer = std::make_unique<SceneRenderer>(device, app.GetShaderLibrary());
+
+		// World text (TextRenderComponent) uses the engine interface's font.
+		if (UI::Context* ui = app.GetUI(); ui && ui->GetFont() && ui->GetFont()->IsValid())
+		{
+			const UI::Font* font = ui->GetFont();
+			WorldTextFont textFont;
+			textFont.Atlas = font->GetAtlasIndex();
+			textFont.BaseSize = UI::Font::kBaseSize;
+			textFont.LineHeight = font->GetLineHeight(UI::Font::kBaseSize);
+			textFont.Ascent = font->GetAscent(UI::Font::kBaseSize);
+			textFont.GetGlyph = [font](uint32 codepoint, WorldTextFont::Glyph& out)
+			{
+				if (!font->HasGlyph(codepoint)) return false;
+				const UI::Glyph& g = font->GetGlyph(codepoint);
+				out = { g.Advance, g.OffsetX, g.OffsetY, g.Width, g.Height, g.U0, g.V0, g.U1, g.V1, g.Visible };
+				return true;
+			};
+			textFont.GetKerning = [font](uint32 left, uint32 right) { return font->GetKerning(left, right); };
+			m_Renderer->SetTextFont(std::move(textFont));
+		}
 		m_Prefabs.SetContext(GetSerializerContext());
 
 		ScriptHostCallbacks host;

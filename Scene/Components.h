@@ -459,6 +459,20 @@ namespace TNgine
 		void FireImpulse() { FireRequested = true; }
 	};
 
+	// Text in the world (signs, labels, scores, damage numbers), like Unreal's Text Render: drawn
+	// with the interface's font (sharp at any size), unlit, in the entity's XY plane facing +Z,
+	// or turned to the camera. Scripts change Text at any time.
+	struct TextRenderComponent
+	{
+		enum class Alignment : uint8 { Left, Center, Right };
+		std::string Text = "Text";           // '\n' starts a new line
+		float Size = 0.5f;                   // height of a line, metres
+		glm::vec4 Color = { 1.0f, 1.0f, 1.0f, 1.0f };   // sRGB + alpha
+		float Intensity = 1.0f;              // > 1 glows through the bloom
+		Alignment Align = Alignment::Center;
+		bool FaceCamera = false;             // turned to the camera (upright), like a billboard
+	};
+
 	// Always faces the camera when drawn (sprites, signs, far trees), like Unreal's Billboard.
 	// Only the drawing turns: the entity's own rotation (and its colliders) stay as they are.
 	struct BillboardComponent

@@ -281,4 +281,24 @@ TEST_SUITE("Scene")
 		CHECK(copy.GetComponent<RadialForceComponent>().ForceStrength == doctest::Approx(-20.0f));
 		CHECK_FALSE(copy.GetComponent<BillboardComponent>().LockY);
 	}
+
+	TEST_CASE("Text render: saved with its lines, size, colour and alignment")
+	{
+		Scene scene;
+		auto& text = scene.CreateEntity("Sign").AddComponent<TextRenderComponent>();
+		text.Text = "Score\n42";
+		text.Size = 0.8f;
+		text.Color = { 1.0f, 0.5f, 0.2f, 0.9f };
+		text.Align = TextRenderComponent::Alignment::Right;
+		text.FaceCamera = true;
+		SceneSerializerContext context;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, context), context));
+		const auto& copy = loaded.FindEntityByName("Sign").GetComponent<TextRenderComponent>();
+		CHECK(copy.Text == "Score\n42");
+		CHECK(copy.Size == doctest::Approx(0.8f));
+		CHECK(copy.Color.a == doctest::Approx(0.9f));
+		CHECK(copy.Align == TextRenderComponent::Alignment::Right);
+		CHECK(copy.FaceCamera);
+	}
 }
