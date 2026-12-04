@@ -5,6 +5,8 @@
 #include <format>
 
 #include <Core/Utils/Profiler.h>
+#include <Engine/Application.h>
+#include <UI/Native/UIRenderer.h>
 
 using namespace TNgine;
 
@@ -155,6 +157,14 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 			row.Average > 4.0f ? UI::Color::Hex(0xFFB35C) : UI::Color::Hex(0xD0D6E2));
 		ui.EndRow();
 		ui.PopID();
+	}
+	if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
+	{
+		const auto& stats = uiRenderer->GetStats();
+		if (!stats.Cached) ui.LabelDim("Interface: drawn every frame (cache off in Settings)");
+		else if (stats.LastFrames > 0)
+			ui.LabelDim(std::format("Interface cache: {} of the last {} frames drew into it ({} in full), {:.1f}% of the screen redrawn per frame",
+				stats.LastRedraws, stats.LastFrames, stats.LastFullRedraws, stats.LastDamagedShare * 100.0f));
 	}
 	if (IsPlaying()) ui.LabelDim(std::format("Physics: {} bod{} asleep (at rest: skipped until woken)", GetPhysics().GetSleepingCount(), GetPhysics().GetSleepingCount() == 1 ? "y" : "ies"));
 	ui.LabelDim("Times in ms on the CPU. Game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\").");

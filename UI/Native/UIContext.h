@@ -195,7 +195,8 @@ namespace TNgine::UI
 		// Single-line text field. Returns true when `value` changed this frame.
 		// IsLastItemSubmitted() is true on the frame Enter was pressed in it.
 		bool InputText(std::string_view label, std::string& value, const InputTextOptions& options = {});
-		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f);
+		// live: the texture is redrawn every frame (a viewport, a game view); kept out of the UI cache.
+		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f, bool live = false);
 		void Separator();
 		void Spacer(Size width, Size height);
 
@@ -284,6 +285,7 @@ namespace TNgine::UI
 			float32 TextH = 0.0f;
 			uint32 Texture = 0;
 			float32 ImageRadius = 0.0f;
+			bool LiveImage = false;
 
 			bool Interactive = false;
 

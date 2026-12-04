@@ -117,6 +117,7 @@ namespace TNgine
 
 		// nullptr when ApplicationSpecification::EnableEngineUI is false.
 		UI::Context* GetUI() { return m_UIContext.get(); }
+		UI::UIRenderer* GetUIRenderer() { return m_UIRenderer.get(); }
 
 		// True when a UI (engine UI or ImGui) uses the mouse / keyboard: skip gameplay input.
 		bool IsUIUsingMouse() const;

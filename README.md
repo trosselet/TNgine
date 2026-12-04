@@ -486,7 +486,7 @@ AudioVoiceId v = audio.Play("Audio://engine.wav", p);                  // 3D; au
 
 ## Engine UI (native)
 
-TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`:
+TNgine has its own UI system for game menus, HUDs and tools. Layers build it from `OnUI()`, and it is drawn from a cache (below):
 
 ```cpp
 void OnUI(UI::Context& ui) override
@@ -506,6 +506,8 @@ void OnUI(UI::Context& ui) override
     }
 }
 ```
+
+**Drawing cache.** The UI keeps its picture in a texture and puts it over the frame in one draw. Only what changed is drawn again: every element (a quad) gets a fingerprint, and the elements that appeared, went or changed since the last frame make a damaged rectangle. Only that rectangle is cleared and redrawn, with only the draw commands that reach it. A frame where nothing changed draws nothing into the cache, and the whole UI is redrawn on a resize and every few seconds. In the editor with the Profiler open (its graph and the FPS counter change every frame), about 5% of the screen is redrawn per frame instead of the whole UI. Live images (`ui.Image(texture, size, radius, true)`: a viewport or game view redrawn every frame) leave a hole in the cache and are drawn under it every frame. The cache is drawn premultiplied in the back buffer's format, so it blends exactly like drawing straight to the screen. The Profiler shows how much was redrawn, and Settings > **Cache the interface** turns it off for comparison. The UI's CPU work (layout, building the geometry) still runs every frame.
 
 * **Hybrid model.** The API is immediate-style (`if (ui.Button(...))`). The calls build a tree of boxes, and `EndFrame()` runs a flex layout over it: fit / fixed / grow / percent sizes, padding, gap, alignment, justify, wrapping text, vertical scrolling, and floating boxes anchored to their parent (HUD corners, popups). Widget state persists by ID between frames (hover animations, window positions, z-order, scroll).
 * **Widgets:**

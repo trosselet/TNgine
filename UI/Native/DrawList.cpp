@@ -16,19 +16,21 @@ void DrawList::Reset(float32 scale, Vec2 framebufferSize)
 	BeginCommand();
 }
 
-void DrawList::BeginCommand()
+void DrawList::BeginCommand(bool live)
 {
 	// Reuse the last command if it is still empty.
 	if (!m_Commands.empty() && m_Commands.back().IndexCount == 0)
 	{
 		m_Commands.back().Clip = m_ClipStack.back();
 		m_Commands.back().IndexOffset = static_cast<uint32>(m_Indices.size());
+		m_Commands.back().Live = live;
 		return;
 	}
 
 	UIDrawCmd cmd;
 	cmd.Clip = m_ClipStack.back();
 	cmd.IndexOffset = static_cast<uint32>(m_Indices.size());
+	cmd.Live = live;
 	m_Commands.push_back(cmd);
 }
 
@@ -116,8 +118,16 @@ void DrawList::AddShadow(const Rect& rect, float32 radius, const Shadow& shadow)
 	AddQuad(x0 - blur, y0 - blur, x1 + blur, y1 + blur, 0, 0, 0, 0, shape, center, shadow.Tint.Pack(), 0, 0, ShapeMode::Shadow);
 }
 
-void DrawList::AddImage(const Rect& rect, uint32 texture, const Color& tint, float32 radius, Vec2 uv0, Vec2 uv1)
+void DrawList::AddImage(const Rect& rect, uint32 texture, const Color& tint, float32 radius, Vec2 uv0, Vec2 uv1, bool live)
 {
+	if (live)
+	{
+		// A command of its own, then back to an ordinary one for what follows.
+		BeginCommand(true);
+		AddImage(rect, texture, tint, radius, uv0, uv1, false);
+		BeginCommand(false);
+		return;
+	}
 	const float32 s = m_Scale;
 	const float32 x0 = rect.X * s, y0 = rect.Y * s, x1 = rect.Right() * s, y1 = rect.Bottom() * s;
 	const float32 shape[4] = { (x1 - x0) * 0.5f, (y1 - y0) * 0.5f, radius * s, 0.0f };

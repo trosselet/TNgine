@@ -193,7 +193,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		image.Width = UI::Size::Fixed(m_ViewportRect.W);
 		image.Height = UI::Size::Fixed(m_ViewportRect.H);
 		ui.BeginBox({}, image);
-		ui.Image(m_Viewport->GetBindlessIndex(), { m_ViewportRect.W, m_ViewportRect.H });
+		ui.Image(m_Viewport->GetBindlessIndex(), { m_ViewportRect.W, m_ViewportRect.H }, 0.0f, true);   // live: redrawn every frame
 		ui.EndBox();
 	}
 	if (IsPlaying() && !ShowsSceneView()) DrawGameGUI(ui, m_ViewportRect);   // the scripts' interface over the game
@@ -1656,7 +1656,7 @@ void EditorLayer::DrawGameWindow(UI::Context& ui)
 	image.BorderColor = ui.GetTheme().Accent.WithAlpha(m_GameFocus ? 1.0f : 0.3f);
 	image.BorderWidth = 2.0f;
 	ui.BeginBox("##game_image", image);
-	if (m_GameTexture) ui.Image(m_GameTexture->GetBindlessIndex(), { width, height });
+	if (m_GameTexture) ui.Image(m_GameTexture->GetBindlessIndex(), { width, height }, 0.0f, true);
 	DrawGameGUI(ui, { 0.0f, 0.0f, width, height });
 	ui.EndBox();
 	ui.GetBoxRect("##game_image", m_GameRect);

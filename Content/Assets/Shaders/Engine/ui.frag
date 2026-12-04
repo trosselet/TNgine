@@ -27,6 +27,9 @@ const uint MODE_IMAGE  = 1u;
 const uint MODE_TEXT   = 2u;
 const uint MODE_SHADOW = 3u;
 
+const uint FLAG_PREMULTIPLIED = 2u;   // UIRenderer: drawing into the UI cache
+const uint FLAG_HOLE = 4u;            // UIRenderer: a live image's place in the cache
+
 // Must match UI::Font::kOnEdgeValue.
 const float SDF_EDGE = 180.0 / 255.0;
 
@@ -38,7 +41,7 @@ float RoundedBox(vec2 p, vec2 halfSize, float radius)
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 
-void main()
+vec4 Shade()
 {
     if (inMode == MODE_TEXT)
     {
@@ -46,8 +49,7 @@ void main()
         // Screen-space smoothing: stays one pixel wide whatever the font size.
         float width = clamp(fwidth(dist) * 0.75, 1.0 / 255.0, 0.25);
         float alpha = smoothstep(SDF_EDGE - width, SDF_EDGE + width, dist);
-        outColor = vec4(inFill.rgb, inFill.a * alpha);
-        return;
+        return vec4(inFill.rgb, inFill.a * alpha);
     }
 
     float d = RoundedBox(inLocal, inShape.xy, inShape.z);
@@ -57,8 +59,7 @@ void main()
         float blur = max(inShape.w, 1.0);
         float a = clamp(0.5 - d / blur, 0.0, 1.0);
         a = a * a * (3.0 - 2.0 * a);
-        outColor = vec4(inFill.rgb, inFill.a * a);
-        return;
+        return vec4(inFill.rgb, inFill.a * a);
     }
 
     // ~1 pixel anti-aliasing (Local is in pixels).
@@ -78,5 +79,18 @@ void main()
         color = mix(color, inBorder, inner);
     }
 
-    outColor = vec4(color.rgb, color.a * coverage);
+    return vec4(color.rgb, color.a * coverage);
+}
+
+void main()
+{
+    // Into the UI cache: premultiplied (layers stack correctly in a transparent texture); a live
+    // image leaves a hole there (it is drawn under the cached image every frame).
+    if ((pc.flags & FLAG_HOLE) != 0u)
+    {
+        outColor = vec4(0.0);
+        return;
+    }
+    vec4 color = Shade();
+    outColor = (pc.flags & FLAG_PREMULTIPLIED) != 0u ? vec4(color.rgb * color.a, color.a) : color;
 }

@@ -1869,7 +1869,7 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	return changed;
 }
 
-void Context::Image(uint32 texture, Vec2 size, float32 radius)
+void Context::Image(uint32 texture, Vec2 size, float32 radius, bool live)
 {
 	BoxStyle style;
 	style.Width = Size::Fixed(size.X);
@@ -1880,6 +1880,7 @@ void Context::Image(uint32 texture, Vec2 size, float32 radius)
 	node.Content = ContentType::Image;
 	node.Texture = texture;
 	node.ImageRadius = radius;
+	node.LiveImage = live;
 }
 
 void Context::Separator()
@@ -2271,7 +2272,7 @@ void Context::Draw(int32 index)
 
 		if (n.Content == ContentType::Image)
 		{
-			m_DrawList.AddImage(rect, n.Texture, Color(), n.ImageRadius);
+			m_DrawList.AddImage(rect, n.Texture, Color(), n.ImageRadius, { 0, 0 }, { 1, 1 }, n.LiveImage);
 		}
 		else if (n.Content == ContentType::Text && m_Font)
 		{

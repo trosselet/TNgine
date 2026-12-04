@@ -37,6 +37,7 @@ namespace TNgine::UI
 		Rect Clip;           // pixels
 		uint32 IndexOffset = 0;
 		uint32 IndexCount = 0;
+		bool Live = false;   // a live image (a texture redrawn every frame): never kept in the UI cache
 	};
 
 	// Geometry for one frame. Inputs are in UI units, converted to pixels with Scale.
@@ -50,7 +51,9 @@ namespace TNgine::UI
 
 		void AddRect(const Rect& rect, const Color& fill, float32 radius = 0.0f, float32 borderWidth = 0.0f, const Color& border = {});
 		void AddShadow(const Rect& rect, float32 radius, const Shadow& shadow);
-		void AddImage(const Rect& rect, uint32 texture, const Color& tint = {}, float32 radius = 0.0f, Vec2 uv0 = { 0, 0 }, Vec2 uv1 = { 1, 1 });
+		// live: the texture changes every frame (a viewport, a game view): drawn in a command of its
+		// own, so the UI renderer can keep everything else cached.
+		void AddImage(const Rect& rect, uint32 texture, const Color& tint = {}, float32 radius = 0.0f, Vec2 uv0 = { 0, 0 }, Vec2 uv1 = { 1, 1 }, bool live = false);
 		// `position` is the top-left of the first line.
 		void AddText(const Font& font, std::string_view text, Vec2 position, float32 size, const Color& color, float32 wrapWidth = 0.0f);
 
@@ -62,7 +65,7 @@ namespace TNgine::UI
 	private:
 		void AddQuad(float32 x0, float32 y0, float32 x1, float32 y1, float32 u0, float32 v0, float32 u1, float32 v1,
 			const float32 shape[4], Vec2 center, uint32 fill, uint32 border, uint32 texture, ShapeMode mode);
-		void BeginCommand();
+		void BeginCommand(bool live = false);
 
 	private:
 		float32 m_Scale = 1.0f;

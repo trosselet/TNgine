@@ -3,6 +3,7 @@
 #include "EditorLayer.h"
 
 #include <Scene/ModelAnimator.h>
+#include <UI/Native/UIRenderer.h>
 #include <Scene/Spline.h>
 
 #include <Scene/PrefabOverrides.h>
@@ -1876,6 +1877,12 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 	}
 	ui.Toggle("Show all colliders", m_ShowColliders);
 	ui.Toggle("Show navigation", m_ShowNavigation);
+	if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
+	{
+		bool cached = uiRenderer->GetStats().Cached;
+		if (ui.Toggle("Cache the interface", cached)) uiRenderer->SetCaching(cached);
+		ui.SetTooltip("Draw the interface again only when it changes (else one image of it); off: every element every frame");
+	}
 	ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
 	ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
 	ui.LabelDim("Audio: " + Application::Get().GetAudio().GetDeviceName());
