@@ -21,6 +21,7 @@ layout(push_constant) uniform PostConstants
     float contrast;
     float saturation;
     float vignette;
+    uint occlusion;        // tone map: ambient occlusion texture (0 = none)
 } pc;
 
 float Luminance(vec3 c)

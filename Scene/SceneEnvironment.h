@@ -25,6 +25,11 @@ namespace TNgine
 		float BloomIntensity = 0.04f;                  // how much of the blurred image is added
 		float BloomThreshold = 1.0f;                   // HDR brightness where bloom starts (soft knee)
 
+		// Screen-space ambient occlusion: creases, corners and the ground under objects get darker.
+		bool AmbientOcclusion = true;
+		float OcclusionRadius = 0.6f;                  // metres: how far around a point hides its sky
+		float OcclusionIntensity = 1.0f;
+
 		// Procedural sky behind everything (off: the clear colour). Colours are sRGB.
 		bool Sky = true;
 		glm::vec3 SkyTop = { 0.30f, 0.50f, 0.85f };

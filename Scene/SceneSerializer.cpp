@@ -988,6 +988,9 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "bloom", environment.Bloom },
 		{ "bloomIntensity", Num(environment.BloomIntensity) },
 		{ "bloomThreshold", Num(environment.BloomThreshold) },
+		{ "ambientOcclusion", environment.AmbientOcclusion },
+		{ "occlusionRadius", Num(environment.OcclusionRadius) },
+		{ "occlusionIntensity", Num(environment.OcclusionIntensity) },
 		{ "sky", environment.Sky },
 		{ "skyTop", Vec(environment.SkyTop) },
 		{ "skyHorizon", Vec(environment.SkyHorizon) },
@@ -1288,6 +1291,9 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.Bloom = environmentData.value("bloom", environment.Bloom);
 		environment.BloomIntensity = environmentData.value("bloomIntensity", environment.BloomIntensity);
 		environment.BloomThreshold = environmentData.value("bloomThreshold", environment.BloomThreshold);
+		environment.AmbientOcclusion = environmentData.value("ambientOcclusion", environment.AmbientOcclusion);
+		environment.OcclusionRadius = environmentData.value("occlusionRadius", environment.OcclusionRadius);
+		environment.OcclusionIntensity = environmentData.value("occlusionIntensity", environment.OcclusionIntensity);
 		environment.Sky = environmentData.value("sky", environment.Sky);
 		environment.SkyTop = ReadVec3(environmentData, "skyTop", environment.SkyTop);
 		environment.SkyHorizon = ReadVec3(environmentData, "skyHorizon", environment.SkyHorizon);

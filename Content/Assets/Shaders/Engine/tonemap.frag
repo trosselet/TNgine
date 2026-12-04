@@ -40,6 +40,8 @@ vec3 ToneMapACES(vec3 x)
 void main()
 {
     vec3 hdr = SampleTexture(pc.source, pc.samplerIndex, inUV).rgb;
+    if (pc.occlusion != 0u)
+        hdr *= SampleTexture(pc.occlusion, pc.samplerIndex, inUV).r;   // the lit scene, not its bloom
     if (pc.bloom != 0u)
         hdr += SampleTexture(pc.bloom, pc.samplerIndex, inUV).rgb * pc.bloomIntensity;
     hdr = max(hdr * pc.exposure, vec3(0.0));

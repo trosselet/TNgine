@@ -18,6 +18,9 @@ TEST_SUITE("Environment")
 		environment.Bloom = false;
 		environment.BloomIntensity = 0.2f;
 		environment.BloomThreshold = 2.5f;
+		environment.AmbientOcclusion = false;
+		environment.OcclusionRadius = 1.25f;
+		environment.OcclusionIntensity = 0.5f;
 
 		const SceneSerializer::Json saved = SceneSerializer::Save(scene, {});
 		CHECK(saved["environment"]["toneMapping"] == "ACES");   // readable names in files
@@ -30,6 +33,9 @@ TEST_SUITE("Environment")
 		CHECK_FALSE(copy.Bloom);
 		CHECK(Near(copy.BloomIntensity, 0.2f));
 		CHECK(Near(copy.BloomThreshold, 2.5f));
+		CHECK_FALSE(copy.AmbientOcclusion);
+		CHECK(Near(copy.OcclusionRadius, 1.25f));
+		CHECK(Near(copy.OcclusionIntensity, 0.5f));
 
 		// A scene from before environments existed: defaults, not the previous scene's values.
 		SceneSerializer::Json old = saved;

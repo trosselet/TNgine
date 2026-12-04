@@ -563,6 +563,13 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 			ui.SliderFloat("Bloom intensity", environment.BloomIntensity, 0.0f, 0.5f, "%.3f");
 			ui.DragFloat("Bloom threshold", environment.BloomThreshold, 0.01f, 0.0f, 20.0f);
 		}
+		ui.Checkbox("Ambient occlusion", environment.AmbientOcclusion);
+		ui.SetTooltip("Darker creases, corners and contact shadows under objects (screen-space)");
+		if (environment.AmbientOcclusion)
+		{
+			ui.SliderFloat("Occlusion radius", environment.OcclusionRadius, 0.05f, 3.0f, "%.2f m");
+			ui.SliderFloat("Occlusion intensity", environment.OcclusionIntensity, 0.0f, 3.0f);
+		}
 		ui.Checkbox("Sky", environment.Sky);
 		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
 		if (environment.Sky)

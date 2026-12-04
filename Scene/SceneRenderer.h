@@ -197,7 +197,21 @@ namespace TNgine
 			float Contrast;
 			float Saturation;
 			float Vignette;
-			float Padding[3];
+			uint32 Occlusion;           // ambient occlusion texture (tone map pass), 0 = none
+			float Padding[2];
+		};
+
+		// Mirror of ssao.glsl (ambient occlusion passes).
+		struct AoConstants
+		{
+			uint32 FrameBuffer;
+			uint32 Depth;
+			uint32 Sampler;
+			uint32 Source;
+			glm::vec2 DepthTexel;
+			glm::vec2 TargetTexel;
+			float Radius;
+			float Intensity;
 		};
 
 		struct FrameResources
@@ -267,6 +281,11 @@ namespace TNgine
 		Ref<RHITexture> m_HdrColor;                  // the scene, lit, before tone mapping
 		Ref<RHITexture> m_LdrColor;                  // tone-mapped, before FXAA (target format)
 		std::vector<Ref<RHITexture>> m_BloomChain;   // half, quarter, ... resolution
+		Ref<RHITexture> m_Occlusion;                 // ambient occlusion, half resolution: raw
+		Ref<RHITexture> m_OcclusionBlurred;          // and blurred
+		Ref<RHISampler> m_PointSampler;              // depth reads (not filtered)
+		Ref<ReloadablePipeline> m_OcclusionPipeline;
+		Ref<ReloadablePipeline> m_OcclusionBlurPipeline;
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
 		Ref<RHITexture> m_LocalShadowMap;   // 4x4 atlas of spot / point light maps

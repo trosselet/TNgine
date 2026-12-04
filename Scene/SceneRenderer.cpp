@@ -94,6 +94,14 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	post.DebugName = "Scene Bloom Upsample";
 	post.Blend = BlendMode::Additive;   // each level adds the blurred level below
 	m_BloomUpPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_up.frag");
+	post.DebugName = "Scene Ambient Occlusion";
+	post.Blend = BlendMode::Opaque;   // (the bloom upsample above adds)
+	post.ColorFormats = { RHIFormat::R8_UNORM };
+	post.PushConstantSize = sizeof(AoConstants);
+	m_OcclusionPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/ssao.frag");
+	post.DebugName = "Scene Ambient Occlusion Blur";
+	m_OcclusionBlurPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/ssao_blur.frag");
+	post.PushConstantSize = sizeof(PostConstants);
 	post.DebugName = "Scene Tone Mapping";
 	post.Blend = BlendMode::Opaque;
 	post.ColorFormats = { RHIFormat::Swapchain };
@@ -111,6 +119,9 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	postSampler.AddressU = postSampler.AddressV = postSampler.AddressW = AddressMode::ClampToEdge;
 	postSampler.DebugName = "Scene Post Sampler";
 	m_PostSampler = device.CreateSampler(postSampler);
+	postSampler.MinFilter = postSampler.MagFilter = Filter::Nearest;
+	postSampler.DebugName = "Scene Point Sampler";
+	m_PointSampler = device.CreateSampler(postSampler);
 
 	// Hardware PCF: each tap returns the bilinear-filtered result of 4 depth comparisons.
 	SamplerDesc shadowSampler;
@@ -181,7 +192,7 @@ void SceneRenderer::EnsureDepth(Extent2D size)
 	desc.Width = size.Width;
 	desc.Height = size.Height;
 	desc.Format = kDepthFormat;
-	desc.Usage = TextureUsage::DepthStencil;
+	desc.Usage = TextureUsage::DepthStencil | TextureUsage::Sampled;   // ambient occlusion reads it
 	desc.DebugName = "Scene Depth";
 	m_Depth = m_Device.CreateTexture(desc);
 }
@@ -206,6 +217,19 @@ void SceneRenderer::EnsureHdr(Extent2D size)
 	desc.DebugName = "Scene LDR";
 	m_LdrColor = m_Device.CreateTexture(desc);
 	desc.Format = kHdrFormat;
+
+	// Ambient occlusion: half resolution, one channel.
+	{
+		TextureDesc ao;
+		ao.Width = std::max(size.Width / 2, 1u);
+		ao.Height = std::max(size.Height / 2, 1u);
+		ao.Format = RHIFormat::R8_UNORM;
+		ao.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+		ao.DebugName = "Scene Occlusion";
+		m_Occlusion = m_Device.CreateTexture(ao);
+		ao.DebugName = "Scene Occlusion Blurred";
+		m_OcclusionBlurred = m_Device.CreateTexture(ao);
+	}
 
 	// Bloom chain: half resolution, then halving down to ~8 pixels (at most kMaxBloomLevels).
 	m_BloomChain.clear();
@@ -1128,6 +1152,40 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	cmd.EndRendering();
 	cmd.EndDebugLabel();
 
+	// ---- Ambient occlusion: from the depth, at half resolution, then blurred ----
+	const bool occlusion = environment.AmbientOcclusion && environment.OcclusionIntensity > 0.0f && m_Occlusion && m_OcclusionBlurred &&
+		m_PointSampler && frame.Frame && m_OcclusionPipeline && m_OcclusionPipeline->IsValid() && m_OcclusionBlurPipeline && m_OcclusionBlurPipeline->IsValid();
+	if (occlusion)
+	{
+		TNGINE_GPU_SCOPE(cmd, "Ambient occlusion");
+		AoConstants ao{};
+		ao.FrameBuffer = frame.Frame->GetBindlessIndex();
+		ao.Depth = m_Depth->GetBindlessIndex();
+		ao.Sampler = m_PointSampler->GetBindlessIndex();
+		ao.DepthTexel = { 1.0f / float(m_Depth->GetWidth()), 1.0f / float(m_Depth->GetHeight()) };
+		ao.TargetTexel = { 1.0f / float(m_Occlusion->GetWidth()), 1.0f / float(m_Occlusion->GetHeight()) };
+		ao.Radius = std::max(environment.OcclusionRadius, 0.01f);
+		ao.Intensity = environment.OcclusionIntensity;
+
+		RenderingInfo pass;
+		pass.Colors[0].Texture = m_Occlusion.get();
+		pass.Colors[0].Load = LoadOp::DontCare;
+		cmd.BeginRendering(pass);
+		cmd.BindPipeline(m_OcclusionPipeline->Get());
+		cmd.PushConstants(ao);
+		cmd.Draw(3);
+		cmd.EndRendering();
+
+		pass.Colors[0].Texture = m_OcclusionBlurred.get();
+		cmd.BeginRendering(pass);
+		cmd.BindPipeline(m_OcclusionBlurPipeline->Get());
+		ao.Source = m_Occlusion->GetBindlessIndex();
+		cmd.PushConstants(ao);
+		cmd.Draw(3);
+		cmd.EndRendering();
+		m_Stats.PostPasses += 2;
+	}
+
 	// ---- Bloom ----
 	const bool bloom = environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
 		m_BloomDownPipeline && m_BloomDownPipeline->IsValid() && m_BloomUpPipeline && m_BloomUpPipeline->IsValid();
@@ -1150,6 +1208,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.Contrast = environment.Contrast;
 	tonemap.Saturation = environment.Saturation;
 	tonemap.Vignette = environment.Vignette;
+	tonemap.Occlusion = occlusion ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
 
 	const bool fxaa = settings.AntiAliasing && m_LdrColor && m_PostSampler &&
 		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();

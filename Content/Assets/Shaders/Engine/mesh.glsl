@@ -94,6 +94,7 @@ mat4 ShadowPassMatrix(FrameData frame, uint pass)
     return tngShadowTiles[frame.localShadows.y].items[pass - 4u].viewProjection;
 }
 
+#ifndef TNGINE_OWN_PUSH_CONSTANTS   // passes with their own (ambient occlusion) define it first
 layout(push_constant) uniform PushConstants
 {
     uint frameBuffer;
@@ -101,5 +102,6 @@ layout(push_constant) uniform PushConstants
     uint objectIndex;
     uint cascade;          // shadow pass only
 } pc;
+#endif
 
 #endif
