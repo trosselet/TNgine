@@ -221,6 +221,9 @@ namespace TNgine::UI
 
 		// Where a BeginBox(id) box was laid out last frame (same ID scope). False: not seen yet.
 		bool GetBoxRect(std::string_view id, Rect& out) const;
+		// The part of a box that was on screen last frame (inside its parents' clips): long lists
+		// build only the rows there.
+		bool GetBoxVisibleRect(std::string_view id, Rect& out) const;
 		Vec2 GetMousePosition() const { return m_Input.MousePosition; }
 
 		// ---- IDs ----

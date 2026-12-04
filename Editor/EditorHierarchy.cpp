@@ -6,7 +6,9 @@
 #include <Scene/PrefabOverrides.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
+#include <map>
 #include <cctype>
 
 #include <Engine/TNgine.h>
@@ -42,37 +44,66 @@ void EditorLayer::DrawHierarchy(UI::Context& ui)
 	m_VisibleEntities.clear();
 	ui.InputText("###hierarchy_search", m_HierarchySearch, { .Placeholder = "Search entities" });
 
+	// The rows in order (the tree flattened, folded branches left out), then only those on screen
+	// are built: a scene of thousands of entities costs the few dozen rows the panel shows.
+	struct Row { Entity Item; int Depth; bool Recursive; };
+	std::vector<Row> rows;
+	std::map<std::string, int> summarised;
 	const std::string search = Lower(m_HierarchySearch);
 	if (!search.empty())
 	{
 		// Flat list of matches, any depth.
-		bool any = false;
 		for (auto [handle, tag] : m_Scene.View<TagComponent>().each())
 		{
 			if (Lower(tag.Name).find(search) == std::string::npos) continue;
-			DrawEntityTree(ui, m_Scene.Wrap(handle), 0, false);
-			any = true;
+			rows.push_back({ m_Scene.Wrap(handle), 0, false });
 		}
-		if (!any) ui.LabelDim("No entity matches");
 	}
 	else
 	{
+		auto collect = [&](auto&& self, Entity entity, int depth) -> void
+		{
+			rows.push_back({ entity, depth, true });
+			if (m_CollapsedEntities.count(entity.GetUUID())) return;
+			for (entt::entity child : entity.GetChildren()) self(self, m_Scene.Wrap(child), depth + 1);
+		};
 		// Many root entities with the same name (spawned at runtime: bullets, crates...) are
 		// summarised instead of listed one by one.
 		const std::vector<Entity> roots = m_Scene.GetRootEntities();
 		std::map<std::string, int> nameCounts;
 		for (Entity root : roots) ++nameCounts[root.GetName()];
-		std::map<std::string, int> summarised;
 		for (Entity root : roots)
 		{
 			const std::string& name = root.GetName();
 			if (nameCounts[name] > 6 && root != m_Selected) { ++summarised[name]; continue; }
-			DrawEntityTree(ui, root, 0, true);
+			collect(collect, root, 0);
 		}
-		for (const auto& [name, count] : summarised)
-		{
-			ui.LabelDim(std::to_string(count) + " x " + name);
-		}
+	}
+	for (const Row& row : rows) m_VisibleEntities.push_back(row.Item.GetUUID());   // keyboard moves, ranges: all of them
+
+	const float pitch = 24.0f + ui.GetTheme().Spacing;   // a row and the gap after it
+	int first = 0, last = std::min<int>(static_cast<int>(rows.size()), 64) - 1;   // before the first layout
+	UI::Rect bounds, visible;
+	if (ui.GetBoxRect("##hierarchy_rows", bounds) && ui.GetBoxVisibleRect("##hierarchy_rows", visible))
+	{
+		first = std::max(0, static_cast<int>(std::floor((visible.Y - bounds.Y) / pitch)) - 2);
+		last = std::min(static_cast<int>(rows.size()) - 1, static_cast<int>(std::ceil((visible.Y + visible.H - bounds.Y) / pitch)) + 2);
+	}
+	UI::BoxStyle list;
+	list.Dir = UI::Direction::Column;
+	list.Width = UI::Size::Grow();
+	list.Height = UI::Size::Fixed(std::max(pitch * static_cast<float>(rows.size()), 1.0f));
+	ui.BeginBox("##hierarchy_rows", list);
+	if (first > 0) ui.Spacer(UI::Size::Fixed(1.0f), UI::Size::Fixed(pitch * static_cast<float>(first)));
+	for (int i = first; i <= last && i < static_cast<int>(rows.size()); ++i)
+	{
+		if (rows[static_cast<size_t>(i)].Item.IsValid()) DrawEntityRow(ui, rows[static_cast<size_t>(i)].Item, rows[static_cast<size_t>(i)].Depth, rows[static_cast<size_t>(i)].Recursive);
+	}
+	ui.EndBox();
+	if (!search.empty() && rows.empty()) ui.LabelDim("No entity matches");
+	for (const auto& [name, count] : summarised)
+	{
+		ui.LabelDim(std::to_string(count) + " x " + name);
 	}
 
 	// Menus (opened by the rows, or by a right click on the empty part of the panel).
@@ -84,13 +115,12 @@ void EditorLayer::DrawHierarchy(UI::Context& ui)
 	DrawHierarchyMenus(ui);
 }
 
-void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool recursive)
+void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive)
 {
 	const UI::Theme& t = ui.GetTheme();
 	const uint64 uuid = entity.GetUUID();
 	const bool hasChildren = recursive && !entity.GetChildren().empty();
 	const bool collapsed = m_CollapsedEntities.count(uuid) != 0;
-	m_VisibleEntities.push_back(uuid);
 
 	ui.PushID(static_cast<int32>(entt::to_integral(entity.GetHandle())));
 
@@ -111,6 +141,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	UI::BoxStyle row;
 	row.Dir = UI::Direction::Row;
 	row.Width = UI::Size::Grow();
+	row.Height = UI::Size::Fixed(24.0f + t.Spacing);   // the list's pitch (DrawHierarchy builds only the rows on screen)
 	row.Gap = 2.0f;
 	row.CrossAlign = UI::Align::Center;
 	row.Radius = t.WidgetRadius;
@@ -243,16 +274,6 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 		}
 	}
 	ui.PopID();
-
-	if (hasChildren && !collapsed)
-	{
-		// Copy: dropping may change the list while we walk it.
-		const std::vector<entt::entity> children = entity.GetChildren();
-		for (entt::entity child : children)
-		{
-			DrawEntityTree(ui, m_Scene.Wrap(child), depth + 1, true);
-		}
-	}
 }
 
 void EditorLayer::HandleHierarchyBackground(UI::Context& ui, std::string_view boxId)

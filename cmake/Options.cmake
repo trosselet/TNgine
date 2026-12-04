@@ -44,6 +44,11 @@ option(ENGINE_ENABLE_ASSERTS_IN_RELEASE "Keep asserts in optimized builds" OFF)
 option(ENGINE_ENABLE_LTO "Enable link time optimization for optimized configs" OFF)
 option(ENGINE_ENABLE_PCH "Enable precompiled headers" ON)
 option(ENGINE_ENABLE_ASAN "Enable AddressSanitizer" OFF)
+# Debug builds: the engine's hot modules compiled optimized (like Unreal's DebugGame), so scenes run
+# at full speed while the editor, the engine glue and game scripts stay fully debuggable.
+option(ENGINE_OPTIMIZE_DEBUG "Optimize the engine's hot modules in Debug builds" ON)
+set(ENGINE_OPTIMIZED_DEBUG_MODULES "Core;Platform;RHI;VulkanBackend;Render;Scene;UI;Audio;Assets" CACHE STRING
+    "Modules compiled optimized in Debug when ENGINE_OPTIMIZE_DEBUG is ON")
 option(ENGINE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
 # =========================================================
@@ -108,4 +113,22 @@ if(ENGINE_ENABLE_ASAN)
         add_link_options(-fsanitize=address)
     endif()
     message(STATUS "AddressSanitizer enabled")
+endif()
+
+# =========================================================
+# Optimized engine modules in Debug
+# =========================================================
+
+if(ENGINE_OPTIMIZE_DEBUG AND MSVC)
+    # The global Debug flags lose /Od /Ob0 /RTC1 (cl does not optimize without /O anyway, and the
+    # run-time checks cannot be mixed with /O2); tngine_add_module puts back /Od on the other modules.
+    foreach(_flags CMAKE_CXX_FLAGS_DEBUG CMAKE_C_FLAGS_DEBUG)
+        string(REPLACE "/RTC1" "" ${_flags} "${${_flags}}")
+        string(REPLACE "/Od" "" ${_flags} "${${_flags}}")
+        string(REPLACE "/Ob0" "" ${_flags} "${${_flags}}")
+    endforeach()
+    # The debug standard library keeps its bounds checks but not its iterator tracking (level 2 makes
+    # every container operation many times slower). It must be the same in every library, so it is
+    # set for the whole build, third-party code included.
+    add_compile_definitions($<$<CONFIG:Debug>:_ITERATOR_DEBUG_LEVEL=1>)
 endif()

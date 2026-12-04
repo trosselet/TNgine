@@ -102,10 +102,11 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 		for (size_t s = frame.Sections.size(); s-- > 0;)
 		{
 			const float ms = frame.Sections[s];
-			if (ms <= 0.0f) continue;
+			// Under a pixel tall: not drawn (it stays in the bar's background, the rest of the frame).
+			if (graphHeight * ms / scale < 1.0f) continue;
 			UI::BoxStyle part;
 			part.Width = UI::Size::Grow();
-			part.Height = UI::Size::Fixed(std::max(0.5f, graphHeight * std::min(ms / scale, 1.0f)));
+			part.Height = UI::Size::Fixed(graphHeight * std::min(ms / scale, 1.0f));
 			part.Background = SectionColor(names[s]);
 			ui.BeginBox(std::format("##s{}", s), part);
 			ui.EndBox();

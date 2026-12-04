@@ -2,6 +2,7 @@
 #include "Terrain.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cfloat>
 #include <cmath>
 #include <unordered_map>
@@ -1331,14 +1332,24 @@ namespace TNgine::Physics
 		m_Events.clear();
 		m_Accumulator += std::max(dt, 0.0f);
 		int steps = 0;
-		std::unordered_map<PairKey, Touch, PairHash> touching;
+		PairMap<Touch>& touching = m_StepTouching;
+		touching.clear();
+		const auto start = std::chrono::steady_clock::now();
+		bool overBudget = false;
 		while (m_Accumulator >= FixedStep && steps < MaxSubSteps)
 		{
 			Simulate(scene, FixedStep, touching);
 			m_Accumulator -= FixedStep;
 			++steps;
+			// Another step would go past the frame's budget (judged by the average step so far): stop.
+			const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+			if (MaxStepTime > 0.0f && m_Accumulator >= FixedStep && elapsed + elapsed / float(steps) > MaxStepTime)
+			{
+				overBudget = true;
+				break;
+			}
 		}
-		if (steps == MaxSubSteps) m_Accumulator = std::min(m_Accumulator, FixedStep);   // drop what cannot be caught up
+		if (steps == MaxSubSteps || overBudget) m_Accumulator = std::min(m_Accumulator, FixedStep * 0.999f);   // drop what cannot be caught up
 		if (steps == 0) return;   // no step this frame: contacts unchanged, no events
 
 		for (const auto& [key, touch] : touching)
@@ -1360,7 +1371,7 @@ namespace TNgine::Physics
 			const auto* capsule = e.TryGetComponent<CapsuleColliderComponent>();
 			return (box && box->IsTrigger) || (sphere && sphere->IsTrigger) || (capsule && capsule->IsTrigger);
 		};
-		for (const PairKey& key : m_Touching)
+		for (const auto& [key, unused] : m_Touching)
 		{
 			if (touching.count(key)) continue;
 			CollisionEvent e;
@@ -1373,7 +1384,7 @@ namespace TNgine::Physics
 		}
 
 		m_Touching.clear();
-		for (const auto& [key, touch] : touching) m_Touching.insert(key);
+		for (const auto& [key, touch] : touching) m_Touching.try_emplace(key, true);
 	}
 
 	void PhysicsWorld::StepOnce(Scene& scene)
@@ -1382,13 +1393,15 @@ namespace TNgine::Physics
 		Step(scene, 0.0f);
 	}
 
-	void PhysicsWorld::Simulate(Scene& scene, float dt, std::unordered_map<PairKey, Touch, PairHash>& touching)
+	void PhysicsWorld::Simulate(Scene& scene, float dt, PairMap<Touch>& touching)
 	{
 		InvalidateColliders(scene);   // moved since (animation, scripts): the CCD rays see where things are now
 		struct StaleAfter { Scene& S; ~StaleAfter() { InvalidateColliders(S); } } staleAfter{ scene };   // and the bodies moved
 		// ---- Bodies: every active entity with a collider or a rigidbody ----
 		std::vector<Body> bodies;
-		std::unordered_map<entt::entity, int> bodyOf;
+		bodies.reserve(m_ReserveBodies);   // last step's size: no regrowing
+		FlatMap<entt::entity, int>& bodyOf = m_BodyOf;
+		bodyOf.clear();
 		auto addBody = [&](entt::entity handle)
 		{
 			if (bodyOf.count(handle)) return;
@@ -1413,7 +1426,9 @@ namespace TNgine::Physics
 					{
 						// Inertia of the first collider, around the entity's origin.
 						glm::vec3 inertia(0.0f);
-						const std::vector<Shape> shapes = GetShapes(scene, entity);
+						Shape shapeList[4];
+						const int shapeCount = GetShapes(scene, entity, shapeList);   // no allocation (every body, every step)
+						struct { const Shape* First; int Count; bool empty() const { return Count == 0; } const Shape& operator[](int i) const { return First[i]; } } shapes{ shapeList, shapeCount };
 						if (!shapes.empty() && shapes[0].Type == Shape::Kind::Box)
 						{
 							const glm::vec3 h = shapes[0].HalfExtents;
@@ -1621,6 +1636,7 @@ namespace TNgine::Physics
 			glm::vec3 Min, Max;
 		};
 		std::vector<Item> items;
+		items.reserve(m_ReserveItems);   // last step's size: no regrowing
 		++m_Stamp;
 		m_BroadPhase.Reinserted = 0;
 		for (int i = 0; i < static_cast<int>(bodies.size()); ++i)
@@ -1655,6 +1671,8 @@ namespace TNgine::Physics
 			}
 			proxies.Count = count;
 		}
+		m_ReserveBodies = bodies.size();
+		m_ReserveItems = items.size();
 		// Bodies gone (destroyed, collider removed, switched off): their leaves leave the tree.
 		for (auto it = m_Proxies.begin(); it != m_Proxies.end();)
 		{
@@ -1666,6 +1684,7 @@ namespace TNgine::Physics
 		// Pairs whose boxes overlap: each shape of an awake body asks the tree (sleeping and static
 		// things only meet what moves). Two awake bodies: the pair is kept once, from the lower item.
 		std::vector<std::pair<int, int>> candidates;
+		candidates.reserve(m_ReservePairs);   // last step's size: no regrowing
 		auto findPairs = [&]()
 		{
 			candidates.clear();
@@ -1695,12 +1714,17 @@ namespace TNgine::Physics
 			m_BroadPhase.TreeHeight = m_Tree.GetHeight();
 			m_BroadPhase.Pairs = static_cast<int>(candidates.size());
 			m_BroadPhase.NodesVisited = m_Tree.GetVisited();
+			m_ReservePairs = candidates.size();
 		};
 
 		std::vector<ContactConstraint> contacts;
-		std::unordered_map<PairKey, Touch, PairHash> stepContacts;   // this step's pairs (m_LastContacts next step)
-		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> keptCache;   // sleeping pairs' impulses, kept
-		std::unordered_map<uint64, int> indexOf;
+		contacts.reserve(m_ReservePairs);   // last step's size: no regrowing
+		PairMap<Touch>& stepContacts = m_StepContacts;          // this step's pairs (m_LastContacts next step)
+		PairMap<CachedPoints>& keptCache = m_KeptCache;         // sleeping pairs' impulses, kept
+		FlatMap<uint64, int>& indexOf = m_IndexOf;
+		stepContacts.clear();
+		keptCache.clear();
+		indexOf.clear();
 		for (int i = 0; i < static_cast<int>(bodies.size()); ++i) indexOf[bodies[static_cast<size_t>(i)].Owner.GetUUID()] = i;
 		// A body woken during the pass changes pairs already looked at (skipped as two still things):
 		// the pass runs again then (rare: only when something wakes up).
@@ -1805,10 +1829,11 @@ namespace TNgine::Physics
 			}
 			if (!wokeAny) break;
 		}
-		m_LastContacts = std::move(stepContacts);
+		std::swap(m_LastContacts, m_StepContacts);
 
 		// ---- Prepare: lever arms, masses, bounce, warm starting ----
-		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> cache;
+		PairMap<CachedPoints>& cache = m_NextCache;
+		cache.clear();
 		for (ContactConstraint& c : contacts)
 		{
 			Body& a = bodies[static_cast<size_t>(c.A)];
@@ -1901,12 +1926,18 @@ namespace TNgine::Physics
 			c.MassRoll1 = AngularMass(a, b, c.T1);
 			c.MassRoll2 = AngularMass(a, b, c.T2);
 		}
+		// Raw pointers in the hot loop (no per-access checks in debug builds; same code in release).
+		SolverBody* const solverData = solverBodies.data();
+		ContactConstraint* const contactData = contacts.data();
+		const size_t contactCount = contacts.size();
 		for (int iteration = 0; iteration < Iterations; ++iteration)
 		{
-			for (ContactConstraint& c : contacts)
+			float largestChange = 0.0f;   // the biggest impulse change this pass (converged: stop early)
+			for (size_t ci = 0; ci < contactCount; ++ci)
 			{
-				SolverBody& a = solverBodies[static_cast<size_t>(c.A)];
-				SolverBody& b = solverBodies[static_cast<size_t>(c.B)];
+				ContactConstraint& c = contactData[ci];
+				SolverBody& a = solverData[c.A];
+				SolverBody& b = solverData[c.B];
 				// Friction at the centre first (it uses last iteration's pushes), limited by them all.
 				float pushed = 0.0f;
 				for (const PointConstraint& p : c.Points) pushed += p.Normal;
@@ -1920,6 +1951,7 @@ namespace TNgine::Physics
 						const float previous = accumulated;
 						accumulated = std::clamp(previous - speed * mass, -limit, limit);
 						const float impulse = accumulated - previous;
+						largestChange = std::max(largestChange, std::abs(impulse));
 						a.V -= tangent * (impulse * a.InverseMass);
 						a.W -= turnA * impulse;
 						b.V += tangent * (impulse * b.InverseMass);
@@ -1965,12 +1997,17 @@ namespace TNgine::Physics
 					const float previous = p.Normal;
 					p.Normal = std::max(previous + (target - vn) * p.MassNormal, 0.0f);
 					const float impulse = p.Normal - previous;
+					largestChange = std::max(largestChange, std::abs(impulse));
 					a.V -= c.Normal * (impulse * a.InverseMass);
 					a.W -= p.TurnA * impulse;
 					b.V += c.Normal * (impulse * b.InverseMass);
 					b.W += p.TurnB * impulse;
 				}
 			}
+
+			// Settled: no impulse moved by more than a hundred-thousandth (velocities by about as many
+			// m/s per kg), so the passes left would change nothing visible. Joints always get every pass.
+			if (joints.empty() && iteration >= 3 && largestChange < 1e-5f) break;
 
 			// Ball, hinge and rope joints: the anchors' relative speed, plus a share of their gap (Baumgarte).
 			for (JointConstraint& j : joints)
@@ -2105,18 +2142,20 @@ namespace TNgine::Physics
 			for (const PointConstraint& p : c.Points) points.push_back({ p.Point, p.Normal, p.Tangent1, p.Tangent2 });
 		}
 		for (auto& [key, points] : keptCache) cache.try_emplace(key, std::move(points));
-		m_Cache = std::move(cache);
-		std::unordered_map<PairKey, glm::vec3, PairHash> frictionCache;
+		std::swap(m_Cache, m_NextCache);
+		PairMap<glm::vec3>& frictionCache = m_NextFriction;
+		frictionCache.clear();
 		for (const ContactConstraint& c : contacts) frictionCache[PairKey{ c.KeyA, c.KeyB }] = { c.FrictionT1, c.FrictionT2, c.FrictionTwist };
 		for (const auto& [key, friction] : m_FrictionCache)
 		{
 			if (keptCache.count(key) || m_LastContacts.count(key)) frictionCache.try_emplace(key, friction);   // sleeping pairs keep theirs
 		}
-		m_FrictionCache = std::move(frictionCache);
+		std::swap(m_FrictionCache, m_NextFriction);
 
 		// ---- Rest: a body that has stayed almost still keeps still (no slow creep of stacks). A real
 		// speed (a hit, its support gone, a script) is above the threshold and wakes it at once. ----
-		std::unordered_map<uint64, float> rest;
+		FlatMap<uint64, float>& rest = m_NextRest;
+		rest.clear();
 		std::vector<Entity> fallingAsleep;   // recorded where they end this step (after the last corrections)
 		for (Body& body : bodies)
 		{
@@ -2133,7 +2172,7 @@ namespace TNgine::Physics
 			}
 			if (AllowSleep && !body.Sleeping && time >= SleepDelay) fallingAsleep.push_back(body.Owner);
 		}
-		m_RestTime = std::move(rest);
+		std::swap(m_RestTime, m_NextRest);
 
 		// ---- Positions and rotations ----
 		for (Body& body : bodies)

@@ -852,6 +852,17 @@ bool Context::GetBoxRect(std::string_view id, Rect& out) const
 	return true;
 }
 
+bool Context::GetBoxVisibleRect(std::string_view id, Rect& out) const
+{
+	auto it = m_States.find(MakeID(id));
+	if (it == m_States.end() || it->second.Bounds.W <= 0.0f)
+	{
+		return false;
+	}
+	out = it->second.VisibleBounds;
+	return true;
+}
+
 bool Context::IsDropHovered(std::string_view boxId, std::string_view type) const
 {
 	Rect rect;

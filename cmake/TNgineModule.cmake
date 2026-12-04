@@ -43,6 +43,22 @@ function(tngine_add_module NAME)
         endif()
 
         set_project_warnings(${NAME})
+
+        # Debug: hot engine modules optimized (debug info kept), the others as usual.
+        if(ENGINE_OPTIMIZE_DEBUG)
+            if(NAME IN_LIST ENGINE_OPTIMIZED_DEBUG_MODULES)
+                # NDEBUG: glm's and EnTT's assert() on every element access go (the engine's
+                # TNGINE_ASSERT checks stay; the rest of the code keeps its asserts).
+                target_compile_definitions(${NAME} PRIVATE $<$<CONFIG:Debug>:NDEBUG>)
+                if(MSVC)
+                    target_compile_options(${NAME} PRIVATE $<$<CONFIG:Debug>:/O2 /Ob2 /Oy->)
+                else()
+                    target_compile_options(${NAME} PRIVATE $<$<CONFIG:Debug>:-O2 -fno-omit-frame-pointer>)
+                endif()
+            elseif(MSVC)
+                target_compile_options(${NAME} PRIVATE $<$<CONFIG:Debug>:/Od /Ob0 /RTC1>)
+            endif()
+        endif()
     else()
         add_library(${NAME} INTERFACE ${_headers})
         target_include_directories(${NAME} INTERFACE ${PROJECT_SOURCE_DIR})

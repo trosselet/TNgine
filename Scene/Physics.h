@@ -25,6 +25,7 @@
 
 #include "Scene.h"
 #include "AabbTree.h"
+#include "FlatMap.h"
 
 namespace TNgine::Physics
 {
@@ -170,8 +171,12 @@ namespace TNgine::Physics
 	public:
 		glm::vec3 Gravity = glm::vec3(0.0f, -9.81f, 0.0f);
 		float FixedStep = 1.0f / 60.0f;
-		int Iterations = 40;   // solver passes per step (more: steadier stacks)
+		int Iterations = 40;   // solver passes per step at most (more: steadier stacks); fewer once the impulses have settled
 		int MaxSubSteps = 5;   // a slow frame does not make the physics spiral
+		// Real time the steps of one frame may take (seconds). When steps cost more than the time they
+		// simulate (a heavy scene, a debug build), catching up would make each frame slower still (a
+		// spiral): past this budget the rest is dropped and the game runs a little slower instead.
+		float MaxStepTime = 0.012f;
 		float RestSpeed = 0.04f;     // below this (m/s and rad/s) for RestDelay seconds, a body is at rest:
 		float RestDelay = 0.5f;      // its leftover speeds are dropped, so stacks do not creep
 		bool AllowSleep = true;      // bodies at rest for SleepDelay seconds sleep: no gravity, no solving, no
@@ -192,7 +197,12 @@ namespace TNgine::Physics
 		// sets their velocity or a force, they are moved, or a joint ties them to a moving body.
 		bool IsSleeping(Entity entity) const { return entity && m_Asleep.count(entity.GetUUID()) > 0; }
 		size_t GetSleepingCount() const { return m_Asleep.size(); }
-		void WakeUp(Entity entity) { if (entity) { m_Asleep.erase(entity.GetUUID()); m_RestTime.erase(entity.GetUUID()); } }
+		void WakeUp(Entity entity)
+		{
+			if (!entity) return;
+			m_Asleep.erase(entity.GetUUID());
+			if (auto it = m_RestTime.find(entity.GetUUID()); it != m_RestTime.end()) it->second = 0.0f;   // its rest time starts over
+		}
 
 		// Broad phase: every collider is a leaf of a bounding volume tree kept from step to step, so
 		// finding which shapes may touch visits a few branches instead of every other shape.
@@ -230,13 +240,25 @@ namespace TNgine::Physics
 			float Normal = 0.0f, Tangent1 = 0.0f, Tangent2 = 0.0f;
 		};
 
-		void Simulate(Scene& scene, float dt, std::unordered_map<PairKey, Touch, PairHash>& touching);
+		template<typename V> using PairMap = FlatMap<PairKey, V, PairHash>;
+		void Simulate(Scene& scene, float dt, PairMap<Touch>& touching);
 
 		float m_Accumulator = 0.0f;
-		std::unordered_set<PairKey, PairHash> m_Touching;   // pairs in contact at the end of the last Step
-		std::unordered_map<PairKey, std::vector<CachedPoint>, PairHash> m_Cache;   // warm starting
-		std::unordered_map<PairKey, glm::vec3, PairHash> m_FrictionCache;           // each pair's friction impulses (T1, T2, twist)
-		std::unordered_map<uint64, float> m_RestTime;   // how long each body has been almost still (resting: no creep)
+		// A contact's points (at most 4), kept inline.
+		struct CachedPoints
+		{
+			CachedPoint Items[4];
+			int Count = 0;
+			void push_back(const CachedPoint& p) { if (Count < 4) Items[Count++] = p; }
+			const CachedPoint* begin() const { return Items; }
+			const CachedPoint* end() const { return Items + Count; }
+		};
+		// The maps below are refilled every step: flat maps whose memory stays, swapped with their
+		// next-step copies (a step allocates next to nothing once they have grown).
+		PairMap<bool> m_Touching;                 // pairs in contact at the end of the last Step
+		PairMap<CachedPoints> m_Cache;            // warm starting
+		PairMap<glm::vec3> m_FrictionCache;       // each pair's friction impulses (T1, T2, twist)
+		FlatMap<uint64, float> m_RestTime;        // how long each body has been almost still (resting: no creep)
 		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
 		struct SleepState
 		{
@@ -244,7 +266,14 @@ namespace TNgine::Physics
 			glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 		};
 		std::unordered_map<uint64, SleepState> m_Asleep;
-		std::unordered_map<PairKey, Touch, PairHash> m_LastContacts;   // pairs touching in the last fixed step
+		PairMap<Touch> m_LastContacts;            // pairs touching in the last fixed step
+		// Scratch, reused every step.
+		PairMap<Touch> m_StepTouching, m_StepContacts;
+		PairMap<CachedPoints> m_NextCache, m_KeptCache;
+		PairMap<glm::vec3> m_NextFriction;
+		FlatMap<uint64, float> m_NextRest;
+		FlatMap<uint64, int> m_IndexOf;
+		FlatMap<entt::entity, int> m_BodyOf;
 		std::unordered_map<uint64, glm::quat> m_HingeRest;   // each hinge's rotation against its other end at the start (angle 0)
 		std::vector<CollisionEvent> m_Events;
 
@@ -257,6 +286,7 @@ namespace TNgine::Physics
 		};
 		std::unordered_map<uint64, ShapeProxies> m_Proxies;   // by body UUID
 		uint32 m_Stamp = 0;
+		size_t m_ReserveBodies = 0, m_ReserveItems = 0, m_ReservePairs = 0;   // the last step's sizes
 		BroadPhaseStats m_BroadPhase;
 	};
 }

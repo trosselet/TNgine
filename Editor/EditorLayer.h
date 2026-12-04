@@ -188,7 +188,7 @@ namespace TNgine
 		void DrawHud(UI::Context& ui, bool docked);
 		// Hierarchy (EditorHierarchy.cpp)
 		void DrawHierarchy(UI::Context& ui);
-		void DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool recursive);
+		void DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive);
 		void DrawHierarchyMenus(UI::Context& ui);
 		void HandleHierarchyBackground(UI::Context& ui, std::string_view boxId);
 		void BeginRename(Entity entity);
