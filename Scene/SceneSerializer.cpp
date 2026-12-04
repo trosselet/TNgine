@@ -22,6 +22,51 @@ namespace
 		return rounded == 0.0 ? 0.0 : rounded;   // no "-0.0"
 	}
 
+	// Binary data in a JSON string (terrain heights).
+	constexpr char kBase64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+	std::string EncodeBase64(const std::string& bytes)
+	{
+		std::string out;
+		out.reserve((bytes.size() + 2) / 3 * 4);
+		for (size_t i = 0; i < bytes.size(); i += 3)
+		{
+			const uint32 b0 = static_cast<uint8>(bytes[i]);
+			const uint32 b1 = i + 1 < bytes.size() ? static_cast<uint8>(bytes[i + 1]) : 0u;
+			const uint32 b2 = i + 2 < bytes.size() ? static_cast<uint8>(bytes[i + 2]) : 0u;
+			const uint32 triple = (b0 << 16) | (b1 << 8) | b2;
+			out += kBase64[(triple >> 18) & 63];
+			out += kBase64[(triple >> 12) & 63];
+			out += i + 1 < bytes.size() ? kBase64[(triple >> 6) & 63] : '=';
+			out += i + 2 < bytes.size() ? kBase64[triple & 63] : '=';
+		}
+		return out;
+	}
+
+	std::string DecodeBase64(const std::string& text)
+	{
+		int value[256];
+		std::fill(std::begin(value), std::end(value), -1);
+		for (int i = 0; i < 64; ++i) value[static_cast<uint8>(kBase64[i])] = i;
+		std::string out;
+		out.reserve(text.size() / 4 * 3);
+		uint32 buffer = 0;
+		int bits = 0;
+		for (char ch : text)
+		{
+			const int v = value[static_cast<uint8>(ch)];
+			if (v < 0) continue;   // padding, line breaks
+			buffer = (buffer << 6) | static_cast<uint32>(v);
+			bits += 6;
+			if (bits >= 8)
+			{
+				bits -= 8;
+				out += static_cast<char>((buffer >> bits) & 0xFF);
+			}
+		}
+		return out;
+	}
+
 	Json Vec(const glm::vec3& v) { return Json::array({ Num(v.x), Num(v.y), Num(v.z) }); }
 	Json Vec(const glm::vec4& v) { return Json::array({ Num(v.x), Num(v.y), Num(v.z), Num(v.w) }); }
 
@@ -772,6 +817,54 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.FaceCamera = j.value("faceCamera", d.FaceCamera);
 			} });
 
+		add({ "Terrain",
+			[](Entity e) { return e.HasComponent<TerrainComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<TerrainComponent>();
+				j["size"] = Num(c.Size);
+				j["resolution"] = c.Resolution;
+				j["height"] = Num(c.Height);
+				j["textureTiling"] = Num(c.TextureTiling);
+				j["collides"] = c.Collides;
+				// Heights as 16-bit values (1/65535 of Height: well under a millimetre for usual
+				// terrains), little-endian, in base64: about 44 KB for 129 x 129.
+				const size_t count = size_t(c.Resolution) * c.Resolution;
+				if (c.Heights.size() == count)
+				{
+					std::string bytes(count * 2, '\0');
+					for (size_t i = 0; i < count; ++i)
+					{
+						const auto v = static_cast<uint16>(std::lround(std::clamp(c.Heights[i], 0.0f, 1.0f) * 65535.0f));
+						bytes[i * 2] = static_cast<char>(v & 0xFF);
+						bytes[i * 2 + 1] = static_cast<char>(v >> 8);
+					}
+					j["heights"] = EncodeBase64(bytes);
+				}
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const TerrainComponent d;
+				auto& c = e.SetComponent<TerrainComponent>();
+				c.Size = j.value("size", d.Size);
+				c.Resolution = std::clamp(j.value("resolution", d.Resolution), 2u, 1025u);
+				c.Height = j.value("height", d.Height);
+				c.TextureTiling = j.value("textureTiling", d.TextureTiling);
+				c.Collides = j.value("collides", d.Collides);
+				const size_t count = size_t(c.Resolution) * c.Resolution;
+				c.Heights.assign(count, 0.0f);
+				const std::string bytes = DecodeBase64(j.value("heights", std::string()));
+				if (bytes.size() == count * 2)
+				{
+					for (size_t i = 0; i < count; ++i)
+					{
+						const uint16 v = static_cast<uint16>(static_cast<uint8>(bytes[i * 2]) | (static_cast<uint8>(bytes[i * 2 + 1]) << 8));
+						c.Heights[i] = static_cast<float>(v) / 65535.0f;
+					}
+				}
+				++c.Version;
+			} });
+
 		add({ "Billboard",
 			[](Entity e) { return e.HasComponent<BillboardComponent>(); },
 			[](Entity e, Json& j)
@@ -1032,7 +1125,7 @@ void SceneSerializer::WriteComponent(const ComponentHandler& handler, Entity ent
 		const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;
 		const std::string name = (mesh && context.Meshes) ? context.Meshes->FindName(mesh) : std::string();
 		if (!name.empty()) data["mesh"] = name;
-		else if (mesh) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
+		else if (mesh && !entity.HasComponent<TerrainComponent>()) CLOG_WARN("[Scene] '{}': mesh not in the library, it will not be saved", entity.GetName());
 
 		const auto& renderer = entity.GetComponent<MeshRendererComponent>();
 		for (const MaterialTextureSlot& slot : kMaterialTextureSlots)

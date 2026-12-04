@@ -96,6 +96,23 @@ namespace TNgine
 		std::string Material;
 	};
 
+	// A landscape: a square grid of heights centred on the entity (its position and rotation; not
+	// its scale), drawn by the entity's Mesh Renderer (the material) and solid for physics,
+	// raycasts, characters and navigation (Scene/Terrain.h: sculpting, sampling).
+	struct TerrainComponent
+	{
+		float Size = 64.0f;                 // metres, side of the square
+		uint32 Resolution = 129;            // vertices per side (Size / (Resolution - 1) metres apart)
+		float Height = 12.0f;               // metres at height 1
+		float TextureTiling = 4.0f;         // metres per repeat of the material's textures
+		bool Collides = true;
+		std::vector<float> Heights;         // Resolution x Resolution, 0..1, row by row along +Z (empty: flat)
+		uint64 Version = 1;                 // bump after changing the values above: mesh and colliders follow
+
+		// Runtime (not saved).
+		uint64 BuiltVersion = 0;            // the version the mesh was built from
+	};
+
 	// Shines along the entity's forward axis (-Z rotated by its transform).
 	struct DirectionalLightComponent
 	{

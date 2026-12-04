@@ -1,0 +1,187 @@
+#include <doctest/doctest.h>
+
+#include <cmath>
+
+#include <Scene/Physics.h>
+#include <Scene/Scene.h>
+#include <Scene/SceneSerializer.h>
+#include <Scene/Terrain.h>
+
+#include "TestHelpers.h"
+
+using namespace TNgine;
+using TNgine::Tests::Near;
+
+namespace
+{
+	// A 40 m terrain: flat on the -X half, a ramp up along +X (rising 1 m per 2 m), heights 0..10 m.
+	Entity MakeRamp(Scene& scene, uint32 resolution = 81)
+	{
+		Entity e = scene.CreateEntity("Terrain");
+		auto& t = e.AddComponent<TerrainComponent>();
+		t.Size = 40.0f;
+		t.Resolution = resolution;
+		t.Height = 10.0f;
+		Terrain::EnsureHeights(t);
+		const float spacing = Terrain::Spacing(t);
+		for (uint32 z = 0; z < resolution; ++z)
+		{
+			for (uint32 x = 0; x < resolution; ++x)
+			{
+				const float px = -20.0f + float(x) * spacing;
+				t.Heights[size_t(z) * resolution + x] = std::max(px, 0.0f) * 0.5f / t.Height;
+			}
+		}
+		++t.Version;
+		e.AddComponent<MeshRendererComponent>();
+		return e;
+	}
+}
+
+TEST_SUITE("Terrain")
+{
+	TEST_CASE("Sampling follows the mesh's triangles; the mesh is rebuilt when the heights change")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene);
+		auto& t = e.GetComponent<TerrainComponent>();
+		float h;
+		glm::vec3 n;
+		REQUIRE(Terrain::Sample(t, -10.0f, 3.0f, h, n));
+		CHECK(h == doctest::Approx(0.0f));
+		CHECK(Near(n, { 0, 1, 0 }));
+		REQUIRE(Terrain::Sample(t, 10.0f, -7.3f, h, n));
+		CHECK(h == doctest::Approx(5.0f).epsilon(0.01));
+		CHECK(Near(n, glm::normalize(glm::vec3(-0.5f, 1.0f, 0.0f)), 1e-3f));
+		CHECK_FALSE(Terrain::Sample(t, 25.0f, 0.0f, h, n));   // outside
+
+		// Mesh: one vertex per height, two triangles per cell, rebuilt after an edit.
+		Terrain::UpdateMeshes(scene, nullptr);
+		const auto& renderer = e.GetComponent<MeshRendererComponent>();
+		REQUIRE(renderer.MeshAsset);
+		CHECK(renderer.MeshAsset->GetIndexCount() == 80u * 80u * 6u);
+		CHECK(renderer.MeshAsset->GetBoundsMax().y == doctest::Approx(10.0f));
+		const Mesh* before = renderer.MeshAsset.get();
+		Terrain::UpdateMeshes(scene, nullptr);
+		CHECK(renderer.MeshAsset.get() == before);   // unchanged: kept
+		Terrain::Sculpt(t, { -10.0f, 0.0f }, 3.0f, 4.0f, Terrain::Brush::Raise, 0.5f);
+		Terrain::UpdateMeshes(scene, nullptr);
+		CHECK(renderer.MeshAsset.get() != before);
+		REQUIRE(Terrain::Sample(t, -10.0f, 0.0f, h, n));
+		CHECK(h == doctest::Approx(2.0f).epsilon(0.05));   // 4 m/s for half a second at the centre
+	}
+
+	TEST_CASE("Brushes: raise, lower, smooth, flatten; resizing keeps the shape")
+	{
+		TerrainComponent t;
+		t.Size = 20.0f;
+		t.Resolution = 41;
+		t.Height = 10.0f;
+		Terrain::EnsureHeights(t);
+		Terrain::Sculpt(t, { 0, 0 }, 4.0f, 10.0f, Terrain::Brush::Raise, 0.5f);
+		float h, edge;
+		glm::vec3 n;
+		Terrain::Sample(t, 0, 0, h, n);
+		Terrain::Sample(t, 3.5f, 0, edge, n);
+		CHECK(h == doctest::Approx(5.0f).epsilon(0.01));
+		CHECK(edge < 0.5f);          // soft edge
+		Terrain::Sample(t, 6.0f, 0, edge, n);
+		CHECK(edge == 0.0f);         // outside the brush: untouched
+
+		Terrain::Sculpt(t, { 0, 0 }, 4.0f, 2.0f, Terrain::Brush::Lower, 0.5f);
+		Terrain::Sample(t, 0, 0, h, n);
+		CHECK(h == doctest::Approx(4.0f).epsilon(0.01));
+
+		for (int i = 0; i < 30; ++i) Terrain::Sculpt(t, { 0, 0 }, 6.0f, 10.0f, Terrain::Brush::Smooth, 0.1f);
+		float smoothed;
+		Terrain::Sample(t, 0, 0, smoothed, n);
+		CHECK(smoothed < h);         // the peak spread out
+		CHECK(smoothed > 0.5f);
+
+		for (int i = 0; i < 60; ++i) Terrain::Sculpt(t, { 0, 0 }, 8.0f, 10.0f, Terrain::Brush::Flatten, 0.1f, 1.0f);
+		Terrain::Sample(t, 0, 0, h, n);
+		CHECK(h == doctest::Approx(1.0f).epsilon(0.02));
+
+		Terrain::Sculpt(t, { 5, 5 }, 3.0f, 8.0f, Terrain::Brush::Raise, 0.5f);
+		float peak;
+		Terrain::Sample(t, 5, 5, peak, n);
+		Terrain::Resize(t, 81);
+		CHECK(t.Heights.size() == 81u * 81u);
+		float resized;
+		Terrain::Sample(t, 5, 5, resized, n);
+		CHECK(resized == doctest::Approx(peak).epsilon(0.02));
+	}
+
+	TEST_CASE("Raycasts hit the terrain where its surface is")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene);
+		e.GetTransform().Position = { 100, 0, 0 };
+		Physics::RaycastHit hit;
+		REQUIRE(Physics::Raycast(scene, { 110, 50, 2 }, { 0, -1, 0 }, 100.0f, hit));
+		CHECK(hit.Hit == e);
+		CHECK(hit.Point.y == doctest::Approx(5.0f).epsilon(0.01));
+		CHECK(Near(hit.Normal, glm::normalize(glm::vec3(-0.5f, 1.0f, 0.0f)), 1e-3f));
+		// Slanted, from the side, onto the slope.
+		REQUIRE(Physics::Raycast(scene, { 90, 3, 0 }, { 1, 0, 0 }, 100.0f, hit));
+		CHECK(hit.Point.x == doctest::Approx(106.0f).epsilon(0.01));   // the ramp reaches 3 m at x = 6
+		CHECK_FALSE(Physics::Raycast(scene, { 90, 30, 0 }, { 1, 0, 0 }, 100.0f, hit));   // over it
+	}
+
+	TEST_CASE("Bodies rest on it and roll down it; characters walk on it")
+	{
+		Scene scene;
+		MakeRamp(scene);
+		Entity crate = scene.CreateEntity("Crate");
+		crate.GetTransform().Position = { -10, 2, 0 };
+		crate.AddComponent<BoxColliderComponent>();
+		crate.AddComponent<RigidbodyComponent>();
+		Entity ball = scene.CreateEntity("Ball");
+		ball.GetTransform().Position = { 12, 8, 0 };
+		ball.AddComponent<SphereColliderComponent>();
+		ball.AddComponent<RigidbodyComponent>();
+		Physics::PhysicsWorld world;
+		for (int i = 0; i < 60 * 4; ++i) world.StepOnce(scene);
+		CHECK(crate.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.02));   // resting on the flat part
+		CHECK(std::abs(crate.GetTransform().Position.x + 10.0f) < 0.05f);
+		CHECK(ball.GetTransform().Position.x < 5.0f);      // rolled down the ramp
+		CHECK(ball.GetTransform().Position.y > 0.3f);      // and did not sink into it
+
+		Entity hero = scene.CreateEntity("Hero");
+		hero.GetTransform().Position = { -2, 1, 5 };
+		hero.AddComponent<CharacterControllerComponent>().SlopeLimit = 40.0f;   // the ramp is 26.6 degrees
+		float vertical = 0.0f;
+		for (int i = 0; i < 60 * 3; ++i)
+		{
+			vertical = hero.GetComponent<CharacterControllerComponent>().Grounded ? -1.0f : vertical - 9.81f / 60.0f;
+			Physics::MoveCharacter(scene, hero, glm::vec3(3.0f, vertical, 0.0f) / 60.0f);
+		}
+		const glm::vec3 p = hero.GetTransform().Position;
+		CHECK(p.x > 4.0f);                                   // walked up the ramp
+		CHECK(p.y == doctest::Approx(p.x * 0.5f).epsilon(0.08));   // feet on the slope
+		CHECK(hero.GetComponent<CharacterControllerComponent>().Grounded);
+	}
+
+	TEST_CASE("Terrains save and load (settings and heights)")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene, 33);
+		auto& t = e.GetComponent<TerrainComponent>();
+		t.TextureTiling = 6.0f;
+		t.Collides = false;
+		const SceneSerializer::Json data = SceneSerializer::Save(scene, {});
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, data, {}));
+		Entity copy = loaded.FindEntityByName("Terrain");
+		REQUIRE(copy);
+		const auto& c = copy.GetComponent<TerrainComponent>();
+		CHECK(c.Size == doctest::Approx(40.0f));
+		CHECK(c.Resolution == 33u);
+		CHECK(c.TextureTiling == doctest::Approx(6.0f));
+		CHECK_FALSE(c.Collides);
+		REQUIRE(c.Heights.size() == t.Heights.size());
+		float worst = 0.0f;
+		for (size_t i = 0; i < c.Heights.size(); ++i) worst = std::max(worst, std::abs(c.Heights[i] - t.Heights[i]));
+		CHECK(worst * t.Height < 0.001f);   // under a millimetre
+	}
+}

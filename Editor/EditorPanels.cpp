@@ -5,6 +5,7 @@
 #include <Scene/ModelAnimator.h>
 #include <UI/Native/UIRenderer.h>
 #include <Scene/Spline.h>
+#include <Scene/Terrain.h>
 
 #include <Scene/PrefabOverrides.h>
 
@@ -680,6 +681,7 @@ namespace
 		else if constexpr (std::is_same_v<T, RadialForceComponent>) return "RadialForce";
 		else if constexpr (std::is_same_v<T, BillboardComponent>) return "Billboard";
 		else if constexpr (std::is_same_v<T, TextRenderComponent>) return "TextRender";
+		else if constexpr (std::is_same_v<T, TerrainComponent>) return "Terrain";
 		else return "";
 	}
 
@@ -1629,6 +1631,59 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<TerrainComponent>() && ComponentHeader<TerrainComponent>(ui, "Terrain"))
+	{
+		ui.PushID("terrain");
+		auto& terrain = m_Selected.GetComponent<TerrainComponent>();
+		Terrain::EnsureHeights(terrain);
+
+		// Sculpting tools (left mouse in the scene view; Shift: the other way; Esc: stop).
+		ui.Text("Sculpt", 13.0f, ui.GetTheme().TextDim);
+		ui.BeginRow();
+		const char* tools[] = { "Raise", "Lower", "Smooth", "Flatten" };
+		const TerrainTool kinds[] = { TerrainTool::Raise, TerrainTool::Lower, TerrainTool::Smooth, TerrainTool::Flatten };
+		for (int i = 0; i < 4; ++i)
+		{
+			if (ui.Button(std::string(tools[i]) + "###tool" + std::to_string(i), { .Width = UI::Size::Grow(), .Primary = m_TerrainTool == kinds[i], .Height = 24.0f }))
+				m_TerrainTool = m_TerrainTool == kinds[i] ? TerrainTool::None : kinds[i];
+		}
+		ui.EndRow();
+		if (m_TerrainTool != TerrainTool::None)
+		{
+			ui.SliderFloat("Brush radius", m_BrushRadius, 0.5f, std::max(4.0f, terrain.Size * 0.25f), "%.1f m");
+			ui.SliderFloat("Brush strength", m_BrushStrength, 0.1f, 20.0f, "%.1f");
+			ui.LabelDim(m_TerrainTool == TerrainTool::Flatten ? "Paint: pulls towards the height where the stroke starts" :
+				m_TerrainTool == TerrainTool::Smooth ? "Paint: evens out bumps" : "Paint with the left mouse; Shift: the other way. Esc: stop");
+		}
+
+		ui.Separator();
+		float size = terrain.Size;
+		if (ui.DragFloat("Size (m)", size, 0.25f, 1.0f, 4000.0f) && size != terrain.Size) { terrain.Size = size; ++terrain.Version; }
+		float height = terrain.Height;
+		if (ui.DragFloat("Height (m)", height, 0.1f, 0.1f, 2000.0f) && height != terrain.Height) { terrain.Height = height; ++terrain.Version; }
+		ui.SetTooltip("Metres at the highest value: sculpted shapes scale with it");
+		float tiling = terrain.TextureTiling;
+		if (ui.DragFloat("Texture tiling (m)", tiling, 0.05f, 0.05f, 500.0f) && tiling != terrain.TextureTiling) { terrain.TextureTiling = tiling; ++terrain.Version; }
+		ui.SetTooltip("Metres per repeat of the Mesh Renderer's textures");
+		ui.BeginRow();
+		ui.Text("Resolution", 13.0f, ui.GetTheme().TextDim);
+		for (uint32 r : { 33u, 65u, 129u, 257u, 513u })
+		{
+			if (ui.Button(std::to_string(r) + "###res" + std::to_string(r), { .Primary = terrain.Resolution == r, .Height = 22.0f })) Terrain::Resize(terrain, r);
+		}
+		ui.EndRow();
+		ui.LabelDim(std::format("{:.2f} m between points, {} triangles", Terrain::Spacing(terrain), 2u * (terrain.Resolution - 1) * (terrain.Resolution - 1)));
+		ui.Checkbox("Collides", terrain.Collides);
+		ui.SetTooltip("Solid for bodies, characters, raycasts and navigation");
+		if (ui.Button("Flatten all###terrain_flat", { .Height = 24.0f }))
+		{
+			std::fill(terrain.Heights.begin(), terrain.Heights.end(), 0.0f);
+			++terrain.Version;
+		}
+		if (!m_Selected.HasComponent<MeshRendererComponent>()) ui.LabelColored("Add a Mesh Renderer to see it (its material)", ui.GetTheme().Accent);
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<BillboardComponent>() && ComponentHeader<BillboardComponent>(ui, "Billboard"))
 	{
 		ui.PushID("billboard");
@@ -2378,6 +2433,18 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			[](Entity e) { e.AddComponent<SplineFollowerComponent>(); } },
 		{ "Radial Force", "radial force explosion blast vortex push pull impulse", [](Entity e) { return e.HasComponent<RadialForceComponent>(); },
 			[](Entity e) { e.AddComponent<RadialForceComponent>(); } },
+		{ "Terrain", "terrain landscape ground heightmap height map sculpt hills mountains", [](Entity e) { return e.HasComponent<TerrainComponent>(); },
+			[](Entity e)
+			{
+				auto& terrain = e.AddComponent<TerrainComponent>();
+				Terrain::EnsureHeights(terrain);
+				if (!e.HasComponent<MeshRendererComponent>())
+				{
+					auto& renderer = e.AddComponent<MeshRendererComponent>();
+					renderer.Color = { 0.36f, 0.52f, 0.28f, 1.0f };   // grass
+					renderer.Roughness = 0.9f;
+				}
+			} },
 		{ "Text Render", "text render label sign 3d world font score name", [](Entity e) { return e.HasComponent<TextRenderComponent>(); },
 			[](Entity e) { e.AddComponent<TextRenderComponent>(); } },
 		{ "Billboard", "billboard sprite face camera always facing", [](Entity e) { return e.HasComponent<BillboardComponent>(); },

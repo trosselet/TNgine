@@ -3,6 +3,7 @@
 #include "EditorLayer.h"
 
 #include <Scene/Spline.h>
+#include <Scene/Terrain.h>
 
 #include <Engine/InputActions.h>
 
@@ -282,9 +283,9 @@ void EditorLayer::OnUpdate(Timestep dt)
 		m_EditorCamera.Update(app.IsUIUsingMouse(), dt, typing);
 	}
 
-	// Gizmo first (edit mode): a click on a handle drags it instead of selecting.
-	bool gizmoUsed = false;
-	if (ShowsSceneView() && !gameKeys && (m_Docked || !m_RenderInViewport))
+	// Terrain brush (a sculpting tool picked on the selected terrain): the mouse paints, no gizmo.
+	bool gizmoUsed = UpdateTerrainBrush(dt);
+	if (!gizmoUsed && m_TerrainTool == TerrainTool::None && ShowsSceneView() && !gameKeys && (m_Docked || !m_RenderInViewport))
 	{
 		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
 		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
@@ -866,8 +867,86 @@ void EditorLayer::PickUnderCursor()
 	ClickSelect(hit, ctrl, false);
 }
 
+bool EditorLayer::UpdateTerrainBrush(float dt)
+{
+	m_BrushVisible = false;
+	Application& app = Application::Get();
+	auto* terrain = m_Selected ? m_Selected.TryGetComponent<TerrainComponent>() : nullptr;
+	if (m_TerrainTool == TerrainTool::None || !terrain || IsPlaying() || !ShowsSceneView() || m_SelectionSet.size() > 1)
+	{
+		m_Sculpting = false;
+		return false;
+	}
+	const bool held = Input::IsMouseButtonPressed(MouseButton::Left);
+	if (!held) m_Sculpting = false;
+	if (Input::IsKeyDown(Key::Escape)) { m_TerrainTool = TerrainTool::None; return false; }
+
+	// The brush is where the mouse ray meets this terrain (the stroke goes on over the panels).
+	Ray ray;
+	if ((app.IsUIUsingMouse() && !m_Sculpting) || !GetMouseRay(ray)) return m_Sculpting;
+	const glm::mat4 world = m_Scene.GetWorldMatrix(m_Selected);
+	glm::mat3 axes;
+	for (int i = 0; i < 3; ++i) axes[i] = glm::normalize(glm::vec3(world[i]));
+	const glm::vec3 origin(world[3]);
+	const glm::mat3 toLocal = glm::transpose(axes);
+	float distance = 0.0f;
+	glm::vec3 normal;
+	if (!Terrain::Raycast(*terrain, toLocal * (ray.Origin - origin), toLocal * glm::normalize(ray.Direction), 10000.0f, distance, normal)) return m_Sculpting;
+	m_BrushPoint = ray.Origin + glm::normalize(ray.Direction) * distance;
+	m_BrushVisible = true;
+	const glm::vec3 local = toLocal * (m_BrushPoint - origin);
+
+	if (held && (m_Sculpting || Input::IsMouseButtonDown(MouseButton::Left)))
+	{
+		if (!m_Sculpting) m_FlattenTo = local.y;   // Flatten keeps the height the stroke starts at
+		m_Sculpting = true;
+		// Shift inverts Raise / Lower (like Unity's terrain tools).
+		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+		Terrain::Brush brush = Terrain::Brush::Raise;
+		switch (m_TerrainTool)
+		{
+		case TerrainTool::Raise: brush = shift ? Terrain::Brush::Lower : Terrain::Brush::Raise; break;
+		case TerrainTool::Lower: brush = shift ? Terrain::Brush::Raise : Terrain::Brush::Lower; break;
+		case TerrainTool::Smooth: brush = Terrain::Brush::Smooth; break;
+		case TerrainTool::Flatten: brush = Terrain::Brush::Flatten; break;
+		default: break;
+		}
+		Terrain::Sculpt(*terrain, { local.x, local.z }, m_BrushRadius, m_BrushStrength, brush, std::min(dt, 0.05f), m_FlattenTo);
+	}
+	return true;   // over the terrain: clicks paint instead of selecting
+}
+
 void EditorLayer::DrawEditorOverlay(float aspect)
 {
+	// The terrain brush: a ring lying on the surface.
+	if (m_BrushVisible && m_Selected && m_Selected.HasComponent<TerrainComponent>())
+	{
+		const auto& terrain = m_Selected.GetComponent<TerrainComponent>();
+		const glm::mat4 world = m_Scene.GetWorldMatrix(m_Selected);
+		glm::mat3 axes;
+		for (int i = 0; i < 3; ++i) axes[i] = glm::normalize(glm::vec3(world[i]));
+		const glm::vec3 origin(world[3]);
+		const glm::vec3 center = glm::transpose(axes) * (m_BrushPoint - origin);
+		const glm::vec4 color = m_Sculpting ? glm::vec4(1.0f, 0.75f, 0.3f, 1.0f) : glm::vec4(0.4f, 0.8f, 1.0f, 0.9f);
+		for (float ring : { 1.0f, 0.5f })
+		{
+			glm::vec3 previous(0.0f);
+			const int segments = 48;
+			for (int i = 0; i <= segments; ++i)
+			{
+				const float a = 6.2831853f * float(i) / float(segments);
+				glm::vec3 p(center.x + std::cos(a) * m_BrushRadius * ring, 0.0f, center.z + std::sin(a) * m_BrushRadius * ring);
+				float h = center.y;
+				glm::vec3 n;
+				Terrain::Sample(terrain, p.x, p.z, h, n);
+				p.y = h + 0.05f;
+				const glm::vec3 worldPoint = origin + axes * p;
+				if (i > 0) m_Renderer->DrawLine(previous, worldPoint, ring < 1.0f ? color * glm::vec4(1, 1, 1, 0.5f) : color);
+				previous = worldPoint;
+			}
+		}
+	}
+
 	if (!IsPlaying())
 	{
 		// Grid around the point the editor camera looks at, just above y = 0 (no z-fighting with the ground).
@@ -896,6 +975,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		for (const Physics::Shape& shape : Physics::GetShapes(m_Scene, entity))
 		{
 			const glm::vec4 color = shape.IsTrigger ? glm::vec4(0.35f, 0.75f, 1.0f, 0.9f) : glm::vec4(0.35f, 1.0f, 0.45f, 0.9f);
+			if (shape.Type == Physics::Shape::Kind::Terrain) continue;   // its mesh is its shape
 			if (shape.Type == Physics::Shape::Kind::Box)
 			{
 				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), shape.Center) * glm::mat4(shape.Axes);

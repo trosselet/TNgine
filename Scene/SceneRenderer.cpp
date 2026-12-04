@@ -4,6 +4,7 @@
 #include <Core/Utils/Profiler.h>
 #include "Particles.h"
 #include "Frustum.h"
+#include "Terrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -332,6 +333,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 {
 	TNGINE_PROFILE("Scene render");
 	m_Stats = {};
+	Terrain::UpdateMeshes(scene, &m_Device);   // sculpted or loaded terrains: their meshes again
 
 	if (size.Width == 0 || size.Height == 0)
 	{

@@ -19,6 +19,7 @@ namespace TNgine::Navigation
 			for (auto handle : scene.View<BoxColliderComponent>()) handles.push_back(handle);
 			for (auto handle : scene.View<SphereColliderComponent>()) handles.push_back(handle);
 			for (auto handle : scene.View<CapsuleColliderComponent>()) handles.push_back(handle);
+			for (auto handle : scene.View<TerrainComponent>()) handles.push_back(handle);
 			std::sort(handles.begin(), handles.end());
 			handles.erase(std::unique(handles.begin(), handles.end()), handles.end());
 			for (entt::entity handle : handles)

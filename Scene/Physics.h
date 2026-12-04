@@ -31,7 +31,7 @@ namespace TNgine::Physics
 	// A collider in world space.
 	struct Shape
 	{
-		enum class Kind : uint8 { Box, Sphere, Capsule };
+		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain };
 		Kind Type = Kind::Box;
 		Entity Owner;
 		glm::vec3 Center = glm::vec3(0.0f);
@@ -39,6 +39,7 @@ namespace TNgine::Physics
 		glm::vec3 HalfExtents = glm::vec3(0.5f); // box
 		float Radius = 0.5f;                     // sphere, capsule
 		float HalfSegment = 0.5f;                // capsule: half the distance between its end centres, along Axes[1]
+		const TerrainComponent* Terrain = nullptr;   // terrain: its heights (Center, Axes, HalfExtents: its box)
 
 		glm::vec3 SegmentA() const { return Center - Axes[1] * HalfSegment; }
 		glm::vec3 SegmentB() const { return Center + Axes[1] * HalfSegment; }
@@ -120,7 +121,7 @@ namespace TNgine::Physics
 			uint32 Seen = 0;
 			// What its shapes were made from: the same again, nothing to do.
 			glm::mat4 World = glm::mat4(0.0f);
-			std::array<float, 28> Params{};
+			std::array<float, 32> Params{};
 		};
 		void Remove(Entry& entry);
 		void Visit(Scene& scene, entt::entity handle);

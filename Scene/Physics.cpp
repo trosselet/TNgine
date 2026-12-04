@@ -1,4 +1,5 @@
 #include "Physics.h"
+#include "Terrain.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -549,7 +550,9 @@ namespace TNgine::Physics
 		auto* sphere = entity.TryGetComponent<SphereColliderComponent>();
 		auto* capsule = entity.TryGetComponent<CapsuleColliderComponent>();
 		auto* character = entity.TryGetComponent<CharacterControllerComponent>();
-		if (!box && !sphere && !capsule && !character) return 0;
+		auto* terrain = entity.TryGetComponent<TerrainComponent>();
+		if (terrain && !terrain->Collides) terrain = nullptr;
+		if (!box && !sphere && !capsule && !character && !terrain) return 0;
 
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		glm::vec3 scale;
@@ -607,7 +610,116 @@ namespace TNgine::Physics
 			shape.HalfSegment = std::max(character->Height * 0.5f - shape.Radius, 0.0f);
 			out[count++] = shape;
 		}
+		if (terrain && count < 4)
+		{
+			// Its box: the grid from height 0 to Height (rotated with the entity, not scaled).
+			Shape shape;
+			shape.Type = Shape::Kind::Terrain;
+			shape.Owner = entity;
+			shape.Axes = axes;
+			const float half = std::max(terrain->Size, 0.01f) * 0.5f;
+			const float height = std::max(terrain->Height, 0.0f);
+			shape.HalfExtents = glm::vec3(half, height * 0.5f + 0.01f, half);
+			shape.Center = glm::vec3(world[3]) + axes[1] * (height * 0.5f);
+			shape.Terrain = terrain;
+			out[count++] = shape;
+		}
 		return count;
+	}
+
+	// ---- Terrain contacts ----
+	namespace
+	{
+		// A shape against a terrain, from points of the shape (a sphere: its centre; a capsule: points
+		// along its segment; a box: its corners and edge middles) each with a radius: a point closer to
+		// the surface than its radius (along the surface's normal there) touches. Normal: from the
+		// terrain to the shape.
+		bool CollideTerrain(const Shape& ground, const Shape& other, Contact& contact)
+		{
+			if (!ground.Terrain || other.Type == Shape::Kind::Terrain) return false;
+			const TerrainComponent& terrain = *ground.Terrain;
+			const glm::vec3 origin = ground.Center - ground.Axes[1] * (ground.HalfExtents.y - 0.01f);
+			const glm::mat3 toLocal = glm::transpose(ground.Axes);
+
+			glm::vec3 points[26];
+			float radius = 0.0f;
+			int count = 0;
+			if (other.Type == Shape::Kind::Sphere)
+			{
+				points[count++] = other.Center;
+				radius = other.Radius;
+			}
+			else if (other.Type == Shape::Kind::Capsule)
+			{
+				radius = other.Radius;
+				const int steps = std::clamp(static_cast<int>(std::ceil(2.0f * other.HalfSegment / std::max(other.Radius, 0.05f))) + 1, 2, 8);
+				for (int i = 0; i < steps; ++i)
+				{
+					const float t = static_cast<float>(i) / static_cast<float>(steps - 1);
+					points[count++] = glm::mix(other.SegmentA(), other.SegmentB(), t);
+				}
+			}
+			else
+			{
+				// Corners first (a box resting flat keeps its four corners as contacts), then edge middles.
+				for (int wanted = 3; wanted >= 2; --wanted)
+					for (int x = -1; x <= 1; ++x)
+						for (int y = -1; y <= 1; ++y)
+							for (int z = -1; z <= 1; ++z)
+							{
+								if (std::abs(x) + std::abs(y) + std::abs(z) != wanted) continue;
+								points[count++] = other.Center + other.Axes * (glm::vec3(float(x), float(y), float(z)) * other.HalfExtents);
+							}
+			}
+
+			struct Hit { glm::vec3 Point; float Depth; glm::vec3 Normal; };
+			Hit hits[26];
+			int hitCount = 0;
+			for (int i = 0; i < count; ++i)
+			{
+				const glm::vec3 q = toLocal * (points[i] - origin);
+				float h;
+				glm::vec3 n;
+				if (!Terrain::Sample(terrain, q.x, q.z, h, n)) continue;
+				float gap = glm::dot(q - glm::vec3(q.x, h, q.z), n);
+				if (radius > 0.0f)
+				{
+					// Round shapes: once more, under the point the surface is closest to.
+					const glm::vec3 foot = q - n * gap;
+					float h2;
+					glm::vec3 n2;
+					if (Terrain::Sample(terrain, foot.x, foot.z, h2, n2))
+					{
+						h = h2;
+						n = n2;
+						gap = glm::dot(q - glm::vec3(foot.x, h2, foot.z), n2);
+					}
+				}
+				const float depth = radius - gap;
+				if (depth <= 0.0f || gap < -std::max(radius, 0.5f) * 4.0f) continue;   // apart, or far under (fell through: let it be)
+				const glm::vec3 worldNormal = ground.Axes * n;
+				hits[hitCount++] = { points[i] - worldNormal * radius, depth, worldNormal };
+			}
+			if (hitCount == 0) return false;
+
+			// The deepest points (up to 4), the normal weighted by depth.
+			// (as deep within a millimetre: the earlier point first, so corners before edge middles)
+			std::stable_sort(hits, hits + hitCount, [](const Hit& a, const Hit& b) { return std::lround(a.Depth * 1000.0f) > std::lround(b.Depth * 1000.0f); });
+			glm::vec3 normal(0.0f);
+			for (int i = 0; i < hitCount; ++i) normal += hits[i].Normal * hits[i].Depth;
+			contact.Normal = glm::length(normal) > 1e-9f ? glm::normalize(normal) : hits[0].Normal;
+			contact.Depth = hits[0].Depth;
+			contact.Count = std::min(hitCount, 4);
+			contact.Point = glm::vec3(0.0f);
+			for (int i = 0; i < contact.Count; ++i)
+			{
+				contact.Points[static_cast<size_t>(i)] = hits[i].Point;
+				contact.Depths[static_cast<size_t>(i)] = hits[i].Depth;
+				contact.Point += hits[i].Point;
+			}
+			contact.Point /= float(contact.Count);
+			return true;
+		}
 	}
 
 	bool Collide(const Shape& a, const Shape& b, Contact& contact)
@@ -615,6 +727,8 @@ namespace TNgine::Physics
 		using Kind = Shape::Kind;
 		// Each pair has one routine; the other order flips the normal.
 		auto flipped = [&](bool hit) { if (hit) contact.Normal = -contact.Normal; return hit; };
+		if (a.Type == Kind::Terrain) return CollideTerrain(a, b, contact);
+		if (b.Type == Kind::Terrain) return flipped(CollideTerrain(b, a, contact));
 		if (a.Type == Kind::Box && b.Type == Kind::Box) return BoxBox(a, b, contact);
 		if (a.Type == Kind::Sphere && b.Type == Kind::Sphere) return SphereSphere(a, b, contact);
 		if (a.Type == Kind::Capsule && b.Type == Kind::Capsule) return CapsuleCapsule(a, b, contact);
@@ -628,6 +742,16 @@ namespace TNgine::Physics
 
 	bool RaycastShape(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
 	{
+		if (shape.Type == Shape::Kind::Terrain)
+		{
+			if (!shape.Terrain) return false;
+			const glm::vec3 terrainOrigin = shape.Center - shape.Axes[1] * (shape.HalfExtents.y - 0.01f);
+			const glm::mat3 toLocal = glm::transpose(shape.Axes);
+			glm::vec3 localNormal;
+			if (!Terrain::Raycast(*shape.Terrain, toLocal * (origin - terrainOrigin), toLocal * direction, maxDistance, distance, localNormal)) return false;
+			normal = shape.Axes * localNormal;
+			return true;
+		}
 		if (shape.Type == Shape::Kind::Capsule)
 		{
 			// Ray against a capsule (cylinder body, then the round end it would hit).
@@ -744,7 +868,7 @@ namespace TNgine::Physics
 		entry.Seen = m_Seen;
 
 		// What the shapes are made from.
-		std::array<float, 28> params{};
+		std::array<float, 32> params{};
 		size_t n = 0;
 		auto put = [&](float v) { params[n++] = v; };
 		auto put3 = [&](const glm::vec3& v) { put(v.x); put(v.y); put(v.z); };
@@ -752,6 +876,7 @@ namespace TNgine::Physics
 		if (const auto* c = registry.try_get<SphereColliderComponent>(handle)) { put(1.0f); put(c->Radius); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 6;
 		if (const auto* c = registry.try_get<CapsuleColliderComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 7;
 		if (const auto* c = registry.try_get<CharacterControllerComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); } else n += 6;
+		if (const auto* c = registry.try_get<TerrainComponent>(handle)) { put(c->Collides ? 1.0f : 0.5f); put(c->Size); put(c->Height); put(static_cast<float>(c->Version)); } else n += 4;
 		Entity entity = scene.Wrap(handle);
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		if (world == entry.World && params == entry.Params) return;   // unchanged: nothing to do
@@ -787,6 +912,7 @@ namespace TNgine::Physics
 		for (auto handle : registry.view<SphereColliderComponent>()) visit(handle);
 		for (auto handle : registry.view<CapsuleColliderComponent>()) visit(handle);
 		for (auto handle : registry.view<CharacterControllerComponent>()) visit(handle);
+		for (auto handle : registry.view<TerrainComponent>()) visit(handle);
 
 		// Entities gone, or without colliders now: out of the tree.
 		for (size_t i = 0; i < m_Used.size();)
@@ -823,6 +949,8 @@ namespace TNgine::Physics
 			registry.on_destroy<SphereColliderComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_destroy<CapsuleColliderComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_destroy<CharacterControllerComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<TerrainComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<TerrainComponent>().connect<&MarkColliderIndexStale>();
 		}
 		ColliderIndex& index = context.get<ColliderIndex>();
 		if (index.IsStale()) index.Sync(scene);
@@ -1297,6 +1425,7 @@ namespace TNgine::Physics
 		for (auto handle : scene.View<SphereColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<CapsuleColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<CharacterControllerComponent>()) addBody(handle);   // an obstacle for the bodies
+		for (auto handle : scene.View<TerrainComponent>()) addBody(handle);
 
 		// ---- Forces ----
 		for (Body& body : bodies)
@@ -1572,7 +1701,7 @@ namespace TNgine::Physics
 					// A ball or a capsule rolling on something slows down (rolling resistance), like on grass.
 					for (const Shape* shape : { &first->Data, &second->Data })
 					{
-						if (shape->Type != Shape::Kind::Box) c.RollingArm = std::max(c.RollingArm, kRollingFriction * shape->Radius);
+						if (shape->Type == Shape::Kind::Sphere || shape->Type == Shape::Kind::Capsule) c.RollingArm = std::max(c.RollingArm, kRollingFriction * shape->Radius);
 					}
 					c.Depth = data.Depth;
 					for (int p = 0; p < data.Count; ++p)
