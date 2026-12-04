@@ -68,6 +68,76 @@ namespace TNgine::Physics
 	// motion: velocity x dt) through the colliders. The component's Grounded, HitSide, HitCeiling
 	// and GroundNormal tell what happened; returns how far it really went.
 	glm::vec3 MoveCharacter(Scene& scene, Entity entity, const glm::vec3& delta);
+
+	// Every collider of a scene in a bounding volume tree, for queries (raycasts, characters, CCD):
+	// they visit the few branches near them instead of every collider. Kept in the scene (one per
+	// scene, made on first use). A collider added, removed or destroyed is seen at once (component
+	// signals); moves are picked up at the engine's sync points (before and after the physics step,
+	// after the scripts, after the navigation agents) and a moved character at once, like Unity's
+	// physics queries: a collider a script teleports far away is seen there from the next sync on
+	// (Physics::SyncColliders to sync now). A sync only touches the colliders whose entity moved or
+	// whose collider changed; each of its leaves is a little larger than its collider, stretched the
+	// way it moves, so the small moves made between syncs are still found.
+	class ColliderIndex
+	{
+	public:
+		void Sync(Scene& scene);
+		// One entity now (it moved: a character after its move).
+		void Refresh(Scene& scene, entt::entity handle);
+		void MarkStale() { m_Stale = true; }
+		bool IsStale() const { return m_Stale; }
+
+		// fn(entity, shapeIndex) for each collider shape whose (fat) box overlaps `box`; false stops.
+		template<typename Fn>
+		void Query(const Aabb& box, Fn&& fn) const
+		{
+			m_Tree.Query(box, [&](int32_t proxy)
+			{
+				const int32_t data = m_Tree.GetUserData(proxy);
+				return fn(m_Entries[static_cast<size_t>(data >> 2)].Handle, static_cast<int>(data & 3));
+			});
+		}
+		// fn(entity, shapeIndex, maxDistance) -> new maxDistance, for each shape whose box the ray crosses.
+		template<typename Fn>
+		void Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, Fn&& fn) const
+		{
+			m_Tree.Raycast(origin, direction, maxDistance, [&](int32_t proxy, float distance)
+			{
+				const int32_t data = m_Tree.GetUserData(proxy);
+				return fn(m_Entries[static_cast<size_t>(data >> 2)].Handle, static_cast<int>(data & 3), distance);
+			});
+		}
+
+		const AabbTree& GetTree() const { return m_Tree; }
+		int GetLastUpdated() const { return m_LastUpdated; }   // colliders moved in the tree by the last Sync
+
+	private:
+		struct Entry
+		{
+			entt::entity Handle = entt::null;
+			int32_t Proxies[4] = { AabbTree::Null, AabbTree::Null, AabbTree::Null, AabbTree::Null };
+			int Count = 0;
+			uint32 Seen = 0;
+			// What its shapes were made from: the same again, nothing to do.
+			glm::mat4 World = glm::mat4(0.0f);
+			std::array<float, 28> Params{};
+		};
+		void Remove(Entry& entry);
+		void Visit(Scene& scene, entt::entity handle);
+
+		AabbTree m_Tree{ 0.1f };
+		std::vector<Entry> m_Entries;        // by entity index (entt::to_entity)
+		std::vector<uint32> m_Used;          // entity indices with an entry
+		uint32 m_Seen = 0;
+		int m_LastUpdated = 0;
+		bool m_Stale = true;
+	};
+	// The scene's collider index (synced first when stale).
+	ColliderIndex& GetColliderIndex(Scene& scene);
+	// Colliders may have moved: the next query syncs the index.
+	void InvalidateColliders(Scene& scene);
+	// Sync now (after teleporting colliders, before queries that must see them this frame).
+	void SyncColliders(Scene& scene);
 	// Overlap test. False when the shapes are apart.
 	bool Collide(const Shape& a, const Shape& b, Contact& contact);
 

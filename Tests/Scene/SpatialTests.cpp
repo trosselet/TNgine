@@ -8,6 +8,7 @@
 
 #include <Scene/AabbTree.h>
 #include <Scene/Frustum.h>
+#include <Scene/Physics.h>
 
 using namespace TNgine;
 
@@ -152,5 +153,85 @@ TEST_SUITE("Spatial partitioning")
 		const Frustum sides = Frustum::FromMatrix(ortho, true);
 		CHECK(sides.IntersectsSphere({ 0.0f, 0.0f, 30.0f }, 1.0f));
 		CHECK_FALSE(sides.IntersectsSphere({ 15.0f, 0.0f, -5.0f }, 1.0f));
+	}
+
+	TEST_CASE("Physics queries use the scene's collider tree: added, removed and moved colliders")
+	{
+		Scene scene;
+		Physics::RaycastHit hit;
+		CHECK_FALSE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+
+		// Added: seen by the very next query (component signals).
+		Entity wall = scene.CreateEntity("Wall");
+		wall.GetTransform().Position = { 0, 0, 5 };
+		wall.AddComponent<BoxColliderComponent>();
+		REQUIRE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == wall);
+
+		// A small move stays inside its leaf: still found, at its new place.
+		wall.GetTransform().Position = { 0.05f, 0, 5 };
+		REQUIRE(Physics::Raycast(scene, { 0.5f, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == wall);
+
+		// Teleported far away: seen there after a sync (the engine syncs around the physics step and
+		// after the scripts; Physics::SyncColliders syncs now).
+		wall.GetTransform().Position = { 30, 0, 5 };
+		Physics::SyncColliders(scene);
+		CHECK_FALSE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		REQUIRE(Physics::Raycast(scene, { 30, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == wall);
+		wall.GetTransform().Position = { 0, 0, 5 };
+		Physics::PhysicsWorld world;
+		world.StepOnce(scene);
+		REQUIRE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		CHECK(hit.Hit == wall);
+
+		// Removed or destroyed: gone at once.
+		wall.RemoveComponent<BoxColliderComponent>();
+		CHECK_FALSE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		wall.AddComponent<SphereColliderComponent>();
+		CHECK(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+		scene.DestroyEntity(wall);
+		scene.FlushDestroyed();
+		CHECK_FALSE(Physics::Raycast(scene, { 0, 0, 0 }, { 0, 0, 1 }, 100.0f, hit));
+
+		// Many colliders moved around: the tree's answers match testing every one of them.
+		std::mt19937 rng(3);
+		std::uniform_real_distribution<float> place(-20.0f, 20.0f), unit(-1.0f, 1.0f);
+		std::vector<Entity> boxes;
+		for (int i = 0; i < 200; ++i)
+		{
+			Entity e = scene.CreateEntity("Box");
+			e.GetTransform().Position = { place(rng), place(rng), place(rng) };
+			e.GetTransform().Rotation = { unit(rng), unit(rng), unit(rng) };
+			if (i % 2) e.AddComponent<BoxColliderComponent>(); else e.AddComponent<SphereColliderComponent>();
+			boxes.push_back(e);
+		}
+		for (int round = 0; round < 5; ++round)
+		{
+			for (Entity e : boxes) e.GetTransform().Position += glm::vec3(unit(rng), unit(rng), unit(rng)) * 3.0f;
+			Physics::SyncColliders(scene);
+			for (int q = 0; q < 50; ++q)
+			{
+				const glm::vec3 origin(place(rng), place(rng), place(rng));
+				glm::vec3 dir(unit(rng), unit(rng), unit(rng));
+				if (glm::length(dir) < 0.1f) dir = { 0, 1, 0 };
+				dir = glm::normalize(dir);
+				float best = 80.0f;
+				Entity expected;
+				for (Entity e : boxes)
+				{
+					for (const Physics::Shape& shape : Physics::GetShapes(scene, e))
+					{
+						float t = 0.0f;
+						glm::vec3 normal;
+						if (Physics::RaycastShape(shape, origin, dir, best, t, normal)) { best = t; expected = e; }
+					}
+				}
+				const bool found = Physics::Raycast(scene, origin, dir, 80.0f, hit);
+				CHECK(found == static_cast<bool>(expected));
+				if (found && expected) CHECK(hit.Hit == expected);
+			}
+		}
 	}
 }

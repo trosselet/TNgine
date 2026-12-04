@@ -62,11 +62,13 @@ namespace TNgine
 			TNGINE_PROFILE("Scripts");
 			scripts.DispatchCollisions(scene, m_Physics.GetEvents());
 			scripts.Update(scene, dt);
+			Physics::InvalidateColliders(scene);   // scripts move things: the next query sees them
 		}
 		if (m_Navigation.IsValid())
 		{
 			TNGINE_PROFILE("Navigation");
 			Navigation::UpdateAgents(scene, m_Navigation, dt);   // after the scripts: a destination set this frame is used now
+			Physics::InvalidateColliders(scene);
 		}
 		{
 			TNGINE_PROFILE("Movement");

@@ -718,6 +718,138 @@ namespace TNgine::Physics
 		return true;
 	}
 
+	// ------------------------------------------------------------------------------------------------
+	// Collider index (queries)
+	// ------------------------------------------------------------------------------------------------
+
+	void ColliderIndex::Remove(Entry& entry)
+	{
+		for (int s = 0; s < entry.Count; ++s) m_Tree.DestroyProxy(entry.Proxies[s]);
+		entry = Entry{};
+	}
+
+	void ColliderIndex::Visit(Scene& scene, entt::entity handle)
+	{
+		entt::registry& registry = scene.GetRegistry();
+		const uint32 slot = static_cast<uint32>(entt::to_entity(handle));
+		if (slot >= m_Entries.size()) m_Entries.resize(slot + 1);
+		Entry& entry = m_Entries[slot];
+		if (entry.Handle == handle && entry.Seen == m_Seen) return;   // several collider kinds: done
+		if (entry.Handle != handle)
+		{
+			if (entry.Handle == entt::null) m_Used.push_back(slot);
+			else Remove(entry);   // the slot's old entity is gone, a new one took its index
+			entry.Handle = handle;
+		}
+		entry.Seen = m_Seen;
+
+		// What the shapes are made from.
+		std::array<float, 28> params{};
+		size_t n = 0;
+		auto put = [&](float v) { params[n++] = v; };
+		auto put3 = [&](const glm::vec3& v) { put(v.x); put(v.y); put(v.z); };
+		if (const auto* c = registry.try_get<BoxColliderComponent>(handle)) { put(1.0f); put3(c->Size); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 8;
+		if (const auto* c = registry.try_get<SphereColliderComponent>(handle)) { put(1.0f); put(c->Radius); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 6;
+		if (const auto* c = registry.try_get<CapsuleColliderComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 7;
+		if (const auto* c = registry.try_get<CharacterControllerComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); } else n += 6;
+		Entity entity = scene.Wrap(handle);
+		const glm::mat4 world = scene.GetWorldMatrix(entity);
+		if (world == entry.World && params == entry.Params) return;   // unchanged: nothing to do
+
+		Shape shapes[4];
+		const int count = GetShapes(scene, entity, shapes);
+		if (count != entry.Count)
+		{
+			for (int s = 0; s < entry.Count; ++s) m_Tree.DestroyProxy(entry.Proxies[s]);
+			entry.Count = 0;
+		}
+		for (int s = 0; s < count; ++s)
+		{
+			const Aabb box{ shapes[s].BoundsMin(), shapes[s].BoundsMax() };
+			const int32_t data = static_cast<int32_t>(slot) * 4 + s;
+			if (s >= entry.Count) entry.Proxies[s] = m_Tree.CreateProxy(box, data);
+			else m_Tree.MoveProxy(entry.Proxies[s], box, glm::vec3(world[3]) - glm::vec3(entry.World[3]));
+		}
+		entry.Count = count;
+		entry.World = world;
+		entry.Params = params;
+		++m_LastUpdated;
+	}
+
+	void ColliderIndex::Sync(Scene& scene)
+	{
+		m_Stale = false;
+		++m_Seen;
+		m_LastUpdated = 0;
+		entt::registry& registry = scene.GetRegistry();
+		auto visit = [&](entt::entity handle) { Visit(scene, handle); };
+		for (auto handle : registry.view<BoxColliderComponent>()) visit(handle);
+		for (auto handle : registry.view<SphereColliderComponent>()) visit(handle);
+		for (auto handle : registry.view<CapsuleColliderComponent>()) visit(handle);
+		for (auto handle : registry.view<CharacterControllerComponent>()) visit(handle);
+
+		// Entities gone, or without colliders now: out of the tree.
+		for (size_t i = 0; i < m_Used.size();)
+		{
+			Entry& entry = m_Entries[m_Used[i]];
+			if (entry.Seen == m_Seen) { ++i; continue; }
+			Remove(entry);
+			m_Used[i] = m_Used.back();
+			m_Used.pop_back();
+		}
+	}
+
+	namespace
+	{
+		void MarkColliderIndexStale(entt::registry& registry, entt::entity)
+		{
+			if (auto* index = registry.ctx().find<ColliderIndex>()) index->MarkStale();
+		}
+	}
+
+	ColliderIndex& GetColliderIndex(Scene& scene)
+	{
+		auto& context = scene.GetRegistry().ctx();
+		if (!context.contains<ColliderIndex>())
+		{
+			context.emplace<ColliderIndex>();
+			// Colliders added, removed or destroyed: the next query syncs.
+			entt::registry& registry = scene.GetRegistry();
+			registry.on_construct<BoxColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<SphereColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<CapsuleColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<CharacterControllerComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<BoxColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<SphereColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<CapsuleColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<CharacterControllerComponent>().connect<&MarkColliderIndexStale>();
+		}
+		ColliderIndex& index = context.get<ColliderIndex>();
+		if (index.IsStale()) index.Sync(scene);
+		return index;
+	}
+
+	void ColliderIndex::Refresh(Scene& scene, entt::entity handle)
+	{
+		const uint32 slot = static_cast<uint32>(entt::to_entity(handle));
+		if (slot < m_Entries.size() && m_Entries[slot].Handle == handle) m_Entries[slot].Seen = 0;   // checked again
+		const int updated = m_LastUpdated;
+		Visit(scene, handle);
+		m_Entries[slot].Seen = m_Seen;
+		m_LastUpdated = updated;
+	}
+
+	void InvalidateColliders(Scene& scene)
+	{
+		if (auto* index = scene.GetRegistry().ctx().find<ColliderIndex>()) index->MarkStale();
+	}
+
+	void SyncColliders(Scene& scene)
+	{
+		InvalidateColliders(scene);
+		GetColliderIndex(scene);
+	}
+
 	bool Raycast(Scene& scene, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, RaycastHit& hit, bool includeTriggers, Entity ignore)
 	{
 		const float length = glm::length(direction);
@@ -726,58 +858,40 @@ namespace TNgine::Physics
 
 		bool found = false;
 		float best = maxDistance;
-		auto consider = [&](entt::entity handle)
+		// The tree gives the shapes whose boxes the ray crosses (clipped at the closest hit so far).
+		entt::entity current = entt::null;
+		Shape shapes[4];
+		int count = 0;
+		bool usable = false;
+		GetColliderIndex(scene).Raycast(origin, dir, maxDistance, [&](entt::entity handle, int s, float) -> float
 		{
-			Entity entity = scene.Wrap(handle);
-			Shape shapes[4];
-			const int count = GetShapes(scene, entity, shapes);
-			bool checked = false;   // active, not ignored: looked up only for a shape the ray may hit
-			for (int s = 0; s < count; ++s)
+			if (handle != current)
 			{
-				const Shape& shape = shapes[s];
-				if (shape.IsTrigger && !includeTriggers) continue;
-				// Its bounding sphere first: most shapes are nowhere near the ray.
-				const float reach = shape.Type == Shape::Kind::Box ? glm::length(shape.HalfExtents) :
-					shape.Type == Shape::Kind::Capsule ? shape.HalfSegment + shape.Radius : shape.Radius;
-				const glm::vec3 toCenter = shape.Center - origin;
-				const float along = glm::dot(toCenter, dir);
-				if (along + reach < 0.0f || along - reach > best) continue;
-				if (glm::dot(toCenter, toCenter) - along * along > reach * reach) continue;
-				if (!checked)
+				current = handle;
+				Entity entity = scene.Wrap(handle);
+				count = GetShapes(scene, entity, shapes);
+				usable = scene.IsActive(entity);
+				for (Entity p = entity; usable && ignore && p; p = p.GetParent())
 				{
-					if (!scene.IsActive(entity)) return;
-					for (Entity p = entity; ignore && p; p = p.GetParent())
-					{
-						if (p == ignore) return;
-					}
-					checked = true;
-				}
-				float t = 0.0f;
-				glm::vec3 normal;
-				if (RaycastShape(shape, origin, dir, best, t, normal))
-				{
-					found = true;
-					best = t;
-					hit.Hit = entity;
-					hit.Distance = t;
-					hit.Point = origin + dir * t;
-					hit.Normal = normal;
+					if (p == ignore) usable = false;
 				}
 			}
-		};
-		for (auto handle : scene.View<BoxColliderComponent>()) consider(handle);
-		for (auto handle : scene.View<SphereColliderComponent>())
-		{
-			if (!scene.GetRegistry().all_of<BoxColliderComponent>(handle)) consider(handle);   // both: already done
-		}
-		for (auto handle : scene.View<CapsuleColliderComponent>())
-		{
-			if (!scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle)) consider(handle);
-		}
-		for (auto handle : scene.View<CharacterControllerComponent>())
-		{
-			if (!scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent>(handle)) consider(handle);
-		}
+			if (!usable || s >= count) return best;
+			const Shape& shape = shapes[s];
+			if (shape.IsTrigger && !includeTriggers) return best;
+			float t = 0.0f;
+			glm::vec3 normal;
+			if (RaycastShape(shape, origin, dir, best, t, normal))
+			{
+				found = true;
+				best = t;
+				hit.Hit = scene.Wrap(handle);
+				hit.Distance = t;
+				hit.Point = origin + dir * t;
+				hit.Normal = normal;
+			}
+			return std::max(best, 1e-6f);   // 0 would stop the search
+		});
 		return found;
 	}
 
@@ -855,11 +969,9 @@ namespace TNgine::Physics
 				obstacles.push_back({ shapes[i], body });
 			}
 		};
+		// Only the colliders whose boxes reach the path (from the scene's tree).
 		std::vector<entt::entity> seen;
-		for (auto handle : scene.View<BoxColliderComponent>()) seen.push_back(handle);
-		for (auto handle : scene.View<SphereColliderComponent>()) seen.push_back(handle);
-		for (auto handle : scene.View<CapsuleColliderComponent>()) seen.push_back(handle);
-		for (auto handle : scene.View<CharacterControllerComponent>()) seen.push_back(handle);
+		GetColliderIndex(scene).Query(Aabb{ lo, hi }, [&](entt::entity handle, int) { seen.push_back(handle); return true; });
 		std::sort(seen.begin(), seen.end());
 		seen.erase(std::unique(seen.begin(), seen.end()), seen.end());
 		for (entt::entity handle : seen) gather(handle);
@@ -1002,6 +1114,9 @@ namespace TNgine::Physics
 
 		cc.Grounded = grounded;
 		MoveWorld(scene, entity, feet - start);
+		// The other characters moving this frame see it where it is now (its children too stay
+		// within their leaves for the small moves of a frame; the next sync places them exactly).
+		if (auto* index = scene.GetRegistry().ctx().find<ColliderIndex>(); index && !index->IsStale()) index->Refresh(scene, entity.GetHandle());
 		return feet - start;
 	}
 
@@ -1080,6 +1195,8 @@ namespace TNgine::Physics
 
 	void PhysicsWorld::Simulate(Scene& scene, float dt, std::unordered_map<PairKey, Touch, PairHash>& touching)
 	{
+		InvalidateColliders(scene);   // moved since (animation, scripts): the CCD rays see where things are now
+		struct StaleAfter { Scene& S; ~StaleAfter() { InvalidateColliders(S); } } staleAfter{ scene };   // and the bodies moved
 		// ---- Bodies: every active entity with a collider or a rigidbody ----
 		std::vector<Body> bodies;
 		std::unordered_map<entt::entity, int> bodyOf;
