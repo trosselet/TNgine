@@ -15,7 +15,8 @@ namespace TNgine::UI
 		Box = 0,     // rounded rectangle, optional border (analytic SDF, always anti-aliased)
 		Image = 1,   // textured rounded rectangle
 		Text = 2,    // SDF glyph
-		Shadow = 3   // blurred rounded rectangle
+		Shadow = 3,  // blurred rounded rectangle
+		Icon = 4     // vector icon (UI::Icon in the texture field)
 	};
 
 	// One vertex format for every primitive: the fragment shader evaluates shapes
@@ -54,6 +55,8 @@ namespace TNgine::UI
 		// live: the texture changes every frame (a viewport, a game view): drawn in a command of its
 		// own, so the UI renderer can keep everything else cached.
 		void AddImage(const Rect& rect, uint32 texture, const Color& tint = {}, float32 radius = 0.0f, Vec2 uv0 = { 0, 0 }, Vec2 uv1 = { 1, 1 }, bool live = false);
+		// A vector icon in the square centred in `rect`; stroke in UI units.
+		void AddIcon(const Rect& rect, Icon icon, const Color& color, float32 stroke = 1.6f);
 		// `position` is the top-left of the first line.
 		void AddText(const Font& font, std::string_view text, Vec2 position, float32 size, const Color& color, float32 wrapWidth = 0.0f);
 

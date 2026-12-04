@@ -512,6 +512,17 @@ void VulkanDevice::CreateFrameResources()
 	m_Frames.clear();
 	m_Frames.resize(m_FramesInFlight);
 
+	// Timestamps need a queue that supports them and a non-zero tick period.
+	{
+		const auto families = m_PhysicalDevice.getQueueFamilyProperties();
+		const uint32 validBits = m_GraphicsQueueFamily < families.size() ? families[m_GraphicsQueueFamily].timestampValidBits : 0;
+		const float period = m_PhysicalDevice.getProperties().limits.timestampPeriod;
+		m_Timestamps = validBits > 0 && period > 0.0f;
+		m_TimestampPeriod = period;
+		m_TimestampMask = validBits >= 64 ? ~0ull : ((1ull << validBits) - 1ull);
+		m_Capabilities.Timestamps = m_Timestamps;
+	}
+
 	for (FrameData& frame : m_Frames)
 	{
 		frame.CommandPool = vk::raii::CommandPool(m_Device, vk::CommandPoolCreateInfo{
@@ -528,6 +539,13 @@ void VulkanDevice::CreateFrameResources()
 
 		frame.InFlight = vk::raii::Fence(m_Device, vk::FenceCreateInfo{ .flags = vk::FenceCreateFlagBits::eSignaled });
 		frame.ImageAvailable = vk::raii::Semaphore(m_Device, vk::SemaphoreCreateInfo{});
+		if (m_Timestamps)
+		{
+			frame.Timestamps = vk::raii::QueryPool(m_Device, vk::QueryPoolCreateInfo{
+				.queryType = vk::QueryType::eTimestamp,
+				.queryCount = kMaxTimestamps
+			});
+		}
 	}
 
 	m_UploadPool = vk::raii::CommandPool(m_Device, vk::CommandPoolCreateInfo{
@@ -736,6 +754,9 @@ bool VulkanDevice::BeginFrame()
 
 	FlushDeletionQueue(false);
 
+	// The frame that last used this slot is done: its timestamps are ready.
+	ReadTimestamps(frame);
+
 	// Raw call: OUT_OF_DATE is an expected result here, not an exception.
 	const DeviceDispatcher* disp = GetDispatcher();
 	VkResult result = disp->vkAcquireNextImageKHR(static_cast<VkDevice>(*m_Device), static_cast<VkSwapchainKHR>(*m_Swapchain),
@@ -764,7 +785,78 @@ bool VulkanDevice::BeginFrame()
 
 	m_CommandList.Reset(&frame.CommandBuffer);
 	m_FrameActive = true;
+
+	frame.Scopes.clear();
+	frame.OpenScopes.clear();
+	frame.QueryCount = 0;
+	if (m_Timestamps)
+	{
+		frame.CommandBuffer.resetQueryPool(*frame.Timestamps, 0, kMaxTimestamps);
+		WriteTimestamp(frame, 0);
+		frame.QueryCount = 2;
+	}
 	return true;
+}
+
+void VulkanDevice::WriteTimestamp(FrameData& frame, uint32 query)
+{
+	frame.CommandBuffer.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, *frame.Timestamps, query);
+}
+
+void VulkanDevice::BeginGpuTimer(const char* name)
+{
+	if (!m_Timestamps || !m_FrameActive) return;
+	FrameData& frame = m_Frames[m_CurrentFrame];
+	FrameData::TimerScope scope{ .Name = name, .Depth = static_cast<uint32>(frame.OpenScopes.size()) };
+	if (frame.QueryCount + 2 <= kMaxTimestamps)
+	{
+		scope.Begin = frame.QueryCount;
+		scope.End = frame.QueryCount + 1;
+		frame.QueryCount += 2;
+		WriteTimestamp(frame, scope.Begin);
+	}
+	else
+	{
+		scope.Begin = scope.End = ~0u;   // out of queries: kept for nesting, not timed
+	}
+	frame.OpenScopes.push_back(static_cast<uint32>(frame.Scopes.size()));
+	frame.Scopes.push_back(std::move(scope));
+}
+
+void VulkanDevice::EndGpuTimer()
+{
+	if (!m_Timestamps || !m_FrameActive) return;
+	FrameData& frame = m_Frames[m_CurrentFrame];
+	if (frame.OpenScopes.empty()) return;
+	const FrameData::TimerScope& scope = frame.Scopes[frame.OpenScopes.back()];
+	frame.OpenScopes.pop_back();
+	if (scope.End != ~0u) WriteTimestamp(frame, scope.End);
+}
+
+void VulkanDevice::ReadTimestamps(FrameData& frame)
+{
+	if (!m_Timestamps || frame.QueryCount < 2) return;
+
+	// The slot's fence was waited on, so every query is available.
+	std::vector<uint64> ticks(frame.QueryCount, 0);
+	const vk::Result result = static_cast<vk::Result>(GetDispatcher()->vkGetQueryPoolResults(static_cast<VkDevice>(*m_Device),
+		static_cast<VkQueryPool>(*frame.Timestamps), 0, frame.QueryCount, ticks.size() * sizeof(uint64), ticks.data(), sizeof(uint64),
+		VK_QUERY_RESULT_64_BIT));
+	frame.QueryCount = 0;
+	if (result != vk::Result::eSuccess) return;
+
+	const auto toMs = [&](uint32 begin, uint32 end) -> float
+	{
+		const uint64 delta = (ticks[end] - ticks[begin]) & m_TimestampMask;
+		return static_cast<float>(static_cast<double>(delta) * m_TimestampPeriod * 1e-6);
+	};
+	m_GpuFrameTime = toMs(0, 1);
+	m_GpuTimings.clear();
+	for (const FrameData::TimerScope& scope : frame.Scopes)
+	{
+		if (scope.End == ~0u || scope.End >= ticks.size()) continue;
+		m_GpuTimings.push_back({ scope.Name, scope.Depth, toMs(scope.Begin, scope.End) });
+	}
 }
 
 void VulkanDevice::EndFrame()
@@ -778,6 +870,11 @@ void VulkanDevice::EndFrame()
 	VulkanTexture& backBuffer = *m_BackBuffers[m_ImageIndex];
 
 	m_CommandList.TransitionTexture(backBuffer, vk::ImageLayout::ePresentSrcKHR);
+	if (m_Timestamps)
+	{
+		while (!frame.OpenScopes.empty()) EndGpuTimer();   // unbalanced labels: close them
+		WriteTimestamp(frame, 1);
+	}
 	frame.CommandBuffer.end();
 
 	const vk::Semaphore waitSemaphore = *frame.ImageAvailable;

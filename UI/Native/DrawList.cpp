@@ -101,6 +101,22 @@ void DrawList::AddRect(const Rect& rect, const Color& fill, float32 radius, floa
 	AddQuad(x0 - pad, y0 - pad, x1 + pad, y1 + pad, 0, 0, 0, 0, shape, center, fill.Pack(), border.Pack(), 0, ShapeMode::Box);
 }
 
+void DrawList::AddIcon(const Rect& rect, Icon icon, const Color& color, float32 stroke)
+{
+	if (icon == Icon::None || !color.IsVisible())
+	{
+		return;
+	}
+
+	const float32 s = m_Scale;
+	const float32 half = std::min(rect.W, rect.H) * 0.5f * s;
+	const Vec2 center{ (rect.X + rect.W * 0.5f) * s, (rect.Y + rect.H * 0.5f) * s };
+	const float32 pad = 1.0f;
+	const float32 shape[4] = { half, half, 0.0f, std::max(1.0f, stroke * s) };
+	AddQuad(center.X - half - pad, center.Y - half - pad, center.X + half + pad, center.Y + half + pad, 0, 0, 0, 0,
+		shape, center, color.Pack(), 0, static_cast<uint32>(icon), ShapeMode::Icon);
+}
+
 void DrawList::AddShadow(const Rect& rect, float32 radius, const Shadow& shadow)
 {
 	if (!shadow.Tint.IsVisible())

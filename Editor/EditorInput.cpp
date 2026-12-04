@@ -136,7 +136,7 @@ void EditorLayer::DrawInputWindow(UI::Context& ui)
 		// The live value: try the controls while the window is open.
 		const float value = m.IsAxis ? actions.Axis(m.Name) : (actions.Pressed(m.Name) ? 1.0f : 0.0f);
 		ui.Text(std::format("{:+.2f}", value), 13.0f, std::abs(value) > 0.01f ? UI::Color::Hex(0x5CD6A9) : UI::Color::Hex(0x6B7385));
-		if (ui.Button("x###remove_mapping", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f })) removeMapping = static_cast<int>(i);
+		if (ui.Button("###remove_mapping", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeMapping = static_cast<int>(i);
 		ui.SetTooltip("Remove this control");
 		ui.EndRow();
 
@@ -149,13 +149,13 @@ void EditorLayer::DrawInputWindow(UI::Context& ui)
 			ui.Spacer(UI::Size::Fixed(16.0f), UI::Size::Fixed(1.0f));
 			ui.Label(InputActions::BindingName(binding));
 			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-			if (m.IsAxis && ui.Button(binding.Scale < 0.0f ? "-###sign" : "+###sign", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f }))
+			if (m.IsAxis && ui.Button("###sign", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f, .Icon = binding.Scale < 0.0f ? UI::Icon::Minus : UI::Icon::Plus }))
 			{
 				binding.Scale = -binding.Scale;
 				changed = true;
 			}
 			if (m.IsAxis) ui.SetTooltip("Which way it moves the axis");
-			if (ui.Button("x###remove_binding", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f })) removeBinding = static_cast<int>(b);
+			if (ui.Button("###remove_binding", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f, .Icon = UI::Icon::Close })) removeBinding = static_cast<int>(b);
 			ui.EndRow();
 			ui.PopID();
 		}
@@ -168,14 +168,14 @@ void EditorLayer::DrawInputWindow(UI::Context& ui)
 		ui.BeginRow();
 		ui.Spacer(UI::Size::Fixed(16.0f), UI::Size::Fixed(1.0f));
 		const bool capturing = m_InputCapture == static_cast<int>(i);
-		if (ui.Button(capturing ? "Press a key, mouse or pad button...###add" : (m.IsAxis ? "+ Add (positive)###add" : "+ Add###add"), { .Width = UI::Size::Grow(), .Primary = capturing, .Height = 22.0f }))
+		if (ui.Button(capturing ? "Press a key, mouse or pad button...###add" : (m.IsAxis ? "Add (positive)###add" : "Add###add"), { .Width = UI::Size::Grow(), .Primary = capturing, .Height = 22.0f, .Icon = capturing ? UI::Icon::None : UI::Icon::Plus }))
 		{
 			m_InputCapture = capturing ? -1 : static_cast<int>(i);
 			m_InputCaptureNegative = false;
 			m_InputCaptureTime = 0.0f;
 		}
 		ui.SetTooltip("Then press the key, mouse button or gamepad button (or push a stick); Escape cancels");
-		if (m.IsAxis && ui.Button("+ Negative###addneg", { .Width = UI::Size::Fixed(96.0f), .Height = 22.0f }))
+		if (m.IsAxis && ui.Button("Negative###addneg", { .Width = UI::Size::Fixed(96.0f), .Height = 22.0f, .Icon = UI::Icon::Minus }))
 		{
 			m_InputCapture = static_cast<int>(i);
 			m_InputCaptureNegative = true;

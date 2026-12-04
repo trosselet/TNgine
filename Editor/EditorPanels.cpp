@@ -225,7 +225,7 @@ namespace
 			ui.SetTooltip(target ? "Click to select it. Drag another entity here to change it" :
 				value.Id != 0 ? "The entity it pointed at is gone: drag another one here" : "Drag an entity from the hierarchy here");
 			bool changed = false;
-			if (value.Id != 0 && ui.Button("x###clear" + id, { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f }))
+			if (value.Id != 0 && ui.Button("###clear" + id, { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close }))
 			{
 				value.Id = 0;
 				changed = true;
@@ -748,10 +748,7 @@ bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool remov
 	const bool collapsed = m_CollapsedComponents.count(title) != 0;
 	ui.Separator();
 	ui.BeginRow();
-	const UI::Font* font = ui.GetFont();
-	const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
-	const char* arrow = triangles ? (collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE") : (collapsed ? ">" : "v");
-	if (ui.Button(std::string(arrow) + "  " + title + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true }))
+	if (ui.Button(std::string(title) + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Icon = collapsed ? UI::Icon::ChevronRight : UI::Icon::ChevronDown }))
 	{
 		if (collapsed) m_CollapsedComponents.erase(title);
 		else m_CollapsedComponents.insert(title);
@@ -1060,7 +1057,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.LabelDim("Clip");
 		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
 		const std::string current = clip ? clip->Name : animator.Clip.empty() ? std::string("None") : animator.Clip + " (missing)";
-		if (ui.Button(current + "  v###animator_clip", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true })) ui.OpenPopup("##animator_clips");
+		if (ui.Button(current + "###animator_clip", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##animator_clips");
 		ui.EndRow();
 		if (ui.BeginPopup("##animator_clips"))
 		{
@@ -1176,7 +1173,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			{
 				std::sort(a.Keys.begin(), a.Keys.end(), [](const auto& x, const auto& y) { return x.Time < y.Time; });
 			}
-			const bool remove = ui.Button("x###remove", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f });
+			const bool remove = ui.Button("###remove", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f, .Icon = UI::Icon::Close });
 			ui.EndRow();
 			ui.PopID();
 			if (remove)
@@ -1205,7 +1202,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		auto& e = m_Selected.GetComponent<ParticleEmitterComponent>();
 		const auto* state = m_Selected.TryGetComponent<ParticleStateComponent>();
 		ui.BeginRow();
-		if (ui.Button("Preset  v###particle_preset", { .Width = UI::Size::Grow(), .Height = 24.0f })) ui.OpenPopup("##particle_presets");
+		if (ui.Button("Preset###particle_preset", { .Width = UI::Size::Grow(), .Height = 24.0f, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##particle_presets");
 		ui.SetTooltip("Start from ready-made settings");
 		if (ui.Button("Restart###particle_restart", { .Width = UI::Size::Grow(), .Height = 24.0f })) Particles::Restart(m_Selected);
 		if (ui.Button("Burst###particle_burst", { .Width = UI::Size::Grow(), .Height = 24.0f })) e.Emit(std::max(e.Burst, 20));
@@ -1404,7 +1401,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			m_SelectionSet = { other.GetUUID() };
 		}
 		ui.SetTooltip("Drag an entity from the hierarchy here (none: a fixed point of the world)");
-		if (joint.Connected && ui.Button("x###joint_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f })) joint.Connected = 0;
+		if (joint.Connected && ui.Button("###joint_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) joint.Connected = 0;
 		ui.EndBox();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop("##joint_target", "entity", &dropped))
@@ -1511,7 +1508,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.BeginRow();
 			float p[3] = { spline.Points[i].x, spline.Points[i].y, spline.Points[i].z };
 			if (ui.DragFloat3("###point", p, 0.02f)) spline.Points[i] = { p[0], p[1], p[2] };
-			if (spline.Points.size() > 2 && ui.Button("x###remove_point", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f })) remove = static_cast<int>(i);
+			if (spline.Points.size() > 2 && ui.Button("###remove_point", { .Width = UI::Size::Fixed(24.0f), .Height = 22.0f, .Icon = UI::Icon::Close })) remove = static_cast<int>(i);
 			ui.EndRow();
 			ui.PopID();
 		}
@@ -1741,7 +1738,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
 		ui.Button((target ? target.GetName() : agent.Follow ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###nav_follow",
 			{ .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
-		if (agent.Follow && ui.Button("x###nav_follow_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f })) agent.Follow = 0;
+		if (agent.Follow && ui.Button("###nav_follow_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) agent.Follow = 0;
 		ui.EndBox();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop("##nav_follow_slot", "entity", &dropped))
@@ -2087,10 +2084,7 @@ bool EditorLayer::MultiComponentHeader(UI::Context& ui, const char* title, const
 	const bool collapsed = m_CollapsedComponents.count(title) != 0;
 	ui.Separator();
 	ui.BeginRow();
-	const UI::Font* font = ui.GetFont();
-	const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
-	const char* arrow = triangles ? (collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE") : (collapsed ? ">" : "v");
-	if (ui.Button(std::string(arrow) + "  " + title + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true }))
+	if (ui.Button(std::string(title) + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Icon = collapsed ? UI::Icon::ChevronRight : UI::Icon::ChevronDown }))
 	{
 		if (collapsed) m_CollapsedComponents.erase(title);
 		else m_CollapsedComponents.insert(title);
@@ -2470,8 +2464,7 @@ void EditorLayer::DrawScriptClassPicker(UI::Context& ui, Entity entity, size_t s
 	auto& script = entity.GetComponent<ScriptComponent>();
 	ui.BeginRow();
 	const std::string current = script.ClassAt(slot).empty() ? std::string("Choose a script...") : script.ClassAt(slot);
-	const bool triangle = ui.GetFont() && ui.GetFont()->HasGlyph(0x25BE);
-	if (ui.Button(current + (triangle ? "  â¾" : "  v") + "###script_class_button", { .Width = UI::Size::Grow(), .Height = 26.0f, .AlignLeft = true }))
+	if (ui.Button(current + "###script_class_button", { .Width = UI::Size::Grow(), .Height = 26.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown }))
 	{
 		m_ScriptSearch.clear();
 		m_ScriptSearchFocus = true;

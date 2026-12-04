@@ -2,6 +2,7 @@
 #define RHI_TYPES_H__INCLUDED
 
 #include <memory>
+#include <string>
 #include <Core/PrimitivesTypes.h>
 
 namespace TNgine
@@ -74,6 +75,14 @@ namespace TNgine
         uint32 Width = 0;
         uint32 Height = 0;
         uint32 Depth = 1;
+    };
+
+    // GPU time of one debug label scope (TNGINE_GPU_SCOPE) in a finished frame.
+    struct GpuTiming
+    {
+        std::string Name;
+        uint32 Depth = 0;           // nesting level, 0 = outermost
+        float Milliseconds = 0.0f;
     };
 }
 

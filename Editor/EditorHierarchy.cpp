@@ -16,15 +16,6 @@ using namespace TNgine;
 
 namespace
 {
-	// Triangles when the font has them, ASCII otherwise.
-	const char* FoldArrow(UI::Context& ui, bool open)
-	{
-		const UI::Font* font = ui.GetFont();
-		const bool triangles = font && font->HasGlyph(0x25B8) && font->HasGlyph(0x25BE);
-		if (triangles) return open ? "\xE2\x96\xBE" : "\xE2\x96\xB8";   // ▾ ▸
-		return open ? "v" : ">";
-	}
-
 	std::string Lower(std::string text)
 	{
 		std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
@@ -146,7 +137,7 @@ void EditorLayer::DrawEntityTree(UI::Context& ui, Entity entity, int depth, bool
 	if (depth > 0) ui.Spacer(UI::Size::Fixed(14.0f * depth), UI::Size::Fixed(1.0f));
 	if (hasChildren)
 	{
-		if (ui.Button(std::string(FoldArrow(ui, !collapsed)) + "###fold", { .Width = UI::Size::Fixed(22.0f), .Height = 24.0f }))
+		if (ui.Button("###fold", { .Width = UI::Size::Fixed(22.0f), .Height = 24.0f, .Icon = collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown }))
 		{
 			if (collapsed) m_CollapsedEntities.erase(uuid);
 			else m_CollapsedEntities.insert(uuid);

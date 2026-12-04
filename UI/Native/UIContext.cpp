@@ -1115,7 +1115,39 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 		s.BorderWidth = t.BorderWidth;
 	}
 
-	AddText(DisplayText(label), t.FontSize, options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text));
+	const Color textColor = options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text);
+	const std::string_view shown = DisplayText(label);
+	if (options.Icon != UI::Icon::None)
+	{
+		if (shown.empty())
+		{
+			s.Pad = Padding::XY(0.0f, 0.0f);   // icon buttons are often narrow (24 px): keep the icon centred
+		}
+		else
+		{
+			s.Gap = 6.0f;
+		}
+		AddIcon(options.Icon, 10.0f, textColor);
+	}
+	if (!shown.empty() || options.Icon == UI::Icon::None)
+	{
+		AddText(shown, t.FontSize, textColor);
+	}
+	if (options.TrailIcon != UI::Icon::None)
+	{
+		if (options.AlignLeft)
+		{
+			BoxStyle push;   // the icon to the right edge
+			push.Width = Size::Grow();
+			push.Height = Size::Fixed(1.0f);
+			AddLeaf(0, push);
+		}
+		else
+		{
+			s.Gap = 6.0f;
+		}
+		AddIcon(options.TrailIcon, 9.0f, Color::Lerp(t.TextDim, textColor, 0.5f + 0.5f * state.HoverT));
+	}
 	CloseNode();
 
 	return in.Clicked;
@@ -1169,19 +1201,7 @@ bool Context::Checkbox(std::string_view label, bool& value)
 	}
 	else if (state.ValueT > 0.01f)
 	{
-		if (m_Font && m_Font->HasGlyph(0x2713))
-		{
-			AddText("\xE2\x9C\x93", 13.0f, t.AccentText.WithAlpha(state.ValueT)); // ✓
-		}
-		else
-		{
-			BoxStyle mark;
-			mark.Width = Size::Fixed(8.0f);
-			mark.Height = Size::Fixed(8.0f);
-			mark.Radius = 2.0f;
-			mark.Background = t.AccentText.WithAlpha(state.ValueT);
-			AddLeaf(0, mark);
-		}
+		AddIcon(UI::Icon::Check, 11.0f, t.AccentText.WithAlpha(state.ValueT));
 	}
 	CloseNode();
 
@@ -1869,6 +1889,24 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	return changed;
 }
 
+int32 Context::AddIcon(UI::Icon icon, float32 size, const Color& color)
+{
+	BoxStyle style;
+	style.Width = Size::Fixed(size);
+	style.Height = Size::Fixed(size);
+	const int32 index = AddLeaf(0, style);
+	Node& node = m_Nodes[static_cast<size_t>(index)];
+	node.Content = ContentType::Icon;
+	node.Texture = static_cast<uint32>(icon);
+	node.TextColor = color;
+	return index;
+}
+
+void Context::Symbol(UI::Icon icon, float32 size, const Color& color)
+{
+	AddIcon(icon, size, color);
+}
+
 void Context::Image(uint32 texture, Vec2 size, float32 radius, bool live)
 {
 	BoxStyle style;
@@ -2273,6 +2311,10 @@ void Context::Draw(int32 index)
 		if (n.Content == ContentType::Image)
 		{
 			m_DrawList.AddImage(rect, n.Texture, Color(), n.ImageRadius, { 0, 0 }, { 1, 1 }, n.LiveImage);
+		}
+		else if (n.Content == ContentType::Icon)
+		{
+			m_DrawList.AddIcon(rect, static_cast<UI::Icon>(n.Texture), n.TextColor, std::max(1.4f, n.W * 0.13f));
 		}
 		else if (n.Content == ContentType::Text && m_Font)
 		{

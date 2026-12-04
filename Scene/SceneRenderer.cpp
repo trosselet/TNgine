@@ -1030,7 +1030,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	rendering.Depth.Store = StoreOp::Store;   // reused by the debug lines after tone mapping
 	rendering.Depth.Clear.Depth = 1.0f;
 
-	TNGINE_GPU_SCOPE(cmd, "Scene");
+	cmd.BeginDebugLabel("Scene");   // opaque, see-through, text, trails, particles
 	cmd.BeginRendering(rendering);
 
 	if (environment.Sky && m_SkyPipeline && m_SkyPipeline->IsValid() && frame.Frame)
@@ -1121,6 +1121,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		++m_Stats.DrawCalls;
 	}
 	cmd.EndRendering();
+	cmd.EndDebugLabel();
 
 	// ---- Bloom ----
 	const bool bloom = environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
@@ -1130,6 +1131,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		RenderBloom(cmd, environment);
 	}
 
+	cmd.BeginDebugLabel("Post process");   // tone mapping, FXAA, debug lines
 	// ---- Tone mapping (+ FXAA) into the target, then the debug lines over it ----
 	PostConstants tonemap{};
 	tonemap.Source = m_HdrColor->GetBindlessIndex();
@@ -1209,6 +1211,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 
 	cmd.EndRendering();
+	cmd.EndDebugLabel();
 	m_Stats.Entities = static_cast<uint32>(scene.GetEntityCount());
 }
 

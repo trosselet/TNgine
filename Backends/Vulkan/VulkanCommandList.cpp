@@ -314,6 +314,7 @@ void VulkanCommandList::CopyBuffer(RHIBuffer* src, RHIBuffer* dst, DeviceSize si
 
 void VulkanCommandList::BeginDebugLabel(const char* name, const ClearColor& color)
 {
+	m_Device.BeginGpuTimer(name);
 	if (!m_Device.HasDebugUtils())
 	{
 		return;
@@ -331,6 +332,7 @@ void VulkanCommandList::EndDebugLabel()
 	{
 		m_Cmd->endDebugUtilsLabelEXT();
 	}
+	m_Device.EndGpuTimer();
 }
 
 void* VulkanCommandList::GetNativeHandle() const

@@ -108,6 +108,12 @@ namespace TNgine
         virtual uint64 GetFrameIndex() const = 0;
 
         virtual uint32 GetFramesInFlight() const = 0;
+
+        // GPU times of the last finished frame: one entry per debug label scope, in the
+        // order they began. Empty without timestamp support.
+        virtual const std::vector<GpuTiming>& GetGpuTimings() const = 0;
+
+        virtual float GetGpuFrameTime() const = 0;   // whole frame on the GPU, ms (0 = unknown)
     };
 
     // ---- Backend registry ----

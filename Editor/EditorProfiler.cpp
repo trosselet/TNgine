@@ -158,6 +158,76 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 		ui.EndRow();
 		ui.PopID();
 	}
+	// ---- GPU: each TNGINE_GPU_SCOPE of the last finished frame (timestamp queries) ----
+	{
+		RHIDevice& device = Application::Get().GetDevice();
+		ui.Separator();
+		if (!device.GetCapabilities().Timestamps)
+		{
+			ui.LabelDim("GPU: this device has no timestamp queries");
+		}
+		else
+		{
+			// Smoothed: one frame's GPU times jump around too much to read.
+			if (!profiler.IsPaused())
+			{
+				const float blend = 0.1f;
+				const float frameMs = device.GetGpuFrameTime();
+				m_GpuFrameAverage = m_GpuFrameAverage <= 0.0f ? frameMs : m_GpuFrameAverage + (frameMs - m_GpuFrameAverage) * blend;
+				for (GpuSectionTime& entry : m_GpuTimes) entry.Last = 0.0f;
+				for (const GpuTiming& timing : device.GetGpuTimings())
+				{
+					auto it = std::find_if(m_GpuTimes.begin(), m_GpuTimes.end(), [&](const GpuSectionTime& e) { return e.Name == timing.Name && e.Depth == timing.Depth; });
+					if (it == m_GpuTimes.end())
+					{
+						m_GpuTimes.push_back({ timing.Name, timing.Depth, timing.Milliseconds, 0.0f, 0 });
+						it = std::prev(m_GpuTimes.end());
+					}
+					it->Last += timing.Milliseconds;   // a scope may run more than once (one per view)
+				}
+				for (GpuSectionTime& entry : m_GpuTimes)
+				{
+					entry.Average += (entry.Last - entry.Average) * blend;
+					entry.Seen = entry.Last > 0.0f ? 0 : entry.Seen + 1;
+				}
+				std::erase_if(m_GpuTimes, [](const GpuSectionTime& e) { return e.Seen > 300; });   // gone for 5 s
+			}
+
+			ui.BeginRow();
+			ui.Text("GPU", 13.0f, UI::Color::Hex(0x8A93A6));
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			ui.Text(std::format("frame {:.2f} ms", m_GpuFrameAverage), 13.0f, UI::Color::Hex(0xD0D6E2));
+			ui.EndRow();
+			int32 index = 0;
+			for (const GpuSectionTime& entry : m_GpuTimes)
+			{
+				ui.PushID(1000 + index++);
+				ui.BeginRow();
+				ui.Spacer(UI::Size::Fixed(14.0f + 12.0f * static_cast<float>(entry.Depth)), UI::Size::Fixed(1.0f));
+				ui.Label(entry.Name);
+				ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+				// A bar for the share of the GPU frame.
+				UI::BoxStyle track;
+				track.Width = UI::Size::Fixed(120.0f);
+				track.Height = UI::Size::Fixed(6.0f);
+				track.Radius = 3.0f;
+				track.Background = UI::Color::Hex(0x2A2E38);
+				ui.BeginBox("##gpu_track", track);
+				UI::BoxStyle fill;
+				fill.Width = UI::Size::Fixed(120.0f * std::clamp(m_GpuFrameAverage > 0.0f ? entry.Average / m_GpuFrameAverage : 0.0f, 0.0f, 1.0f));
+				fill.Height = UI::Size::Grow();
+				fill.Radius = 3.0f;
+				fill.Background = UI::Color::Hex(0x6BD0E8);
+				ui.BeginBox("##gpu_fill", fill);
+				ui.EndBox();
+				ui.EndBox();
+				ui.Text(std::format("{:8.2f}", entry.Average), 13.0f, entry.Average > 4.0f ? UI::Color::Hex(0xFFB35C) : UI::Color::Hex(0xD0D6E2));
+				ui.EndRow();
+				ui.PopID();
+			}
+		}
+	}
+
 	if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
 	{
 		const auto& stats = uiRenderer->GetStats();
@@ -167,6 +237,6 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 				stats.LastRedraws, stats.LastFrames, stats.LastFullRedraws, stats.LastDamagedShare * 100.0f));
 	}
 	if (IsPlaying()) ui.LabelDim(std::format("Physics: {} bod{} asleep (at rest: skipped until woken)", GetPhysics().GetSleepingCount(), GetPhysics().GetSleepingCount() == 1 ? "y" : "ies"));
-	ui.LabelDim("Times in ms on the CPU. Game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\").");
+	ui.LabelDim("CPU times in ms; game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\") (CPU) and TNGINE_GPU_SCOPE(cmd, \"Name\") (GPU).");
 	ui.EndWindow();
 }

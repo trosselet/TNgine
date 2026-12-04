@@ -45,6 +45,8 @@ namespace TNgine::Vulkan
 		void WaitIdle() override;
 		uint64 GetFrameIndex() const override { return m_FrameIndex; }
 		uint32 GetFramesInFlight() const override { return m_FramesInFlight; }
+		const std::vector<GpuTiming>& GetGpuTimings() const override { return m_GpuTimings; }
+		float GetGpuFrameTime() const override { return m_GpuFrameTime; }
 
 		// ---- Backend internal ----
 		const vk::raii::Device& GetDevice() const { return m_Device; }
@@ -55,6 +57,9 @@ namespace TNgine::Vulkan
 		vk::PipelineCache GetPipelineCache() const { return *m_PipelineCache; }
 		bool UseKHRDynamicRendering() const { return m_UseKHRDynamicRendering; }
 		bool HasDebugUtils() const { return m_DebugUtilsEnabled; }
+		// GPU timer scopes (called by the command list's debug labels).
+		void BeginGpuTimer(const char* name);
+		void EndGpuTimer();
 		RHIFormat ResolveFormat(RHIFormat format) const { return format == RHIFormat::Swapchain ? m_SwapchainFormat : format; }
 
 		// Destroys GPU objects once no in-flight frame can still reference them.
@@ -90,7 +95,17 @@ namespace TNgine::Vulkan
 			vk::raii::CommandBuffer CommandBuffer = nullptr;
 			vk::raii::Fence InFlight = nullptr;
 			vk::raii::Semaphore ImageAvailable = nullptr;
+
+			// Timestamps: query 0 = frame start, 1 = frame end, then two per scope.
+			vk::raii::QueryPool Timestamps = nullptr;
+			uint32 QueryCount = 0;
+			struct TimerScope { std::string Name; uint32 Depth = 0; uint32 Begin = 0; uint32 End = 0; };
+			std::vector<TimerScope> Scopes;
+			std::vector<uint32> OpenScopes;   // indices into Scopes
 		};
+
+		void ReadTimestamps(FrameData& frame);
+		void WriteTimestamp(FrameData& frame, uint32 query);
 
 		struct PendingDeletion
 		{
@@ -138,6 +153,14 @@ namespace TNgine::Vulkan
 		uint32 m_CurrentFrame = 0;
 		uint64 m_FrameIndex = 0;
 		bool m_FrameActive = false;
+
+		// GPU timing
+		static constexpr uint32 kMaxTimestamps = 256;
+		bool m_Timestamps = false;
+		float m_TimestampPeriod = 1.0f;   // ns per tick
+		uint64 m_TimestampMask = ~0ull;
+		std::vector<GpuTiming> m_GpuTimings;
+		float m_GpuFrameTime = 0.0f;
 		VulkanCommandList m_CommandList{ *this };
 
 		// Uploads

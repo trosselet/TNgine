@@ -350,6 +350,9 @@ namespace TNgine
 		bool m_ShowSettings = false;              // F2
 		bool m_ShowInput = false;                 // the game's controls
 		bool m_ShowProfiler = false;              // Ctrl+7, like Unity
+		struct GpuSectionTime { std::string Name; uint32 Depth = 0; float Average = 0.0f; float Last = 0.0f; uint32 Seen = 0; };
+		std::vector<GpuSectionTime> m_GpuTimes;   // smoothed GPU scope times for the Profiler
+		float m_GpuFrameAverage = 0.0f;
 		int m_InputCapture = -1;                  // mapping waiting for a key / button (-1: none)
 		bool m_InputCaptureNegative = false;
 		float m_InputCaptureTime = 0.0f;

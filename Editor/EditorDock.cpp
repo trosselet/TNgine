@@ -301,7 +301,7 @@ void EditorLayer::DrawToolbar(UI::Context& ui, float width)
 	ui.SetTooltip(IsPlaying() ? "Stop: back to the edited scene (Ctrl+P)" : "Play the scene: scripts run (Ctrl+P)");
 	{
 		const char* mode = m_PlayMode == PlayMode::InViewport ? "In viewport" : m_PlayMode == PlayMode::Maximized ? "Maximized" : "Game window";
-		if (ui.Button(std::string(mode) + "  v###playmode", { .Height = h })) ui.OpenPopup("##play_menu");
+		if (ui.Button(std::string(mode) + "###playmode", { .Height = h, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##play_menu");
 		ui.SetTooltip("Where Play shows the game, and whether it takes the input at once");
 		DrawPlayMenu(ui);
 	}
@@ -593,7 +593,7 @@ void EditorLayer::DrawBreadcrumbs(UI::Context& ui)
 		}
 		for (size_t i = 0; i < crumbs.size(); ++i)
 		{
-			ui.Text(">", 13.0f, ui.GetTheme().TextDim);
+			ui.Symbol(UI::Icon::ChevronRight, 9.0f, ui.GetTheme().TextDim);
 			if (ui.Button(crumbs[i].second + "###crumb" + std::to_string(i), { .Primary = i + 1 == crumbs.size(), .Height = 24.0f }))
 			{
 				m_BrowserFolder = crumbs[i].first;
@@ -1688,7 +1688,7 @@ void EditorLayer::DrawHistoryMenu(UI::Context& ui)
 		const std::string name = i < m_RedoNames.size() ? m_RedoNames[i] : std::string("Step");
 		if (ui.MenuItem("    " + name + "###redo" + std::to_string(i), "redo")) jump = static_cast<int>(i) + 1;
 	}
-	ui.MenuItem("> Current state###current", {}, false);
+	ui.MenuItem("Current state###current", {}, false);
 	for (size_t i = 0; i < undoCount && i < 30; ++i)
 	{
 		const size_t index = m_HistoryNames.size() >= i + 1 ? m_HistoryNames.size() - 1 - i : SIZE_MAX;

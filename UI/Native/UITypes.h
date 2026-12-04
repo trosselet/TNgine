@@ -75,6 +75,15 @@ namespace TNgine::UI
 		}
 	};
 
+	// Vector icons drawn by the UI shader (crisp at any size and DPI, no font glyph needed).
+	enum class Icon : uint32
+	{
+		None = 0,
+		ChevronRight, ChevronDown, ChevronLeft, ChevronUp,   // strokes: folds, submenus, steppers
+		CaretRight, CaretDown,                               // filled triangles: tree folds
+		Close, Check, Plus, Minus, Search, Dot,
+	};
+
 	// ---- Layout description ----
 
 	enum class Direction : uint8

@@ -40,6 +40,9 @@ namespace TNgine
 
         bool SamplerAnisotropy = false;
 
+        // GPU timestamps: debug label scopes are timed (RHIDevice::GetGpuTimings).
+        bool Timestamps = false;
+
         uint32 MaxTextureSize = 4096;
 
         float MaxSamplerAnisotropy = 1.0f;

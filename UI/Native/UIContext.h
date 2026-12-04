@@ -76,6 +76,8 @@ namespace TNgine::UI
 		float32 Height = 0.0f;              // 0 = Theme::WidgetHeight
 		bool AlignLeft = false;             // list rows, menus
 		bool Dim = false;                   // dimmed text (disabled-looking items, inactive entities)
+		UI::Icon Icon = UI::Icon::None;     // drawn before the label (alone when the label shows nothing)
+		UI::Icon TrailIcon = UI::Icon::None;   // drawn after the label, at the right edge (drop-downs)
 	};
 
 	// The mouse cursor the UI asks for this frame (the application shows it).
@@ -197,6 +199,8 @@ namespace TNgine::UI
 		bool InputText(std::string_view label, std::string& value, const InputTextOptions& options = {});
 		// live: the texture is redrawn every frame (a viewport, a game view); kept out of the UI cache.
 		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f, bool live = false);
+		// A vector icon (UI::Icon) in a size x size box.
+		void Symbol(UI::Icon icon, float32 size, const Color& color);
 		void Separator();
 		void Spacer(Size width, Size height);
 
@@ -263,7 +267,7 @@ namespace TNgine::UI
 		void SetKeyboardFocus(std::string_view label) { m_FocusId = MakeID(label); m_Edit = {}; }
 
 	private:
-		enum class ContentType : uint8 { None, Text, Image };
+		enum class ContentType : uint8 { None, Text, Image, Icon };
 
 		struct Node
 		{
@@ -338,6 +342,7 @@ namespace TNgine::UI
 		void CloseNode();
 		int32 AddLeaf(WidgetID id, const BoxStyle& style);
 		int32 AddText(std::string_view text, float32 size, const Color& color, bool wrap = false);
+		int32 AddIcon(UI::Icon icon, float32 size, const Color& color);
 		std::string_view GetText(const Node& node) const { return std::string_view(m_TextArena).substr(node.TextOffset, node.TextLength); }
 
 		// IDs / state
