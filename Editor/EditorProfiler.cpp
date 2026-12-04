@@ -237,6 +237,12 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 				stats.LastRedraws, stats.LastFrames, stats.LastFullRedraws, stats.LastDamagedShare * 100.0f));
 	}
 	if (IsPlaying()) ui.LabelDim(std::format("Physics: {} bod{} asleep (at rest: skipped until woken)", GetPhysics().GetSleepingCount(), GetPhysics().GetSleepingCount() == 1 ? "y" : "ies"));
+	if (IsPlaying())
+	{
+		const auto& broad = GetPhysics().GetBroadPhaseStats();
+		ui.LabelDim(std::format("Collisions: {} shapes in a tree {} levels deep, {} pairs to test, {} nodes visited, {} moved in the tree",
+			broad.Shapes, broad.TreeHeight, broad.Pairs, broad.NodesVisited, broad.Reinserted));
+	}
 	ui.LabelDim("CPU times in ms; game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\") (CPU) and TNGINE_GPU_SCOPE(cmd, \"Name\") (GPU).");
 	ui.EndWindow();
 }

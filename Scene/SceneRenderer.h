@@ -69,6 +69,8 @@ namespace TNgine
 		uint32 Particles = 0;           // drawn this frame
 		uint32 TrailSegments = 0;
 		uint32 TextGlyphs = 0;
+		uint32 Culled = 0;              // objects out of the camera's view: not drawn (frustum culling)
+		uint32 ShadowCulled = 0;        // object draws skipped by the shadow maps (out of their reach)
 	};
 
 	// Draws every (Transform + MeshRenderer) entity of a Scene.

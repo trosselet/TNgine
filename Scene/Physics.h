@@ -24,6 +24,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "Scene.h"
+#include "AabbTree.h"
 
 namespace TNgine::Physics
 {
@@ -122,6 +123,19 @@ namespace TNgine::Physics
 		size_t GetSleepingCount() const { return m_Asleep.size(); }
 		void WakeUp(Entity entity) { if (entity) { m_Asleep.erase(entity.GetUUID()); m_RestTime.erase(entity.GetUUID()); } }
 
+		// Broad phase: every collider is a leaf of a bounding volume tree kept from step to step, so
+		// finding which shapes may touch visits a few branches instead of every other shape.
+		struct BroadPhaseStats
+		{
+			int Shapes = 0;          // leaves in the tree
+			int TreeHeight = 0;
+			int Pairs = 0;           // pairs whose boxes overlap (then tested exactly), last step
+			int Reinserted = 0;      // leaves that left their fat box and were moved in the tree, last step
+			uint64 NodesVisited = 0; // tree nodes looked at to find the pairs, last step
+		};
+		const BroadPhaseStats& GetBroadPhaseStats() const { return m_BroadPhase; }
+		const AabbTree& GetTree() const { return m_Tree; }
+
 	private:
 		struct PairKey
 		{
@@ -162,6 +176,17 @@ namespace TNgine::Physics
 		std::unordered_map<PairKey, Touch, PairHash> m_LastContacts;   // pairs touching in the last fixed step
 		std::unordered_map<uint64, glm::quat> m_HingeRest;   // each hinge's rotation against its other end at the start (angle 0)
 		std::vector<CollisionEvent> m_Events;
+
+		AabbTree m_Tree{ 0.05f };
+		struct ShapeProxies
+		{
+			int32_t Ids[4] = { AabbTree::Null, AabbTree::Null, AabbTree::Null, AabbTree::Null };
+			int Count = 0;
+			uint32 Stamp = 0;   // the step it was last seen (gone: its leaves are removed)
+		};
+		std::unordered_map<uint64, ShapeProxies> m_Proxies;   // by body UUID
+		uint32 m_Stamp = 0;
+		BroadPhaseStats m_BroadPhase;
 	};
 }
 

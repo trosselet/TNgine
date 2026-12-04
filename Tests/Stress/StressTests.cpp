@@ -140,6 +140,75 @@ TEST_SUITE("Stress" * doctest::skip())
 		CHECK(sleepingMs < awakeMs * 0.5);   // sleeping makes the settled pile much cheaper
 	}
 
+	TEST_CASE("Stress: 300 balls fall through a wall of 1200 pegs (every shape in the same slice along X)")
+	{
+		// A pachinko board standing in the Y-Z plane: every peg, ball and wall shares the same X range,
+		// the worst case for a broad phase that sorts along one axis (it tests nearly every pair).
+		Scene scene;
+		auto box = [&](const glm::vec3& position, const glm::vec3& size)
+		{
+			Entity e = scene.CreateEntity("Static");
+			e.GetTransform().Position = position;
+			e.GetTransform().Scale = size;
+			e.AddComponent<BoxColliderComponent>();
+			return e;
+		};
+		box({ 0.0f, -0.5f, 0.0f }, { 2.0f, 1.0f, 24.0f });      // ground
+		box({ -0.55f, 30.0f, 0.0f }, { 0.3f, 62.0f, 24.0f });   // glass in front
+		box({ 0.55f, 30.0f, 0.0f }, { 0.3f, 62.0f, 24.0f });    // and behind
+		box({ 0.0f, 30.0f, -12.0f }, { 1.4f, 62.0f, 0.4f });    // the ends
+		box({ 0.0f, 30.0f, 12.0f }, { 1.4f, 62.0f, 0.4f });
+		int pegs = 0;
+		for (int row = 0; row < 40; ++row)
+		{
+			for (int column = 0; column < 30; ++column)
+			{
+				const float z = -9.5f + static_cast<float>(column) * 0.66f + (row % 2 ? 0.33f : 0.0f);
+				Entity peg = box({ 0.0f, 3.0f + static_cast<float>(row) * 1.3f, z }, { 0.8f, 0.12f, 0.12f });
+				peg.GetTransform().Rotation = { 45.0f, 0.0f, 0.0f };
+				++pegs;
+			}
+		}
+		std::mt19937 random(99);
+		std::uniform_real_distribution<float> spread(-9.0f, 9.0f);
+		std::vector<Entity> balls;
+		for (int i = 0; i < 300; ++i)
+		{
+			Entity e = scene.CreateEntity("Ball");
+			e.GetTransform().Position = { 0.0f, 58.0f + static_cast<float>(i) * 0.05f, spread(random) };
+			e.GetTransform().Scale = glm::vec3(0.3f);
+			e.AddComponent<SphereColliderComponent>();
+			e.AddComponent<RigidbodyComponent>().Restitution = 0.3f;
+			balls.push_back(e);
+		}
+
+		PhysicsWorld world;
+		world.Iterations = 10;   // the broad phase is what is measured here
+		const auto start = Clock::now();
+		double worstMs = 0.0;
+		for (int step = 0; step < 60 * 6; ++step)
+		{
+			const auto t = Clock::now();
+			world.StepOnce(scene);
+			worstMs = std::max(worstMs, Milliseconds(t));
+		}
+		const double totalMs = Milliseconds(start);
+		int broken = 0, escaped = 0;
+		float lowest = 1e9f, highest = -1e9f;
+		for (Entity e : balls)
+		{
+			const glm::vec3 p = e.GetTransform().Position;
+			if (!Finite(p)) { ++broken; continue; }
+			if (std::abs(p.x) > 0.5f || p.y < -0.1f) ++escaped;
+			lowest = std::min(lowest, p.y);
+			highest = std::max(highest, p.y);
+		}
+		MESSAGE(pegs, " pegs, 300 balls: 6 s simulated in ", totalMs, " ms (", totalMs / 360.0, " ms/step, worst ", worstMs, " ms); balls between y ", lowest, " and ", highest);
+		CHECK(broken == 0);
+		CHECK(escaped == 0);      // none went through the glass, the pegs or the ground
+		CHECK(highest < 57.0f);   // they all fell into the board
+	}
+
 	TEST_CASE("Stress: a 120-link chain and a stack of 20 boxes keep their shape")
 	{
 		// Chain: each link tied to the previous one, the first to the world; it swings and hangs.

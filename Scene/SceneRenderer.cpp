@@ -3,6 +3,7 @@
 #include "ModelAnimator.h"
 #include <Core/Utils/Profiler.h>
 #include "Particles.h"
+#include "Frustum.h"
 
 #include <algorithm>
 #include <cmath>
@@ -502,9 +503,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		uint32 Pass = 0;          // 0 culled, 1 two-sided (solid / cut-out); see-through ones go to `blended`
 		bool Mask = false;        // cut-out: alpha-tested shadows
 		float Distance = 0.0f;    // to the camera (see-through: drawn far to near)
-		glm::vec3 Center = glm::vec3(0.0f);   // world bounding sphere (spot / point shadows skip what they cannot reach)
+		glm::vec3 Center = glm::vec3(0.0f);   // world bounding sphere (culling, spot / point shadows skip what they cannot reach)
 		float Radius = 0.0f;
+		bool InView = true;       // in the camera's frustum
 	};
+	const Frustum cameraFrustum = Frustum::FromMatrix(frameData.ViewProjection);
 	std::vector<Draw> draws;
 	std::vector<Draw> blended;
 
@@ -563,6 +566,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			draw.Center = glm::vec3(object.Model * glm::vec4((lo + hi) * 0.5f, 1.0f));
 			const float scale = std::max({ glm::length(glm::vec3(object.Model[0])), glm::length(glm::vec3(object.Model[1])), glm::length(glm::vec3(object.Model[2])) });
 			draw.Radius = glm::length(hi - lo) * 0.5f * scale;
+			if (object.Skin.w != 0u) draw.Radius *= 2.0f;   // animated: its pose can reach past the bind pose's bounds
+			draw.InView = cameraFrustum.IntersectsSphere(draw.Center, draw.Radius);
+			if (!draw.InView) ++m_Stats.Culled;
 		}
 		if (renderer.Alpha == AlphaMode::Blend)
 		{
@@ -596,16 +602,22 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 		m_Objects.swap(ordered);
 	}
-	// How many draws from `first` on go in one instanced draw (same mesh, pass and shadow kind, next to each other).
-	auto batchSize = [](const std::vector<Draw>& list, size_t first, bool shadowKind)
+	// Calls draw(first, instances) for each instanced draw of the kept objects: a run of the same mesh,
+	// pass (and shadow kind) next to each other, all kept by `keep` (in view, in reach).
+	auto forEachBatch = [](const std::vector<Draw>& list, bool shadowKind, auto&& keep, auto&& draw)
 	{
-		size_t end = first + 1;
-		while (end < list.size() && list[end].MeshAsset == list[first].MeshAsset && list[end].Pass == list[first].Pass &&
-			list[end].Object == list[end - 1].Object + 1 && (!shadowKind || list[end].Mask == list[first].Mask))
+		for (size_t first = 0; first < list.size();)
 		{
-			++end;
+			if (!keep(list[first])) { ++first; continue; }
+			size_t end = first + 1;
+			while (end < list.size() && list[end].MeshAsset == list[first].MeshAsset && list[end].Pass == list[first].Pass &&
+				list[end].Object == list[end - 1].Object + 1 && (!shadowKind || list[end].Mask == list[first].Mask) && keep(list[end]))
+			{
+				++end;
+			}
+			draw(list[first], static_cast<uint32>(end - first));
+			first = end;
 		}
-		return static_cast<uint32>(end - first);
 	};
 
 	FrameResources& frame = m_Frames[m_Device.GetFrameIndex() % m_Frames.size()];
@@ -931,11 +943,12 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 			const Mesh* boundMesh = nullptr;
 			int bound = -1;   // 0 solid, 1 cut-out
-			for (size_t index = 0; index < draws.size();)
+			// Only what this cascade's box can see from the side (anything before its near plane still casts).
+			const Frustum cascadeFrustum = Frustum::FromMatrix(cascades.ViewProjection[cascade], true);
+			uint32 drawn = 0;
+			forEachBatch(draws, true, [&](const Draw& d) { return cascadeFrustum.IntersectsSphere(d.Center, d.Radius); }, [&](const Draw& draw, uint32 instances)
 			{
-				const Draw& draw = draws[index];
-				const uint32 instances = batchSize(draws, index, true);
-				index += instances;
+				drawn += instances;
 				const int kind = draw.Mask && maskedShadows ? 1 : 0;
 				if (kind != bound)
 				{
@@ -952,7 +965,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				cmd.PushConstants(constants);
 				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
 				++m_Stats.ShadowDrawCalls;
-			}
+			});
+			m_Stats.ShadowCulled += static_cast<uint32>(draws.size()) - drawn;
 		}
 		cmd.EndRendering();
 	}
@@ -986,18 +1000,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			const TileLight& light = tileLights[tile];
 			const Mesh* boundMesh = nullptr;
 			int bound = -1;
-			for (size_t index = 0; index < draws.size();)
+			uint32 drawn = 0;
+			// Only the casters within the light's range.
+			forEachBatch(draws, true, [&](const Draw& d) { return glm::length(d.Center - light.Position) < light.Range + d.Radius; }, [&](const Draw& draw, uint32 instances)
 			{
-				const Draw& draw = draws[index];
-				const uint32 instances = batchSize(draws, index, true);
-				index += instances;
-				bool reached = false;   // a batch is drawn when any of its objects is within the light's range
-				for (uint32 i = 0; i < instances && !reached; ++i)
-				{
-					const Draw& member = (&draw)[i];
-					reached = glm::length(member.Center - light.Position) < light.Range + member.Radius;
-				}
-				if (!reached) continue;
+				drawn += instances;
 				const int kind = draw.Mask && maskedShadows ? 1 : 0;
 				if (kind != bound)
 				{
@@ -1014,7 +1021,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				cmd.PushConstants(constants);
 				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
 				++m_Stats.ShadowDrawCalls;
-			}
+			});
+			m_Stats.ShadowCulled += static_cast<uint32>(draws.size()) - drawn;
 		}
 		cmd.EndRendering();
 	}
@@ -1055,11 +1063,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		int bound = 0;   // m_Pipeline
 		auto drawAll = [&](const std::vector<Draw>& list, ReloadablePipeline* culled, ReloadablePipeline* twoSided)
 		{
-			for (size_t index = 0; index < list.size();)
+			forEachBatch(list, false, [](const Draw& d) { return d.InView; }, [&](const Draw& draw, uint32 instances)
 			{
-				const Draw& draw = list[index];
-				const uint32 instances = batchSize(list, index, false);
-				index += instances;
 				ReloadablePipeline* wanted = draw.Pass == 1u && twoSided && twoSided->IsValid() ? twoSided : culled;
 				const int id = wanted == m_Pipeline.get() ? 0 : wanted == m_PipelineTwoSided.get() ? 1 : wanted == m_BlendPipeline.get() ? 2 : 3;
 				if (id != bound)
@@ -1079,7 +1084,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				cmd.DrawIndexed(draw.MeshAsset->GetIndexCount(), instances);
 				++m_Stats.DrawCalls;
 				m_Stats.Instanced += instances - 1;
-			}
+			});
 		};
 		drawAll(draws, m_Pipeline.get(), m_PipelineTwoSided.get());
 		// See-through surfaces over the solid ones (and the sky), far to near.

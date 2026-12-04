@@ -401,7 +401,7 @@ namespace
 void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 {
 	Application& app = Application::Get();
-	char text[160];
+	char text[224];
 
 	UI::BoxStyle hud;
 	hud.Floating = true;
@@ -418,7 +418,7 @@ void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 	std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
 	ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
 	const SceneRenderStats& stats = m_Renderer->GetStats();
-	std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow, %u instanced)  |  %u lights  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.Instanced, stats.Lights, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
+	std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow, %u instanced, %u culled)  |  %u lights  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.Instanced, stats.Culled, stats.Lights, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
 	ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
 	if (!IsPlaying())
 	{

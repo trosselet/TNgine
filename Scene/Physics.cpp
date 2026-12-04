@@ -1017,6 +1017,9 @@ namespace TNgine::Physics
 		m_Asleep.clear();
 		m_LastContacts.clear();
 		m_Events.clear();
+		m_Tree.Clear();
+		m_Proxies.clear();
+		m_BroadPhase = {};
 	}
 
 	void PhysicsWorld::Step(Scene& scene, float dt)
@@ -1303,7 +1306,7 @@ namespace TNgine::Physics
 			ApplyImpulse(b, c.RB, -n * (force * dt));
 		}
 
-		// ---- Shapes, broad phase (sweep along X), narrow phase ----
+		// ---- Shapes, broad phase (bounding volume tree), narrow phase ----
 		struct Item
 		{
 			Shape Data;
@@ -1311,13 +1314,81 @@ namespace TNgine::Physics
 			glm::vec3 Min, Max;
 		};
 		std::vector<Item> items;
+		++m_Stamp;
+		m_BroadPhase.Reinserted = 0;
 		for (int i = 0; i < static_cast<int>(bodies.size()); ++i)
 		{
+			const Body& body = bodies[static_cast<size_t>(i)];
 			Shape shapes[4];
-			const int count = GetShapes(scene, bodies[static_cast<size_t>(i)].Owner, shapes);
-			for (int s = 0; s < count; ++s) items.push_back({ shapes[s], i, shapes[s].BoundsMin(), shapes[s].BoundsMax() });
+			const int count = GetShapes(scene, body.Owner, shapes);
+			ShapeProxies& proxies = m_Proxies[body.Owner.GetUUID()];
+			if (proxies.Count != count)
+			{
+				// Colliders added or removed: its leaves are made again.
+				for (int s = 0; s < proxies.Count; ++s) m_Tree.DestroyProxy(proxies.Ids[s]);
+				proxies.Count = 0;
+			}
+			proxies.Stamp = m_Stamp;
+			const glm::vec3 displacement = body.Rigidbody ? body.Rigidbody->Velocity * dt : glm::vec3(0.0f);
+			for (int s = 0; s < count; ++s)
+			{
+				const int32_t itemIndex = static_cast<int32_t>(items.size());
+				items.push_back({ shapes[s], i, shapes[s].BoundsMin(), shapes[s].BoundsMax() });
+				const Aabb box{ items.back().Min, items.back().Max };
+				if (s >= proxies.Count)
+				{
+					proxies.Ids[s] = m_Tree.CreateProxy(box, itemIndex);
+					++m_BroadPhase.Reinserted;
+				}
+				else
+				{
+					if (m_Tree.MoveProxy(proxies.Ids[s], box, displacement)) ++m_BroadPhase.Reinserted;
+					m_Tree.SetUserData(proxies.Ids[s], itemIndex);
+				}
+			}
+			proxies.Count = count;
 		}
-		std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.Min.x < b.Min.x; });
+		// Bodies gone (destroyed, collider removed, switched off): their leaves leave the tree.
+		for (auto it = m_Proxies.begin(); it != m_Proxies.end();)
+		{
+			if (it->second.Stamp == m_Stamp) { ++it; continue; }
+			for (int s = 0; s < it->second.Count; ++s) m_Tree.DestroyProxy(it->second.Ids[s]);
+			it = m_Proxies.erase(it);
+		}
+
+		// Pairs whose boxes overlap: each shape of an awake body asks the tree (sleeping and static
+		// things only meet what moves). Two awake bodies: the pair is kept once, from the lower item.
+		std::vector<std::pair<int, int>> candidates;
+		auto findPairs = [&]()
+		{
+			candidates.clear();
+			m_Tree.ResetVisited();
+			auto asks = [&](const Item& item) { const Body& b = bodies[static_cast<size_t>(item.Body)]; return b.Rigidbody && !b.Sleeping; };
+			for (int i = 0; i < static_cast<int>(items.size()); ++i)
+			{
+				const Item& item = items[static_cast<size_t>(i)];
+				if (!asks(item)) continue;
+				m_Tree.Query(Aabb{ item.Min, item.Max }, [&](int32_t proxy)
+				{
+					const int j = m_Tree.GetUserData(proxy);
+					const Item& other = items[static_cast<size_t>(j)];
+					if (other.Body == item.Body) return true;
+					if (j < i && asks(other)) return true;   // found from j's side
+					if (item.Min.x > other.Max.x || other.Min.x > item.Max.x || item.Min.y > other.Max.y || other.Min.y > item.Max.y ||
+						item.Min.z > other.Max.z || other.Min.z > item.Max.z)
+					{
+						return true;   // the fat boxes overlap, the shapes' boxes do not
+					}
+					candidates.emplace_back(std::min(i, j), std::max(i, j));
+					return true;
+				});
+			}
+			std::sort(candidates.begin(), candidates.end());   // the same order every step (steady solving)
+			m_BroadPhase.Shapes = m_Tree.GetProxyCount();
+			m_BroadPhase.TreeHeight = m_Tree.GetHeight();
+			m_BroadPhase.Pairs = static_cast<int>(candidates.size());
+			m_BroadPhase.NodesVisited = m_Tree.GetVisited();
+		};
 
 		std::vector<ContactConstraint> contacts;
 		std::unordered_map<PairKey, Touch, PairHash> stepContacts;   // this step's pairs (m_LastContacts next step)
@@ -1328,16 +1399,16 @@ namespace TNgine::Physics
 		// the pass runs again then (rare: only when something wakes up).
 		for (int pass = 0; pass < 8; ++pass)
 		{
+			findPairs();   // again after a wake: the woken bodies now meet the still things around them
 			wokeAny = false;
 			contacts.clear();
 			stepContacts.clear();
 			keptCache.clear();
-			for (size_t i = 0; i < items.size(); ++i)
+			for (const auto& [i, j] : candidates)
 			{
-				for (size_t j = i + 1; j < items.size() && items[j].Min.x <= items[i].Max.x; ++j)
 				{
-					const Item* first = &items[i];
-					const Item* second = &items[j];
+					const Item* first = &items[static_cast<size_t>(i)];
+					const Item* second = &items[static_cast<size_t>(j)];
 					if (first->Body == second->Body) continue;
 					// Same order every step (by UUID): the cache and the normals stay consistent.
 					if (bodies[static_cast<size_t>(first->Body)].Owner.GetUUID() > bodies[static_cast<size_t>(second->Body)].Owner.GetUUID()) std::swap(first, second);
