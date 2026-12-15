@@ -126,8 +126,44 @@ namespace TNgine
 		uint64 BuiltVersion = 0;            // the version the mesh was built from
 		int DirtyRow0 = -1, DirtyRow1 = -1; // rows of vertices sculpted since then (-1: none): only they are rebuilt
 		Ref<RHITexture> PaintMap;           // Paint for the shader
+		uint64 PaintVersion = 0;            // changes with Paint (foliage follows)
 		int PaintRow0 = 0, PaintRow1 = 1 << 30;   // rows of Paint to send (none: PaintRow0 > PaintRow1)
 		glm::vec4 BuiltShape = glm::vec4(0.0f);   // Size, Resolution, Height, TextureTiling the mesh was built with
+	};
+
+	// Plants, rocks... spread over the entity's Terrain (Scene/Foliage.h): each type is a mesh stood
+	// on the ground thousands of times. They are only drawn (nothing collides with them), in tiles
+	// skipped when out of view or past their distance, at no CPU cost per plant.
+	struct FoliageComponent
+	{
+		static constexpr int AnyGround = -2, BaseGround = -1;   // Type::Ground, else the painted layer 0..3
+		struct Type
+		{
+			std::string Name = "Grass";
+			Ref<Mesh> MeshAsset;
+			glm::vec3 Color = { 0.40f, 0.58f, 0.26f };   // sRGB, times the texture
+			float Roughness = 0.85f;
+			Ref<RHITexture> Texture;        // optional; its alpha cuts the shape out (leaf cards)
+			float AlphaCutoff = 0.4f;
+			float Density = 150.0f;         // per 100 square metres
+			float MinScale = 0.7f, MaxScale = 1.3f;
+			float MaxSlope = 35.0f;         // degrees: none on steeper ground
+			int Ground = BaseGround;        // where it grows
+			float Sway = 0.12f;             // metres the top moves in the wind (0: rigid)
+			float ViewDistance = 45.0f;     // metres; they shrink away near it
+			bool AlignToGround = false;     // stands along the ground's normal, not upright
+			bool CastShadows = false;       // sun only
+			uint32 Seed = 1;                // another seed: other spots
+
+			// Runtime (the renderer's).
+			struct Tile { uint32 First, Count; glm::vec3 Center; float Radius; };
+			Ref<RHIBuffer> Instances;
+			std::vector<Tile> Tiles;
+			uint32 InstanceCount = 0;
+			uint64 BuiltKey = 0, PendingKey = 0;
+			double PendingSince = 0.0;
+		};
+		std::vector<Type> Types;
 	};
 
 	// Shines along the entity's forward axis (-Z rotated by its transform).

@@ -224,6 +224,7 @@ namespace TNgine::Terrain
 		void MarkPainted(TerrainComponent& terrain, int row0, int row1)
 		{
 			const bool none = terrain.PaintRow0 > terrain.PaintRow1;
+			++terrain.PaintVersion;
 			terrain.PaintRow0 = none ? row0 : std::min(terrain.PaintRow0, row0);
 			terrain.PaintRow1 = none ? row1 : std::max(terrain.PaintRow1, row1);
 		}

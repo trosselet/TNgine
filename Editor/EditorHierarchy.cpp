@@ -4,6 +4,7 @@
 #include "EditorLayer.h"
 
 #include <Scene/PrefabOverrides.h>
+#include <Scene/Terrain.h>
 
 #include <algorithm>
 #include <cmath>
@@ -344,7 +345,7 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 
 	if (ui.BeginPopup("##create_menu"))
 	{
-		for (const char* kind : { "Empty", "Cube", "Sphere", "Plane" })
+		for (const char* kind : { "Empty", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Terrain" })
 		{
 			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
 		}
@@ -379,11 +380,19 @@ Entity EditorLayer::CreatePrimitive(const std::string& kind, Entity parent)
 	Entity e = m_Scene.CreateEntity(kind, parent);
 	e.GetTransform().Position = position;
 
-	if (kind == "Cube" || kind == "Sphere" || kind == "Plane")
+	if (kind == "Cube" || kind == "Sphere" || kind == "Plane" || kind == "Capsule" || kind == "Cylinder" || kind == "Cone")
 	{
 		std::string mesh = kind;
 		std::transform(mesh.begin(), mesh.end(), mesh.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 		e.AddComponent<MeshRendererComponent>().MeshAsset = m_Assets->GetMeshes().Get(mesh);
+	}
+	else if (kind == "Terrain")
+	{
+		e.GetTransform().Position = glm::vec3(0.0f);
+		Terrain::EnsureHeights(e.AddComponent<TerrainComponent>());
+		auto& renderer = e.AddComponent<MeshRendererComponent>();
+		renderer.Color = { 0.36f, 0.52f, 0.28f, 1.0f };   // grass
+		renderer.Roughness = 0.9f;
 	}
 	else if (kind == "Directional Light")
 	{

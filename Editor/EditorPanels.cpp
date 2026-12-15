@@ -682,6 +682,7 @@ namespace
 		else if constexpr (std::is_same_v<T, BillboardComponent>) return "Billboard";
 		else if constexpr (std::is_same_v<T, TextRenderComponent>) return "TextRender";
 		else if constexpr (std::is_same_v<T, TerrainComponent>) return "Terrain";
+		else if constexpr (std::is_same_v<T, FoliageComponent>) return "Foliage";
 		else return "";
 	}
 
@@ -835,9 +836,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		MeshLibrary& meshes = m_Assets->GetMeshes();
 		const std::string current = meshes.FindName(renderer.MeshAsset);
 		ui.BeginRow();
+		int inMeshRow = 0;
 		for (const std::string& name : meshes.GetNames())
 		{
 			if (name.find('#') != std::string::npos) continue;   // model parts: listed below when used
+			if (inMeshRow++ == 4) { ui.EndRow(); ui.BeginRow(); inMeshRow = 1; }
 			if (ui.Button(name, { .Width = UI::Size::Grow(), .Primary = name == current, .Height = 24.0f }))
 			{
 				renderer.MeshAsset = meshes.Get(name);
@@ -1763,6 +1766,104 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<FoliageComponent>() && ComponentHeader<FoliageComponent>(ui, "Foliage"))
+	{
+		ui.PushID("foliage");
+		auto& foliage = m_Selected.GetComponent<FoliageComponent>();
+		const auto* terrain = m_Selected.TryGetComponent<TerrainComponent>();
+		if (!terrain) ui.LabelColored("Grows on a Terrain: add one to this entity", ui.GetTheme().Accent);
+		MeshLibrary& meshes = m_Assets->GetMeshes();
+		ui.BeginRow();
+		if (ui.Button("Grass###add_grass", { .Width = UI::Size::Grow(), .Height = 24.0f, .Icon = UI::Icon::Plus }))
+		{
+			FoliageComponent::Type type;
+			type.MeshAsset = meshes.Get("grass");
+			foliage.Types.push_back(type);
+		}
+		if (ui.Button("Pines###add_pines", { .Width = UI::Size::Grow(), .Height = 24.0f, .Icon = UI::Icon::Plus }))
+		{
+			FoliageComponent::Type type;
+			type.Name = "Pines";
+			type.MeshAsset = meshes.Get("pine");
+			type.Color = { 0.17f, 0.33f, 0.18f };
+			type.Density = 1.2f;
+			type.MinScale = 0.8f;
+			type.MaxScale = 1.7f;
+			type.MaxSlope = 28.0f;
+			type.Sway = 0.08f;
+			type.ViewDistance = 250.0f;
+			type.CastShadows = true;
+			foliage.Types.push_back(type);
+		}
+		if (ui.Button("Rocks###add_rocks", { .Width = UI::Size::Grow(), .Height = 24.0f, .Icon = UI::Icon::Plus }))
+		{
+			FoliageComponent::Type type;
+			type.Name = "Rocks";
+			type.MeshAsset = meshes.Get("cube");
+			type.Color = { 0.5f, 0.49f, 0.47f };
+			type.Density = 2.0f;
+			type.MinScale = 0.2f;
+			type.MaxScale = 0.7f;
+			type.MaxSlope = 60.0f;
+			type.Ground = FoliageComponent::AnyGround;
+			type.Sway = 0.0f;
+			type.ViewDistance = 120.0f;
+			type.AlignToGround = true;
+			type.CastShadows = true;
+			foliage.Types.push_back(type);
+		}
+		ui.EndRow();
+		int removeType = -1;
+		for (size_t i = 0; i < foliage.Types.size(); ++i)
+		{
+			FoliageComponent::Type& type = foliage.Types[i];
+			ui.PushID(static_cast<int32>(i));
+			ui.Separator();
+			ui.BeginRow();
+			const bool open = m_FoliageType == static_cast<int>(i);
+			if (ui.Button(std::format("{}  ({})###type", type.Name, type.InstanceCount), { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Icon = open ? UI::Icon::ChevronDown : UI::Icon::ChevronRight })) m_FoliageType = open ? -1 : static_cast<int>(i);
+			if (ui.Button("###remove_type", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeType = static_cast<int>(i);
+			ui.EndRow();
+			if (open)
+			{
+				ui.InputText("###type_name", type.Name, { .Placeholder = "Name", .MaxLength = 40 });
+				const std::string current = meshes.FindName(type.MeshAsset);
+				if (ui.Button((current.empty() ? std::string("Choose a mesh") : current) + "###type_mesh", { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##type_meshes");
+				ui.SetTooltip("Any loaded mesh, standing on y = 0 (parts of imported models are listed too)");
+				if (ui.BeginPopup("##type_meshes"))
+				{
+					for (const std::string& name : meshes.GetNames()) if (ui.MenuItem(name)) type.MeshAsset = meshes.Get(name);
+					ui.EndPopup();
+				}
+				ColorEdit(ui, "Colour", &type.Color.r);
+				ui.DragFloat("Density (/100 m2)", type.Density, 0.5f, 0.0f, 3000.0f);
+				ui.DragFloat("Scale min", type.MinScale, 0.01f, 0.01f, 100.0f);
+				ui.DragFloat("Scale max", type.MaxScale, 0.01f, 0.01f, 100.0f);
+				ui.SliderFloat("Steepest ground", type.MaxSlope, 0.0f, 90.0f, "%.0f deg");
+				std::vector<std::string> grounds = { "Anywhere", "Unpainted ground" };
+				if (terrain) for (const auto& layer : terrain->Layers) grounds.push_back(layer.Name);
+				const size_t chosen = static_cast<size_t>(type.Ground + 2);
+				if (ui.Button("On: " + (chosen < grounds.size() ? grounds[chosen] : std::string("(no such layer)")) + "###type_ground", { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##type_grounds");
+				if (ui.BeginPopup("##type_grounds"))
+				{
+					for (size_t g = 0; g < grounds.size(); ++g) if (ui.MenuItem(grounds[g] + "###g" + std::to_string(g))) type.Ground = static_cast<int>(g) - 2;
+					ui.EndPopup();
+				}
+				ui.DragFloat("Sway (m)", type.Sway, 0.005f, 0.0f, 5.0f);
+				ui.SetTooltip("How far the top moves in the wind (0: rigid)");
+				ui.DragFloat("View distance", type.ViewDistance, 1.0f, 2.0f, 2000.0f, "%.0f");
+				ui.SetTooltip("Metres. Past it they are not drawn (they shrink away before): the main cost of dense grass");
+				ui.Checkbox("Cast shadows", type.CastShadows);
+				ui.Checkbox("Follow the ground's tilt", type.AlignToGround);
+				if (ui.Button("Other spots", { .Height = 24.0f })) ++type.Seed;
+			}
+			ui.PopID();
+		}
+		if (removeType >= 0) foliage.Types.erase(foliage.Types.begin() + removeType);
+		ui.LabelDim("Drawn only: nothing collides with it");
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<BillboardComponent>() && ComponentHeader<BillboardComponent>(ui, "Billboard"))
 	{
 		ui.PushID("billboard");
@@ -2103,6 +2204,7 @@ void EditorLayer::DrawStatsWindow(UI::Context& ui)
 	line("Entities", std::to_string(stats.Entities));
 	line("Draw calls", std::format("{}  (+{} shadow)", stats.DrawCalls, stats.ShadowDrawCalls));
 	line("Instanced / culled", std::format("{} / {}", stats.Instanced, stats.Culled));
+	line("Plants drawn", std::to_string(stats.Foliage));
 	line("Post passes", std::to_string(stats.PostPasses));
 	line("Scripts running", std::to_string(m_Scripts.GetRunningScriptCount()));
 	ui.Separator();
@@ -2465,6 +2567,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 					renderer.Roughness = 0.9f;
 				}
 			} },
+		{ "Foliage", "foliage grass trees plants vegetation scatter rocks terrain forest", [](Entity e) { return e.HasComponent<FoliageComponent>(); },
+			[](Entity e) { e.AddComponent<FoliageComponent>(); } },
 		{ "Text Render", "text render label sign 3d world font score name", [](Entity e) { return e.HasComponent<TextRenderComponent>(); },
 			[](Entity e) { e.AddComponent<TextRenderComponent>(); } },
 		{ "Billboard", "billboard sprite face camera always facing", [](Entity e) { return e.HasComponent<BillboardComponent>(); },

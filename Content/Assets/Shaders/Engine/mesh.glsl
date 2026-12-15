@@ -22,7 +22,7 @@ struct FrameData
     vec4 skyHorizon;       // rgb sRGB, a: sun on / off
     vec4 skyGround;        // rgb sRGB, a: cos(sun radius)
     vec4 fog;              // rgb sRGB, a: density (0: none)
-    vec4 fogParams;        // x: start distance, y: sun intensity
+    vec4 fogParams;        // x: start distance, y: sun intensity, z: seconds (wind)
     uvec4 localShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
 };
 
@@ -49,7 +49,8 @@ struct ObjectData
     vec4 surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
     uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
     uvec4 textures1;       // x: occlusion, y: emissive, z: alpha mode (0 opaque, 1 mask, 2 blend) | 0x100 double-sided, w: cutoff (float bits)
-    uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
+    uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned;
+                           // foliage (w: 2): x: sway in metres, y: view distance, z: 1 / mesh height (float bits)
     uvec4 terrain;         // painted ground: x: paint map, y: layer buffer, z: first layer, w: layers (0: none)
 };
 
@@ -82,7 +83,7 @@ TNG_BUFFER_ARRAY(JointMatrix, tngJoints);
 // by its weights. Identity for meshes without a skin.
 mat4 SkinMatrix(ObjectData object, uint vertexIndex)
 {
-    if (object.skin.w == 0u)
+    if (object.skin.w != 1u)
         return mat4(1.0);
     SkinVertex skin = tngSkin[object.skin.x].items[vertexIndex];
     mat4 result = mat4(0.0);
@@ -92,6 +93,26 @@ mat4 SkinMatrix(ObjectData object, uint vertexIndex)
             result += skin.weights[i] * tngJoints[object.skin.y].items[object.skin.z + skin.joints[i]].matrix;
     }
     return result;
+}
+
+// A vertex in the world: skinned, or a plant bending in the wind and shrinking away with distance.
+vec4 WorldPosition(FrameData frame, ObjectData object, uint vertexIndex, vec3 position)
+{
+    if (object.skin.w != 2u)
+        return object.model * (SkinMatrix(object, vertexIndex) * vec4(position, 1.0));
+    vec3 root = object.model[3].xyz;
+    vec3 world = (object.model * vec4(position, 1.0)).xyz;
+    float reach = uintBitsToFloat(object.skin.y);
+    float size = 1.0 - smoothstep(reach * 0.75, reach, distance(frame.cameraPosition.xyz, root));
+    world = root + (world - root) * size;
+    // Gusts crossing the field, the top moving more than the foot.
+    float height = clamp(position.y * uintBitsToFloat(object.skin.z), 0.0, 1.0);
+    float time = frame.fogParams.z;
+    float phase = root.x * 0.31 + root.z * 0.23;
+    float gust = sin(time * 1.3 - phase) * 0.6 + sin(time * 2.9 - phase * 2.7) * 0.25 + sin(time * 5.3 + root.x * 3.1 + root.z * 1.7) * 0.15;
+    float bend = uintBitsToFloat(object.skin.x) * height * height * (gust + 0.35) * size;
+    world.xz += vec2(0.83, 0.56) * bend;
+    return vec4(world, 1.0);
 }
 
 // The light-space matrix of a shadow pass: a sun cascade (0-3) or a spot / point map (4 + tile).

@@ -5,8 +5,10 @@
 #include "Particles.h"
 #include "Frustum.h"
 #include "Terrain.h"
+#include "Foliage.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -329,10 +331,69 @@ void SceneRenderer::EnsureObjectCapacity(FrameResources& frame, uint32 count)
 	frame.ObjectCapacity = frame.Objects ? capacity : 0;
 }
 
+void SceneRenderer::UpdateFoliage(Scene& scene)
+{
+	m_Foliage.clear();
+	const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	const uint32 defaultSampler = m_Sampler ? m_Sampler->GetBindlessIndex() : 0;
+	for (auto [handle, foliage, terrain] : scene.View<FoliageComponent, TerrainComponent>().each())
+	{
+		Entity entity = scene.Wrap(handle);
+		if (!scene.IsActive(entity)) continue;
+		glm::mat4 world = scene.GetWorldMatrix(entity);
+		for (int i = 0; i < 3; ++i) world[i] = glm::vec4(glm::normalize(glm::vec3(world[i])), 0.0f);   // as its terrain: not scaled
+		uint64 placed = 14695981039346656037ull;
+		for (int c = 0; c < 4; ++c)
+			for (int r = 0; r < 3; ++r) placed = (placed ^ glm::floatBitsToUint(world[c][r])) * 1099511628211ull;
+		for (FoliageComponent::Type& type : foliage.Types)
+		{
+			if (!type.MeshAsset || !type.MeshAsset->IsValid()) continue;
+			const uint64 key = Foliage::Key(terrain, type) ^ placed;
+			if (key != type.PendingKey) { type.PendingKey = key; type.PendingSince = now; }
+			// Wait for a pause while something is being dragged or painted (a rebuild costs milliseconds).
+			if (key != type.BuiltKey && (type.BuiltKey == 0 || now - type.PendingSince > 0.12))
+			{
+				const Foliage::Result result = Foliage::Generate(terrain, type);
+				std::vector<ObjectData> objects(result.Instances.size());
+				const float height = std::max(type.MeshAsset->GetBoundsMax().y, 0.01f);
+				for (size_t i = 0; i < objects.size(); ++i)
+				{
+					ObjectData& o = objects[i];
+					o = {};
+					o.Model = world * result.Instances[i].Model;
+					o.Normal = glm::transpose(glm::inverse(o.Model));
+					o.Color = glm::vec4(glm::min(type.Color * result.Instances[i].Tint, glm::vec3(1.0f)), 1.0f);
+					o.Surface = glm::vec4(0.0f, type.Roughness, 1.0f, 1.0f);
+					o.Textures0 = glm::uvec4(BindlessIndex(type.Texture), defaultSampler, 0u, 0u);
+					o.Textures1 = glm::uvec4(0u, 0u, type.Texture ? 1u : 0u, glm::floatBitsToUint(type.AlphaCutoff));
+					o.Skin = glm::uvec4(glm::floatBitsToUint(type.Sway), glm::floatBitsToUint(std::max(type.ViewDistance, 1.0f)), glm::floatBitsToUint(1.0f / height), 2u);
+				}
+				type.Tiles.clear();
+				for (const Foliage::Chunk& chunk : result.Chunks) type.Tiles.push_back({ chunk.First, chunk.Count, chunk.Center, chunk.Radius + type.Sway });
+				type.InstanceCount = static_cast<uint32>(objects.size());
+				type.Instances.reset();
+				if (!objects.empty())
+				{
+					BufferDesc desc;
+					desc.Size = objects.size() * sizeof(ObjectData);
+					desc.Usage = BufferUsage::Storage;
+					desc.Memory = MemoryUsage::GPUOnly;
+					desc.InitialData = objects.data();
+					desc.DebugName = "Foliage " + type.Name;
+					type.Instances = m_Device.CreateBuffer(desc);
+				}
+				type.BuiltKey = key;
+			}
+			if (type.Instances && !type.Tiles.empty()) m_Foliage.push_back({ &type, world });
+		}
+	}
+}
+
 void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target, Extent2D size, const SceneRenderSettings& settings)
 {
 	TNGINE_PROFILE("Scene render");
 	m_Stats = {};
+	const float seconds = static_cast<float>(std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(), 3600.0));   // the wind blows in the editor too
 	Terrain::UpdateMeshes(scene, &m_Device);   // sculpted or loaded terrains: their meshes again
 
 	if (size.Width == 0 || size.Height == 0)
@@ -381,7 +442,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		frameData.SkyHorizon = glm::vec4(env.SkyHorizon, env.Sun ? 1.0f : 0.0f);
 		frameData.SkyGround = glm::vec4(env.SkyGround, std::cos(glm::radians(std::clamp(env.SunSize, 0.05f, 20.0f) * 0.5f)));
 		frameData.Fog = glm::vec4(env.FogColor, env.Fog ? std::max(env.FogDensity, 0.0f) : 0.0f);
-		frameData.FogParams = glm::vec4(std::max(env.FogStart, 0.0f), std::max(env.SunIntensity, 0.0f), 0.0f, 0.0f);
+		frameData.FogParams = glm::vec4(std::max(env.FogStart, 0.0f), std::max(env.SunIntensity, 0.0f), seconds, 0.0f);
 	}
 	frameData.CameraPosition = glm::vec4(cameraPosition, 1.0f);
 	frameData.LightDirection = glm::vec4(glm::normalize(glm::vec3(-0.4f, -1.0f, -0.3f)), 1.0f);
@@ -522,6 +583,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	m_Objects.clear();
 	m_Joints.clear();
 	m_TerrainLayers.clear();
+	UpdateFoliage(scene);
 	std::vector<glm::mat4> jointScratch;
 	struct Draw
 	{
@@ -1038,6 +1100,27 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				++m_Stats.ShadowDrawCalls;
 			});
 			m_Stats.ShadowCulled += static_cast<uint32>(draws.size()) - drawn;
+
+			for (const FoliageDraw& foliage : m_Foliage)
+			{
+				const FoliageComponent::Type& type = *foliage.Type;
+				if (!type.CastShadows) continue;
+				const bool cut = type.Texture && maskedShadows;
+				cmd.BindPipeline(cut ? m_ShadowMaskPipeline->Get() : m_ShadowPipeline->Get());
+				cmd.BindVertexBuffer(type.MeshAsset->GetVertexBuffer());
+				cmd.BindIndexBuffer(type.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+				constants.ObjectBuffer = type.Instances->GetBindlessIndex();
+				for (const FoliageComponent::Type::Tile& tile : type.Tiles)
+				{
+					const glm::vec3 center(foliage.World * glm::vec4(tile.Center, 1.0f));
+					if (glm::length(center - cameraPosition) > type.ViewDistance + tile.Radius || !cascadeFrustum.IntersectsSphere(center, tile.Radius)) continue;
+					constants.ObjectIndex = tile.First;
+					cmd.PushConstants(constants);
+					cmd.DrawIndexed(type.MeshAsset->GetIndexCount(), tile.Count);
+					++m_Stats.ShadowDrawCalls;
+				}
+				constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
+			}
 		}
 		cmd.EndRendering();
 	}
@@ -1158,6 +1241,31 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			});
 		};
 		drawAll(draws, m_Pipeline.get(), m_PipelineTwoSided.get());
+		// Plants: the tiles in view and close enough, each one instanced draw from its type's own buffer.
+		if (!m_Foliage.empty() && m_PipelineTwoSided && m_PipelineTwoSided->IsValid())
+		{
+			cmd.BindPipeline(m_PipelineTwoSided->Get());
+			bound = 1;
+			for (const FoliageDraw& foliage : m_Foliage)
+			{
+				const FoliageComponent::Type& type = *foliage.Type;
+				cmd.BindVertexBuffer(type.MeshAsset->GetVertexBuffer());
+				cmd.BindIndexBuffer(type.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+				boundMesh = type.MeshAsset.get();
+				constants.ObjectBuffer = type.Instances->GetBindlessIndex();
+				for (const FoliageComponent::Type::Tile& tile : type.Tiles)
+				{
+					const glm::vec3 center(foliage.World * glm::vec4(tile.Center, 1.0f));
+					if (glm::length(center - cameraPosition) > type.ViewDistance + tile.Radius || !cameraFrustum.IntersectsSphere(center, tile.Radius)) continue;
+					constants.ObjectIndex = tile.First;
+					cmd.PushConstants(constants);
+					cmd.DrawIndexed(type.MeshAsset->GetIndexCount(), tile.Count);
+					++m_Stats.DrawCalls;
+					m_Stats.Foliage += tile.Count;
+				}
+			}
+			constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
+		}
 		// See-through surfaces over the solid ones (and the sky), far to near.
 		if (!blended.empty() && m_BlendPipeline && m_BlendPipeline->IsValid())
 		{

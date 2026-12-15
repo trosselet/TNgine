@@ -19,7 +19,7 @@ void main()
     outObject = objectIndex;
 
     mat4 skin = SkinMatrix(object, uint(gl_VertexIndex));
-    vec4 world = object.model * (skin * vec4(inPosition, 1.0));
+    vec4 world = WorldPosition(frame, object, uint(gl_VertexIndex), inPosition);
     outWorldPosition = world.xyz;
     outNormal = mat3(object.normal) * (mat3(skin) * inNormal);
     outUV = inUV;

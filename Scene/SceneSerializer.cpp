@@ -912,6 +912,49 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				++c.Version;
 			} });
 
+		add({ "Foliage",
+			[](Entity e) { return e.HasComponent<FoliageComponent>(); },
+			[](Entity e, Json& j)
+			{
+				Json types = Json::array();   // (meshes and textures are written with the context, WriteComponent)
+				for (const FoliageComponent::Type& t : e.GetComponent<FoliageComponent>().Types)
+				{
+					types.push_back({ { "name", t.Name }, { "color", Vec(t.Color) }, { "roughness", Num(t.Roughness) }, { "alphaCutoff", Num(t.AlphaCutoff) },
+						{ "density", Num(t.Density) }, { "minScale", Num(t.MinScale) }, { "maxScale", Num(t.MaxScale) }, { "maxSlope", Num(t.MaxSlope) },
+						{ "ground", t.Ground }, { "sway", Num(t.Sway) }, { "viewDistance", Num(t.ViewDistance) }, { "alignToGround", t.AlignToGround },
+						{ "castShadows", t.CastShadows }, { "seed", t.Seed } });
+				}
+				j["types"] = std::move(types);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext& context)
+			{
+				auto& c = e.SetComponent<FoliageComponent>();
+				if (!j.contains("types")) return;
+				for (const Json& data : j["types"])
+				{
+					FoliageComponent::Type t;
+					t.Name = data.value("name", t.Name);
+					t.Color = ReadVec3(data, "color", t.Color);
+					t.Roughness = data.value("roughness", t.Roughness);
+					t.AlphaCutoff = data.value("alphaCutoff", t.AlphaCutoff);
+					t.Density = data.value("density", t.Density);
+					t.MinScale = data.value("minScale", t.MinScale);
+					t.MaxScale = data.value("maxScale", t.MaxScale);
+					t.MaxSlope = data.value("maxSlope", t.MaxSlope);
+					t.Ground = std::clamp(data.value("ground", t.Ground), -2, 3);
+					t.Sway = data.value("sway", t.Sway);
+					t.ViewDistance = data.value("viewDistance", t.ViewDistance);
+					t.AlignToGround = data.value("alignToGround", t.AlignToGround);
+					t.CastShadows = data.value("castShadows", t.CastShadows);
+					t.Seed = data.value("seed", t.Seed);
+					const std::string mesh = data.value("mesh", std::string()), texture = data.value("texture", std::string());
+					if (!mesh.empty() && context.Meshes) t.MeshAsset = context.Meshes->Get(mesh);
+					if (!mesh.empty() && !t.MeshAsset) CLOG_WARN("[Scene] '{}': unknown mesh '{}'", e.GetName(), mesh);
+					if (!texture.empty() && context.Textures) t.Texture = context.Textures->Get(texture);
+					c.Types.push_back(std::move(t));
+				}
+			} });
+
 		add({ "Billboard",
 			[](Entity e) { return e.HasComponent<BillboardComponent>(); },
 			[](Entity e, Json& j)
@@ -1167,6 +1210,17 @@ void SceneSerializer::WriteComponent(const ComponentHandler& handler, Entity ent
 	handler.Save(entity, data);
 
 	// Asset references need the context (mesh library).
+	if (handler.Name == "Foliage")
+	{
+		const auto& types = entity.GetComponent<FoliageComponent>().Types;
+		for (size_t i = 0; i < types.size(); ++i)
+		{
+			const std::string mesh = (types[i].MeshAsset && context.Meshes) ? context.Meshes->FindName(types[i].MeshAsset) : std::string();
+			const std::string texture = (types[i].Texture && context.Textures) ? context.Textures->FindName(types[i].Texture) : std::string();
+			if (!mesh.empty()) data["types"][i]["mesh"] = mesh;
+			if (!texture.empty()) data["types"][i]["texture"] = texture;
+		}
+	}
 	if (handler.Name == "Terrain" && data.contains("layers"))
 	{
 		const auto& layers = entity.GetComponent<TerrainComponent>().Layers;

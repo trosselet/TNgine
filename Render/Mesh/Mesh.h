@@ -106,10 +106,18 @@ namespace TNgine
 		static Ref<Mesh> CreatePlane(RHIDevice& device, float size = 1.0f, uint32 subdivisions = 1);
 		static Ref<Mesh> CreateSphere(RHIDevice& device, float radius = 0.5f, uint32 segments = 32, uint32 rings = 16);
 
+		static Ref<Mesh> Create(RHIDevice& device, const MeshData& data, const std::string& name);
+
 		// The same geometry without a device (tools, tests, custom processing).
 		static MeshData CubeData(float size = 1.0f);
 		static MeshData PlaneData(float size = 1.0f, uint32 subdivisions = 1);
 		static MeshData SphereData(float radius = 0.5f, uint32 segments = 32, uint32 rings = 16);
+		static MeshData CylinderData(float radius = 0.5f, float height = 1.0f, uint32 segments = 32);
+		static MeshData ConeData(float radius = 0.5f, float height = 1.0f, uint32 segments = 32);
+		static MeshData CapsuleData(float radius = 0.5f, float height = 2.0f, uint32 segments = 32, uint32 rings = 8);   // end to end
+		// Plants, standing on y = 0: a tuft of bent blades (0.5 m), a low-poly conifer (4 m).
+		static MeshData GrassData();
+		static MeshData PineData();
 	};
 }
 

@@ -239,6 +239,130 @@ MeshData MeshFactory::SphereData(float radius, uint32 segments, uint32 rings)
 	return { std::move(vertices), std::move(indices) };
 }
 
+namespace
+{
+	// A point of an outline turned around Y (top to bottom): radius and height, and its normal.
+	struct ProfilePoint { glm::vec2 Position; glm::vec2 Normal; };
+
+	void Lathe(MeshData& out, const std::vector<ProfilePoint>& profile, uint32 segments)
+	{
+		const uint32 base = static_cast<uint32>(out.Vertices.size());
+		segments = std::max(3u, segments);
+		const uint32 row = segments + 1;
+		for (size_t r = 0; r < profile.size(); ++r)
+		{
+			const glm::vec2 normal = glm::normalize(profile[r].Normal);
+			for (uint32 s = 0; s <= segments; ++s)
+			{
+				const float u = static_cast<float>(s) / static_cast<float>(segments);
+				const float theta = u * glm::two_pi<float>();
+				const glm::vec3 around(std::cos(theta), 0.0f, -std::sin(theta));
+				out.Vertices.push_back({ around * profile[r].Position.x + glm::vec3(0.0f, profile[r].Position.y, 0.0f),
+					around * normal.x + glm::vec3(0.0f, normal.y, 0.0f), { u, static_cast<float>(r) / static_cast<float>(profile.size() - 1) } });
+			}
+		}
+		for (uint32 r = 0; r + 1 < profile.size(); ++r)
+		{
+			if (profile[r].Position == profile[r + 1].Position) continue;   // a sharp edge: two normals, no surface
+			for (uint32 s = 0; s < segments; ++s)
+			{
+				const uint32 i0 = base + r * row + s, i1 = i0 + 1, i2 = i0 + row, i3 = i2 + 1;
+				// (a ring on the axis is one point: one triangle per segment instead of two)
+				if (profile[r + 1].Position.x > 0.0f) out.Indices.insert(out.Indices.end(), { i0, i2, i3 });
+				if (profile[r].Position.x > 0.0f) out.Indices.insert(out.Indices.end(), { i0, i3, i1 });
+			}
+		}
+	}
+}
+
+Ref<Mesh> MeshFactory::Create(RHIDevice& device, const MeshData& data, const std::string& name)
+{
+	return std::make_shared<Mesh>(device, data.Vertices, data.Indices, name);
+}
+
+MeshData MeshFactory::CylinderData(float radius, float height, uint32 segments)
+{
+	const float h = height * 0.5f;
+	MeshData data;
+	Lathe(data, { { { 0, h }, { 0, 1 } }, { { radius, h }, { 0, 1 } }, { { radius, h }, { 1, 0 } }, { { radius, -h }, { 1, 0 } },
+		{ { radius, -h }, { 0, -1 } }, { { 0, -h }, { 0, -1 } } }, segments);
+	return data;
+}
+
+MeshData MeshFactory::ConeData(float radius, float height, uint32 segments)
+{
+	const float h = height * 0.5f;
+	MeshData data;
+	Lathe(data, { { { 0, h }, { height, radius } }, { { radius, -h }, { height, radius } }, { { radius, -h }, { 0, -1 } }, { { 0, -h }, { 0, -1 } } }, segments);
+	return data;
+}
+
+MeshData MeshFactory::CapsuleData(float radius, float height, uint32 segments, uint32 rings)
+{
+	const float straight = std::max(height * 0.5f - radius, 0.0f);
+	rings = std::max(2u, rings);
+	std::vector<ProfilePoint> profile;
+	for (int end = 0; end < 2; ++end)
+	{
+		for (uint32 r = 0; r <= rings; ++r)
+		{
+			const float phi = glm::half_pi<float>() * (static_cast<float>(end) + static_cast<float>(r) / static_cast<float>(rings));
+			glm::vec2 n(std::sin(phi), std::cos(phi));
+			if ((end == 0 && r == 0) || (end == 1 && r == rings)) n.x = 0.0f;   // exactly on the axis
+			profile.push_back({ n * radius + glm::vec2(0.0f, end == 0 ? straight : -straight), n });
+		}
+	}
+	MeshData data;
+	Lathe(data, profile, segments);
+	return data;
+}
+
+MeshData MeshFactory::GrassData()
+{
+	MeshData data;
+	const int blades = 9;
+	for (int b = 0; b < blades; ++b)
+	{
+		// Around the middle, each leaning its own way, tall and short ones.
+		const float turn = static_cast<float>(b) * 2.39996f;
+		const float away = 0.03f + 0.15f * std::sqrt(static_cast<float>(b) / static_cast<float>(blades));
+		const glm::vec3 lean(std::cos(turn), 0.0f, std::sin(turn));
+		const glm::vec3 side(-lean.z, 0.0f, lean.x);
+		const float height = 0.34f + 0.16f * static_cast<float>((b * 5) % blades) / static_cast<float>(blades);
+		const uint32 base = static_cast<uint32>(data.Vertices.size());
+		const int steps = 3;
+		for (int i = 0; i <= steps; ++i)
+		{
+			const float t = static_cast<float>(i) / static_cast<float>(steps);
+			const glm::vec3 centre = lean * (away + 0.22f * t * t) + glm::vec3(0.0f, height * t, 0.0f);
+			const float width = 0.018f * (1.0f - t * 0.95f);
+			// Mostly up: a field is lit like the ground it grows on, not blade by blade.
+			const glm::vec3 normal = glm::normalize(glm::vec3(0.0f, 1.0f, 0.0f) + lean * 0.35f);
+			data.Vertices.push_back({ centre - side * width, normal, { 0.0f, 1.0f - t } });
+			data.Vertices.push_back({ centre + side * width, normal, { 1.0f, 1.0f - t } });
+		}
+		for (uint32 i = 0; i < static_cast<uint32>(steps); ++i)
+		{
+			const uint32 v = base + i * 2;
+			data.Indices.insert(data.Indices.end(), { v, v + 2, v + 1, v + 1, v + 2, v + 3 });
+		}
+	}
+	return data;
+}
+
+MeshData MeshFactory::PineData()
+{
+	MeshData data;
+	Lathe(data, { { { 0.12f, 1.2f }, { 1, 0 } }, { { 0.16f, -0.2f }, { 1, 0 } } }, 7);   // the trunk, a little into the ground
+	const glm::vec3 tiers[] = { { 0.55f, 4.0f, 2.6f }, { 0.85f, 3.2f, 1.65f }, { 1.15f, 2.3f, 0.7f } };   // radius, top, bottom
+	for (const glm::vec3& tier : tiers)
+	{
+		const float run = tier.y - tier.z;
+		Lathe(data, { { { 0, tier.y }, { run, tier.x } }, { { tier.x, tier.z }, { run, tier.x } }, { { tier.x, tier.z }, { 0, -1 } }, { { 0, tier.z + 0.25f }, { 0, -1 } } }, 9);
+	}
+	return data;
+}
+
 Ref<Mesh> MeshFactory::CreateCube(RHIDevice& device, float size)
 {
 	const MeshData data = CubeData(size);

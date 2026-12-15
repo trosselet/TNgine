@@ -351,6 +351,7 @@ namespace TNgine
 		TerrainTool m_TerrainTool = TerrainTool::None;
 		float m_BrushRadius = 4.0f;               // metres
 		float m_BrushStrength = 3.0f;             // metres per second (raise / lower), speed (smooth / flatten)
+		int m_FoliageType = 0;                    // inspector: the foliage type unfolded
 		int m_PaintLayer = 0;                     // Paint: the layer painted (-1: erase to the base)
 		float m_PaintSlope = 30.0f;               // "Paint slopes": from this steepness (degrees)
 		bool m_Sculpting = false;                 // a stroke in progress

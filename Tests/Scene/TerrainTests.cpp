@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include <Scene/Foliage.h>
 #include <Scene/Physics.h>
 #include <Scene/ScenePicking.h>
 #include <Scene/Scene.h>
@@ -264,5 +265,80 @@ TEST_SUITE("Terrain")
 		CHECK(t.Layers.size() == 1);
 		CHECK(Terrain::LayerAt(t, 10, 3) == -1);
 		CHECK(Terrain::LayerAt(t, -10, 0) == 0);
+	}
+
+	TEST_CASE("Foliage: on the ground, where it should grow, as dense as asked, always the same; saved")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene);   // 40 x 40 m; flat for x < 0, 26.6 degrees for x > 0
+		auto& t = e.GetComponent<TerrainComponent>();
+		t.Layers.resize(1);
+		FoliageComponent::Type type;
+		type.Density = 100.0f;
+		type.MaxSlope = 90.0f;
+		type.MinScale = 0.5f;
+		type.MaxScale = 2.0f;
+
+		const Foliage::Result all = Foliage::Generate(t, type);
+		CHECK(all.Instances.size() > 1500);          // 1600 square metres at 1 per square metre
+		CHECK(all.Instances.size() < 1650);
+		size_t counted = 0;
+		for (const Foliage::Chunk& chunk : all.Chunks)
+		{
+			CHECK(chunk.First == counted);           // one after the other, nothing left out
+			counted += chunk.Count;
+			for (uint32 i = chunk.First; i < chunk.First + chunk.Count; ++i)
+			{
+				const glm::vec3 p(all.Instances[i].Model[3]);
+				float h;
+				glm::vec3 n;
+				REQUIRE(Terrain::Sample(t, p.x, p.z, h, n));
+				REQUIRE(p.y == doctest::Approx(h));
+				const float scale = glm::length(glm::vec3(all.Instances[i].Model[1]));
+				REQUIRE(scale > 0.499f);
+				REQUIRE(scale < 2.001f);
+				REQUIRE(glm::length(p - chunk.Center) < chunk.Radius);
+			}
+		}
+		CHECK(counted == all.Instances.size());
+
+		// The same again; another seed: elsewhere.
+		const Foliage::Result again = Foliage::Generate(t, type);
+		REQUIRE(again.Instances.size() == all.Instances.size());
+		CHECK(again.Instances[7].Model == all.Instances[7].Model);
+		const uint64 key = Foliage::Key(t, type);
+		CHECK(Foliage::Key(t, type) == key);
+		type.Seed = 2;
+		CHECK(Foliage::Key(t, type) != key);
+		CHECK(Foliage::Generate(t, type).Instances[7].Model != all.Instances[7].Model);
+
+		// Not on the ramp when it is too steep.
+		type.MaxSlope = 20.0f;
+		const Foliage::Result flat = Foliage::Generate(t, type);
+		CHECK(flat.Instances.size() > 700);
+		for (const Foliage::Instance& i : flat.Instances) REQUIRE(i.Model[3].x < 0.5f);
+
+		// Only on a painted layer, or only off it.
+		for (int i = 0; i < 100; ++i) Terrain::Paint(t, { -10, 0 }, 5.0f, 10.0f, 0, 1.0f / 60.0f);
+		type.Ground = 0;
+		const Foliage::Result painted = Foliage::Generate(t, type);
+		CHECK(painted.Instances.size() > 40);
+		for (const Foliage::Instance& i : painted.Instances) REQUIRE(glm::length(glm::vec2(i.Model[3].x + 10.0f, i.Model[3].z)) < 5.5f);
+		type.Ground = FoliageComponent::BaseGround;
+		for (const Foliage::Instance& i : Foliage::Generate(t, type).Instances) REQUIRE(glm::length(glm::vec2(i.Model[3].x + 10.0f, i.Model[3].z)) > 2.0f);
+
+		auto& foliage = e.AddComponent<FoliageComponent>();
+		type.Name = "Reeds";
+		type.CastShadows = true;
+		foliage.Types.push_back(type);
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, {}), {}));
+		const auto& copy = loaded.FindEntityByName("Terrain").GetComponent<FoliageComponent>();
+		REQUIRE(copy.Types.size() == 1);
+		CHECK(copy.Types[0].Name == "Reeds");
+		CHECK(copy.Types[0].Density == doctest::Approx(100.0f));
+		CHECK(copy.Types[0].MaxSlope == doctest::Approx(20.0f));
+		CHECK(copy.Types[0].Seed == 2u);
+		CHECK(copy.Types[0].CastShadows);
 	}
 }

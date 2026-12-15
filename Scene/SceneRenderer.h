@@ -69,6 +69,7 @@ namespace TNgine
 		uint32 Particles = 0;           // drawn this frame
 		uint32 TrailSegments = 0;
 		uint32 TextGlyphs = 0;
+		uint32 Foliage = 0;             // plants drawn
 		uint32 Culled = 0;              // objects out of the camera's view: not drawn (frustum culling)
 		uint32 ShadowCulled = 0;        // object draws skipped by the shadow maps (out of their reach)
 	};
@@ -140,7 +141,7 @@ namespace TNgine
 			glm::vec4 SkyHorizon;       // rgb sRGB, a: sun on (1) / off (0)
 			glm::vec4 SkyGround;        // rgb sRGB, a: cos(sun radius)
 			glm::vec4 Fog;              // rgb sRGB, a: density (0: no fog)
-			glm::vec4 FogParams;        // x: start distance, y: sun intensity
+			glm::vec4 FogParams;        // x: start distance, y: sun intensity, z: seconds (wind)
 			glm::uvec4 LocalShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
 		};
 
@@ -310,6 +311,10 @@ namespace TNgine
 		Ref<RHITexture> m_Depth;
 		std::vector<FrameResources> m_Frames;
 		std::vector<ObjectData> m_Objects;
+		// Foliage: its instances as a GPU buffer of objects, made again when what they follow changes.
+		void UpdateFoliage(Scene& scene);
+		struct FoliageDraw { const FoliageComponent::Type* Type; glm::mat4 World; };
+		std::vector<FoliageDraw> m_Foliage;
 		struct TerrainLayerData
 		{
 			glm::vec4 Color;    // rgb: sRGB, a: roughness

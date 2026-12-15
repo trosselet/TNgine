@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <glm/gtc/constants.hpp>
+
 #include <Render/Mesh/MeshUtils.h>
 
 #include "TestHelpers.h"
@@ -130,5 +132,50 @@ TEST_SUITE("Mesh")
 		CHECK(library.Get("missing") == nullptr);
 		CHECK(library.FindName(Tests::MakeCube()).empty());   // another instance is not registered
 		CHECK(library.GetNames().size() == 3);
+	}
+
+	TEST_CASE("Cylinder, cone, capsule: the right size, closed, every face and normal outwards")
+	{
+		struct Shape { const char* Name; MeshData Data; glm::vec3 Half; float Volume; };
+		const float pi = glm::pi<float>();
+		const Shape shapes[] = {
+			{ "cylinder", MeshFactory::CylinderData(0.5f, 2.0f, 64), { 0.5f, 1.0f, 0.5f }, pi * 0.25f * 2.0f },
+			{ "cone", MeshFactory::ConeData(0.5f, 2.0f, 64), { 0.5f, 1.0f, 0.5f }, pi * 0.25f * 2.0f / 3.0f },
+			{ "capsule", MeshFactory::CapsuleData(0.5f, 2.0f, 64, 24), { 0.5f, 1.0f, 0.5f }, pi * 0.25f * 1.0f + 4.0f / 3.0f * pi * 0.125f },
+		};
+		for (const Shape& shape : shapes)
+		{
+			CAPTURE(shape.Name);
+			glm::vec3 lo(1e9f), hi(-1e9f);
+			for (const MeshVertex& v : shape.Data.Vertices)
+			{
+				lo = glm::min(lo, v.Position);
+				hi = glm::max(hi, v.Position);
+				REQUIRE(glm::length(v.Normal) == doctest::Approx(1.0f));
+			}
+			CHECK(glm::length(hi - shape.Half) < 0.01f);
+			CHECK(glm::length(lo + shape.Half) < 0.01f);
+			// The signed volume is right only when the surface is closed and every triangle faces out.
+			float volume = 0.0f;
+			for (size_t i = 0; i < shape.Data.Indices.size(); i += 3)
+			{
+				const MeshVertex& a = shape.Data.Vertices[shape.Data.Indices[i]];
+				const MeshVertex& b = shape.Data.Vertices[shape.Data.Indices[i + 1]];
+				const MeshVertex& c = shape.Data.Vertices[shape.Data.Indices[i + 2]];
+				const glm::vec3 face = glm::cross(b.Position - a.Position, c.Position - a.Position);
+				REQUIRE(glm::length(face) > 1e-9f);   // no degenerate triangle
+				REQUIRE(glm::dot(face, a.Normal + b.Normal + c.Normal) > 0.0f);
+				volume += glm::dot(a.Position, glm::cross(b.Position, c.Position)) / 6.0f;
+			}
+			CHECK(volume == doctest::Approx(shape.Volume).epsilon(0.01));
+		}
+		// Plants stand on the ground.
+		for (const MeshData& plant : { MeshFactory::GrassData(), MeshFactory::PineData() })
+		{
+			float top = 0.0f;
+			for (const MeshVertex& v : plant.Vertices) top = std::max(top, v.Position.y);
+			CHECK(top > 0.4f);
+			for (uint32 index : plant.Indices) REQUIRE(index < plant.Vertices.size());
+		}
 	}
 }
