@@ -92,6 +92,16 @@ float LightAttenuation(LightData light, vec3 position, out vec3 L)
     return attenuation;
 }
 
+// The light grid's cell of this pixel: (start of its list << 12) | count. Must match LightClusters.h.
+uint LightCell(FrameData frame, vec3 position)
+{
+    const uvec3 size = uvec3(24u, 14u, 24u);
+    uvec2 tile = min(uvec2(gl_FragCoord.xy * frame.clusters.xy), size.xy - 1u);
+    float depth = dot(position - frame.cameraPosition.xyz, frame.cameraForward.xyz);
+    uint slice = depth > frame.clusters.w ? min(1u + uint(log2(depth / frame.clusters.w) * frame.clusters.z), size.z - 1u) : 0u;
+    return tngLightGrid[frame.lights.z].items[(slice * size.y + tile.y) * size.x + tile.x];
+}
+
 // Cascaded shadow lookup: 1 = lit, 0 = in shadow. The cascades sit in a 2x2 atlas.
 float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
 {
@@ -135,7 +145,7 @@ float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
 }
 
 // Spot / point light shadow: 1 = lit, 0 = in shadow. A spot has one map, a point light six
-// (cube faces +X -X +Y -Y +Z -Z), each a tile of the 4x4 local atlas.
+// (cube faces +X -X +Y -Y +Z -Z), each a tile of the local atlas.
 float LocalShadowFactor(FrameData frame, LightData light, vec3 position, vec3 geometricNormal, vec3 L)
 {
     uint first = uint(light.spot.z + 0.5);

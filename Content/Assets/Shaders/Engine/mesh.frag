@@ -89,10 +89,11 @@ void main()
     float shadow = ShadowFactor(frame, inWorldPosition, geometricNormal, L);
     vec3 direct = SurfaceResponse(N, V, L, diffuseColor, F0, a) * lightColor * shadow;
 
-    // ---- Point and spot lights ----
-    for (uint i = 0u; i < frame.lights.y; ++i)
+    // ---- Point and spot lights: those that reach this part of the view ----
+    uint cell = frame.lights.y > 0u ? LightCell(frame, inWorldPosition) : 0u;
+    for (uint i = 0u; i < (cell & 0xFFFu); ++i)
     {
-        LightData light = tngLights[frame.lights.x].items[i];
+        LightData light = tngLights[frame.lights.x].items[tngLightGrid[frame.lights.z].items[(cell >> 12) + i]];
         vec3 toLight;
         float attenuation = LightAttenuation(light, inWorldPosition, toLight);
         if (attenuation > 0.0)

@@ -10,6 +10,8 @@
 #include <Render/Shaders/ShaderLibrary.h>
 
 #include "Scene.h"
+#include "LightClusters.h"
+#include "ShadowAtlas.h"
 #include "ShadowCascades.h"
 #include "SkyLighting.h"
 
@@ -29,8 +31,9 @@ namespace TNgine
 		bool Shadows = true;
 		uint32 ShadowCascadeCount = 4;
 		uint32 ShadowResolution = 2048;   // per cascade; the atlas is 2x2 cascades
-		// Shadows of spot (1 map) and point lights (6 maps) with CastShadows, nearest first, in a
-		// 4x4 atlas of maps this size (16 maps: e.g. 2 point lights and 4 spots).
+		// Shadows of the spot (1 map) and point lights (6 maps) in view with CastShadows, nearest
+		// first: 64 maps at most (an atlas of 4x4 maps this size, 8x8 when needed). A map is drawn
+		// again only when its light or something it reaches changes.
 		bool LocalShadows = true;
 		uint32 LocalShadowResolution = 512;
 
@@ -64,8 +67,10 @@ namespace TNgine
 		uint32 Instanced = 0;           // objects drawn as extra instances of a batch (saved draw calls)
 		uint32 Entities = 0;
 		uint32 ShadowDrawCalls = 0;
-		uint32 Lights = 0;              // point + spot lights shaded this frame
+		uint32 Lights = 0;              // point + spot lights in view
+		uint32 MostLightsPerCell = 0;   // in one cell of the light grid: the most a pixel shades
 		uint32 ShadowedLights = 0;      // of them, with shadows
+		uint32 LocalShadowMaps = 0;     // spot / point shadow maps drawn again this frame
 		uint32 PostPasses = 0;          // bloom + tone mapping
 		uint32 Particles = 0;           // drawn this frame
 		uint32 TrailSegments = 0;
@@ -136,7 +141,7 @@ namespace TNgine
 			glm::vec4 CascadeTexels;    // world size of a shadow texel, per cascade
 			glm::vec4 CameraForward;    // xyz
 			glm::uvec4 Shadow;          // x: shadow atlas (0 = no shadows), y: compare sampler, z: cascades, w: texels per cascade
-			glm::uvec4 Lights;          // x: light buffer, y: light count
+			glm::uvec4 Lights;          // x: light buffer, y: light count, z: light grid (LightClusters)
 			glm::mat4 InverseViewProjection;   // clip -> world (the sky's view rays)
 			glm::vec4 SkyTop;           // rgb sRGB, a: intensity
 			glm::vec4 SkyHorizon;       // rgb sRGB, a: sun on (1) / off (0)
@@ -146,6 +151,7 @@ namespace TNgine
 			glm::uvec4 LocalShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
 			glm::uvec4 Sky;             // x: sky light buffer, y: sky image (0 = gradient), z: its blurred levels, w: sampler
 			glm::vec4 SkyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
+			glm::vec4 Clusters;         // the light grid (LightClusters::GetParams)
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -229,6 +235,8 @@ namespace TNgine
 			uint32 ObjectCapacity = 0;
 			Ref<RHIBuffer> Lights;
 			uint32 LightCapacity = 0;
+			Ref<RHIBuffer> LightGrid;   // LightClusters::GetData
+			uint32 LightGridCapacity = 0;
 			Ref<RHIBuffer> TerrainLayers;
 			Ref<RHIBuffer> Water;
 			Ref<RHIBuffer> Sky;         // SkyLighting table and harmonics
@@ -304,7 +312,12 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_OcclusionBlurPipeline;
 		Ref<RHISampler> m_ShadowSampler;
 		Ref<RHITexture> m_ShadowMap;   // 2x2 atlas of cascades
-		Ref<RHITexture> m_LocalShadowMap;   // 4x4 atlas of spot / point light maps
+		Ref<RHITexture> m_LocalShadowMap;   // atlas of spot / point light maps, kept from frame to frame
+		ShadowAtlas m_ShadowAtlas;
+		Ref<ReloadablePipeline> m_ShadowClearPipeline;   // one map of the atlas back to "nothing in the way"
+		LightClusters m_LightClusters;
+		std::vector<LightClusters::Light> m_ClusterLights;   // as m_LightData
+		uint64 m_FrameNumber = 0;
 		Ref<ReloadablePipeline> m_LinePipeline;
 		Ref<ReloadablePipeline> m_ParticlePipeline;
 		Ref<ReloadablePipeline> m_SkyPipeline;

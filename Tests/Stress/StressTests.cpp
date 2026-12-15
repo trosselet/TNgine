@@ -12,10 +12,12 @@
 #include <doctest/doctest.h>
 
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <Audio/AudioMixer.h>
 #include <Core/Utils/Profiler.h>
 #include <Render/Mesh/Mesh.h>
+#include <Scene/LightClusters.h>
 #include <Scene/Navigation.h>
 #include <Scene/Particles.h>
 #include <Scene/Physics.h>
@@ -663,5 +665,24 @@ TEST_SUITE("Stress" * doctest::skip())
 		}
 		CHECK(through == 0);
 		MESSAGE("tree built in ", build, " ms; 8 s in ", total, " ms (", total / 480.0, " ms/step, worst ", worst, " ms)");
+	}
+
+	TEST_CASE("Stress: 2000 lights sorted into the view's grid")
+	{
+		std::mt19937 random(5);
+		std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+		std::vector<LightClusters::Light> lights(2000);
+		for (LightClusters::Light& light : lights)
+		{
+			light.Position = { unit(random) * 100.0f - 50.0f, unit(random) * 6.0f, -unit(random) * 100.0f };
+			light.Range = 3.0f + unit(random) * 4.0f;
+		}
+		LightClusters clusters;
+		const glm::mat4 view = glm::lookAt(glm::vec3(0, 8, 5), glm::vec3(0, 0, -40), glm::vec3(0, 1, 0));
+		const glm::mat4 projection = glm::perspective(glm::radians(55.0f), 16.0f / 9.0f, 0.1f, 300.0f);
+		const auto start = Clock::now();
+		for (int i = 0; i < 100; ++i) clusters.Build(view, projection, lights);
+		MESSAGE("2000 lights: ", Milliseconds(start) / 100.0, " ms a frame; ", clusters.GetData().size() - LightClusters::Cells, " entries, ", clusters.GetMostInCell(), " lights at most in a cell");
+		CHECK(clusters.GetMostInCell() < 400u);
 	}
 }

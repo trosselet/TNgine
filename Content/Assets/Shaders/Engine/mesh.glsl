@@ -16,7 +16,7 @@ struct FrameData
     vec4 cascadeTexels;    // world size of a shadow texel, per cascade
     vec4 cameraForward;    // xyz
     uvec4 shadow;          // x: shadow atlas (0 = none), y: compare sampler, z: cascades, w: texels per cascade
-    uvec4 lights;          // x: light buffer, y: light count
+    uvec4 lights;          // x: light buffer, y: light count, z: light grid (LightClusters)
     mat4 inverseViewProjection;
     vec4 skyTop;           // rgb sRGB, a: intensity
     vec4 skyHorizon;       // rgb sRGB, a: sun on / off
@@ -26,6 +26,7 @@ struct FrameData
     uvec4 localShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
     uvec4 sky;             // x: sky light buffer (SkyLighting), y: sky image (0 = gradient), z: its blurred levels, w: sampler
     vec4 skyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
+    vec4 clusters;         // light grid: xy: columns and rows per pixel, z: slices per doubling of depth, w: first slice's end
 };
 
 struct ShadowTile
@@ -81,6 +82,7 @@ TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
 TNG_BUFFER_ARRAY(SkinVertex, tngSkin);
 TNG_BUFFER_ARRAY(JointMatrix, tngJoints);
 TNG_BUFFER_ARRAY(vec4, tngSky);
+TNG_BUFFER_ARRAY(uint, tngLightGrid);
 
 // A world direction in the sky image's own frame (it can be turned around Y).
 vec3 SkyImageDirection(FrameData frame, vec3 d)
