@@ -67,6 +67,28 @@ namespace
 
 	// Unity-style colour field: a label and a swatch; clicking the swatch opens a picker
 	// (hue / saturation / value and RGB sliders, hex code, presets). rgb: sRGB in [0, 1].
+	// A drop-down in a property's row. Returns the one chosen, or -1.
+	int Combo(UI::Context& ui, const char* label, const std::string& current, const std::vector<std::string>& names, std::string_view tooltip = {})
+	{
+		const std::string id = std::string("combo_") + label;
+		ui.BeginProperty(label);
+		const bool open = ui.Button(current + "###" + id, { .Width = UI::Size::Grow(), .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown });
+		if (!tooltip.empty()) ui.SetTooltip(tooltip);
+		if (open)
+		{
+			UI::Rect rect;
+			if (ui.GetBoxRect("###" + id, rect)) ui.OpenPopup("##" + id, { rect.X, rect.Y + rect.H + 2.0f });   // under it
+		}
+		ui.EndProperty();
+		int chosen = -1;
+		if (ui.BeginPopup("##" + id))
+		{
+			for (size_t i = 0; i < names.size(); ++i) if (ui.MenuItem(names[i], {}, true, names[i] == current ? UI::Icon::Check : UI::Icon::None)) chosen = static_cast<int>(i);
+			ui.EndPopup();
+		}
+		return chosen;
+	}
+
 	bool ColorEdit(UI::Context& ui, std::string_view label, float* rgb, bool mixed = false)
 	{
 		const float before[3] = { rgb[0], rgb[1], rgb[2] };
@@ -462,7 +484,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 	ui.PushID("environment");
 	SceneEnvironment& environment = m_Scene.GetEnvironment();
 	// A file of the content browser dropped on a box, with a button to take it out.
-	auto fileSlot = [&](const char* id, const char* hint, std::string& path, bool (*accepts)(std::string_view))
+	auto fileSlot = [&](const char* label, const char* id, const char* hint, std::string& path, bool (*accepts)(std::string_view))
 	{
 		auto fileOf = [](const std::string& data) { return data.substr(0, data.find('\n')); };
 		const bool hover = ui.IsDropHovered(id, "asset") && accepts(fileOf(ui.GetDragPayload()->Data));
@@ -474,11 +496,13 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 		drop.Radius = ui.GetTheme().WidgetRadius;
 		drop.BorderWidth = 1.0f;
 		drop.BorderColor = hover ? ui.GetTheme().Accent : ui.GetTheme().WidgetBorder;
+		ui.BeginProperty(label);
 		ui.BeginBox(id, drop);
 		ui.LabelDim(path.empty() ? std::string(hint) : path.substr(path.find_last_of('/') + 1));
 		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
 		if (!path.empty() && ui.Button(std::string("###clear") + id, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::Close })) path.clear();
 		ui.EndBox();
+		ui.EndProperty();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop(id, "asset", &dropped) && accepts(fileOf(dropped.Data))) path = fileOf(dropped.Data);
 	};
@@ -495,7 +519,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 			ui.SetTooltip("How far it may brighten a dark one (times)");
 			ui.SliderFloat("Adaptation speed", environment.AutoExposureSpeed, 0.1f, 10.0f);
 		}
-		ui.BeginRow();
+		ui.BeginProperty("Tone mapping");
 		for (ToneMapping mode : { ToneMapping::None, ToneMapping::Neutral, ToneMapping::ACES })
 		{
 			if (ui.Button(ToString(mode), { .Width = UI::Size::Grow(), .Primary = environment.Tonemapper == mode, .Height = 24.0f }))
@@ -503,7 +527,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 				environment.Tonemapper = mode;
 			}
 		}
-		ui.EndRow();
+		ui.EndProperty();
 	}
 	if (section("Bloom and occlusion", UI::Icon::Sparkles, UI::Color::Hex(0xD98CF0)))
 	{
@@ -527,7 +551,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
 		if (environment.Sky)
 		{
-			fileSlot("##sky_image", "Drop a sky image here (.hdr, 2:1)", environment.SkyImage, &AssetManager::IsImageFile);
+			fileSlot("Sky image", "##sky_image", "Drop a .hdr panorama", environment.SkyImage, &AssetManager::IsImageFile);
 			const bool gradient = environment.SkyImage.empty();
 			if (gradient)
 			{
@@ -585,7 +609,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 		ui.SetTooltip("0: black and white");
 		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
 		ui.SetTooltip("Darker corners");
-		fileSlot("##lut", "Drop a colour table here (.cube, or 1024 x 32 image)", environment.Lut,
+		fileSlot("Colour table", "##lut", "Drop a .cube file", environment.Lut,
 			[](std::string_view path) { return ColorLut::IsLutFile(path) || AssetManager::IsImageFile(path); });
 		if (!environment.Lut.empty()) ui.SliderFloat("Table strength", environment.LutStrength, 0.0f, 1.0f);
 	}
@@ -783,7 +807,7 @@ bool EditorLayer::FoldHeader(UI::Context& ui, const char* title, UI::Icon icon, 
 	if (menu) ui.SetTooltip("Click to fold - right-click or the dots: copy, paste, reset, remove");
 	ui.Symbol(collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown, 10.0f, t.TextDim);
 	ui.Symbol(icon, 15.0f, color);
-	ui.Text(title, t.FontSize, t.AccentText);
+	ui.Text(title, t.FontSize, UI::Color::Lerp(t.Text, t.Knob, m_LightTheme ? 0.0f : 0.6f));
 	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
 	bool dots = false;
 	if (menu) dots = ui.Button(std::string("###more_") + title, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::More, .Flat = true });
@@ -918,19 +942,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		auto& renderer = m_Selected.GetComponent<MeshRendererComponent>();
 		MeshLibrary& meshes = m_Assets->GetMeshes();
 		const std::string current = meshes.FindName(renderer.MeshAsset);
-		ui.BeginRow();
-		int inMeshRow = 0;
-		for (const std::string& name : meshes.GetNames())
-		{
-			if (name.find('#') != std::string::npos) continue;   // model parts: listed below when used
-			if (inMeshRow++ == 4) { ui.EndRow(); ui.BeginRow(); inMeshRow = 1; }
-			if (ui.Button(name, { .Width = UI::Size::Grow(), .Primary = name == current, .Height = 24.0f }))
-			{
-				renderer.MeshAsset = meshes.Get(name);
-			}
-		}
-		ui.EndRow();
-		if (current.find('#') != std::string::npos) ui.LabelDim(current);
+		std::vector<std::string> names;
+		for (const std::string& name : meshes.GetNames()) if (name.find('#') == std::string::npos) names.push_back(name);   // model parts: shown when used
+		const size_t slash = current.find('#') != std::string::npos ? current.find_last_of('/') : std::string::npos;
+		if (const int chosen = Combo(ui, "Mesh", current.empty() ? "None" : slash != std::string::npos ? current.substr(slash + 1) : current, names, current); chosen >= 0) renderer.MeshAsset = meshes.Get(names[static_cast<size_t>(chosen)]);
 
 		// The material: this renderer's own, or a shared .tmat (drop one here; edits change it everywhere).
 		{
@@ -984,17 +999,9 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.DragFloat("Emissive strength", renderer.EmissiveStrength, 0.05f, 0.0f, 100.0f);
 
 		// Transparency: the colour's alpha times the texture's.
-		ui.BeginRow();
-		const char* alphaNames[] = { "Opaque", "Cut-out", "See-through" };
-		for (int i = 0; i < 3; ++i)
-		{
-			if (ui.Button(std::string(alphaNames[i]) + "###alpha_" + std::to_string(i), { .Width = UI::Size::Grow(), .Primary = static_cast<int>(renderer.Alpha) == i, .Height = 22.0f }))
-			{
-				renderer.Alpha = static_cast<AlphaMode>(i);
-			}
-		}
-		ui.EndRow();
-		ui.SetTooltip("Opaque: alpha ignored. Cut-out: holes where alpha is below the cutoff (leaves, fences). See-through: blended (glass, water); casts no shadow");
+		const std::vector<std::string> alphaNames = { "Opaque", "Cut-out", "See-through" };
+		if (const int chosen = Combo(ui, "Surface", alphaNames[static_cast<size_t>(renderer.Alpha)], alphaNames,
+			"Opaque: alpha ignored. Cut-out: holes where alpha is below the cutoff (leaves, fences). See-through: blended (glass, water); casts no shadow"); chosen >= 0) renderer.Alpha = static_cast<AlphaMode>(chosen);
 		if (renderer.Alpha == AlphaMode::Mask) ui.SliderFloat("Alpha cutoff", renderer.AlphaCutoff, 0.0f, 1.0f);
 		if (renderer.Alpha != AlphaMode::Opaque) ui.SliderFloat("Alpha", renderer.Color.a, 0.0f, 1.0f);
 		ui.Checkbox("Double-sided", renderer.DoubleSided);
@@ -1150,13 +1157,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		// A menu of what can be played: the blend trees, then the model's clips.
 		auto motionMenu = [&](const char* label, const std::string& id, const std::string& current, bool trees, auto&& choose)
 		{
-			ui.BeginRow();
-			ui.LabelDim(label);
-			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			ui.BeginProperty(label);
 			const bool known = ModelAnimator::HasMotion(animator, current);
 			const std::string text = current.empty() ? std::string("None") : known ? current : current + " (missing)";
-			if (ui.Button(text + "###" + id, { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##menu_" + id);
-			ui.EndRow();
+			if (ui.Button(text + "###" + id, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##menu_" + id);
+			ui.EndProperty();
 			if (!ui.BeginPopup("##menu_" + id)) return;
 			if (trees)
 			{
@@ -1265,11 +1270,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 				char share[32];
 				std::snprintf(share, sizeof(share), "%3.0f %%", (c < shares.size() ? shares[c] : 0.0f) * 100.0f);
 				motionMenu(share, "entry", entry.Clip, false, [&](const std::string& name) { entry.Clip = name; });
-				ui.BeginRow();
-				ui.DragFloat("at", entry.X, 0.01f);
+				ui.BeginProperty("   at");
+				ui.DragFloat("###x", entry.X, 0.01f);
 				if (!tree.ParameterY.empty()) ui.DragFloat("###y", entry.Y, 0.01f);
 				if (ui.Button("###remove_entry", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeClip = static_cast<int>(c);
-				ui.EndRow();
+				ui.EndProperty();
 				ui.PopID();
 			}
 			if (removeClip >= 0) tree.Clips.erase(tree.Clips.begin() + removeClip);
@@ -1301,12 +1306,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.PushID("layer" + std::to_string(l));
 			ui.InputText("Name", layer.Name, { .MaxLength = 48 });
 			motionMenu("Plays", "motion", layer.Motion, true, [&](const std::string& name) { layer.Motion = name; layer.Time = layer.Length = 0.0f; });
-			ui.BeginRow();
-			ui.LabelDim("From bone");
-			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-			if (ui.Button((layer.Mask.empty() ? std::string("Everything") : layer.Mask) + "###mask", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##masks");
+			ui.BeginProperty("From bone");
+			if (ui.Button((layer.Mask.empty() ? std::string("Everything") : layer.Mask) + "###mask", { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##masks");
 			ui.SetTooltip("The layer moves this bone and what hangs from it");
-			ui.EndRow();
+			ui.EndProperty();
 			if (ui.BeginPopup("##masks"))
 			{
 				if (ui.MenuItem("Everything")) { layer.Mask.clear(); ui.CloseCurrentPopup(); }
@@ -1588,15 +1591,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			if (asleep && ui.Button("Wake###wake_body", { .Height = 22.0f })) GetPhysics().WakeUp(m_Selected);
 			ui.EndRow();
 		}
-		ui.BeginRow();
-		const char* names[] = { "Static", "Dynamic", "Kinematic" };
+		const std::vector<std::string> names = { "Static", "Dynamic", "Kinematic" };
 		const BodyType types[] = { BodyType::Static, BodyType::Dynamic, BodyType::Kinematic };
-		for (int i = 0; i < 3; ++i)
-		{
-			if (ui.Button(names[i], { .Width = UI::Size::Grow(), .Primary = body.Type == types[i], .Height = 24.0f })) body.Type = types[i];
-		}
-		ui.EndRow();
-		ui.SetTooltip("Dynamic: falls and gets pushed. Kinematic: moved by its velocity (scripts), pushes others. Static: never moves");
+		const size_t type = static_cast<size_t>(std::find(std::begin(types), std::end(types), body.Type) - std::begin(types));
+		if (const int chosen = Combo(ui, "Type", names[std::min<size_t>(type, 2)], names, "Dynamic: falls and gets pushed. Kinematic: moved by its velocity (scripts), pushes others. Static: never moves"); chosen >= 0) body.Type = types[chosen];
 		if (body.Type == BodyType::Dynamic)
 		{
 			ui.DragFloat("Mass", body.Mass, 0.05f, 0.01f, 10000.0f);
@@ -1648,16 +1646,16 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = hover ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 		ui.BeginBox("##joint_target", slot);
-		ui.LabelDim("Connected");
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.BeginProperty("Connected");
 		const std::string target = other ? other.GetName() : joint.Connected ? std::string("Missing entity") : std::string("World point");
-		if (ui.Button(target + "###joint_target_button", { .Width = UI::Size::Fixed(150.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !other }) && other)
+		if (ui.Button(target + "###joint_target_button", { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Dim = !other }) && other)
 		{
 			m_Selected = m_SelectionPrimary = other;
 			m_SelectionSet = { other.GetUUID() };
 		}
 		ui.SetTooltip("Drag an entity from the hierarchy here (none: a fixed point of the world)");
 		if (joint.Connected && ui.Button("###joint_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) joint.Connected = 0;
+		ui.EndProperty();
 		ui.EndBox();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop("##joint_target", "entity", &dropped))
@@ -1807,10 +1805,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = ui.IsDropHovered("##follower_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 		ui.BeginBox("##follower_slot", slot);
-		ui.LabelDim("Spline");
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.BeginProperty("Spline");
 		ui.Button((target ? target.GetName() : follower.Spline ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###follower_spline",
-			{ .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+			{ .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+		ui.EndProperty();
 		ui.EndBox();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop("##follower_slot", "entity", &dropped))
@@ -2268,11 +2266,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = ui.IsDropHovered("##nav_follow_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 		ui.BeginBox("##nav_follow_slot", slot);
-		ui.LabelDim("Follow");
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.BeginProperty("Follow");
 		ui.Button((target ? target.GetName() : agent.Follow ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###nav_follow",
-			{ .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+			{ .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
 		if (agent.Follow && ui.Button("###nav_follow_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) agent.Follow = 0;
+		ui.EndProperty();
 		ui.EndBox();
 		UI::DragPayload dropped;
 		if (ui.AcceptDrop("##nav_follow_slot", "entity", &dropped))
@@ -2390,65 +2388,65 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 	RHIDevice& device = Application::Get().GetDevice();
 
 	UI::WindowOptions options;
-	options.Position = { 934.0f, 50.0f };   // right of the assets window
-	options.Width = 300.0f;
-	options.MaxHeight = 360.0f;
+	options.Position = { 934.0f, 80.0f };   // right of the assets window
+	options.Width = 360.0f;
+	options.MaxHeight = 640.0f;
 
 	if (!ui.BeginWindow("Settings", &m_ShowSettings, options))
 	{
 		return;
 	}
 
-	ui.Toggle("Pause simulation", m_Paused);
-
-	bool vsync = device.IsVSync();
-	if (ui.Toggle("VSync", vsync))
+	if (FoldHeader(ui, "Appearance", UI::Icon::Picture, UI::Color::Hex(0xD98CF0)))
 	{
-		device.SetVSync(vsync);
+		ui.BeginProperty("Theme");
+		for (const bool light : { false, true })
+		{
+			if (ui.Button(light ? "Light###theme_light" : "Dark###theme_dark", { .Width = UI::Size::Grow(), .Primary = m_LightTheme == light }))
+			{
+				m_LightTheme = light;
+				ui.SetTheme(light ? UI::Theme::Light() : UI::Theme::Dark());
+			}
+		}
+		ui.EndProperty();
+		if (ui.Button("Reset the windows' places", { .Width = UI::Size::Grow() })) ui.ResetLayout();   // drag the corner grip to resize, double-click it for the default size
 	}
-	ui.Toggle("Show all colliders", m_ShowColliders);
-	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
-	ui.Toggle("Show navigation", m_ShowNavigation);
-	ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
-	if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
+	if (FoldHeader(ui, "Scene view", UI::Icon::Grid, UI::Color::Hex(0x7FB8FF)))
 	{
-		bool cached = uiRenderer->GetStats().Cached;
-		if (ui.Toggle("Cache the interface", cached)) uiRenderer->SetCaching(cached);
-		ui.SetTooltip("Draw the interface again only when it changes (else one image of it); off: every element every frame");
+		ui.DragFloat("Snap moves", m_SnapMove, 0.01f, 0.01f, 100.0f, "%.2f m");
+		ui.DragFloat("Snap rotations", m_SnapRotate, 0.5f, 0.5f, 90.0f, "%.1f deg");
+		ui.DragFloat("Grid spacing", m_GridStep, 0.05f, 0.05f, 100.0f, "%.2f m");
+		ui.DragFloat("Grid extent", m_GridExtent, 0.5f, 1.0f, 1000.0f, "%.0f m");
+		if (ui.DragFloat("Fly speed", m_DefaultFlySpeed, 0.1f, 0.5f, 200.0f, "%.1f m/s")) m_EditorCamera.FlySpeed = m_DefaultFlySpeed;
+		ui.Checkbox("All colliders", m_ShowColliders);
+		ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
+		ui.Checkbox("Navigation", m_ShowNavigation);
+		ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
 	}
-	ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
-	ui.LabelDim("Audio: " + Application::Get().GetAudio().GetDeviceName());
-
-	ui.Checkbox("Engine stats", m_ShowStats);
-	ui.Checkbox("Shader reload log", m_ShowReloads);
-	ui.Checkbox("Anti-aliasing (FXAA)", m_AntiAliasing);
-
-	ui.Separator();
-	ui.BeginRow();
-	if (ui.Button("Rebuild scripts", { .Width = UI::Size::Grow() }))
+	if (FoldHeader(ui, "Rendering and sound", UI::Icon::Gear, UI::Color::Hex(0xC9CED6)))
 	{
-		m_Scripts.RequestRebuild();
+		bool vsync = device.IsVSync();
+		if (ui.Checkbox("VSync", vsync)) device.SetVSync(vsync);
+		ui.Checkbox("Anti-aliasing", m_AntiAliasing);
+		ui.SetTooltip("FXAA: smooths the edges of the final picture");
+		if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
+		{
+			bool cached = uiRenderer->GetStats().Cached;
+			if (ui.Checkbox("Interface cache", cached)) uiRenderer->SetCaching(cached);
+			ui.SetTooltip("Draw the interface again only when it changes (else one image of it); off: every element every frame");
+		}
+		ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
+		ui.LabelDim(Application::Get().GetAudio().GetDeviceName());
 	}
-	if (ui.Button("Reload shaders", { .Width = UI::Size::Grow() }))
+	if (FoldHeader(ui, "Development", UI::Icon::Code, UI::Color::Hex(0x7BD389)))
 	{
-		Application::Get().GetShaderLibrary().ReloadAll();
-	}
-	if (ui.Button(m_LightTheme ? "Dark theme" : "Light theme", { .Width = UI::Size::Grow(), .Primary = true }))
-	{
-		m_LightTheme = !m_LightTheme;
-		ui.SetTheme(m_LightTheme ? UI::Theme::Light() : UI::Theme::Dark());
-	}
-	ui.EndRow();
-	ui.Separator();
-	ui.Label("Editor preferences");
-	ui.DragFloat("Snap: move (m)", m_SnapMove, 0.01f, 0.01f, 100.0f, "%.2f");
-	ui.DragFloat("Snap: rotate (deg)", m_SnapRotate, 0.5f, 0.5f, 90.0f, "%.1f");
-	ui.DragFloat("Grid spacing (m)", m_GridStep, 0.05f, 0.05f, 100.0f, "%.2f");
-	ui.DragFloat("Grid extent (m)", m_GridExtent, 0.5f, 1.0f, 1000.0f, "%.0f");
-	if (ui.DragFloat("Fly speed (m/s)", m_DefaultFlySpeed, 0.1f, 0.5f, 200.0f, "%.1f")) m_EditorCamera.FlySpeed = m_DefaultFlySpeed;
-	if (ui.Button("Reset window layout", { .Width = UI::Size::Grow() }))
-	{
-		ui.ResetLayout();   // drag the corner grip to resize, double-click it for the default size
+		ui.Checkbox("Pause simulation", m_Paused);
+		ui.Checkbox("Engine stats", m_ShowStats);
+		ui.Checkbox("Shader reload log", m_ShowReloads);
+		ui.BeginRow();
+		if (ui.Button("Rebuild scripts", { .Width = UI::Size::Grow() })) m_Scripts.RequestRebuild();
+		if (ui.Button("Reload shaders", { .Width = UI::Size::Grow() })) Application::Get().GetShaderLibrary().ReloadAll();
+		ui.EndRow();
 	}
 
 	if (m_Settings.DrawSettings)

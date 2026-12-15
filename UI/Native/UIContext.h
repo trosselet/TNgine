@@ -81,6 +81,7 @@ namespace TNgine::UI
 		bool Flat = false;                  // nothing behind it until the mouse is over it (toolbars, menu bars, rows)
 		float32 IconSize = 0.0f;            // 0: from the theme's text
 		Color IconColor = { 0.0f, 0.0f, 0.0f, 0.0f };   // unseen: the text's colour
+		Color TextColor = { 0.0f, 0.0f, 0.0f, 0.0f };   // unseen: the theme's
 		float32 Padding = -1.0f;            // left and right of the content (< 0: the usual)
 	};
 
@@ -196,6 +197,10 @@ namespace TNgine::UI
 		bool DragFloat(std::string_view label, float32& value, float32 speed = 0.01f, float32 min = 0.0f, float32 max = 0.0f, const char* format = "%.2f");
 		// Three fields (X / Y / Z, colour-coded) on one row: positions, rotations, scales.
 		bool DragFloat3(std::string_view label, float32 values[3], float32 speed = 0.01f, const char* format = "%.2f");
+		// A row of one's own, as the fields' above: the name in its column, then what is added until
+		// EndProperty() (a drop-down, a slot, several buttons).
+		void BeginProperty(std::string_view label) { OpenProperty(label); }
+		void EndProperty() { EndBox(); }
 		void ProgressBar(float32 fraction, std::string_view overlay = {});
 
 		// Single-line text field. Returns true when `value` changed this frame.
@@ -365,6 +370,7 @@ namespace TNgine::UI
 		// A property: its name in the theme's label column, its value in the rest. In a row of other
 		// widgets: side by side, the name as wide as it is. Close it with CloseNode().
 		bool InRow() const;
+		Color Readable(const Color& color) const;   // a bright colour chosen for dark panels, on a light theme
 		void OpenProperty(std::string_view label);
 		WidgetState& State(WidgetID id);
 		Interaction Interact(WidgetID id, int32 node);

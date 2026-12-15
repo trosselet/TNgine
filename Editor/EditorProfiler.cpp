@@ -55,7 +55,7 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 	if (!summary.empty() && profiler.GetFrameCount() > 0)
 	{
 		const Profiler::Summary& frame = summary[0];
-		ui.Text(std::format("{:.2f} ms", frame.Last), 18.0f, UI::Color::Hex(0xFFFFFF));
+		ui.Text(std::format("{:.2f} ms", frame.Last), 17.0f, ui.GetTheme().Text);
 		ui.LabelDim(std::format("avg {:.2f}  max {:.2f}  ({:.0f} FPS)", frame.Average, frame.Max, frame.Average > 0.0f ? 1000.0f / frame.Average : 0.0f));
 	}
 	else

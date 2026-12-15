@@ -201,7 +201,7 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 	if (depth > 0) ui.Spacer(UI::Size::Fixed(13.0f * static_cast<float>(depth)), UI::Size::Fixed(1.0f));
 	if (hasChildren)
 	{
-		if (ui.Button("###fold", { .Width = UI::Size::Fixed(14.0f), .Height = 18.0f, .Icon = collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown, .Flat = true, .IconSize = 10.0f }))
+		if (ui.Button("###fold", { .Width = UI::Size::Fixed(14.0f), .Height = 18.0f, .Icon = collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown, .Flat = true, .IconSize = 10.0f, .TextColor = chosen ? t.AccentText : UI::Color(0.0f, 0.0f, 0.0f, 0.0f) }))
 		{
 			if (collapsed) m_CollapsedEntities.erase(uuid);
 			else m_CollapsedEntities.insert(uuid);
@@ -239,7 +239,7 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 	else
 	{
 		std::string label = entity.GetName();
-		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Height = EditorStyle::kRowHeight, .AlignLeft = true, .Dim = !active, .Flat = true, .Padding = 2.0f }))
+		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Height = EditorStyle::kRowHeight, .AlignLeft = true, .Dim = !active, .Flat = true, .TextColor = chosen ? t.AccentText.WithAlpha(active ? 1.0f : 0.6f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f), .Padding = 2.0f }))
 		{
 			// Ctrl: add / remove, Shift: a range, plain click: only this one.
 			const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);

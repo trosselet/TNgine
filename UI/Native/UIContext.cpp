@@ -1075,9 +1075,19 @@ void Context::LoadLayout(std::string_view text)
 // Widgets
 // ------------------------------------------------------------------------------------------------
 
+Color Context::Readable(const Color& color) const
+{
+	auto brightness = [](const Color& c) { return 0.3f * c.R + 0.59f * c.G + 0.11f * c.B; };
+	const Color& on = m_Theme.AccentText;
+	const bool forAccent = color.R == on.R && color.G == on.G && color.B == on.B;   // over a selected row, a primary button
+	if (brightness(m_Theme.WindowBg) < 0.5f || forAccent || brightness(color) < 0.42f) return color;
+	const float32 k = 0.40f / brightness(color);
+	return { color.R * k, color.G * k, color.B * k, color.A };
+}
+
 void Context::Text(std::string_view text, float32 size, const Color& color)
 {
-	AddText(text, size, color);
+	AddText(text, size, Readable(color));
 }
 
 void Context::Label(std::string_view text)
@@ -1087,7 +1097,7 @@ void Context::Label(std::string_view text)
 
 void Context::LabelColored(std::string_view text, const Color& color)
 {
-	AddText(text, m_Theme.FontSize, color);
+	AddText(text, m_Theme.FontSize, Readable(color));
 }
 
 void Context::LabelDim(std::string_view text)
@@ -1134,7 +1144,7 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 		s.Background = in.Held ? t.WidgetActive : options.Flat ? t.WidgetHover.WithAlpha(0.55f * state.HoverT) : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
 	}
 
-	const Color textColor = options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text);
+	const Color textColor = options.TextColor.IsVisible() ? options.TextColor : options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text);
 	const std::string_view shown = DisplayText(label);
 	if (options.Icon != UI::Icon::None)
 	{
@@ -1924,7 +1934,7 @@ int32 Context::AddIcon(UI::Icon icon, float32 size, const Color& color)
 
 void Context::Symbol(UI::Icon icon, float32 size, const Color& color)
 {
-	AddIcon(icon, size, color);
+	AddIcon(icon, size, Readable(color));
 }
 
 void Context::Line(Vec2 from, Vec2 to, float32 width, const Color& color)

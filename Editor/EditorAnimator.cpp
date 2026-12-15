@@ -107,7 +107,7 @@ void EditorLayer::DrawAnimatorWindow(UI::Context& ui)
 	UI::BoxStyle style;
 	style.Width = UI::Size::Grow();
 	style.Height = UI::Size::Fixed(kGraphHeight);
-	style.Background = UI::Color::Hex(0x0E1116);
+	style.Background = theme.Field;
 	style.BorderColor = theme.WidgetBorder;
 	style.BorderWidth = 1.0f;
 	style.Radius = theme.WidgetRadius;
@@ -327,12 +327,10 @@ void EditorLayer::DrawAnimatorWindow(UI::Context& ui)
 	{
 		if (label[0])
 		{
-			ui.BeginRow();
-			ui.LabelDim(label);
-			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			ui.BeginProperty(label);
 		}
 		if (ui.Button((current.empty() ? std::string("None") : current) + "###" + id, { .Width = width, .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##choose_" + id);
-		if (label[0]) ui.EndRow();
+		if (label[0]) ui.EndProperty();
 		if (!ui.BeginPopup("##choose_" + id)) return;
 		for (size_t i = 0; i < values.size(); ++i)
 		{
@@ -430,7 +428,7 @@ void EditorLayer::DrawAnimatorWindow(UI::Context& ui)
 		std::vector<std::string> motions;
 		for (const AnimatorBlendTree& tree : animator.BlendTrees) if (!tree.Name.empty()) motions.push_back(tree.Name);
 		if (animator.Clips) for (const ModelAnimation& clip : *animator.Clips) motions.push_back(clip.Name);
-		choice("Plays", "motion", state.Motion.empty() || ModelAnimator::HasMotion(animator, state.Motion) ? state.Motion : state.Motion + " (missing)", motions, UI::Size::Fixed(220.0f), [&](size_t i) { state.Motion = motions[i]; });
+		choice("Plays", "motion", state.Motion.empty() || ModelAnimator::HasMotion(animator, state.Motion) ? state.Motion : state.Motion + " (missing)", motions, UI::Size::Grow(), [&](size_t i) { state.Motion = motions[i]; });
 		ui.DragFloat("Speed", state.Speed, 0.01f, -10.0f, 10.0f);
 		ui.Checkbox("Loop", state.Loop);
 		ui.BeginRow();
