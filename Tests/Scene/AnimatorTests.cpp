@@ -247,6 +247,114 @@ TEST_SUITE("Animator")
 		CHECK(loaded.FindEntityByName("Face").GetComponent<MorphTargetsComponent>().Weights.size() == 2);
 	}
 
+	TEST_CASE("State machine: entry, conditions, triggers, exit times, any state, going there by hand")
+	{
+		Puppet p({ Clip("Stand", 1.0f, { Turn(kArm, { 0 }, { 0 }) }), Clip("Walk", 1.0f, { Turn(kArm, { 0 }, { 40 }) }), Clip("Jump", 0.5f, { Turn(kArm, { 0 }, { 90 }) }), Clip("Fall", 1.0f, { Turn(kArm, { 0 }, { -60 }) }) });
+		auto& a = p.Animator();
+		using Test = AnimatorCondition::Test;
+		a.States = { { "Walking", "Walk" }, { "Standing", "Stand" }, { "Jumping", "Jump", 1.0f, false }, { "Falling", "Fall" } };
+		a.EntryState = "Standing";
+		auto link = [&](const char* from, const char* to, std::vector<AnimatorCondition> conditions, float duration = 0.0f, float exit = -1.0f)
+		{
+			a.Transitions.push_back({ from, to, std::move(conditions), duration, exit });
+		};
+		link("Standing", "Walking", { { "Speed", Test::Greater, 0.1f } }, 0.2f);
+		link("Walking", "Standing", { { "Speed", Test::Less, 0.1f } }, 0.2f);
+		link("Standing", "Jumping", { { "Jump", Test::Trigger } });
+		link("Walking", "Jumping", { { "Jump", Test::Trigger }, { "Tired", Test::Off } });
+		link("Jumping", "Standing", {}, 0.0f, 1.0f);
+		link("", "Falling", { { "InAir", Test::On } });
+		link("Falling", "Standing", { { "InAir", Test::Off } });
+		link("Falling", "Jumping", {});                                   // nothing to wait for: never taken
+
+		ModelAnimator::Begin(p.World);
+		p.Run(0.05f);
+		CHECK(a.IsIn("Standing"));
+		a.SetFloat("Speed", 2.0f);
+		p.Run(0.11f);                                                       // half of the 0.2 s cross-fade
+		CHECK(a.IsIn("Walking"));
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(22.0f).epsilon(0.08));
+		p.Run(0.2f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(40.0f));
+
+		// A fade cut short goes on from where it was, without a jump.
+		a.SetFloat("Speed", 0.0f);
+		p.Run(0.10f);
+		const float halfway = Puppet::Degrees(p.Arm);
+		CHECK(halfway > 15.0f);
+		a.SetFloat("Speed", 2.0f);
+		p.Run(0.01f);
+		CHECK(a.IsIn("Walking"));
+		CHECK(std::abs(Puppet::Degrees(p.Arm) - halfway) < 4.0f);
+		p.Run(0.3f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(40.0f));
+
+		// A trigger waits for all its conditions, then is used up.
+		a.SetBool("Tired", true);
+		a.SetTrigger("Jump");
+		p.Run(0.1f);
+		CHECK(a.IsIn("Walking"));
+		CHECK(a.GetBool("Jump"));
+		a.SetBool("Tired", false);
+		p.Run(0.02f);
+		CHECK(a.IsIn("Jumping"));
+		CHECK_FALSE(a.GetBool("Jump"));
+		p.Run(0.40f);
+		CHECK(a.IsIn("Jumping"));                                           // until its end
+		p.Run(0.12f);
+		CHECK_FALSE(a.IsIn("Jumping"));
+
+		// From any state, but not into itself over and over.
+		a.SetBool("InAir", true);
+		p.Run(0.3f);
+		CHECK(a.IsIn("Falling"));
+		CHECK(a.Time > 0.25f);
+		a.SetBool("InAir", false);
+		a.SetFloat("Speed", 0.0f);
+		p.Run(0.05f);
+		CHECK(a.IsIn("Standing"));
+
+		a.GoTo("Jumping", 0.0f);
+		p.Run(0.05f);
+		CHECK(a.IsIn("Jumping"));
+		a.Play("Walk");                                                     // by hand: the states no longer decide
+		p.Run(1.5f);
+		CHECK(a.State.empty());
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(40.0f));
+		a.Play();                                                           // back to the entry
+		p.Run(0.02f);
+		CHECK(a.IsIn("Standing"));
+		a.Stop();
+		a.SetFloat("Speed", 2.0f);
+		p.Run(0.1f);
+		CHECK(a.State.empty());
+
+		// Looping: an exit time comes back each time around, and waits for its condition.
+		a.Transitions.clear();
+		link("Standing", "Walking", { { "Go", Test::On } }, 0.0f, 0.5f);
+		a.Play();
+		p.Run(0.7f);
+		a.SetBool("Go", true);                                              // past the middle: next time around
+		p.Run(0.5f);
+		CHECK(a.IsIn("Standing"));
+		p.Run(0.4f);
+		CHECK(a.IsIn("Walking"));
+
+		Scene loaded;
+		a.States[0].Position = { 12, -34 };
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(p.World, {}), {}));
+		const auto& copy = loaded.FindEntityByName("Puppet").GetComponent<AnimatorComponent>();
+		REQUIRE(copy.States.size() == 4);
+		CHECK(copy.EntryState == "Standing");
+		CHECK(copy.States[0].Position == glm::vec2(12, -34));
+		CHECK_FALSE(copy.States[2].Loop);
+		REQUIRE(copy.Transitions.size() == 1);
+		CHECK(copy.Transitions[0].ExitTime == doctest::Approx(0.5f));
+		REQUIRE(copy.Transitions[0].Conditions.size() == 1);
+		CHECK(copy.Transitions[0].Conditions[0].Parameter == "Go");
+		CHECK(copy.Transitions[0].Conditions[0].Is == Test::On);
+	}
+
 	TEST_CASE("glTF: 8 joints a vertex, sparse morph targets with names, weight animations")
 	{
 		TempDirectory dir;

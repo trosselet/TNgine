@@ -256,6 +256,51 @@ namespace TNgine
 		std::vector<Entry> Clips;
 	};
 
+	// What a character can be doing (standing, jumping, climbing...): a motion, until a transition
+	// leads to another state.
+	struct AnimatorState
+	{
+		std::string Name;
+		std::string Motion;              // a clip or a blend tree
+		float Speed = 1.0f;
+		bool Loop = true;
+		glm::vec2 Position = glm::vec2(0.0f);   // in the editor's graph
+	};
+
+	// What must be true for a transition, about one of the animator's parameters.
+	struct AnimatorCondition
+	{
+		enum class Test : uint8
+		{
+			Greater, Less,
+			On, Off,                     // a SetBool (or any number: 0 is off)
+			Trigger                      // SetTrigger: once, used up by the transition
+		};
+		std::string Parameter;
+		Test Is = Test::On;
+		float Value = 0.0f;              // Greater, Less
+	};
+
+	struct AnimatorTransition
+	{
+		std::string From;                // a state (empty: from any, but the target itself)
+		std::string To;
+		std::vector<AnimatorCondition> Conditions;   // all of them
+		float Duration = 0.2f;           // seconds of cross-fade
+		float ExitTime = -1.0f;          // only from this part of the motion (0.9: near its end); below 0: any time
+	};
+
+	// A node's pose gathered from several clips: each property is the average of what was added to
+	// it, by weight (nothing added: no clip animates it).
+	struct AnimatorNodePose
+	{
+		glm::vec3 Position = glm::vec3(0.0f);
+		glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+		glm::vec3 Scale = glm::vec3(1.0f);
+		std::vector<float> Morph;
+		float PositionWeight = 0.0f, RotationWeight = 0.0f, ScaleWeight = 0.0f, MorphWeight = 0.0f;
+	};
+
 	// A motion over the animator's main one: the whole body or from one bone on (wave while walking).
 	struct AnimatorLayer
 	{
@@ -292,7 +337,14 @@ namespace TNgine
 		float CrossFadeTime = 0.25f;     // seconds a change of clip blends over (inspector, CrossFade's default)
 		std::vector<AnimatorBlendTree> BlendTrees;
 		std::vector<AnimatorLayer> Layers;             // each over the ones before
-		std::map<std::string, float> Parameters;       // what the blend trees follow
+		std::map<std::string, float> Parameters;       // what the blend trees and the transitions follow
+
+		// A state machine: with states, the animator plays theirs (Clip and Loop are not used) and goes
+		// from one to the next by itself.
+		std::vector<AnimatorState> States;
+		std::vector<AnimatorTransition> Transitions;   // the first whose conditions hold is taken (those from any state first)
+		std::string EntryState;                        // where it starts (empty: the first)
+		glm::vec2 AnyStatePosition = glm::vec2(0.0f, -110.0f);   // in the editor's graph
 
 		// Runtime (not saved).
 		std::shared_ptr<const std::vector<ModelAnimation>> Clips;
@@ -304,6 +356,28 @@ namespace TNgine
 
 		// The blend trees' parameters (walking speed, direction...).
 		void SetFloat(const std::string& name, float value) { Parameters[name] = value; }
+		void SetBool(const std::string& name, bool value) { Parameters[name] = value ? 1.0f : 0.0f; }
+		void SetTrigger(const std::string& name) { Parameters[name] = 1.0f; }       // stays until a transition uses it
+		void ResetTrigger(const std::string& name) { Parameters[name] = 0.0f; }
+		bool GetBool(const std::string& name) const { return GetFloat(name) != 0.0f; }
+
+		// The state machine: where it is now, and going somewhere without waiting for a transition.
+		std::string State;               // empty: not running
+		bool IsIn(const std::string& state) const { return State == state; }
+		void GoTo(const std::string& state, float fade = -1.0f)
+		{
+			WantedState = state;
+			WantedFade = fade < 0.0f ? CrossFadeTime : fade;
+			Manual = false;
+			Playing = true;
+		}
+		std::string WantedState;
+		float WantedFade = 0.0f;
+		bool Manual = false;             // Play or CrossFade took over from the states (until GoTo, or Play())
+		float Progress = 0.0f, PreviousProgress = 0.0f;   // how many times through its motion since it entered
+		float StateSpeed = 1.0f;
+		bool StateLoop = true;
+		bool Loops() const { return State.empty() ? Loop : StateLoop; }
 		float GetFloat(const std::string& name) const { auto it = Parameters.find(name); return it != Parameters.end() ? it->second : 0.0f; }
 
 		// Starts a layer over the main motion (motion: another one than it has), or ends it, over
@@ -343,29 +417,58 @@ namespace TNgine
 		float FadeFromTime = 0.0f;
 		float Fade = 0.0f;               // 0..1: how far the new clip has taken over
 		float FadeDuration = 0.0f;
-		// Starts a clip at once (the current pose is dropped).
-		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = Length = 0.0f; Playing = true; FadeFrom.clear(); }
-		// Starts a clip blended in over `seconds` from what plays now (walk -> run without a jump).
-		void CrossFade(const std::string& clip, float seconds = -1.0f)
+		float FadeFromSpeed = 1.0f;
+		bool FadeFromLoop = true;
+		std::vector<AnimatorNodePose> FadePose;   // a fade cut short by another: from the pose it had reached
+		std::vector<AnimatorNodePose> BasePose;   // the last pose of a fade, before the layers
+
+		// What plays now becomes what is faded out.
+		void BeginFade(float seconds)
 		{
-			if (seconds < 0.0f) seconds = CrossFadeTime;
-			if (!Clip.empty() && clip != Clip && seconds > 0.0f)   // from the current pose, playing or ended
+			if (!FadeFrom.empty() || !FadePose.empty())
+			{
+				FadePose = BasePose;
+				FadeFrom.clear();
+			}
+			else
 			{
 				FadeFrom = Clip;
 				FadeFromTime = Time;
 				FadeFromLength = Length;
-				Fade = 0.0f;
-				FadeDuration = seconds;
+				FadeFromSpeed = StateSpeed;
+				FadeFromLoop = Loops();
 			}
-			else
-			{
-				FadeFrom.clear();
-			}
+			Fade = 0.0f;
+			FadeDuration = seconds;
+		}
+		void EndFade() { FadeFrom.clear(); FadePose.clear(); }
+
+		// Starts a clip at once (the current pose is dropped). Without a name: what it was set to
+		// play, its states from the entry if it has some.
+		void Play(const std::string& clip = {})
+		{
+			if (!clip.empty()) Clip = clip;
+			Manual = !clip.empty();
+			State.clear();
+			StateSpeed = 1.0f;
+			Time = Length = 0.0f;
+			Playing = true;
+			EndFade();
+		}
+		// Starts a clip blended in over `seconds` from what plays now (walk -> run without a jump).
+		void CrossFade(const std::string& clip, float seconds = -1.0f)
+		{
+			if (seconds < 0.0f) seconds = CrossFadeTime;
+			if (!Clip.empty() && clip != Clip && seconds > 0.0f) BeginFade(seconds);   // from the current pose, playing or ended
+			else EndFade();
 			Clip = clip;
+			Manual = true;
+			State.clear();
+			StateSpeed = 1.0f;
 			Time = Length = 0.0f;
 			Playing = true;
 		}
-		void Stop() { Playing = false; FadeFrom.clear(); }
+		void Stop() { Playing = false; State.clear(); WantedState.clear(); EndFade(); }
 	};
 
 	// The shapes of a mesh with morph targets (a face: smile, blink...): how much of each, usually

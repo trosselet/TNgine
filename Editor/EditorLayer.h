@@ -215,6 +215,7 @@ namespace TNgine
 		std::string GetBuildFolder(const std::string& name) const;
 		void DrawBuildMenu(UI::Context& ui);
 		void DrawInputWindow(UI::Context& ui);
+		void DrawAnimatorWindow(UI::Context& ui);   // the selected animator's states as a graph
 		void DrawProfilerWindow(UI::Context& ui);   // where each frame's CPU time goes
 		void CaptureInputBinding();
 		void DrawGameGUI(UI::Context& ui, const UI::Rect& area);
@@ -345,6 +346,16 @@ namespace TNgine
 		bool m_ShowEnvironment = false;
 		bool m_ShowSettings = false;              // F2
 		bool m_ShowInput = false;                 // the game's controls
+		// Animator window
+		bool m_ShowAnimator = false;
+		uint64 m_AnimatorEntity = 0;              // the animator it shows (kept when a bone is selected)
+		glm::vec2 m_GraphPan = glm::vec2(0.0f);
+		int m_GraphState = -1;                    // selected: index in States (kAnyState: "any state")
+		int m_GraphTransition = -1;               // or in Transitions
+		int m_GraphLink = -1;                     // a transition being drawn from this state to the mouse
+		int m_GraphMenu = -1;                     // the state its context menu is about
+		glm::vec2 m_GraphMouse = glm::vec2(0.0f);
+		static constexpr int kAnyState = 1000;
 		bool m_ShowProfiler = false;              // Ctrl+7, like Unity
 		// Terrain sculpting (the selected terrain's inspector picks the tool; left mouse paints).
 		enum class TerrainTool : uint8 { None, Raise, Lower, Smooth, Flatten, Paint };

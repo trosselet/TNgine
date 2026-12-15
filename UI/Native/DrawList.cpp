@@ -1,4 +1,6 @@
 #include "DrawList.h"
+
+#include <cmath>
 #include "Font.h"
 
 using namespace TNgine;
@@ -99,6 +101,28 @@ void DrawList::AddRect(const Rect& rect, const Color& fill, float32 radius, floa
 	const Vec2 center{ (x0 + x1) * 0.5f, (y0 + y1) * 0.5f };
 
 	AddQuad(x0 - pad, y0 - pad, x1 + pad, y1 + pad, 0, 0, 0, 0, shape, center, fill.Pack(), border.Pack(), 0, ShapeMode::Box);
+}
+
+void DrawList::AddLine(Vec2 from, Vec2 to, float32 width, const Color& color)
+{
+	if (width <= 0.0f || !color.IsVisible()) return;
+	const Vec2 a{ from.X * m_Scale, from.Y * m_Scale }, b{ to.X * m_Scale, to.Y * m_Scale };
+	const float32 dx = b.X - a.X, dy = b.Y - a.Y;
+	const float32 length = std::sqrt(dx * dx + dy * dy);
+	const Vec2 along = length > 1e-4f ? Vec2{ dx / length, dy / length } : Vec2{ 1.0f, 0.0f };
+	const Vec2 center{ (a.X + b.X) * 0.5f, (a.Y + b.Y) * 0.5f };
+	// A rounded box in the line's own axes (Local), placed turned on the screen.
+	const float32 radius = std::max(width * m_Scale * 0.5f, 0.5f);
+	const float32 shape[4] = { length * 0.5f + radius, radius, radius, 0.0f };
+	const float32 pad = 1.0f;
+	const size_t first = m_Vertices.size();
+	AddQuad(center.X - shape[0] - pad, center.Y - radius - pad, center.X + shape[0] + pad, center.Y + radius + pad, 0, 0, 0, 0, shape, center, color.Pack(), 0, 0, ShapeMode::Box);
+	for (size_t i = first; i < m_Vertices.size(); ++i)
+	{
+		UIVertex& v = m_Vertices[i];
+		v.Pos[0] = center.X + v.Local[0] * along.X - v.Local[1] * along.Y;
+		v.Pos[1] = center.Y + v.Local[0] * along.Y + v.Local[1] * along.X;
+	}
 }
 
 void DrawList::AddIcon(const Rect& rect, Icon icon, const Color& color, float32 stroke)

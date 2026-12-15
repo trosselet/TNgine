@@ -15,6 +15,8 @@ using Json = SceneSerializer::Json;
 
 namespace
 {
+	constexpr const char* kConditionNames[] = { "greater", "less", "on", "off", "trigger" };   // AnimatorCondition::Test
+
 	// Rounds away float noise so files stay readable and diff-friendly (0.3, not 0.30000001192).
 	double Num(float value)
 	{
@@ -506,6 +508,28 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					}
 					j["blendTrees"].push_back(t);
 				}
+				if (!a.States.empty())
+				{
+					auto point = [](const glm::vec2& p) { return Json::array({ Num(p.x), Num(p.y) }); };
+					Json machine = { { "entry", a.EntryState }, { "anyState", point(a.AnyStatePosition) } };
+					for (const AnimatorState& state : a.States)
+					{
+						machine["states"].push_back({ { "name", state.Name }, { "motion", state.Motion }, { "speed", Num(state.Speed) }, { "loop", state.Loop }, { "position", point(state.Position) } });
+					}
+					for (const AnimatorTransition& transition : a.Transitions)
+					{
+						Json t = { { "from", transition.From }, { "to", transition.To }, { "duration", Num(transition.Duration) } };
+						if (transition.ExitTime >= 0.0f) t["exitTime"] = Num(transition.ExitTime);
+						for (const AnimatorCondition& condition : transition.Conditions)
+						{
+							Json c = { { "parameter", condition.Parameter }, { "is", kConditionNames[static_cast<size_t>(condition.Is)] } };
+							if (condition.Is == AnimatorCondition::Test::Greater || condition.Is == AnimatorCondition::Test::Less) c["value"] = Num(condition.Value);
+							t["conditions"].push_back(c);
+						}
+						machine["transitions"].push_back(t);
+					}
+					j["stateMachine"] = machine;
+				}
 				for (const AnimatorLayer& layer : a.Layers)
 				{
 					Json l = { { "name", layer.Name }, { "motion", layer.Motion }, { "weight", Num(layer.Weight) }, { "loop", layer.Loop }, { "speed", Num(layer.Speed) } };
@@ -543,6 +567,53 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 						if (t.contains("clips") && t["clips"].is_array())
 							for (const Json& c : t["clips"]) tree.Clips.push_back({ c.value("clip", std::string()), c.value("x", 0.0f), c.value("y", 0.0f) });
 						a.BlendTrees.push_back(std::move(tree));
+					}
+				}
+				if (j.contains("stateMachine") && j["stateMachine"].is_object())
+				{
+					const Json& machine = j["stateMachine"];
+					auto point = [](const Json& from, const char* key, glm::vec2& p)
+					{
+						if (from.contains(key) && from[key].is_array() && from[key].size() == 2) p = { from[key][0].get<float>(), from[key][1].get<float>() };
+					};
+					a.EntryState = machine.value("entry", std::string());
+					point(machine, "anyState", a.AnyStatePosition);
+					if (machine.contains("states") && machine["states"].is_array())
+					{
+						for (const Json& s : machine["states"])
+						{
+							AnimatorState state;
+							state.Name = s.value("name", std::string());
+							state.Motion = s.value("motion", std::string());
+							state.Speed = s.value("speed", 1.0f);
+							state.Loop = s.value("loop", true);
+							point(s, "position", state.Position);
+							a.States.push_back(std::move(state));
+						}
+					}
+					if (machine.contains("transitions") && machine["transitions"].is_array())
+					{
+						for (const Json& t : machine["transitions"])
+						{
+							AnimatorTransition transition;
+							transition.From = t.value("from", std::string());
+							transition.To = t.value("to", std::string());
+							transition.Duration = t.value("duration", transition.Duration);
+							transition.ExitTime = t.value("exitTime", -1.0f);
+							if (t.contains("conditions") && t["conditions"].is_array())
+							{
+								for (const Json& c : t["conditions"])
+								{
+									AnimatorCondition condition;
+									condition.Parameter = c.value("parameter", std::string());
+									const std::string is = c.value("is", std::string("on"));
+									for (size_t k = 0; k < std::size(kConditionNames); ++k) if (is == kConditionNames[k]) condition.Is = static_cast<AnimatorCondition::Test>(k);
+									condition.Value = c.value("value", 0.0f);
+									transition.Conditions.push_back(std::move(condition));
+								}
+							}
+							a.Transitions.push_back(std::move(transition));
+						}
 					}
 				}
 				if (j.contains("layers") && j["layers"].is_array())

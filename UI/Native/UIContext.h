@@ -201,6 +201,9 @@ namespace TNgine::UI
 		void Image(uint32 texture, Vec2 size, float32 radius = 0.0f, bool live = false);
 		// A vector icon (UI::Icon) in a size x size box.
 		void Symbol(UI::Icon icon, float32 size, const Color& color);
+		// A line between two points of the current box (from its content's top left), under what is
+		// added after it; nothing moves for it (graphs, diagrams).
+		void Line(Vec2 from, Vec2 to, float32 width, const Color& color);
 		void Separator();
 		void Spacer(Size width, Size height);
 
@@ -270,7 +273,7 @@ namespace TNgine::UI
 		void SetKeyboardFocus(std::string_view label) { m_FocusId = MakeID(label); m_Edit = {}; }
 
 	private:
-		enum class ContentType : uint8 { None, Text, Image, Icon };
+		enum class ContentType : uint8 { None, Text, Image, Icon, Line };
 
 		struct Node
 		{
@@ -293,6 +296,8 @@ namespace TNgine::UI
 			uint32 Texture = 0;
 			float32 ImageRadius = 0.0f;
 			bool LiveImage = false;
+			Vec2 LineFrom, LineTo;   // from the node's corner
+			float32 LineWidth = 1.0f;
 
 			bool Interactive = false;
 

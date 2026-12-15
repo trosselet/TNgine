@@ -13,16 +13,7 @@ namespace TNgine::ModelAnimator
 	{
 		using Property = ModelAnimationChannel::Property;
 
-		// A pose of the model's nodes, gathered from several clips: each property is the average of what
-		// was added to it, by weight (nothing added: the clips do not animate it).
-		struct NodePose
-		{
-			glm::vec3 Position = glm::vec3(0.0f);
-			glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-			glm::vec3 Scale = glm::vec3(1.0f);
-			std::vector<float> Morph;
-			float PositionWeight = 0.0f, RotationWeight = 0.0f, ScaleWeight = 0.0f, MorphWeight = 0.0f;
-		};
+		using NodePose = AnimatorNodePose;
 		using Pose = std::vector<NodePose>;
 
 		float Share(float& total, float weight)
@@ -255,6 +246,81 @@ namespace TNgine::ModelAnimator
 			}
 		}
 
+		const AnimatorState* FindState(const AnimatorComponent& animator, const std::string& name)
+		{
+			for (const AnimatorState& state : animator.States) if (state.Name == name) return &state;
+			return nullptr;
+		}
+
+		void Enter(AnimatorComponent& animator, const AnimatorState& state, float fade)
+		{
+			if (!animator.State.empty() && fade > 0.0f) animator.BeginFade(fade);
+			else animator.EndFade();
+			animator.State = state.Name;
+			animator.Clip = state.Motion;
+			animator.StateSpeed = state.Speed;
+			animator.StateLoop = state.Loop;
+			animator.Length = 0.0f;
+			animator.Time = animator.Speed * state.Speed < 0.0f ? MotionLength(animator, state.Motion) : 0.0f;   // backwards: from its end
+			animator.Progress = animator.PreviousProgress = 0.0f;
+			animator.Playing = true;
+		}
+
+		bool Holds(const AnimatorComponent& animator, const AnimatorCondition& condition)
+		{
+			const float value = animator.GetFloat(condition.Parameter);
+			switch (condition.Is)
+			{
+			case AnimatorCondition::Test::Greater: return value > condition.Value;
+			case AnimatorCondition::Test::Less:    return value < condition.Value;
+			case AnimatorCondition::Test::Off:     return value == 0.0f;
+			default:                               return value != 0.0f;
+			}
+		}
+
+		// Whether the last frame reached the part of the motion a transition waits for (each time
+		// around when it loops).
+		bool AtExit(const AnimatorComponent& animator, float exit)
+		{
+			if (exit < 0.0f) return true;
+			if (animator.Progress < exit - 1e-4f) return false;
+			if (!animator.StateLoop || exit >= 1.0f) return true;
+			return animator.PreviousProgress < exit || std::floor(animator.Progress - exit) != std::floor(animator.PreviousProgress - exit);
+		}
+
+		// The state machine: where it should be this frame.
+		void FollowTransitions(AnimatorComponent& animator)
+		{
+			if (!animator.WantedState.empty())
+			{
+				if (const AnimatorState* state = FindState(animator, animator.WantedState)) Enter(animator, *state, animator.WantedFade);
+				animator.WantedState.clear();
+			}
+			if (animator.State.empty())
+			{
+				if (!animator.Playing) return;
+				const AnimatorState* entry = FindState(animator, animator.EntryState);
+				Enter(animator, entry ? *entry : animator.States.front(), 0.0f);
+			}
+			for (const bool any : { true, false })
+			{
+				for (const AnimatorTransition& transition : animator.Transitions)
+				{
+					if (transition.From.empty() != any || (!any && transition.From != animator.State) || (any && transition.To == animator.State)) continue;
+					if (transition.Conditions.empty() && transition.ExitTime < 0.0f) continue;   // nothing to wait for: not set up yet
+					const AnimatorState* to = FindState(animator, transition.To);
+					if (!to || !AtExit(animator, transition.ExitTime)) continue;
+					if (!std::all_of(transition.Conditions.begin(), transition.Conditions.end(), [&](const AnimatorCondition& c) { return Holds(animator, c); })) continue;
+					for (const AnimatorCondition& condition : transition.Conditions)
+					{
+						if (condition.Is == AnimatorCondition::Test::Trigger) animator.ResetTrigger(condition.Parameter);
+					}
+					Enter(animator, *to, transition.Duration);
+					return;
+				}
+			}
+		}
+
 		void RememberRest(Scene& scene, AnimatorComponent& animator)
 		{
 			if (animator.Rest.size() == animator.Nodes.size()) return;
@@ -284,7 +350,12 @@ namespace TNgine::ModelAnimator
 			RememberRest(scene, animator);
 			animator.Time = 0.0f;
 			animator.Length = 0.0f;
-			animator.Playing = animator.PlayOnStart && (FindClip(animator) != nullptr || HasMotion(animator, animator.Clip));
+			animator.State.clear();
+			animator.WantedState.clear();
+			animator.StateSpeed = 1.0f;
+			animator.Manual = false;
+			animator.EndFade();
+			animator.Playing = animator.PlayOnStart && (!animator.States.empty() || FindClip(animator) != nullptr || HasMotion(animator, animator.Clip));
 			for (AnimatorLayer& layer : animator.Layers)
 			{
 				layer.Time = layer.Length = 0.0f;
@@ -301,39 +372,57 @@ namespace TNgine::ModelAnimator
 		{
 			bool layers = false;
 			for (const AnimatorLayer& layer : animator.Layers) layers = layers || layer.Playing || layer.Level > 0.0f || layer.Applied;
-			if ((!animator.Playing && !layers) || !scene.IsActive(scene.Wrap(handle))) continue;
+			// (a state whose motion ended still waits for its transitions)
+			const bool machine = !animator.States.empty() && !animator.Manual && (animator.Playing || !animator.State.empty());
+			if ((!animator.Playing && !layers && !machine) || !scene.IsActive(scene.Wrap(handle))) continue;
 			RememberRest(scene, animator);
+			if (machine) FollowTransitions(animator);
 
 			// ---- The motion under everything ----
 			Pose pose(animator.Nodes.size());
-			const ModelAnimation* clip = FindClip(animator);   // (an empty name: the first one)
-			const bool known = clip || HasMotion(animator, animator.Clip);
-			if (animator.Playing && !known) animator.Playing = false;
-			if (known && (animator.Playing || animator.Time > 0.0f))   // stopped: its last pose stays under the layers
+			const ModelAnimation* clip = machine ? FindClip(animator, animator.Clip) : FindClip(animator);   // (an empty name: the first one; a state's: none)
+			const float speed = animator.Speed * animator.StateSpeed;
+			animator.PreviousProgress = animator.Progress;
+			const bool hasMotion = clip || HasMotion(animator, animator.Clip);
+			if (machine && !hasMotion) animator.Progress += dt;   // a state without a motion: its exit time is in seconds
+			if (animator.Playing && !hasMotion) animator.Playing = false;
+			if (hasMotion && (animator.Playing || animator.Time > 0.0f))   // stopped: its last pose stays under the layers
 			{
 				const float length = Follow(animator, animator.Clip, clip, animator.Time, animator.Length);
-				if (animator.Playing) animator.Time = Advance(animator.Time, dt, animator.Speed, length, animator.Loop, animator.Playing);
+				if (animator.Playing)
+				{
+					animator.Time = Advance(animator.Time, dt, speed, length, animator.Loops(), animator.Playing);
+					animator.Progress += std::abs(dt * speed) / length;
+					if (!animator.Playing) animator.Progress = std::max(animator.Progress, 1.0f);
+				}
 
 				// Fading from another: both play, the new one's share grows to 1.
-				bool fading = !animator.FadeFrom.empty() && HasMotion(animator, animator.FadeFrom) && animator.FadeDuration > 0.0f;
+				const bool frozen = !animator.FadePose.empty();   // from a still pose: that fade was cut short
+				bool fading = (frozen || (!animator.FadeFrom.empty() && HasMotion(animator, animator.FadeFrom))) && animator.FadeDuration > 0.0f;
 				if (fading)
 				{
 					bool fromPlaying = true;
-					const float fromLength = Follow(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, animator.FadeFromLength);
-					animator.FadeFromTime = Advance(animator.FadeFromTime, dt, animator.Speed, fromLength, animator.Loop, fromPlaying);
+					float fromLength = 1.0f;
+					if (!frozen)
+					{
+						fromLength = Follow(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, animator.FadeFromLength);
+						animator.FadeFromTime = Advance(animator.FadeFromTime, dt, animator.Speed * animator.FadeFromSpeed, fromLength, animator.FadeFromLoop, fromPlaying);
+					}
 					animator.Fade = std::min(animator.Fade + dt / animator.FadeDuration, 1.0f);
 					fading = animator.Fade < 1.0f;
 					if (fading)
 					{
-						AddMotion(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, fromLength, pose);
+						if (frozen) pose = animator.FadePose;
+						else AddMotion(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, fromLength, pose);
 						Pose to(animator.Nodes.size());
 						AddMotion(animator, animator.Clip, clip, animator.Time, length, to);
 						Mix(pose, to, animator.Fade);
+						animator.BasePose = pose;
 					}
 				}
 				if (!fading)
 				{
-					animator.FadeFrom.clear();
+					animator.EndFade();
 					AddMotion(animator, animator.Clip, clip, animator.Time, length, pose);
 				}
 			}

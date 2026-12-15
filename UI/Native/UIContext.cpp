@@ -1918,6 +1918,23 @@ void Context::Symbol(UI::Icon icon, float32 size, const Color& color)
 	AddIcon(icon, size, color);
 }
 
+void Context::Line(Vec2 from, Vec2 to, float32 width, const Color& color)
+{
+	const float32 pad = width + 2.0f;   // (a flat line still has a box to be seen in)
+	const Vec2 corner{ std::min(from.X, to.X) - pad, std::min(from.Y, to.Y) - pad };
+	BoxStyle style;
+	style.Floating = true;
+	style.Offset = corner;
+	style.Width = Size::Fixed(std::abs(to.X - from.X) + 2.0f * pad);
+	style.Height = Size::Fixed(std::abs(to.Y - from.Y) + 2.0f * pad);
+	Node& node = m_Nodes[static_cast<size_t>(AddLeaf(0, style))];
+	node.Content = ContentType::Line;
+	node.TextColor = color;
+	node.LineFrom = { from.X - corner.X, from.Y - corner.Y };
+	node.LineTo = { to.X - corner.X, to.Y - corner.Y };
+	node.LineWidth = width;
+}
+
 void Context::Image(uint32 texture, Vec2 size, float32 radius, bool live)
 {
 	BoxStyle style;
@@ -2326,6 +2343,10 @@ void Context::Draw(int32 index)
 		else if (n.Content == ContentType::Icon)
 		{
 			m_DrawList.AddIcon(rect, static_cast<UI::Icon>(n.Texture), n.TextColor, std::max(1.4f, n.W * 0.13f));
+		}
+		else if (n.Content == ContentType::Line)
+		{
+			m_DrawList.AddLine({ n.X + n.LineFrom.X, n.Y + n.LineFrom.Y }, { n.X + n.LineTo.X, n.Y + n.LineTo.Y }, n.LineWidth, n.TextColor);
 		}
 		else if (n.Content == ContentType::Text && m_Font)
 		{

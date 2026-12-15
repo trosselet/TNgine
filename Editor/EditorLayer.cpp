@@ -471,6 +471,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 		DrawSettingsWindow(ui);
 		DrawInputWindow(ui);
 		DrawProfilerWindow(ui);
+		DrawAnimatorWindow(ui);
 		DrawStatsWindow(ui);
 		DrawReloadWindow(ui);
 		return;
@@ -483,6 +484,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 	DrawSettingsWindow(ui);
 	DrawInputWindow(ui);
 	DrawProfilerWindow(ui);
+	DrawAnimatorWindow(ui);
 	DrawStatsWindow(ui);
 	DrawReloadWindow(ui);
 	DrawAssetsWindow(ui);

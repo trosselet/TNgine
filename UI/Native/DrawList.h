@@ -57,6 +57,8 @@ namespace TNgine::UI
 		void AddImage(const Rect& rect, uint32 texture, const Color& tint = {}, float32 radius = 0.0f, Vec2 uv0 = { 0, 0 }, Vec2 uv1 = { 1, 1 }, bool live = false);
 		// A vector icon in the square centred in `rect`; stroke in UI units.
 		void AddIcon(const Rect& rect, Icon icon, const Color& color, float32 stroke = 1.6f);
+		// A straight line with round ends, any direction (UI units).
+		void AddLine(Vec2 from, Vec2 to, float32 width, const Color& color);
 		// `position` is the top-left of the first line.
 		void AddText(const Font& font, std::string_view text, Vec2 position, float32 size, const Color& color, float32 wrapWidth = 0.0f);
 

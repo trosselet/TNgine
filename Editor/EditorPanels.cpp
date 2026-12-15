@@ -1144,13 +1144,22 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			if (!animator.Clips || animator.Clips->empty()) ui.LabelDim("The model has no clips");
 			ui.EndPopup();
 		};
-		motionMenu("Plays", "animator_clip", animator.Clip.empty() && clip ? clip->Name : animator.Clip, true, [&](const std::string& name)
+		// With states, they say what plays: here is the way to their graph.
+		const bool machine = !animator.States.empty();
+		if (ui.Button(machine ? "Open the state graph###animator_graph" : "Make a state machine...###animator_graph", { .Width = UI::Size::Grow(), .Primary = machine, .Height = 26.0f }))
+		{
+			m_ShowAnimator = true;
+			m_AnimatorEntity = m_Selected.GetUUID();
+		}
+		ui.SetTooltip("States (idle, walk, jump...) and what leads from one to the next");
+		if (machine) ui.LabelDim(std::to_string(animator.States.size()) + " states, " + std::to_string(animator.Transitions.size()) + " transitions" + (animator.State.empty() ? std::string() : "  -  now: " + animator.State));
+		else motionMenu("Plays", "animator_clip", animator.Clip.empty() && clip ? clip->Name : animator.Clip, true, [&](const std::string& name)
 		{
 			if (IsPlaying()) animator.CrossFade(name);   // blended over the cross-fade time
 			else animator.Clip = name;
 		});
 		ui.Checkbox("Play on start", animator.PlayOnStart);
-		ui.Checkbox("Loop", animator.Loop);
+		if (!machine) ui.Checkbox("Loop", animator.Loop);
 		ui.DragFloat("Speed", animator.Speed, 0.01f, -10.0f, 10.0f);
 		ui.SetTooltip("1: as authored; negative: backwards");
 		ui.DragFloat("Cross-fade (s)", animator.CrossFadeTime, 0.01f, 0.0f, 5.0f);
