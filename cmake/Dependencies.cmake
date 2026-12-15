@@ -112,31 +112,6 @@ add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 # =========================================================
-# Dear ImGui (docking branch). Only the core: the engine provides
-# its own platform glue and an RHI-based renderer (UI module).
-# =========================================================
-
-FetchContent_Declare(
-    imgui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG v1.93.1-docking
-    GIT_SHALLOW TRUE
-    SOURCE_SUBDIR _no_cmake_
-)
-FetchContent_MakeAvailable(imgui)
-
-add_library(imgui STATIC
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/imgui_demo.cpp
-)
-target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR})
-target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
-set_target_properties(imgui PROPERTIES FOLDER "ThirdParty")
-
-# =========================================================
 # Vulkan headers + Vulkan Memory Allocator
 # =========================================================
 

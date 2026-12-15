@@ -44,7 +44,7 @@ namespace TNgine::UI
 		Vec2 MousePosition;        // UI units
 		bool MouseDown[3] = {};    // left, right, middle
 		float32 MouseWheel = 0.0f;
-		bool MouseAvailable = true; // false when another UI layer (ImGui) owns the mouse
+		bool MouseAvailable = true; // false when another UI layer owns the mouse
 
 		// Keyboard, in the order it happened this frame (key repeats included).
 		std::vector<KeyEvent> Keys;

@@ -177,7 +177,17 @@ namespace TNgine
 		layer.Gap = 6.0f;
 		ui.BeginBox("##game_gui", layer);
 		m_Scripts.DrawGUI(m_Scene, ui);
-		if (m_Settings.ShowFps) ui.Text(std::format("{:.0f} FPS", Application::Get().GetFPS()), 14.0f, UI::Color::Hex(0x9AA3B5));
+		if (m_Settings.ShowFps)
+		{
+			const float fps = Application::Get().GetFPS();
+			UI::BoxStyle badge;   // on its own dark plate: readable over any scene
+			badge.Pad = UI::Padding::XY(10.0f, 5.0f);
+			badge.Radius = 6.0f;
+			badge.Background = UI::Color::Hex(0x0B0D12, 0.75f);
+			ui.BeginBox("##fps", badge);
+			ui.Text(std::format("{:.0f} FPS  {:.1f} ms", fps, fps > 0.0f ? 1000.0f / fps : 0.0f), 14.0f, UI::Color::Hex(0xFFFFFF));
+			ui.EndBox();
+		}
 		ui.EndBox();
 	}
 }

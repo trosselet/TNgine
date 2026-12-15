@@ -81,7 +81,6 @@ namespace TNgine
 		void OnUpdate(Timestep dt) override;
 		void OnRender(RHICommandList& cmd) override;
 		void OnUI(UI::Context& ui) override;
-		void OnUIRender() override;
 
 		// ---- For games and tools ----
 		Scene& GetScene() { return m_Scene; }
@@ -269,11 +268,8 @@ namespace TNgine
 		void DrawAssetsWindow(UI::Context& ui);
 		template<typename T> bool ComponentHeader(UI::Context& ui, const char* title, bool removable = true);
 
-		// ImGui debug tools
-		void DrawMenuBar();
-		void DrawStatsPanel();
-		void DrawReloadPanel();
-		void DrawViewportPanel();
+		void DrawStatsWindow(UI::Context& ui);
+		void DrawReloadWindow(UI::Context& ui);
 		std::filesystem::path GetLayoutFile() const;
 
 	private:
@@ -338,7 +334,7 @@ namespace TNgine
 		TransformGizmo m_Gizmo;                   // W move / E rotate / R scale (edit mode)
 		Entity m_Selected;
 
-		Ref<RHITexture> m_Viewport;               // ImGui viewport panel mode
+		Ref<RHITexture> m_Viewport;               // the docked 3D view
 		Extent2D m_ViewportSize;
 
 		uint64 m_ReloadListener = 0;
@@ -368,8 +364,6 @@ namespace TNgine
 		float m_InputCaptureTime = 0.0f;
 		bool m_ShowStats = false;
 		bool m_ShowReloads = false;
-		bool m_ShowDemo = false;
-		bool m_RenderInViewport = false;
 		bool m_LightTheme = false;
 
 		// Multi-selection (UUIDs; m_Selected is the primary and is in the set)

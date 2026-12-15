@@ -5,7 +5,7 @@ add_executable(Sandbox ${SANDBOX_SOURCES})
 target_link_libraries(Sandbox PRIVATE TNgine::Editor)
 set_project_warnings(Sandbox)
 
-# No VS_DEBUGGER_WORKING_DIRECTORY: the engine resolves content, logs and imgui.ini from the
+# No VS_DEBUGGER_WORKING_DIRECTORY: the engine resolves content and logs from the
 # executable's folder, so any working directory works. (Visual Studio's Open Folder mode reads that
 # property without evaluating generator expressions and refuses to launch.)
 set_target_properties(Sandbox PROPERTIES

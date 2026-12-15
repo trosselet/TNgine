@@ -1,7 +1,6 @@
 #include "Application.h"
 #include <Core/Utils/Profiler.h>
 #include "InputActions.h"
-#include "ImGuiLayer.h"
 
 #include <UI/Native/UIContext.h>
 #include <UI/Native/UIRenderer.h>
@@ -192,11 +191,6 @@ bool TNgine::Application::Init()
 		}
 	}
 
-	if (m_Specification.EnableImGui)
-	{
-		m_ImGuiLayer = PushOverlay<ImGuiLayer>();
-	}
-
 	return true;
 }
 
@@ -370,13 +364,7 @@ void TNgine::Application::Run()
 			const auto uiStart = Clock::now();
 			RenderEngineUI(cmd, dt);
 
-			if (m_ImGuiLayer)
-			{
-				m_ImGuiLayer->Begin(dt);
-			}
-
-			// The engine UI's cursor, unless ImGui has the mouse (it set its own in Begin()).
-			if (m_UIContext && !(m_ImGuiLayer && m_ImGuiLayer->WantsMouse()))
+			if (m_UIContext)
 			{
 				CursorShape shape = CursorShape::Arrow;
 				switch (m_UIContext->GetCursor())
@@ -389,16 +377,6 @@ void TNgine::Application::Run()
 				default: break;
 				}
 				m_Window->SetCursorShape(shape);
-			}
-
-			for (auto& layer : m_Layers)
-			{
-				layer->OnUIRender();
-			}
-
-			if (m_ImGuiLayer)
-			{
-				m_ImGuiLayer->End(cmd);
 			}
 
 			Profiler::Get().Record("UI", std::chrono::duration<float, std::milli>(Clock::now() - uiStart).count());
@@ -438,11 +416,6 @@ void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
 	input.MouseDown[1] = Input::IsMouseButtonPressed(MouseButton::Right);
 	input.MouseDown[2] = Input::IsMouseButtonPressed(MouseButton::Middle);
 	input.MouseWheel = Input::GetScrollDelta();
-	// ImGui is drawn on top: it gets the mouse and keyboard first.
-	input.MouseAvailable = !(m_ImGuiLayer && m_ImGuiLayer->WantsMouse());
-	// Only an ImGui text field being edited takes the keyboard away from an engine field
-	// (ImGui also reports WantCaptureKeyboard for window navigation, which must not steal focus).
-	input.KeyboardAvailable = !(m_ImGuiLayer && m_ImGuiLayer->WantsTextInput());
 
 	// Shortcuts use Cmd on macOS, Ctrl elsewhere.
 #if defined(TNGINE_OS_MAC)
@@ -500,14 +473,12 @@ void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
 
 bool TNgine::Application::IsUIUsingMouse() const
 {
-	return (m_ImGuiLayer && m_ImGuiLayer->WantsMouse()) || (m_UIContext && m_UIContext->WantsMouse());
+	return m_UIContext && m_UIContext->WantsMouse();
 }
 
 bool TNgine::Application::IsUIUsingKeyboard() const
 {
-	// Only text editing takes the keyboard from gameplay: ImGui's WantCaptureKeyboard is
-	// also true whenever one of its windows has navigation focus, which would block games.
-	return (m_ImGuiLayer && m_ImGuiLayer->WantsTextInput()) || (m_UIContext && m_UIContext->WantsKeyboard());
+	return m_UIContext && m_UIContext->WantsKeyboard();   // only while a text field is edited
 }
 
 void TNgine::Application::Close()
@@ -571,7 +542,6 @@ void TNgine::Application::Shutdown()
 	}
 	m_Layers.clear();
 	m_OverlayInsertIndex = 0;
-	m_ImGuiLayer = nullptr;
 
 	auto& watcher = FileSystem::FileWatcher::Instance();
 	watcher.Stop();

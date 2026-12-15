@@ -15,7 +15,6 @@
 
 namespace TNgine
 {
-	class ImGuiLayer;
 
 	namespace UI
 	{
@@ -54,8 +53,6 @@ namespace TNgine
 		// Sound output (Audio/AudioEngine.h). Off: GetAudio() still works, silently.
 		bool EnableAudio = true;
 
-		// Dear ImGui overlay (debug tools): call ImGui:: from any Layer::OnUIRender().
-		bool EnableImGui = true;
 
 		// Worker threads for the JobSystem (0 = hardware threads - 1).
 		uint32 WorkerThreads = 0;
@@ -112,14 +109,12 @@ namespace TNgine
 		ShaderLibrary& GetShaderLibrary() { return *m_ShaderLibrary; }
 		EventBus& GetEventBus() { return m_EventBus; }
 		AudioEngine& GetAudio() { return *m_Audio; }
-		// nullptr when ApplicationSpecification::EnableImGui is false.
-		ImGuiLayer* GetImGuiLayer() { return m_ImGuiLayer; }
 
 		// nullptr when ApplicationSpecification::EnableEngineUI is false.
 		UI::Context* GetUI() { return m_UIContext.get(); }
 		UI::UIRenderer* GetUIRenderer() { return m_UIRenderer.get(); }
 
-		// True when a UI (engine UI or ImGui) uses the mouse / keyboard: skip gameplay input.
+		// True when the engine UI uses the mouse / keyboard: skip gameplay input.
 		bool IsUIUsingMouse() const;
 		bool IsUIUsingKeyboard() const;
 		const ApplicationSpecification& GetSpecification() const { return m_Specification; }
@@ -149,7 +144,6 @@ namespace TNgine
 
 		std::vector<std::unique_ptr<Layer>> m_Layers;
 		uint32 m_OverlayInsertIndex = 0;
-		ImGuiLayer* m_ImGuiLayer = nullptr;
 
 		std::unique_ptr<UI::Font> m_UIFont;
 		std::unique_ptr<UI::Context> m_UIContext;

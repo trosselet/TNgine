@@ -77,7 +77,7 @@ namespace TNgine
         virtual void EndDebugLabel() = 0;
 
         // Backend native object (VkCommandBuffer, ID3D12GraphicsCommandList*, ...),
-        // e.g. for integrating Dear ImGui's backend renderers.
+        // for code that must talk to the graphics API directly.
         virtual void* GetNativeHandle() const = 0;
     };
 

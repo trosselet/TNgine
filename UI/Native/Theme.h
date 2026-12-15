@@ -14,7 +14,7 @@ namespace TNgine::UI
 		Color AccentHover   = Color::Hex(0x6BA1FF);
 		Color AccentText    = Color::Hex(0xFFFFFF);
 
-		Color WindowBg      = Color::Hex(0x15181E, 0.97f);
+		Color WindowBg      = Color::Hex(0x15181E);   // opaque: blending is linear, even 3% of a bright scene shows through
 		Color WindowBorder  = Color::Hex(0x2A303B);
 		Color TitleText     = Color::Hex(0xE6E9EF);
 		Color Separator     = Color::Hex(0x2A303B);
@@ -54,7 +54,7 @@ namespace TNgine::UI
 			Theme t;
 			t.Text = Color::Hex(0x1C2230);
 			t.TextDim = Color::Hex(0x6A7385);
-			t.WindowBg = Color::Hex(0xF7F8FA, 0.98f);
+			t.WindowBg = Color::Hex(0xF7F8FA);
 			t.WindowBorder = Color::Hex(0xD8DCE3);
 			t.TitleText = Color::Hex(0x1C2230);
 			t.Separator = Color::Hex(0xE1E4EA);

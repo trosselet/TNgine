@@ -540,29 +540,7 @@ void OnUI(UI::Context& ui) override
 * **Themes.** `UI::Theme` holds every colour and size in one place; `Theme::Dark()` and `Theme::Light()` are built in.
 * **Rendering.** It goes through the RHI only and draws one quad per primitive. The fragment shader evaluates rounded rectangles, borders, soft shadows and SDF text analytically, so everything is anti-aliased at any size and DPI. A whole UI is one draw call per clip rectangle. The shaders (`Shaders/Engine/ui.*`) are hot reloadable.
 * **Fonts.** TrueType fonts are baked once into a signed distance field atlas (stb_truetype), with UTF-8, kerning and word wrapping. Put your font in `Content/Assets/Fonts/Default.ttf`; otherwise a system font is used (Segoe UI, DejaVu/Liberation, Helvetica/Arial).
-* **Input.** `Application::IsUIUsingMouse()` / `IsUIUsingKeyboard()` tell gameplay code to ignore clicks over the UI or typing in a field. The engine shortcuts (F5, F10, F11) already do this. ImGui, drawn on top, gets the mouse first, and takes the keyboard only while one of its own text fields is active.
-
-## Debug UI (Dear ImGui)
-
-ImGui is enabled by default (`ApplicationSpecification::EnableImGui`). Any layer can draw UI from `OnUIRender()`:
-
-```cpp
-void OnUIRender() override
-{
-    ImGui::Begin("Inspector");
-    ImGui::SliderFloat("Speed", &m_Speed, 0.0f, 5.0f);
-    ImGui::Image(ImTextureRef(UI::ToImTextureID(m_RenderTarget.get())), ImVec2(320, 180));  // any sampled RHI texture
-    ImGui::End();
-}
-```
-
-* **Renderer built on the RHI.** It does not use `imgui_impl_vulkan`, so the same code will run on future D3D12/OpenGL backends.
-* **Engine platform glue.** It does not use `imgui_impl_glfw`: input comes from the engine's `EventBus`, and cursor and clipboard go through `IWindow`.
-* **Docking** is on, with a transparent central dock space so the scene stays visible. The layout is saved to `imgui.ini`.
-* **Dynamic font atlas.** It uses `ImGuiBackendFlags_RendererHasTextures` and is HiDPI aware.
-* **Input capture.** Use `Application::Get().GetImGuiLayer()->WantsMouse()` / `WantsKeyboard()` to skip gameplay input while the UI uses it.
-
-The renderer, the bindless textures and the input glue are reusable building blocks for a native engine UI system.
+* **Input.** `Application::IsUIUsingMouse()` / `IsUIUsingKeyboard()` tell gameplay code to ignore clicks over the UI or typing in a field. The engine shortcuts (F5, F10, F11) already do this.
 
 ## Writing a game
 
@@ -684,7 +662,7 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Shortcuts** follow the letters printed on the keyboard (AZERTY, QWERTZ...; flying uses key positions, so W A S D = Z Q S D on AZERTY): Ctrl+S / Ctrl+L save / load, Ctrl+P play, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Ctrl+C / Ctrl+V copy / paste entities, Del delete, F focus, Shift+F frame all, End drop to floor, numpad 7 / 1 / 3 / 5 views, F2 rename, W / E / R tools, X local / world, Esc releases the game's input.
 * **Edit mode:** click to select (shape outline), gizmos, grid and symbols for cameras and lights, glTF import, undo / redo, unsaved-changes marker.
 * **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
-* **Panels:** Hierarchy (entity commands, Environment: exposure, tone mapping, bloom), Inspector, Content browser (new scene / save as), Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section) and the ImGui debug tools (engine stats, shader reloads, offscreen viewport).
+* **Panels:** Hierarchy (entity commands, Environment: exposure, tone mapping, bloom), Inspector, Content browser (new scene / save as), Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section), and from Settings the **Engine stats** and **Shader hot reload** windows.
 * **Assets window (floating layout):** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
 * `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
 
@@ -723,7 +701,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * scene editing: click an object in the view to select it (shape outline), W / E / R gizmos to move / rotate / scale (Ctrl snaps), a grid in edit mode, New / Duplicate (Ctrl+D) / Delete (Del) entities, and an Inspector for every built-in component (name, transform in degrees, mesh and colour, camera, light, script class), with Add / Remove component, and undo / redo (Ctrl+Z / Ctrl+Y) with an unsaved-changes marker;
 * a textured, normal-mapped table imported from glTF (`Content/Assets/Models/Table`), an Import field for any `.gltf` / `.glb`, and material editing in the inspector (metallic, roughness, emissive, one texture picker per map);
 * two rows of PBR sample spheres (gold and plastic, polished to rough), an emissive moon, cascaded sun shadows, a cyan point light over the spheres and a pink spotlight on the player's start, and HDR rendering with bloom (the moon glows) and tone mapping (the HUD shows shadow draw calls and lights);
-* ImGui debug panels and an offscreen viewport.
+* Engine stats and shader reload windows.
 
 ## Architecture
 
@@ -731,10 +709,9 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
  Sandbox / your game ──► Editor ── EditorLayer: scene editing, Play / Stop, panels (optional)
                            │
                            ▼
-                         Engine ── Application, Layer stack, ImGuiLayer, main loop, EntryPoint
+                         Engine ── Application, Layer stack, main loop, EntryPoint
                            │
                            ├──► UI ────── Native: Context (layout, widgets), Font (SDF), DrawList, UIRenderer
-                           │              ImGui: renderer (RHI) + platform glue (EventBus / IWindow)
                            │
                            ├──► Scripting ─ ScriptEngine: loads / rebuilds / hot reloads C++ script modules
                            │    ScriptAPI ─ Script base class + IScriptHost (header only, for modules)

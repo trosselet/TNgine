@@ -16,7 +16,7 @@ namespace TNgine
 
 	// A slice of the application (game world, debug overlay, editor UI, ...).
 	// Layers are updated in push order and rendered in push order; overlays always
-	// come after regular layers, which is where a future editor/ImGui layer goes.
+	// come after regular layers, which is where debug layers go.
 	class Layer
 	{
 	public:
@@ -35,9 +35,6 @@ namespace TNgine
 
 		// Engine UI (game menus, HUD, tools): build widgets with `ui`. After OnRender.
 		virtual void OnUI(UI::Context& /*ui*/) {}
-
-		// Dear ImGui debug tools: call ImGui:: functions here. Drawn above the engine UI.
-		virtual void OnUIRender() {}
 
 		// Swapchain size changed (recreate size-dependent targets here).
 		virtual void OnResize(uint32 /*width*/, uint32 /*height*/) {}

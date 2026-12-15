@@ -285,7 +285,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	// Terrain brush (a sculpting tool picked on the selected terrain): the mouse paints, no gizmo.
 	bool gizmoUsed = UpdateTerrainBrush(dt);
-	if (!gizmoUsed && m_TerrainTool == TerrainTool::None && ShowsSceneView() && !gameKeys && (m_Docked || !m_RenderInViewport))
+	if (!gizmoUsed && m_TerrainTool == TerrainTool::None && ShowsSceneView() && !gameKeys)
 	{
 		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
 		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
@@ -329,11 +329,11 @@ void EditorLayer::OnUpdate(Timestep dt)
 		}
 	}
 
-	// Click in the 3D view: select what is under the cursor (main view only, not the ImGui panel).
+	// Click in the 3D view: select what is under the cursor.
 	const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);   // Alt + left: orbit
 	const bool pressedInView = !gizmoUsed && !alt && m_Docked && ShowsSceneView() && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left);
 	UpdateMarquee(pressedInView);
-	if (!gizmoUsed && !alt && (m_Docked || !m_RenderInViewport) && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
+	if (!gizmoUsed && !alt && !app.IsUIUsingMouse() && Input::IsMouseButtonDown(MouseButton::Left))
 	{
 		Ray ray;
 		if (m_Docked && IsPlaying() && !ShowsSceneView())
@@ -382,7 +382,7 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 		m_ViewportSize = { static_cast<uint32>(std::max(0.0f, m_ViewportRect.W * pixelsPerUnit)), static_cast<uint32>(std::max(0.0f, m_ViewportRect.H * pixelsPerUnit)) };
 	}
 
-	const bool inViewport = (m_Docked || m_RenderInViewport) && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
+	const bool inViewport = m_Docked && m_ViewportSize.Width > 0 && m_ViewportSize.Height > 0;
 	const Extent2D size = inViewport ? m_ViewportSize : device.GetSwapchainExtent();
 
 	// Scene view: free editor camera. Game view: the scene's primary camera (driven by scripts).
@@ -469,6 +469,8 @@ void EditorLayer::OnUI(UI::Context& ui)
 		DrawSettingsWindow(ui);
 		DrawInputWindow(ui);
 		DrawProfilerWindow(ui);
+		DrawStatsWindow(ui);
+		DrawReloadWindow(ui);
 		return;
 	}
 
@@ -479,16 +481,9 @@ void EditorLayer::OnUI(UI::Context& ui)
 	DrawSettingsWindow(ui);
 	DrawInputWindow(ui);
 	DrawProfilerWindow(ui);
+	DrawStatsWindow(ui);
+	DrawReloadWindow(ui);
 	DrawAssetsWindow(ui);
-}
-
-void EditorLayer::OnUIRender()
-{
-	if (!m_Docked) DrawMenuBar();   // docked: the toolbar and the settings window have its items
-	if (m_ShowStats)   DrawStatsPanel();
-	if (m_ShowReloads) DrawReloadPanel();
-	if (m_ShowDemo)    ImGui::ShowDemoWindow(&m_ShowDemo);
-	if (!m_Docked) DrawViewportPanel();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -561,7 +556,7 @@ std::filesystem::path EditorLayer::GetSceneFile() const
 	return std::filesystem::path(Platform::GetExecutableDirectory().String()) / "Assets" / "Scenes" / relative;
 }
 
-// One layout per application ("TNgine Sandbox" -> TNgine_Sandbox.layout), next to imgui.ini.
+// One layout per application ("TNgine Sandbox" -> TNgine_Sandbox.layout), next to the executable.
 std::filesystem::path EditorLayer::GetLayoutFile() const
 {
 	std::string name = Application::Get().GetSpecification().Name;

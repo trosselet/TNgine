@@ -1,4 +1,4 @@
-// Editor panels: engine UI (HUD, scene hierarchy, inspector, settings) and ImGui debug tools.
+// Editor panels: HUD, scene hierarchy, inspector, settings, engine stats, shader reloads.
 
 #include "EditorLayer.h"
 
@@ -1935,27 +1935,20 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		device.SetVSync(vsync);
 	}
 	ui.Toggle("Show all colliders", m_ShowColliders);
+	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
 	ui.Toggle("Show navigation", m_ShowNavigation);
+	ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
 	if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
 	{
 		bool cached = uiRenderer->GetStats().Cached;
 		if (ui.Toggle("Cache the interface", cached)) uiRenderer->SetCaching(cached);
 		ui.SetTooltip("Draw the interface again only when it changes (else one image of it); off: every element every frame");
 	}
-	ui.SetTooltip("Where Nav Agents can walk (green), and their paths while playing (baked from the static colliders)");
 	ui.SliderFloat("Master volume", m_MasterVolume, 0.0f, 1.0f);
 	ui.LabelDim("Audio: " + Application::Get().GetAudio().GetDeviceName());
-	ui.SetTooltip("Physics shapes of every entity (otherwise only the selection's)");
 
-	if (m_Docked)
-	{
-		ui.Checkbox("Engine stats (ImGui)", m_ShowStats);
-		ui.Checkbox("Shader reload log (ImGui)", m_ShowReloads);
-	}
-	else
-	{
-		ui.Checkbox("Render in viewport panel (ImGui)", m_RenderInViewport);
-	}
+	ui.Checkbox("Engine stats", m_ShowStats);
+	ui.Checkbox("Shader reload log", m_ShowReloads);
 	ui.Checkbox("Anti-aliasing (FXAA)", m_AntiAliasing);
 
 	ui.Separator();
@@ -1996,128 +1989,76 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 }
 
 
-void EditorLayer::DrawMenuBar()
+// What the engine runs on, and what the scene costs to draw (Settings > Engine stats).
+void EditorLayer::DrawStatsWindow(UI::Context& ui)
 {
-	if (!ImGui::BeginMainMenuBar())
-	{
-		return;
-	}
+	if (!m_ShowStats) return;
+	UI::WindowOptions options;
+	options.Position = { 320.0f, 90.0f };
+	options.Width = 400.0f;
+	if (!ui.BeginWindow("Engine stats", &m_ShowStats, options)) return;
 
-	if (ImGui::BeginMenu("File"))
-	{
-		if (ImGui::MenuItem("Reload shaders", "F5")) Application::Get().GetShaderLibrary().ReloadAll();
-		ImGui::Separator();
-		if (ImGui::MenuItem("Quit", "Esc")) Application::Get().Close();
-		ImGui::EndMenu();
-	}
-
-	if (ImGui::BeginMenu("Windows"))
-	{
-		ImGui::MenuItem("Engine stats", nullptr, &m_ShowStats);
-		ImGui::MenuItem("Shader hot reload", nullptr, &m_ShowReloads);
-		ImGui::MenuItem("Render in viewport panel", nullptr, &m_RenderInViewport);
-		ImGui::MenuItem("Engine UI settings", "F2", &m_ShowSettings);
-		ImGui::MenuItem("ImGui demo", nullptr, &m_ShowDemo);
-		ImGui::EndMenu();
-	}
-
-	ImGui::EndMainMenuBar();
-}
-
-void EditorLayer::DrawStatsPanel()
-{
 	Application& app = Application::Get();
 	RHIDevice& device = app.GetDevice();
 	const RHIAdapterInfo& adapter = device.GetAdapterInfo();
 	const RHICapabilities& caps = device.GetCapabilities();
-
-	const ImGuiViewport* main = ImGui::GetMainViewport();
-	ImGui::SetNextWindowPos(ImVec2(main->WorkPos.x + 16.0f, main->Pos.y + ImGui::GetFrameHeight() + 16.0f), ImGuiCond_FirstUseEver);
-	ImGui::Begin("Engine stats", &m_ShowStats);
-
-	const float fps = app.GetFPS();
-	ImGui::Text("%.0f FPS  (%.2f ms)", fps, fps > 0.0f ? 1000.0f / fps : 0.0f);
-	ImGui::Separator();
-	ImGui::Text("Backend   %s", ToString(device.GetBackend()));
-	ImGui::Text("GPU       %s", adapter.Name.c_str());
-	ImGui::Text("VRAM      %llu MB", static_cast<unsigned long long>(adapter.DedicatedVideoMemory / (1024 * 1024)));
-	const Extent2D extent = device.GetSwapchainExtent();
-	ImGui::Text("Swapchain %ux%u, %u frames in flight", extent.Width, extent.Height, device.GetFramesInFlight());
-	ImGui::Text("Bindless  %u textures / %u samplers / %u buffers", caps.MaxBindlessTextures, caps.MaxBindlessSamplers, caps.MaxBindlessBuffers);
-
-	ImGui::SeparatorText("Scene");
 	const SceneRenderStats& stats = m_Renderer->GetStats();
-	ImGui::Text("%u entities, %u draw calls (+%u shadow), %u post passes, %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.PostPasses, m_Scripts.GetRunningScriptCount());
-	ImGui::Checkbox("Pause simulation", &m_Paused);
-	ImGui::ColorEdit3("Clear colour", m_ClearColor);
+	const Extent2D extent = device.GetSwapchainExtent();
 
-	ImGui::End();
+	auto line = [&](const char* name, const std::string& value)
+	{
+		ui.BeginRow();
+		ui.LabelDim(name);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.Label(value);
+		ui.EndRow();
+	};
+	const float fps = app.GetFPS();
+	line("Frame", std::format("{:.0f} FPS  ({:.2f} ms)", fps, fps > 0.0f ? 1000.0f / fps : 0.0f));
+	line("Backend", ToString(device.GetBackend()));
+	line("GPU", adapter.Name);
+	line("Video memory", std::format("{} MB", adapter.DedicatedVideoMemory / (1024 * 1024)));
+	line("Swapchain", std::format("{} x {}, {} frames in flight", extent.Width, extent.Height, device.GetFramesInFlight()));
+	line("Bindless", std::format("{} textures, {} samplers, {} buffers", caps.MaxBindlessTextures, caps.MaxBindlessSamplers, caps.MaxBindlessBuffers));
+	ui.Separator();
+	line("Entities", std::to_string(stats.Entities));
+	line("Draw calls", std::format("{}  (+{} shadow)", stats.DrawCalls, stats.ShadowDrawCalls));
+	line("Instanced / culled", std::format("{} / {}", stats.Instanced, stats.Culled));
+	line("Post passes", std::to_string(stats.PostPasses));
+	line("Scripts running", std::to_string(m_Scripts.GetRunningScriptCount()));
+	ui.Separator();
+	ColorEdit(ui, "Clear colour", m_ClearColor);
+	ui.EndWindow();
 }
 
-void EditorLayer::DrawReloadPanel()
+// The last shader reloads, with the compiler's errors (Settings > Shader reload log).
+void EditorLayer::DrawReloadWindow(UI::Context& ui)
 {
-	const ImGuiViewport* main = ImGui::GetMainViewport();
-	ImGui::SetNextWindowPos(ImVec2(main->WorkPos.x + main->WorkSize.x - 16.0f, main->Pos.y + ImGui::GetFrameHeight() + 16.0f), ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
-	ImGui::SetNextWindowSize(ImVec2(main->WorkSize.x * 0.35f, main->WorkSize.y * 0.45f), ImGuiCond_FirstUseEver);
-	ImGui::Begin("Shader hot reload", &m_ShowReloads);
+	if (!m_ShowReloads) return;
+	UI::WindowOptions options;
+	options.Position = { 740.0f, 90.0f };
+	options.Width = 560.0f;
+	options.MaxHeight = 460.0f;
+	if (!ui.BeginWindow("Shader hot reload", &m_ShowReloads, options)) return;
 
-	ImGui::TextDisabled("Edit any file in Content/Assets/Shaders and save.");
-	if (ImGui::Button("Reload all (F5)")) Application::Get().GetShaderLibrary().ReloadAll();
-	ImGui::Separator();
-
-	if (m_ReloadLog.empty()) ImGui::TextDisabled("No reload yet.");
-
-	for (size_t i = 0; i < m_ReloadLog.size(); ++i)
+	ui.BeginRow();
+	ui.LabelDim("Edit any file in Content/Assets/Shaders and save.");
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	if (ui.Button("Reload all (F5)", { .Height = 24.0f })) Application::Get().GetShaderLibrary().ReloadAll();
+	ui.EndRow();
+	ui.Separator();
+	if (m_ReloadLog.empty()) ui.LabelDim("No reload yet");
+	for (const ShaderReloadEvent& e : m_ReloadLog)
 	{
-		const ShaderReloadEvent& e = m_ReloadLog[i];
-		ImGui::PushID(static_cast<int>(i));
-		if (e.Success)
-		{
-			ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), "OK     %s", e.Path.c_str());
-		}
-		else
-		{
-			ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "ERROR  %s", e.Path.c_str());
-			if (!e.Log.empty())
-			{
-				ImGui::Indent();
-				ImGui::TextWrapped("%s", e.Log.c_str());
-				ImGui::Unindent();
-			}
-		}
-		ImGui::PopID();
+		const UI::Color color = UI::Color::Hex(e.Success ? 0x66E08A : 0xFF6B6B);
+		ui.BeginRow();
+		ui.Symbol(e.Success ? UI::Icon::Check : UI::Icon::Close, 11.0f, color);
+		ui.LabelColored(e.Path, color);
+		ui.EndRow();
+		if (!e.Success && !e.Log.empty()) ui.TextWrapped(e.Log);
 	}
-
-	ImGui::End();
+	ui.EndWindow();
 }
-
-void EditorLayer::DrawViewportPanel()
-{
-	if (!m_RenderInViewport)
-	{
-		return;
-	}
-
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-	const ImGuiViewport* main = ImGui::GetMainViewport();
-	ImGui::SetNextWindowPos(ImVec2(main->WorkPos.x + main->WorkSize.x * 0.5f, main->WorkPos.y + main->WorkSize.y * 0.6f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-	ImGui::SetNextWindowSize(ImVec2(main->WorkSize.x * 0.45f, main->WorkSize.y * 0.5f), ImGuiCond_FirstUseEver);
-	ImGui::Begin("Viewport", &m_RenderInViewport);
-
-	const ImVec2 available = ImGui::GetContentRegionAvail();
-	const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
-	m_ViewportSize.Width = static_cast<uint32>(std::max(0.0f, available.x * scale.x));
-	m_ViewportSize.Height = static_cast<uint32>(std::max(0.0f, available.y * scale.y));
-
-	if (m_Viewport)
-	{
-		ImGui::Image(ImTextureRef(UI::ToImTextureID(m_Viewport.get())), available);
-	}
-
-	ImGui::End();
-	ImGui::PopStyleVar();
-}
-
 
 // ------------------------------------------------------------------------------------------------
 // Several entities: the components they all have, a dash where their values differ,

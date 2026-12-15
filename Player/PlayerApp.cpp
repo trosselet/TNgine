@@ -80,7 +80,6 @@ TNgine::Application* TNgine::CreateApplication(int argc, char** argv)
 	spec.Window.Title = config.Title;
 	spec.Window.Width = config.Width;
 	spec.Window.Height = config.Height;
-	spec.EnableImGui = false;
 	spec.EnableHotReload = false;
 	spec.CommandLineArgs = args;
 	return new PlayerApp(spec, std::move(config.Game));
