@@ -715,6 +715,7 @@ namespace
 		else if constexpr (std::is_same_v<T, SkinnedMeshComponent>) return "SkinnedMesh";
 		else if constexpr (std::is_same_v<T, JointComponent>) return "Joint";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
+		else if constexpr (std::is_same_v<T, MeshColliderComponent>) return "MeshCollider";
 		else if constexpr (std::is_same_v<T, SphereColliderComponent>) return "SphereCollider";
 		else if constexpr (std::is_same_v<T, CapsuleColliderComponent>) return "CapsuleCollider";
 		else if constexpr (std::is_same_v<T, CharacterControllerComponent>) return "CharacterController";
@@ -1531,6 +1532,19 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Stiffness", joint.Stiffness, 0.5f, 0.0f, 100000.0f);
 			ui.DragFloat("Damping", joint.Damping, 0.05f, 0.0f, 1000.0f);
 		}
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<MeshColliderComponent>() && ComponentHeader<MeshColliderComponent>(ui, "Mesh Collider"))
+	{
+		ui.PushID("mesh_collider");
+		auto& collider = m_Selected.GetComponent<MeshColliderComponent>();
+		const auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>();
+		const TriangleMesh* triangles = renderer && renderer->MeshAsset ? renderer->MeshAsset->GetTriangles() : nullptr;
+		ui.LabelDim(triangles ? std::to_string(triangles->GetTriangles().size()) + " triangles" : std::string("No mesh: it needs a Mesh Renderer"));
+		ui.Checkbox("Double sided", collider.DoubleSided);
+		ui.SetTooltip("Also solid from behind: for open meshes (sheets, walls without thickness)");
+		if (const auto* body = m_Selected.TryGetComponent<RigidbodyComponent>(); body && body->Type == BodyType::Dynamic) ui.TextWrapped("Dynamic bodies use the mesh's box. Its triangles are for what does not fall (Static, Kinematic, or no Rigidbody).");
 		ui.PopID();
 	}
 
@@ -2624,7 +2638,7 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 			[](Entity e)
 			{
 				e.AddComponent<RigidbodyComponent>();
-				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>() && !e.HasComponent<CapsuleColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
+				if (!e.HasComponent<BoxColliderComponent>() && !e.HasComponent<SphereColliderComponent>() && !e.HasComponent<CapsuleColliderComponent>() && !e.HasComponent<MeshColliderComponent>()) AddFittedCollider(e);   // a body needs a shape
 			} },
 		{ "Joint", "physics joint hinge rope chain spring pendulum constraint", [](Entity e) { return e.HasComponent<JointComponent>(); },
 			[](Entity e)
@@ -2633,6 +2647,20 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 				if (!e.HasComponent<RigidbodyComponent>()) e.AddComponent<RigidbodyComponent>();   // a joint moves a body
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
+		{ "Mesh Collider", "physics collision mesh triangles concave level model exact", [](Entity e) { return e.HasComponent<MeshColliderComponent>(); },
+			[](Entity e)
+			{
+				// A model's root has no mesh of its own: its parts get one each.
+				auto add = [](auto&& self, Entity entity) -> int
+				{
+					int added = 0;
+					if (entity.HasComponent<MeshRendererComponent>() && !entity.HasComponent<MeshColliderComponent>()) { entity.AddComponent<MeshColliderComponent>(); ++added; }
+					for (entt::entity child : entity.GetChildren()) added += self(self, entity.GetScene()->Wrap(child));
+					return added;
+				};
+				if (e.HasComponent<MeshRendererComponent>()) e.AddComponent<MeshColliderComponent>();
+				else if (add(add, e) == 0) e.AddComponent<MeshColliderComponent>();
+			} },
 		{ "Sphere Collider", "physics collision sphere ball trigger", [](Entity e) { return e.HasComponent<SphereColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, true); } },
 		{ "Spline", "spline curve path rail route bezier", [](Entity e) { return e.HasComponent<SplineComponent>(); },
 			[](Entity e) { e.AddComponent<SplineComponent>(); } },

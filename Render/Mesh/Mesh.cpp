@@ -88,6 +88,22 @@ void Mesh::ComputeCpuData(const std::vector<MeshVertex>& vertices, const std::ve
 
 	// Kept on the CPU for editor outlines (selection, debug draw).
 	m_Outline = MeshUtils::ComputeOutlineEdges(vertices, indices);
+
+	if (indices.empty()) return;
+	m_CollisionPositions.reserve(vertices.size());
+	for (const MeshVertex& v : vertices) m_CollisionPositions.push_back(v.Position);
+	m_CollisionIndices = indices;
+}
+
+const TriangleMesh* Mesh::GetTriangles() const
+{
+	if (!m_CollisionIndices.empty())
+	{
+		m_Triangles = std::make_shared<TriangleMesh>(std::move(m_CollisionPositions), m_CollisionIndices);
+		m_CollisionPositions = {};
+		m_CollisionIndices = {};
+	}
+	return m_Triangles && !m_Triangles->GetTriangles().empty() ? m_Triangles.get() : nullptr;
 }
 
 void Mesh::SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin)

@@ -595,6 +595,18 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "MeshCollider",
+			[](Entity e) { return e.HasComponent<MeshColliderComponent>(); },
+			[](Entity e, Json& j)
+			{
+				j = Json::object();
+				if (e.GetComponent<MeshColliderComponent>().DoubleSided) j["doubleSided"] = true;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				e.SetComponent<MeshColliderComponent>().DoubleSided = j.value("doubleSided", false);
+			} });
+
 		add({ "CapsuleCollider",
 			[](Entity e) { return e.HasComponent<CapsuleColliderComponent>(); },
 			[](Entity e, Json& j)

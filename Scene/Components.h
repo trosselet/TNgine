@@ -413,6 +413,13 @@ namespace TNgine
 		bool IsTrigger = false;             // reports overlaps, does not collide
 	};
 
+	// The entity's mesh (MeshRenderer) as it is, triangle by triangle: levels, rocks, buildings. For
+	// what does not fall: a Dynamic body with it uses the mesh's box instead.
+	struct MeshColliderComponent
+	{
+		bool DoubleSided = false;           // also solid from behind (open meshes: sheets, walls without thickness)
+	};
+
 	// A capsule standing along the entity's Y axis (characters): a cylinder with round ends.
 	struct CapsuleColliderComponent
 	{

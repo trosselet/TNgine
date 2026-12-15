@@ -8,6 +8,7 @@
 //                             Static (or no rigidbody: a collider alone never moves)
 //   BoxColliderComponent      oriented box (the entity's rotation and scale apply)
 //   SphereColliderComponent   sphere
+//   MeshColliderComponent     the entity's mesh, triangle by triangle (what does not fall)
 //   CapsuleColliderComponent  capsule along the entity's Y axis (characters)
 //
 // Bodies move and turn: boxes tip over edges and tumble, balls roll (FreezeRotation keeps a body
@@ -32,7 +33,7 @@ namespace TNgine::Physics
 	// A collider in world space.
 	struct Shape
 	{
-		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain, Foliage };
+		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain, Foliage, Mesh };
 		Kind Type = Kind::Box;
 		Entity Owner;
 		glm::vec3 Center = glm::vec3(0.0f);
@@ -42,6 +43,10 @@ namespace TNgine::Physics
 		float HalfSegment = 0.5f;                // capsule: half the distance between its end centres, along Axes[1]
 		const FoliageColliders* Foliage = nullptr;   // foliage: its solid plants (Center, Axes: the terrain's; HalfExtents: a box around them)
 		const TerrainComponent* Terrain = nullptr;   // terrain: its heights (Center, Axes, HalfExtents: its box)
+
+		const TriangleMesh* Triangles = nullptr;     // mesh: its triangles (Center, Axes, HalfExtents: its box), scaled by Scale
+		glm::vec3 Scale = glm::vec3(1.0f);
+		bool DoubleSided = false;
 
 		glm::vec3 SegmentA() const { return Center - Axes[1] * HalfSegment; }
 		glm::vec3 SegmentB() const { return Center + Axes[1] * HalfSegment; }
@@ -123,7 +128,7 @@ namespace TNgine::Physics
 			uint32 Seen = 0;
 			// What its shapes were made from: the same again, nothing to do.
 			glm::mat4 World = glm::mat4(0.0f);
-			std::array<float, 32> Params{};
+			std::array<float, 40> Params{};
 		};
 		void Remove(Entry& entry);
 		void Visit(Scene& scene, entt::entity handle);
@@ -143,6 +148,9 @@ namespace TNgine::Physics
 	void SyncColliders(Scene& scene);
 	// Overlap test. False when the shapes are apart.
 	bool Collide(const Shape& a, const Shape& b, Contact& contact);
+	// Every direction they push each other in: a mesh can be a floor and a wall at once (4 contacts at
+	// most, the deepest first); one for the other shapes. Returns how many.
+	int CollideAll(const Shape& a, const Shape& b, Contact (&contacts)[4]);
 
 	struct RaycastHit
 	{

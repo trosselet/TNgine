@@ -15,6 +15,7 @@
 
 #include <Audio/AudioMixer.h>
 #include <Core/Utils/Profiler.h>
+#include <Render/Mesh/Mesh.h>
 #include <Scene/Navigation.h>
 #include <Scene/Particles.h>
 #include <Scene/Physics.h>
@@ -604,5 +605,63 @@ TEST_SUITE("Stress" * doctest::skip())
 			" found) in ", pathMs, " ms; 50 agents x 1800 frames in ", walkMs, " ms, ", arrived, " arrived, ", failed, " without a way");
 		CHECK(found > 150);                    // most random pairs are joined (some ends sit in closed pockets)
 		CHECK(arrived + failed >= 45);         // nearly all got there, or knew they could not
+	}
+
+	TEST_CASE("Stress: 300 bodies on a mesh of 130,000 triangles")
+	{
+		const int cells = 256;
+		const float size = 40.0f;
+		std::vector<MeshVertex> vertices;
+		std::vector<uint32> indices;
+		auto height = [](float x, float z) { return 0.8f * std::sin(x * 0.7f) * std::cos(z * 0.6f) + 0.01f * (x * x + z * z); };
+		for (int z = 0; z <= cells; ++z)
+			for (int x = 0; x <= cells; ++x)
+			{
+				const float px = (static_cast<float>(x) / cells - 0.5f) * size, pz = (static_cast<float>(z) / cells - 0.5f) * size;
+				vertices.push_back({ { px, height(px, pz), pz }, { 0, 1, 0 }, {} });
+			}
+		for (int z = 0; z < cells; ++z)
+			for (int x = 0; x < cells; ++x)
+			{
+				const uint32 a = static_cast<uint32>(z * (cells + 1) + x), b = a + static_cast<uint32>(cells) + 1;
+				for (uint32 i : { a, b, b + 1, a, b + 1, a + 1 }) indices.push_back(i);
+			}
+		auto mesh = std::make_shared<Mesh>(vertices, indices, "Ground");
+		auto start = Clock::now();
+		REQUIRE(mesh->GetTriangles());
+		const double build = Milliseconds(start);
+
+		Scene scene;
+		Entity ground = scene.CreateEntity("Ground");
+		ground.AddComponent<MeshRendererComponent>().MeshAsset = mesh;
+		ground.AddComponent<MeshColliderComponent>();
+		std::vector<Entity> bodies;
+		for (int i = 0; i < 300; ++i)
+		{
+			Entity e = scene.CreateEntity("Body");
+			e.GetTransform().Position = { static_cast<float>(i % 20) - 9.5f, 5.0f + static_cast<float>(i / 100), static_cast<float>(i / 20 % 15) - 7.0f };
+			e.GetTransform().Scale = glm::vec3(0.6f);
+			if (i % 2) e.AddComponent<BoxColliderComponent>(); else e.AddComponent<SphereColliderComponent>();
+			e.AddComponent<RigidbodyComponent>();
+			bodies.push_back(e);
+		}
+		Physics::PhysicsWorld world;
+		double worst = 0.0;
+		start = Clock::now();
+		for (int i = 0; i < 480; ++i)
+		{
+			const auto step = Clock::now();
+			world.StepOnce(scene);
+			worst = std::max(worst, Milliseconds(step));
+		}
+		const double total = Milliseconds(start);
+		int through = 0;
+		for (Entity e : bodies)
+		{
+			const glm::vec3 p = e.GetTransform().Position;
+			if (p.y < height(p.x, p.z)) ++through;
+		}
+		CHECK(through == 0);
+		MESSAGE("tree built in ", build, " ms; 8 s in ", total, " ms (", total / 480.0, " ms/step, worst ", worst, " ms)");
 	}
 }

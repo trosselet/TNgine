@@ -986,6 +986,11 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		{
 			const glm::vec4 color = shape.IsTrigger ? glm::vec4(0.35f, 0.75f, 1.0f, 0.9f) : glm::vec4(0.35f, 1.0f, 0.45f, 0.9f);
 			if (shape.Type == Physics::Shape::Kind::Terrain) continue;   // its mesh is its shape
+			if (shape.Type == Physics::Shape::Kind::Mesh)
+			{
+				if (const auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset) m_Renderer->DrawMeshOutline(m_Scene.GetWorldMatrix(entity), *renderer->MeshAsset, color);
+				continue;
+			}
 			if (shape.Type == Physics::Shape::Kind::Foliage)
 			{
 				// The solid plants near the camera: a ring at each end and a line.
@@ -1039,6 +1044,10 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		for (auto handle : m_Scene.View<CapsuleColliderComponent>())
 		{
 			if (!m_Scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
+		}
+		for (auto handle : m_Scene.View<MeshColliderComponent>())
+		{
+			if (!m_Scene.GetRegistry().any_of<BoxColliderComponent, SphereColliderComponent, CapsuleColliderComponent, CharacterControllerComponent>(handle) && m_Scene.IsActive(m_Scene.Wrap(handle))) drawColliders(m_Scene.Wrap(handle));
 		}
 		for (auto handle : m_Scene.View<CharacterControllerComponent>())
 		{

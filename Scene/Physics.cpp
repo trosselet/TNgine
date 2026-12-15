@@ -1,6 +1,7 @@
 #include "Physics.h"
 #include "Terrain.h"
 #include "Foliage.h"
+#include "MeshCollision.h"
 #include "Water.h"
 
 #include <algorithm>
@@ -616,7 +617,13 @@ namespace TNgine::Physics
 		auto* character = entity.TryGetComponent<CharacterControllerComponent>();
 		auto* terrain = entity.TryGetComponent<TerrainComponent>();
 		if (terrain && !terrain->Collides) terrain = nullptr;
-		if (!box && !sphere && !capsule && !character && !terrain) return 0;
+		const TriangleMesh* triangles = nullptr;
+		auto* meshCollider = entity.TryGetComponent<MeshColliderComponent>();
+		if (meshCollider)
+		{
+			if (auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset) triangles = renderer->MeshAsset->GetTriangles();
+		}
+		if (!box && !sphere && !capsule && !character && !terrain && !triangles) return 0;
 
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		glm::vec3 scale;
@@ -674,6 +681,21 @@ namespace TNgine::Physics
 			shape.HalfSegment = std::max(character->Height * 0.5f - shape.Radius, 0.0f);
 			out[count++] = shape;
 		}
+		if (triangles && count < 4 && std::min({ scale.x, scale.y, scale.z }) > 1e-5f)
+		{
+			Shape shape;
+			const auto* body = entity.TryGetComponent<RigidbodyComponent>();
+			shape.Type = body && body->Type == BodyType::Dynamic ? Shape::Kind::Box : Shape::Kind::Mesh;
+			shape.Owner = entity;
+			shape.Center = glm::vec3(world * glm::vec4((triangles->GetMin() + triangles->GetMax()) * 0.5f, 1.0f));
+			shape.Axes = axes;
+			shape.HalfExtents = (triangles->GetMax() - triangles->GetMin()) * 0.5f * scale;
+			if (shape.Type == Shape::Kind::Box) shape.HalfExtents = glm::max(shape.HalfExtents, glm::vec3(0.005f));
+			else shape.Triangles = triangles;
+			shape.Scale = scale;
+			shape.DoubleSided = meshCollider->DoubleSided;
+			out[count++] = shape;
+		}
 		if (terrain && count < 4)
 		{
 			// Its box: the grid from height 0 to Height (rotated with the entity, not scaled).
@@ -715,7 +737,7 @@ namespace TNgine::Physics
 		// terrain to the shape.
 		bool CollideTerrain(const Shape& ground, const Shape& other, Contact& contact)
 		{
-			if (!ground.Terrain || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage) return false;
+			if (!ground.Terrain || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage || other.Type == Shape::Kind::Mesh) return false;
 			const TerrainComponent& terrain = *ground.Terrain;
 			const glm::vec3 origin = ground.Center - ground.Axes[1] * (ground.HalfExtents.y - 0.01f);
 			const glm::mat3 toLocal = glm::transpose(ground.Axes);
@@ -829,7 +851,7 @@ namespace TNgine::Physics
 		// The plant pushed into the deepest.
 		bool CollideFoliage(const Shape& trees, const Shape& other, Contact& contact)
 		{
-			if (!trees.Foliage || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage) return false;
+			if (!trees.Foliage || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage || other.Type == Shape::Kind::Mesh) return false;
 			const glm::vec3 origin = FoliageOrigin(trees);
 			// The other's box in terrain space.
 			const glm::vec3 lo = other.BoundsMin(), hi = other.BoundsMax();
@@ -906,6 +928,13 @@ namespace TNgine::Physics
 		if (b.Type == Kind::Foliage) return flipped(CollideFoliage(b, a, contact));
 		if (a.Type == Kind::Terrain) return CollideTerrain(a, b, contact);
 		if (b.Type == Kind::Terrain) return flipped(CollideTerrain(b, a, contact));
+		if (a.Type == Kind::Mesh || b.Type == Kind::Mesh)
+		{
+			Contact all[4];
+			if (CollideAll(a, b, all) == 0) return false;
+			contact = all[0];
+			return true;
+		}
 		if (a.Type == Kind::Box && b.Type == Kind::Box) return BoxBox(a, b, contact);
 		if (a.Type == Kind::Sphere && b.Type == Kind::Sphere) return SphereSphere(a, b, contact);
 		if (a.Type == Kind::Capsule && b.Type == Kind::Capsule) return CapsuleCapsule(a, b, contact);
@@ -917,8 +946,21 @@ namespace TNgine::Physics
 		return flipped(CapsuleSphere(b, a, contact));   // sphere, capsule
 	}
 
+	int CollideAll(const Shape& a, const Shape& b, Contact (&contacts)[4])
+	{
+		if (a.Type == Shape::Kind::Mesh) return CollideMesh(a, b, kSpeculative, contacts);
+		if (b.Type == Shape::Kind::Mesh)
+		{
+			const int count = CollideMesh(b, a, kSpeculative, contacts);
+			for (int i = 0; i < count; ++i) contacts[i].Normal = -contacts[i].Normal;
+			return count;
+		}
+		return Collide(a, b, contacts[0]) ? 1 : 0;
+	}
+
 	bool RaycastShape(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
 	{
+		if (shape.Type == Shape::Kind::Mesh) return RaycastMesh(shape, origin, direction, maxDistance, distance, normal);
 		if (shape.Type == Shape::Kind::Foliage) return shape.Foliage && RaycastFoliage(shape, origin, direction, maxDistance, distance, normal);
 		if (shape.Type == Shape::Kind::Terrain)
 		{
@@ -1046,7 +1088,7 @@ namespace TNgine::Physics
 		entry.Seen = m_Seen;
 
 		// What the shapes are made from.
-		std::array<float, 32> params{};
+		std::array<float, 40> params{};
 		size_t n = 0;
 		auto put = [&](float v) { params[n++] = v; };
 		auto put3 = [&](const glm::vec3& v) { put(v.x); put(v.y); put(v.z); };
@@ -1062,6 +1104,16 @@ namespace TNgine::Physics
 			put(static_cast<float>(c->CollidersKey & 0xFFFFFFu));
 		}
 		else n += 1;
+		if (const auto* c = registry.try_get<MeshColliderComponent>(handle))
+		{
+			const auto* renderer = registry.try_get<MeshRendererComponent>(handle);
+			const auto* body = registry.try_get<RigidbodyComponent>(handle);
+			const uint64 mesh = reinterpret_cast<uintptr_t>(renderer ? renderer->MeshAsset.get() : nullptr);
+			put(c->DoubleSided ? 2.0f : 1.0f);
+			put(static_cast<float>((mesh >> 4) & 0xFFFFFFu));
+			put(static_cast<float>((mesh >> 28) & 0xFFFFFFu));
+			put(body && body->Type == BodyType::Dynamic ? 1.0f : 0.0f);
+		}
 		Entity entity = scene.Wrap(handle);
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		if (world == entry.World && params == entry.Params) return;   // unchanged: nothing to do
@@ -1098,6 +1150,7 @@ namespace TNgine::Physics
 		for (auto handle : registry.view<CapsuleColliderComponent>()) visit(handle);
 		for (auto handle : registry.view<CharacterControllerComponent>()) visit(handle);
 		for (auto handle : registry.view<TerrainComponent>()) visit(handle);
+		for (auto handle : registry.view<MeshColliderComponent>()) visit(handle);
 
 		// Entities gone, or without colliders now: out of the tree.
 		for (size_t i = 0; i < m_Used.size();)
@@ -1136,6 +1189,8 @@ namespace TNgine::Physics
 			registry.on_destroy<CharacterControllerComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_construct<TerrainComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_destroy<TerrainComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<MeshColliderComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<MeshColliderComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_construct<FoliageComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_destroy<FoliageComponent>().connect<&MarkColliderIndexStale>();
 		}
@@ -1309,30 +1364,37 @@ namespace TNgine::Physics
 				bool moved = false;
 				for (const Obstacle& obstacle : obstacles)
 				{
-					Contact contact;
-					if (!Collide(capsuleAt(feet), obstacle.Data, contact) || contact.Depth <= 1e-5f) continue;
-					const glm::vec3 out = -contact.Normal;   // from the obstacle towards the character
-					if (out.y >= slopeCos || (stepping && out.y > 0.05f && contact.Point.y <= feet.y + step + 0.01f))
+					Contact contacts[4];
+					const int contactCount = CollideAll(capsuleAt(feet), obstacle.Data, contacts);
+					const glm::vec3 found = feet;
+					for (int c = 0; c < contactCount; ++c)
 					{
-						feet.y += contact.Depth / std::max(out.y, 0.2f);
-						result.Ground = true;
-						result.Normal = out;
+						const Contact& contact = contacts[c];
+						const glm::vec3 out = -contact.Normal;   // from the obstacle towards the character
+						const float depth = contact.Depth - glm::dot(feet - found, out);   // what the ones before left of it
+						if (depth <= 1e-5f) continue;
+						if (out.y >= slopeCos || (stepping && out.y > 0.05f && contact.Point.y <= feet.y + step + 0.01f))
+						{
+							feet.y += depth / std::max(out.y, 0.2f);
+							result.Ground = true;
+							result.Normal = out;
+						}
+						else if (out.y <= -0.7f)
+						{
+							feet += out * depth;
+							result.Ceiling = true;
+						}
+						else
+						{
+							glm::vec3 flat(out.x, 0.0f, out.z);
+							const float length = glm::length(flat);
+							flat = length > 1e-4f ? flat / length : out;
+							feet += flat * (depth / std::max(glm::dot(flat, out), 0.2f));
+							result.Side = true;
+							if (collectPushes && obstacle.Body) pushes.push_back({ obstacle.Body, -flat });
+						}
+						moved = true;
 					}
-					else if (out.y <= -0.7f)
-					{
-						feet += out * contact.Depth;
-						result.Ceiling = true;
-					}
-					else
-					{
-						glm::vec3 flat(out.x, 0.0f, out.z);
-						const float length = glm::length(flat);
-						flat = length > 1e-4f ? flat / length : out;
-						feet += flat * (contact.Depth / std::max(glm::dot(flat, out), 0.2f));
-						result.Side = true;
-						if (collectPushes && obstacle.Body) pushes.push_back({ obstacle.Body, -flat });
-					}
-					moved = true;
 				}
 				if (!moved) break;
 			}
@@ -1391,7 +1453,15 @@ namespace TNgine::Physics
 
 			// Then up or down.
 			feet.y += delta.y / static_cast<float>(steps);
-			const Resolve vertical = resolve(feet, false);
+			const glm::vec3 above = feet;
+			Resolve vertical = resolve(feet, false);
+			// On the edge of a step (its top just ahead): it holds the feet, it is not a wall to be
+			// pushed back from.
+			if (vertical.Side && delta.y <= 0.0f && step > 0.0f && wanted > 1e-6f && (wasGrounded || grounded) && stepTop())
+			{
+				feet = above;
+				vertical = resolve(feet, false, true);
+			}
 			grounded = grounded || vertical.Ground;
 			cc.HitCeiling = cc.HitCeiling || vertical.Ceiling;
 			if (vertical.Ground) cc.GroundNormal = vertical.Normal;
@@ -1621,6 +1691,7 @@ namespace TNgine::Physics
 		for (auto handle : scene.View<CapsuleColliderComponent>()) addBody(handle);
 		for (auto handle : scene.View<CharacterControllerComponent>()) addBody(handle);   // an obstacle for the bodies
 		for (auto handle : scene.View<TerrainComponent>()) addBody(handle);
+		for (auto handle : scene.View<MeshColliderComponent>()) addBody(handle);
 
 		// ---- Forces ----
 		for (Body& body : bodies)
@@ -1926,11 +1997,9 @@ namespace TNgine::Physics
 						continue;
 					}
 
-					Contact data;
-					if (!Collide(first->Data, second->Data, data))
-					{
-						continue;
-					}
+					Contact found[4];
+					const int foundCount = CollideAll(first->Data, second->Data, found);
+					if (foundCount == 0) continue;
 					const bool trigger = first->Data.IsTrigger || second->Data.IsTrigger;
 					if (!trigger)
 					{
@@ -1944,34 +2013,38 @@ namespace TNgine::Physics
 					{
 						it->second.A = bodyA.Owner;
 						it->second.B = bodyB.Owner;
-						it->second.First = data;
+						it->second.First = found[0];
 					}
 					it->second.Trigger = it->second.Trigger || trigger;
 					stepContacts.try_emplace(key, it->second);
 					if (trigger || bodyA.InverseMass + bodyB.InverseMass <= 0.0f) continue;
 
-					ContactConstraint c;
-					c.A = first->Body;
-					c.B = second->Body;
-					c.KeyA = key.A;
-					c.KeyB = key.B;
-					c.Normal = data.Normal;
-					TangentBasis(c.Normal, c.T1, c.T2);
-					c.Friction = std::sqrt(bodyA.Friction * bodyB.Friction);
-					// A ball or a capsule rolling on something slows down (rolling resistance), like on grass.
-					for (const Shape* shape : { &first->Data, &second->Data })
+					for (int f = 0; f < foundCount; ++f)
 					{
-						if (shape->Type == Shape::Kind::Sphere || shape->Type == Shape::Kind::Capsule) c.RollingArm = std::max(c.RollingArm, kRollingFriction * shape->Radius);
+						const Contact& data = found[f];
+						ContactConstraint c;
+						c.A = first->Body;
+						c.B = second->Body;
+						c.KeyA = key.A;
+						c.KeyB = key.B;
+						c.Normal = data.Normal;
+						TangentBasis(c.Normal, c.T1, c.T2);
+						c.Friction = std::sqrt(bodyA.Friction * bodyB.Friction);
+						// A ball or a capsule rolling on something slows down (rolling resistance), like on grass.
+						for (const Shape* shape : { &first->Data, &second->Data })
+						{
+							if (shape->Type == Shape::Kind::Sphere || shape->Type == Shape::Kind::Capsule) c.RollingArm = std::max(c.RollingArm, kRollingFriction * shape->Radius);
+						}
+						c.Depth = data.Depth;
+						for (int p = 0; p < data.Count; ++p)
+						{
+							PointConstraint point;
+							point.Point = data.Points[static_cast<size_t>(p)];
+							point.Depth = data.Depths[static_cast<size_t>(p)];
+							c.Points.push_back(point);
+						}
+						contacts.push_back(std::move(c));
 					}
-					c.Depth = data.Depth;
-					for (int p = 0; p < data.Count; ++p)
-					{
-						PointConstraint point;
-						point.Point = data.Points[static_cast<size_t>(p)];
-						point.Depth = data.Depths[static_cast<size_t>(p)];
-						c.Points.push_back(point);
-					}
-					contacts.push_back(std::move(c));
 				}
 			}
 

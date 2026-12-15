@@ -8,6 +8,8 @@
 
 #include <RHI/RHI.h>
 
+#include "TriangleMesh.h"
+
 namespace TNgine
 {
 	struct MeshVertex
@@ -63,6 +65,8 @@ namespace TNgine
 		const glm::vec3& GetBoundsMax() const { return m_BoundsMax; }
 		// Shape outline (feature edges, MeshUtils::ComputeOutlineEdges) as a line list in mesh space.
 		const std::vector<glm::vec3>& GetOutline() const { return m_Outline; }
+		// Its triangles for collisions, sorted on first use (null: a generated mesh without outline, or empty).
+		const TriangleMesh* GetTriangles() const;
 
 		// Vertex layout matching MeshVertex (Shaders/Engine/mesh.vert).
 		static VertexLayout GetVertexLayout();
@@ -80,6 +84,9 @@ namespace TNgine
 		glm::vec3 m_BoundsMin = glm::vec3(0.0f);
 		glm::vec3 m_BoundsMax = glm::vec3(0.0f);
 		std::vector<glm::vec3> m_Outline;
+		mutable std::vector<glm::vec3> m_CollisionPositions;   // until GetTriangles takes them
+		mutable std::vector<uint32> m_CollisionIndices;
+		mutable Ref<TriangleMesh> m_Triangles;
 		std::string m_Name;
 		size_t m_VertexCount = 0;
 		// Updatable vertices: the CPU copy, the ring of buffers, the range each one still misses.
