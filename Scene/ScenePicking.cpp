@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include "Terrain.h"
+#include "Water.h"
 
 using namespace TNgine;
 
@@ -109,6 +110,20 @@ PickResult TNgine::PickEntity(Scene& scene, const Ray& ray)
 			best.Hit = scene.Wrap(handle);
 			best.Distance = t;
 		}
+	}
+
+	// Waters: their flat rectangle.
+	for (auto [handle, water] : scene.View<WaterComponent>().each())
+	{
+		Entity entity = scene.Wrap(handle);
+		if (!scene.IsActive(entity) || std::abs(ray.Direction.y) < 1e-6f) continue;
+		Water::Surface surface;
+		const glm::mat4 world = scene.GetWorldMatrix(entity);
+		const float t = (world[3].y - ray.Origin.y) / ray.Direction.y;
+		if (t <= 0.0f || t >= best.Distance) continue;
+		for (const Water::Surface& s : Water::Surfaces(scene)) if (s.Component == &water) surface = s;
+		float height;
+		if (surface.Component && surface.HeightAt(ray.Origin + ray.Direction * t, height)) { best.Hit = entity; best.Distance = t; }
 	}
 
 	// Mesh-less entities drawn as symbols (cameras, lights): a small box around their origin.

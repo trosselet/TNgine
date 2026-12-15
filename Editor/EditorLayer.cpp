@@ -5,6 +5,7 @@
 #include <Scene/Spline.h>
 #include <Scene/Terrain.h>
 #include <Scene/Foliage.h>
+#include <Scene/Water.h>
 
 #include <Engine/InputActions.h>
 
@@ -919,6 +920,14 @@ bool EditorLayer::UpdateTerrainBrush(float dt)
 
 void EditorLayer::DrawEditorOverlay(float aspect)
 {
+	// The selected water's edges.
+	if (!IsPlaying() && m_Selected && m_Selected.HasComponent<WaterComponent>())
+	{
+		glm::vec3 corners[4];
+		Water::Corners(m_Scene, m_Selected, corners);
+		for (int i = 0; i < 4; ++i) m_Renderer->DrawLine(corners[i], corners[(i + 1) % 4], { 1.0f, 0.65f, 0.2f, 1.0f });
+	}
+
 	// The terrain brush: a ring lying on the surface.
 	if (m_BrushVisible && m_Selected && m_Selected.HasComponent<TerrainComponent>())
 	{

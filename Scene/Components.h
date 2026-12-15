@@ -132,6 +132,23 @@ namespace TNgine
 		glm::vec4 BuiltShape = glm::vec4(0.0f);   // Size, Resolution, Height, TextureTiling the mesh was built with
 	};
 
+	// Water: a wavy rectangle around the entity (Scene/Water.h), see-through near the shore, where
+	// rigid bodies float.
+	struct WaterComponent
+	{
+		glm::vec2 Size = { 40.0f, 40.0f };              // metres along X and Z
+		glm::vec3 ShallowColor = { 0.20f, 0.56f, 0.56f };   // sRGB
+		glm::vec3 DeepColor = { 0.03f, 0.17f, 0.26f };
+		float Clarity = 2.2f;         // metres of water through which a third of the bottom still shows
+		float Foam = 0.45f;           // along the shore, up to this depth (0: none)
+		float WaveHeight = 0.10f;     // metres
+		float WaveLength = 7.0f;      // metres, of the longest
+		float WaveSpeed = 1.0f;
+		float Ripples = 0.35f;        // small ones, only seen
+		float Buoyancy = 1.7f;        // push on a body wholly under, in times its weight (below 1: everything sinks)
+		float Drag = 1.6f;            // how much it slows what moves in it
+	};
+
 	// Plants, rocks... spread over the entity's Terrain (Scene/Foliage.h): each type is a mesh stood
 	// on the ground thousands of times, drawn in tiles skipped when out of view or past their
 	// distance, at no CPU cost per plant. Types with a CollisionRadius are solid (tree trunks).
@@ -349,6 +366,7 @@ namespace TNgine
 		float AngularDamping = 0.05f;
 		bool FreezeRotation = false;
 		bool Continuous = false;      // swept along each step from half its thickness on (every body is from its full thickness on)
+		float Buoyancy = 1.0f;        // in Water: times the water's push (0: sinks like a stone)
 		glm::vec3 Velocity = glm::vec3(0.0f);          // m/s, world space
 		glm::vec3 AngularVelocity = glm::vec3(0.0f);   // rad/s around world axes
 		glm::vec3 Force = glm::vec3(0.0f);      // accumulated until the next physics step, then cleared

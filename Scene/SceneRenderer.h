@@ -224,6 +224,8 @@ namespace TNgine
 			Ref<RHIBuffer> Lights;
 			uint32 LightCapacity = 0;
 			Ref<RHIBuffer> TerrainLayers;
+			Ref<RHIBuffer> Water;
+			uint32 WaterCapacity = 0;
 			uint32 TerrainLayerCapacity = 0;
 			Ref<RHIBuffer> Lines;
 			uint32 LineCapacity = 0;   // in vertices
@@ -313,6 +315,15 @@ namespace TNgine
 		std::vector<ObjectData> m_Objects;
 		// Foliage: its instances as a GPU buffer of objects, made again when what they follow changes.
 		void UpdateFoliage(Scene& scene);
+		// Mirror of water.glsl.
+		struct WaterData
+		{
+			glm::vec4 Origin, Placement, Shallow, Deep, Waves;
+			glm::uvec4 Scene;
+			glm::vec4 Target;
+		};
+		std::vector<WaterData> m_Water;
+		Ref<ReloadablePipeline> m_WaterPipeline;
 		struct FoliageDraw { const FoliageComponent::Type* Type; glm::mat4 World; };
 		std::vector<FoliageDraw> m_Foliage;
 		struct TerrainLayerData

@@ -8,6 +8,7 @@
 #include <Scene/Scene.h>
 #include <Scene/SceneSerializer.h>
 #include <Scene/Terrain.h>
+#include <Scene/Water.h>
 
 #include "TestHelpers.h"
 
@@ -436,5 +437,82 @@ TEST_SUITE("Terrain")
 		for (int i = 0; i < 90; ++i) Physics::MoveCharacter(scene, hero, glm::vec3(0.0f, -0.02f, 3.0f / 60.0f));
 		const glm::vec3 d = hero.GetTransform().Position - foot;
 		CHECK(glm::length(glm::vec2(d.x, d.z)) > 0.68f);              // 0.3 + 0.4
+	}
+}
+
+TEST_SUITE("Water")
+{
+	TEST_CASE("Bodies float at their level whatever their mass, sink when told, right themselves; saved")
+	{
+		Scene scene;
+		Entity lake = scene.CreateEntity("Lake");
+		lake.GetTransform().Position = { 50, 4, -20 };
+		lake.GetTransform().Rotation = { 0, 0.6f, 0 };
+		auto& water = lake.AddComponent<WaterComponent>();
+		water.Size = { 30, 12 };
+		water.WaveHeight = 0.0f;
+		water.Buoyancy = 2.0f;                       // half under
+
+		auto crate = [&](float x, float mass, float buoyancy = 1.0f)
+		{
+			Entity e = scene.CreateEntity("Crate");
+			e.GetTransform().Position = { 50 + x, 6, -20 };
+			e.AddComponent<BoxColliderComponent>();
+			auto& body = e.AddComponent<RigidbodyComponent>();
+			body.Mass = mass;
+			body.Buoyancy = buoyancy;
+			return e;
+		};
+		Entity light = crate(-5, 0.5f), heavy = crate(0, 500.0f), stone = crate(5, 1.0f, 0.0f), outside = crate(20, 1.0f);
+		Entity ball = scene.CreateEntity("Ball");
+		ball.GetTransform().Position = { 47.5f, 7, -20 };
+		ball.AddComponent<SphereColliderComponent>();
+		ball.AddComponent<RigidbodyComponent>();
+		Entity plank = scene.CreateEntity("Plank");   // dropped on its edge: ends up flat
+		plank.GetTransform().Position = { 52.5f, 6, -20 };
+		plank.GetTransform().Rotation = { 0, 0, 1.2f };
+		plank.GetTransform().Scale = { 2.0f, 0.3f, 1.0f };
+		plank.AddComponent<BoxColliderComponent>();
+		plank.AddComponent<RigidbodyComponent>();
+
+		Physics::PhysicsWorld world;
+		for (int i = 0; i < 60 * 12; ++i) world.StepOnce(scene);
+		CHECK(light.GetTransform().Position.y == doctest::Approx(4.0f).epsilon(0.02));
+		CHECK(heavy.GetTransform().Position.y == doctest::Approx(4.0f).epsilon(0.02));
+		CHECK(ball.GetTransform().Position.y == doctest::Approx(4.0f).epsilon(0.02));
+		CHECK(stone.GetTransform().Position.y < -5.0f);
+		CHECK(outside.GetTransform().Position.y < -50.0f);   // falls beside it, undragged
+		const glm::mat4 flat = scene.GetWorldMatrix(plank);
+		CHECK(std::abs(glm::normalize(glm::vec3(flat[1])).y) > 0.98f);
+
+		// Turned with its entity: 10 m along its own X is inside, along its own Z is not.
+		CHECK(Water::DepthAt(scene, glm::vec3(50, 3, -20) + glm::vec3(std::cos(0.6f), 0, -std::sin(0.6f)) * 10.0f) == doctest::Approx(1.0f));
+		CHECK(Water::DepthAt(scene, glm::vec3(50, 3, -20) + glm::vec3(std::sin(0.6f), 0, std::cos(0.6f)) * 10.0f) < 0.0f);
+
+		water.WaveHeight = 0.4f;
+		water.Clarity = 3.5f;
+		float lowest = 1e9f, highest = -1e9f;
+		for (int i = 0; i < 400; ++i)
+		{
+			const float fi = static_cast<float>(i);
+			const float h = Water::Wave(water, fi * 0.37f, fi * 0.11f, fi * 0.05f);
+			lowest = std::min(lowest, h);
+			highest = std::max(highest, h);
+		}
+		CHECK(highest <= 0.4f);
+		CHECK(highest > 0.15f);
+		CHECK(lowest >= -0.4f);
+		// Rocked by waves, a floating body does not fall asleep and freeze; it stays near the surface.
+		for (int i = 0; i < 60 * 5; ++i) { scene.AdvanceTime(1.0f / 60.0f); world.StepOnce(scene); }
+		CHECK_FALSE(world.IsSleeping(light));
+		CHECK(std::abs(light.GetTransform().Position.y - 4.0f) < 0.6f);
+
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, {}), {}));
+		const auto& copy = loaded.FindEntityByName("Lake").GetComponent<WaterComponent>();
+		CHECK(copy.Size.x == doctest::Approx(30.0f));
+		CHECK(copy.Size.y == doctest::Approx(12.0f));
+		CHECK(copy.WaveHeight == doctest::Approx(0.4f));
+		CHECK(copy.Clarity == doctest::Approx(3.5f));
 	}
 }

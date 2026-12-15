@@ -683,6 +683,7 @@ namespace
 		else if constexpr (std::is_same_v<T, TextRenderComponent>) return "TextRender";
 		else if constexpr (std::is_same_v<T, TerrainComponent>) return "Terrain";
 		else if constexpr (std::is_same_v<T, FoliageComponent>) return "Foliage";
+		else if constexpr (std::is_same_v<T, WaterComponent>) return "Water";
 		else return "";
 	}
 
@@ -1363,6 +1364,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Angular damping", body.AngularDamping, 0.01f, 0.0f, 10.0f);
 			ui.Checkbox("Freeze rotation", body.FreezeRotation);
 			ui.Checkbox("Continuous", body.Continuous);
+			ui.SliderFloat("Buoyancy", body.Buoyancy, 0.0f, 3.0f);
+			ui.SetTooltip("In Water: times the water's push (0: sinks like a stone)");
 			ui.SetTooltip("For fast bodies (bullets, thrown balls): swept along each step so they never pass through thin walls or floors");
 			ui.SetTooltip("Never turns (characters): collisions only push and slide it");
 		}
@@ -1763,6 +1766,29 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			++terrain.Version;
 		}
 		if (!m_Selected.HasComponent<MeshRendererComponent>()) ui.LabelColored("Add a Mesh Renderer to see it (its material)", ui.GetTheme().Accent);
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<WaterComponent>() && ComponentHeader<WaterComponent>(ui, "Water"))
+	{
+		ui.PushID("water");
+		auto& water = m_Selected.GetComponent<WaterComponent>();
+		ui.DragFloat("Size X (m)", water.Size.x, 0.25f, 0.1f, 10000.0f);
+		ui.DragFloat("Size Z (m)", water.Size.y, 0.25f, 0.1f, 10000.0f);
+		ColorEdit(ui, "Shallow", &water.ShallowColor.r);
+		ColorEdit(ui, "Deep", &water.DeepColor.r);
+		ui.DragFloat("Clarity (m)", water.Clarity, 0.05f, 0.05f, 200.0f);
+		ui.SetTooltip("How far one sees through it");
+		ui.SliderFloat("Foam", water.Foam, 0.0f, 3.0f, "%.2f m");
+		ui.SetTooltip("Along the shore and around what stands in it, up to this depth");
+		ui.SliderFloat("Wave height", water.WaveHeight, 0.0f, 3.0f, "%.2f m");
+		ui.DragFloat("Wave length (m)", water.WaveLength, 0.1f, 0.5f, 500.0f);
+		ui.SliderFloat("Wave speed", water.WaveSpeed, 0.0f, 4.0f);
+		ui.SliderFloat("Ripples", water.Ripples, 0.0f, 1.5f);
+		ui.SliderFloat("Buoyancy", water.Buoyancy, 0.0f, 5.0f);
+		ui.SetTooltip("Push on a body wholly under, in times its weight: 1.7 floats about 60% under, below 1 sinks. Each Rigidbody has its own factor");
+		ui.SliderFloat("Drag", water.Drag, 0.0f, 10.0f);
+		ui.LabelDim("Scripts: Water::DepthAt(scene, point)");
 		ui.PopID();
 	}
 
@@ -2579,6 +2605,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 					renderer.Roughness = 0.9f;
 				}
 			} },
+		{ "Water", "water lake sea ocean river pool swim float buoyancy waves", [](Entity e) { return e.HasComponent<WaterComponent>(); },
+			[](Entity e) { e.AddComponent<WaterComponent>(); } },
 		{ "Foliage", "foliage grass trees plants vegetation scatter rocks terrain forest", [](Entity e) { return e.HasComponent<FoliageComponent>(); },
 			[](Entity e) { e.AddComponent<FoliageComponent>(); } },
 		{ "Text Render", "text render label sign 3d world font score name", [](Entity e) { return e.HasComponent<TextRenderComponent>(); },

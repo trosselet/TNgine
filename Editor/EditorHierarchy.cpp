@@ -345,7 +345,7 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 
 	if (ui.BeginPopup("##create_menu"))
 	{
-		for (const char* kind : { "Empty", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Terrain" })
+		for (const char* kind : { "Empty", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Terrain", "Water" })
 		{
 			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
 		}
@@ -386,6 +386,7 @@ Entity EditorLayer::CreatePrimitive(const std::string& kind, Entity parent)
 		std::transform(mesh.begin(), mesh.end(), mesh.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 		e.AddComponent<MeshRendererComponent>().MeshAsset = m_Assets->GetMeshes().Get(mesh);
 	}
+	else if (kind == "Water") e.AddComponent<WaterComponent>();
 	else if (kind == "Terrain")
 	{
 		e.GetTransform().Position = glm::vec3(0.0f);

@@ -555,6 +555,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["angularDamping"] = Num(r.AngularDamping);
 				if (r.FreezeRotation) j["freezeRotation"] = true;
 				if (r.Continuous) j["continuous"] = true;
+				if (r.Buoyancy != 1.0f) j["buoyancy"] = Num(r.Buoyancy);
 				if (r.Velocity != glm::vec3(0.0f)) j["velocity"] = Vec(r.Velocity);   // a starting speed
 				if (r.AngularVelocity != glm::vec3(0.0f)) j["angularVelocity"] = Vec(r.AngularVelocity);
 			},
@@ -572,6 +573,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				r.AngularDamping = j.value("angularDamping", defaults.AngularDamping);
 				r.FreezeRotation = j.value("freezeRotation", false);
 				r.Continuous = j.value("continuous", false);
+				r.Buoyancy = j.value("buoyancy", 1.0f);
 				r.Velocity = ReadVec3(j, "velocity", glm::vec3(0.0f));
 				r.AngularVelocity = ReadVec3(j, "angularVelocity", glm::vec3(0.0f));
 			} });
@@ -910,6 +912,39 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					}
 				}
 				++c.Version;
+			} });
+
+		add({ "Water",
+			[](Entity e) { return e.HasComponent<WaterComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& c = e.GetComponent<WaterComponent>();
+				j["size"] = Json::array({ Num(c.Size.x), Num(c.Size.y) });
+				j["shallowColor"] = Vec(c.ShallowColor);
+				j["deepColor"] = Vec(c.DeepColor);
+				j["clarity"] = Num(c.Clarity);
+				j["foam"] = Num(c.Foam);
+				j["waveHeight"] = Num(c.WaveHeight);
+				j["waveLength"] = Num(c.WaveLength);
+				j["waveSpeed"] = Num(c.WaveSpeed);
+				j["ripples"] = Num(c.Ripples);
+				j["buoyancy"] = Num(c.Buoyancy);
+				j["drag"] = Num(c.Drag);
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& c = e.SetComponent<WaterComponent>();
+				if (j.contains("size") && j["size"].is_array() && j["size"].size() == 2) c.Size = { j["size"][0].get<float>(), j["size"][1].get<float>() };
+				c.ShallowColor = ReadVec3(j, "shallowColor", c.ShallowColor);
+				c.DeepColor = ReadVec3(j, "deepColor", c.DeepColor);
+				c.Clarity = j.value("clarity", c.Clarity);
+				c.Foam = j.value("foam", c.Foam);
+				c.WaveHeight = j.value("waveHeight", c.WaveHeight);
+				c.WaveLength = j.value("waveLength", c.WaveLength);
+				c.WaveSpeed = j.value("waveSpeed", c.WaveSpeed);
+				c.Ripples = j.value("ripples", c.Ripples);
+				c.Buoyancy = j.value("buoyancy", c.Buoyancy);
+				c.Drag = j.value("drag", c.Drag);
 			} });
 
 		add({ "Foliage",

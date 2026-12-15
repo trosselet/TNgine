@@ -6,6 +6,7 @@
 #include "Frustum.h"
 #include "Terrain.h"
 #include "Foliage.h"
+#include "Water.h"
 
 #include <algorithm>
 #include <chrono>
@@ -166,6 +167,11 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	// World text: glyph quads from a bindless buffer, the SDF font atlas, blended like the trails.
 	particles.DebugName = "Scene Text";
 	m_TextPipeline = shaders.CreatePipeline(particles, "Shaders://Engine/text.vert", "Shaders://Engine/text.frag");
+	// Water: a grid from the vertex index; it reads the scene's depth, so none is attached.
+	particles.DebugName = "Scene Water";
+	particles.Depth = { false, false, CompareOp::Always };
+	particles.DepthFormat = RHIFormat::Unknown;
+	m_WaterPipeline = shaders.CreatePipeline(particles, "Shaders://Engine/water.vert", "Shaders://Engine/water.frag");
 
 	// Same lines, always on top (gizmos, handles).
 	lines.DebugName = "Scene Overlay Lines";
@@ -754,6 +760,52 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	}
 
+	// Waters in view.
+	m_Water.clear();
+	for (Water::Surface surface : Water::Surfaces(scene))
+	{
+		const WaterComponent& water = *surface.Component;
+		if (water.Size.x <= 0.0f || water.Size.y <= 0.0f) continue;
+		// The scene's time, as physics (bodies ride the waves that are seen); it stands still in the
+		// editor, where the waves move on their own clock.
+		const float time = scene.GetTime() > 0.0f ? scene.GetTime() : seconds;
+		surface.Time = time;
+		// From under the surface: everything fades into the deep colour.
+		float height;
+		if (surface.HeightAt(cameraPosition, height) && cameraPosition.y < height)
+		{
+			frameData.Fog = glm::vec4(glm::mix(water.DeepColor, water.ShallowColor, 0.25f), 1.0f / std::max(water.Clarity * 1.5f, 0.1f));
+			frameData.FogParams.x = 0.0f;
+		}
+		if (!cameraFrustum.IntersectsSphere(surface.Origin, glm::length(water.Size) * 0.5f + water.WaveHeight)) continue;
+		const float cell = std::max(water.WaveHeight > 0.0f ? water.WaveLength / 14.0f : 1000.0f, 0.25f);   // the shortest wave still has its shape
+		const glm::uvec2 cells(std::clamp(static_cast<uint32>(water.Size.x / cell), 1u, 300u), std::clamp(static_cast<uint32>(water.Size.y / cell), 1u, 300u));
+		WaterData data;
+		data.Origin = glm::vec4(surface.Origin, time);
+		data.Placement = glm::vec4(surface.Cos, surface.Sin, water.Size);
+		data.Shallow = glm::vec4(water.ShallowColor, water.Clarity);
+		data.Deep = glm::vec4(water.DeepColor, water.Foam);
+		data.Waves = glm::vec4(water.WaveHeight, water.WaveLength, water.WaveSpeed, water.Ripples);
+		data.Scene = glm::uvec4(m_Depth->GetBindlessIndex(), m_PointSampler ? m_PointSampler->GetBindlessIndex() : 0u, cells.x, cells.y);
+		data.Target = glm::vec4(1.0f / static_cast<float>(size.Width), 1.0f / static_cast<float>(size.Height), 0.0f, 0.0f);
+		m_Water.push_back(data);
+	}
+	if (!m_Water.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_Water.size());
+		if (!frame.Water || frame.WaterCapacity < count)
+		{
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(std::max(4u, count * 2)) * sizeof(WaterData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Water";
+			frame.Water = m_Device.CreateBuffer(desc);
+			frame.WaterCapacity = frame.Water ? std::max(4u, count * 2) : 0;
+		}
+		if (frame.Water) frame.Water->Upload(m_Water.data(), m_Water.size() * sizeof(WaterData));
+	}
+
 	// Painted terrains' layers.
 	if (!m_TerrainLayers.empty())
 	{
@@ -1265,6 +1317,34 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				}
 			}
 			constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
+		}
+		// Water, over the solid scene and under what is see-through. It reads the depth: a pass of its own.
+		if (!m_Water.empty() && frame.Water && m_WaterPipeline && m_WaterPipeline->IsValid())
+		{
+			cmd.EndRendering();
+			RenderingInfo waterPass;
+			waterPass.Colors[0].Texture = m_HdrColor.get();
+			waterPass.Colors[0].Load = LoadOp::Load;
+			cmd.BeginDebugLabel("Water");
+			cmd.BeginRendering(waterPass);
+			cmd.BindPipeline(m_WaterPipeline->Get());
+			PushConstants water{};
+			water.FrameBuffer = frame.Frame->GetBindlessIndex();
+			water.ObjectBuffer = frame.Water->GetBindlessIndex();
+			for (size_t i = 0; i < m_Water.size(); ++i)
+			{
+				water.ObjectIndex = static_cast<uint32>(i);
+				cmd.PushConstants(water);
+				cmd.Draw(m_Water[i].Scene.z * m_Water[i].Scene.w * 6u);
+				++m_Stats.DrawCalls;
+			}
+			cmd.EndRendering();
+			cmd.EndDebugLabel();
+			rendering.Colors[0].Load = LoadOp::Load;
+			rendering.Depth.Load = LoadOp::Load;
+			cmd.BeginRendering(rendering);
+			bound = -1;   // nothing is bound in the new pass
+			boundMesh = nullptr;
 		}
 		// See-through surfaces over the solid ones (and the sky), far to near.
 		if (!blended.empty() && m_BlendPipeline && m_BlendPipeline->IsValid())

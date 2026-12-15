@@ -1,6 +1,7 @@
 #include "Physics.h"
 #include "Terrain.h"
 #include "Foliage.h"
+#include "Water.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1630,6 +1631,62 @@ namespace TNgine::Physics
 			rb.Velocity /= 1.0f + std::max(rb.LinearDamping, 0.0f) * dt;
 			rb.AngularVelocity /= 1.0f + std::max(rb.AngularDamping, 0.0f) * dt;
 			rb.Force = glm::vec3(0.0f);
+		}
+
+		// ---- Water: each part of a body under the surface is pushed up and slowed ----
+		if (const std::vector<Water::Surface> waters = Water::Surfaces(scene); !waters.empty())
+		{
+			for (Body& body : bodies)
+			{
+				if (!body.Rigidbody || body.Rigidbody->Type != BodyType::Dynamic || body.Sleeping || body.InverseMass <= 0.0f) continue;
+				RigidbodyComponent& rb = *body.Rigidbody;
+				Shape shapes[4];
+				const int shapeCount = GetShapes(scene, body.Owner, shapes);
+				if (shapeCount == 0 || shapes[0].IsTrigger) continue;
+				// The first shape as eight balls in a box's quarters, three along a capsule, or itself.
+				const Shape& shape = shapes[0];
+				glm::vec3 parts[8];
+				int count = 0;
+				float reach = shape.Radius;   // half the height of each part
+				if (shape.Type == Shape::Kind::Box)
+				{
+					for (int i = 0; i < 8; ++i) parts[count++] = shape.Center + shape.Axes * (shape.HalfExtents * glm::vec3(i & 1 ? 0.5f : -0.5f, i & 2 ? 0.5f : -0.5f, i & 4 ? 0.5f : -0.5f));
+					reach = 0.5f * (std::abs(shape.Axes[0].y) * shape.HalfExtents.x + std::abs(shape.Axes[1].y) * shape.HalfExtents.y + std::abs(shape.Axes[2].y) * shape.HalfExtents.z);
+				}
+				else if (shape.Type == Shape::Kind::Capsule)
+				{
+					for (float t : { -1.0f, 0.0f, 1.0f }) parts[count++] = shape.Center + shape.Axes[1] * (shape.HalfSegment * t);
+				}
+				else if (shape.Type == Shape::Kind::Sphere) parts[count++] = shape.Center;
+				else continue;
+				reach = std::max(reach, 0.01f);
+
+				float under = 0.0f, drag = 0.0f;
+				bool waves = false;
+				for (int i = 0; i < count; ++i)
+				{
+					for (const Water::Surface& water : waters)
+					{
+						float height;
+						if (!water.HeightAt(parts[i], height)) continue;
+						const float immersed = std::clamp((height - (parts[i].y - reach)) / (2.0f * reach), 0.0f, 1.0f);
+						if (immersed <= 0.0f) continue;
+						const float share = immersed / static_cast<float>(count);
+						// Against gravity, in times the body's weight (a crate floats the same whatever its mass).
+						const glm::vec3 push = -Gravity * (rb.GravityScale * water.Component->Buoyancy * rb.Buoyancy * share * dt);
+						rb.Velocity += push;
+						rb.AngularVelocity += body.InverseInertia * glm::cross(parts[i] - body.Position, push / body.InverseMass);
+						under += share;
+						drag = std::max(drag, water.Component->Drag);
+						waves = waves || (water.Component->WaveHeight > 0.0f && water.Component->WaveSpeed != 0.0f);
+						break;
+					}
+				}
+				if (under <= 0.0f) continue;
+				rb.Velocity /= 1.0f + drag * under * dt;
+				rb.AngularVelocity /= 1.0f + drag * 1.5f * under * dt;
+				if (waves) body.Woke = true;   // rocked by the waves: never at rest
+			}
 		}
 
 		// ---- Joints: each one between this entity's body and another body or a world point ----
