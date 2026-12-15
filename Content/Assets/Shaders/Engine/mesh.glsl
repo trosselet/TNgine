@@ -52,9 +52,10 @@ struct ObjectData
     vec4 surface;          // x: metallic, y: roughness, z: normal scale, w: occlusion strength
     uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
     uvec4 textures1;       // x: occlusion, y: emissive, z: alpha mode (0 opaque, 1 mask, 2 blend) | 0x100 double-sided, w: cutoff (float bits)
-    uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned;
+    uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned (4 joints a vertex), 3 = with 8;
                            // foliage (w: 2): x: sway in metres, y: view distance, z: 1 / mesh height (float bits)
     uvec4 terrain;         // painted ground: x: paint map, y: layer buffer, z: first layer, w: layers (0: none)
+    uvec4 morph;           // x: morph target buffer, y: weight buffer, z: first weight, w: weights (0: none)
 };
 
 struct TerrainLayer
@@ -67,6 +68,12 @@ struct SkinVertex
 {
     uvec4 joints;
     vec4 weights;
+};
+
+struct MorphWeight
+{
+    uint offset;           // where the target's vertices start in its buffer
+    float weight;
 };
 
 struct JointMatrix
@@ -82,6 +89,8 @@ TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
 TNG_BUFFER_ARRAY(SkinVertex, tngSkin);
 TNG_BUFFER_ARRAY(JointMatrix, tngJoints);
 TNG_BUFFER_ARRAY(vec4, tngSky);
+TNG_BUFFER_ARRAY(vec4, tngMorphs);
+TNG_BUFFER_ARRAY(MorphWeight, tngMorphWeights);
 TNG_BUFFER_ARRAY(uint, tngLightGrid);
 
 // A world direction in the sky image's own frame (it can be turned around Y).
@@ -101,14 +110,30 @@ vec2 SkyImageUV(FrameData frame, vec3 direction)
 // by its weights. Identity for meshes without a skin.
 mat4 SkinMatrix(ObjectData object, uint vertexIndex)
 {
-    if (object.skin.w != 1u)
+    if (object.skin.w != 1u && object.skin.w != 3u)
         return mat4(1.0);
-    SkinVertex skin = tngSkin[object.skin.x].items[vertexIndex];
+    uint perVertex = object.skin.w == 3u ? 2u : 1u;
     mat4 result = mat4(0.0);
-    for (int i = 0; i < 4; ++i)
+    for (uint set = 0u; set < perVertex; ++set)
     {
-        if (skin.weights[i] > 0.0)
-            result += skin.weights[i] * tngJoints[object.skin.y].items[object.skin.z + skin.joints[i]].matrix;
+        SkinVertex skin = tngSkin[object.skin.x].items[vertexIndex * perVertex + set];
+        for (int i = 0; i < 4; ++i)
+        {
+            if (skin.weights[i] > 0.0)
+                result += skin.weights[i] * tngJoints[object.skin.y].items[object.skin.z + skin.joints[i]].matrix;
+        }
+    }
+    return result;
+}
+
+// How far the morph targets move a vertex (part 0: its position, 1: its normal).
+vec3 MorphOffset(ObjectData object, uint vertexIndex, uint part)
+{
+    vec3 result = vec3(0.0);
+    for (uint i = 0u; i < object.morph.w; ++i)
+    {
+        MorphWeight morph = tngMorphWeights[object.morph.y].items[object.morph.z + i];
+        result += morph.weight * tngMorphs[object.morph.x].items[morph.offset + vertexIndex * 2u + part].xyz;
     }
     return result;
 }
@@ -116,6 +141,7 @@ mat4 SkinMatrix(ObjectData object, uint vertexIndex)
 // A vertex in the world: skinned, or a plant bending in the wind and shrinking away with distance.
 vec4 WorldPosition(FrameData frame, ObjectData object, uint vertexIndex, vec3 position)
 {
+    position += MorphOffset(object, vertexIndex, 0u);
     if (object.skin.w != 2u)
         return object.model * (SkinMatrix(object, vertexIndex) * vec4(position, 1.0));
     vec3 root = object.model[3].xyz;

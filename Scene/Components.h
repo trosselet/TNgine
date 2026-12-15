@@ -1,6 +1,7 @@
 #ifndef SCENE_COMPONENTS_H__INCLUDED
 #define SCENE_COMPONENTS_H__INCLUDED
 
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -238,29 +239,112 @@ namespace TNgine
 		float Reverb = 0.0f;             // how much goes to the scene's room echo, 0..1
 	};
 
+	// A motion made of several clips, mixed by parameters the game sets (AnimatorComponent::SetFloat):
+	// idle, walk and run along a Speed; or the four walks in the plane of two. The clips keep step
+	// with each other (same point of their cycle), whatever their lengths.
+	struct AnimatorBlendTree
+	{
+		struct Entry
+		{
+			std::string Clip;
+			float X = 0.0f;              // where this clip is the only one, along ParameterX
+			float Y = 0.0f;              // and along ParameterY
+		};
+		std::string Name;                // played by this name, like a clip
+		std::string ParameterX = "Speed";
+		std::string ParameterY;          // empty: one parameter
+		std::vector<Entry> Clips;
+	};
+
+	// A motion over the animator's main one: the whole body or from one bone on (wave while walking).
+	struct AnimatorLayer
+	{
+		std::string Name;
+		std::string Motion;              // a clip or a blend tree
+		std::string Mask;                // a bone: it and what hangs from it (empty: everything)
+		float Weight = 1.0f;             // 0..1: its share against what is under it
+		bool Additive = false;           // added to it (breathing, leaning, recoil) instead of in its place
+		bool Loop = true;
+		bool PlayOnStart = false;
+		float Speed = 1.0f;
+
+		// Runtime (not saved).
+		bool Playing = false;
+		float Time = 0.0f, Length = 0.0f;
+		float Fade = 0.0f;               // seconds to come in or leave
+		float Level = 0.0f;              // 0..1: how far in it is
+		bool Applied = false;
+		std::vector<uint8> NodeMask;
+		std::string NodeMaskFor;
+	};
+
 	// On the root of an imported model with animations or a skin (Scene/ModelAnimator.h): plays
 	// the model's clips (walk, run, open...) on its node entities, like Unity's Animator.
 	struct AnimatorComponent
 	{
 		std::string ModelPath;           // "Models://Fox/Fox.gltf": where the clips come from
-		std::string Clip;                // the clip to play (empty: the first)
+		std::string Clip;                // the clip or blend tree to play (empty: the first clip)
 		bool PlayOnStart = true;
 		bool Loop = true;
 		float Speed = 1.0f;
 		std::vector<uint64> Nodes;       // the model's nodes (in ModelData::Nodes order) -> entity UUIDs
 
 		float CrossFadeTime = 0.25f;     // seconds a change of clip blends over (inspector, CrossFade's default)
+		std::vector<AnimatorBlendTree> BlendTrees;
+		std::vector<AnimatorLayer> Layers;             // each over the ones before
+		std::map<std::string, float> Parameters;       // what the blend trees follow
 
 		// Runtime (not saved).
 		std::shared_ptr<const std::vector<ModelAnimation>> Clips;
 		float Time = 0.0f;
+		float Length = 0.0f;             // of what plays, when Time was last moved
+		float FadeFromLength = 0.0f;
+		struct RestNode { glm::vec3 Position = glm::vec3(0.0f); glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f); glm::vec3 Scale = glm::vec3(1.0f); std::vector<float> Morph; };
+		std::vector<RestNode> Rest;      // the nodes before any animation
+
+		// The blend trees' parameters (walking speed, direction...).
+		void SetFloat(const std::string& name, float value) { Parameters[name] = value; }
+		float GetFloat(const std::string& name) const { auto it = Parameters.find(name); return it != Parameters.end() ? it->second : 0.0f; }
+
+		// Starts a layer over the main motion (motion: another one than it has), or ends it, over
+		// `fade` seconds. A layer that does not loop ends by itself. False: no such layer.
+		bool PlayLayer(const std::string& name, const std::string& motion = {}, float fade = -1.0f)
+		{
+			for (AnimatorLayer& layer : Layers)
+			{
+				if (layer.Name != name) continue;
+				if (!motion.empty()) layer.Motion = motion;
+				layer.Time = layer.Length = 0.0f;
+				layer.Fade = fade < 0.0f ? CrossFadeTime : fade;
+				layer.Playing = true;
+				return true;
+			}
+			return false;
+		}
+		bool StopLayer(const std::string& name, float fade = -1.0f)
+		{
+			for (AnimatorLayer& layer : Layers)
+			{
+				if (layer.Name != name) continue;
+				layer.Fade = fade < 0.0f ? CrossFadeTime : fade;
+				layer.Playing = false;
+				return true;
+			}
+			return false;
+		}
+		AnimatorLayer* FindLayer(const std::string& name)
+		{
+			for (AnimatorLayer& layer : Layers) if (layer.Name == name) return &layer;
+			return nullptr;
+		}
+
 		bool Playing = false;
 		std::string FadeFrom;            // the clip being faded out (empty: none)
 		float FadeFromTime = 0.0f;
 		float Fade = 0.0f;               // 0..1: how far the new clip has taken over
 		float FadeDuration = 0.0f;
 		// Starts a clip at once (the current pose is dropped).
-		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = 0.0f; Playing = true; FadeFrom.clear(); }
+		void Play(const std::string& clip = {}) { if (!clip.empty()) Clip = clip; Time = Length = 0.0f; Playing = true; FadeFrom.clear(); }
 		// Starts a clip blended in over `seconds` from what plays now (walk -> run without a jump).
 		void CrossFade(const std::string& clip, float seconds = -1.0f)
 		{
@@ -269,6 +353,7 @@ namespace TNgine
 			{
 				FadeFrom = Clip;
 				FadeFromTime = Time;
+				FadeFromLength = Length;
 				Fade = 0.0f;
 				FadeDuration = seconds;
 			}
@@ -277,13 +362,20 @@ namespace TNgine
 				FadeFrom.clear();
 			}
 			Clip = clip;
-			Time = 0.0f;
+			Time = Length = 0.0f;
 			Playing = true;
 		}
 		void Stop() { Playing = false; FadeFrom.clear(); }
 	};
 
-	// A mesh deformed by a skeleton (glTF skin): each vertex follows up to 4 joints, which are
+	// The shapes of a mesh with morph targets (a face: smile, blink...): how much of each, usually
+	// 0..1. Animators move them; scripts may too. On the entity of the mesh.
+	struct MorphTargetsComponent
+	{
+		std::vector<float> Weights;              // one per target (their names: Mesh::GetMorphNames)
+	};
+
+	// A mesh deformed by a skeleton (glTF skin): each vertex follows up to 8 joints, which are
 	// entities of the model (bones). The renderer skins it on the GPU every frame.
 	struct SkinnedMeshComponent
 	{

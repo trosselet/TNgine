@@ -488,6 +488,32 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				Json nodes = Json::array();
 				for (uint64 id : a.Nodes) nodes.push_back(std::to_string(id));
 				j["nodes"] = nodes;
+				if (!a.Parameters.empty())
+				{
+					j["parameters"] = Json::object();
+					for (const auto& [name, value] : a.Parameters) j["parameters"][name] = Num(value);
+				}
+				for (const AnimatorBlendTree& tree : a.BlendTrees)
+				{
+					Json t = { { "name", tree.Name }, { "parameter", tree.ParameterX } };
+					if (!tree.ParameterY.empty()) t["parameterY"] = tree.ParameterY;
+					t["clips"] = Json::array();
+					for (const AnimatorBlendTree::Entry& entry : tree.Clips)
+					{
+						Json c = { { "clip", entry.Clip }, { "x", Num(entry.X) } };
+						if (!tree.ParameterY.empty()) c["y"] = Num(entry.Y);
+						t["clips"].push_back(c);
+					}
+					j["blendTrees"].push_back(t);
+				}
+				for (const AnimatorLayer& layer : a.Layers)
+				{
+					Json l = { { "name", layer.Name }, { "motion", layer.Motion }, { "weight", Num(layer.Weight) }, { "loop", layer.Loop }, { "speed", Num(layer.Speed) } };
+					if (!layer.Mask.empty()) l["mask"] = layer.Mask;
+					if (layer.Additive) l["additive"] = true;
+					if (layer.PlayOnStart) l["playOnStart"] = true;
+					j["layers"].push_back(l);
+				}
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext& context)
 			{
@@ -502,7 +528,55 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.Nodes.clear();
 				if (j.contains("nodes") && j["nodes"].is_array())
 					for (const Json& id : j["nodes"]) a.Nodes.push_back(ParseId(id));
+				if (j.contains("parameters") && j["parameters"].is_object())
+				{
+					for (auto it = j["parameters"].begin(); it != j["parameters"].end(); ++it) if (it.value().is_number()) a.Parameters[it.key()] = it.value().get<float>();
+				}
+				if (j.contains("blendTrees") && j["blendTrees"].is_array())
+				{
+					for (const Json& t : j["blendTrees"])
+					{
+						AnimatorBlendTree tree;
+						tree.Name = t.value("name", std::string());
+						tree.ParameterX = t.value("parameter", tree.ParameterX);
+						tree.ParameterY = t.value("parameterY", std::string());
+						if (t.contains("clips") && t["clips"].is_array())
+							for (const Json& c : t["clips"]) tree.Clips.push_back({ c.value("clip", std::string()), c.value("x", 0.0f), c.value("y", 0.0f) });
+						a.BlendTrees.push_back(std::move(tree));
+					}
+				}
+				if (j.contains("layers") && j["layers"].is_array())
+				{
+					for (const Json& l : j["layers"])
+					{
+						AnimatorLayer layer;
+						layer.Name = l.value("name", std::string());
+						layer.Motion = l.value("motion", std::string());
+						layer.Mask = l.value("mask", std::string());
+						layer.Weight = l.value("weight", layer.Weight);
+						layer.Additive = l.value("additive", false);
+						layer.Loop = l.value("loop", true);
+						layer.PlayOnStart = l.value("playOnStart", false);
+						layer.Speed = l.value("speed", 1.0f);
+						a.Layers.push_back(std::move(layer));
+					}
+				}
 				if (context.LoadClips && !a.ModelPath.empty()) a.Clips = context.LoadClips(a.ModelPath);
+			} });
+
+		add({ "MorphTargets",
+			[](Entity e) { return e.HasComponent<MorphTargetsComponent>(); },
+			[](Entity e, Json& j)
+			{
+				j["weights"] = Json::array();
+				for (float weight : e.GetComponent<MorphTargetsComponent>().Weights) j["weights"].push_back(Num(weight));
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				auto& morph = e.SetComponent<MorphTargetsComponent>();
+				morph.Weights.clear();
+				if (j.contains("weights") && j["weights"].is_array())
+					for (const Json& weight : j["weights"]) morph.Weights.push_back(weight.is_number() ? weight.get<float>() : 0.0f);
 			} });
 
 		add({ "SkinnedMesh",

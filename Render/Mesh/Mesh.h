@@ -27,6 +27,15 @@ namespace TNgine
 		glm::vec4 Weights = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
 	};
 
+	// A shape the mesh can take (glTF morph target: a smile, closed eyes): how far each vertex moves
+	// from the base shape at full weight. Several add up.
+	struct MorphTarget
+	{
+		std::string Name;
+		std::vector<glm::vec3> Positions;   // one per vertex
+		std::vector<glm::vec3> Normals;     // one per vertex, or empty
+	};
+
 	// GPU geometry: one vertex buffer + one 32-bit index buffer.
 	class Mesh
 	{
@@ -56,9 +65,17 @@ namespace TNgine
 
 		// Skinned meshes: the per-vertex joints and weights, a storage buffer the vertex shaders
 		// read by vertex index (null on the CPU-only path). Count 0: not skinned.
-		void SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin);
+		// perVertex: how many in a row belong to each vertex (1: 4 joints, 2: 8 joints).
+		void SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin, uint32 perVertex = 1);
 		RHIBuffer* GetSkinBuffer() const { return m_SkinBuffer.get(); }
 		size_t GetSkinVertexCount() const { return m_SkinCount; }
+		uint32 GetSkinPerVertex() const { return m_SkinPerVertex; }
+
+		// Morph targets: one storage buffer, target after target, two vec4 per vertex (position, normal).
+		void SetMorphTargets(RHIDevice* device, const std::vector<MorphTarget>& targets);
+		RHIBuffer* GetMorphBuffer() const { return m_MorphBuffer.get(); }
+		const std::vector<std::string>& GetMorphNames() const { return m_MorphNames; }
+		float GetMorphReach(size_t target) const { return target < m_MorphReach.size() ? m_MorphReach[target] : 0.0f; }   // its longest move
 
 		// Axis-aligned bounds in mesh space.
 		const glm::vec3& GetBoundsMin() const { return m_BoundsMin; }
@@ -80,6 +97,10 @@ namespace TNgine
 		Ref<RHIBuffer> m_IndexBuffer;
 		Ref<RHIBuffer> m_SkinBuffer;
 		size_t m_SkinCount = 0;
+		uint32 m_SkinPerVertex = 1;
+		Ref<RHIBuffer> m_MorphBuffer;
+		std::vector<std::string> m_MorphNames;
+		std::vector<float> m_MorphReach;
 		uint32 m_IndexCount = 0;
 		glm::vec3 m_BoundsMin = glm::vec3(0.0f);
 		glm::vec3 m_BoundsMax = glm::vec3(0.0f);
@@ -101,7 +122,9 @@ namespace TNgine
 	{
 		std::vector<MeshVertex> Vertices;
 		std::vector<uint32> Indices;
-		std::vector<SkinVertex> Skin;   // one per vertex when skinned, else empty
+		std::vector<SkinVertex> Skin;   // when skinned: SkinPerVertex for each vertex, else empty
+		uint32 SkinPerVertex = 1;       // 1: up to 4 joints a vertex, 2: up to 8
+		std::vector<MorphTarget> Morphs;
 	};
 
 	// Procedural primitives (centred on the origin, counter-clockwise, Y up).

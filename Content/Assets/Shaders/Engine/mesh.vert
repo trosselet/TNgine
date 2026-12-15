@@ -21,7 +21,7 @@ void main()
     mat4 skin = SkinMatrix(object, uint(gl_VertexIndex));
     vec4 world = WorldPosition(frame, object, uint(gl_VertexIndex), inPosition);
     outWorldPosition = world.xyz;
-    outNormal = mat3(object.normal) * (mat3(skin) * inNormal);
+    outNormal = mat3(object.normal) * (mat3(skin) * (inNormal + MorphOffset(object, uint(gl_VertexIndex), 1u)));
     outUV = inUV;
 
     gl_Position = frame.viewProjection * world;

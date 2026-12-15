@@ -176,7 +176,8 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 			part.MeshAsset = m_Device
 				? std::make_shared<Mesh>(*m_Device, primitive.Geometry.Vertices, primitive.Geometry.Indices, name)
 				: std::make_shared<Mesh>(primitive.Geometry.Vertices, primitive.Geometry.Indices, name);
-			if (!primitive.Geometry.Skin.empty()) part.MeshAsset->SetSkin(m_Device, primitive.Geometry.Skin);
+			if (!primitive.Geometry.Skin.empty()) part.MeshAsset->SetSkin(m_Device, primitive.Geometry.Skin, primitive.Geometry.SkinPerVertex);
+			if (!primitive.Geometry.Morphs.empty()) part.MeshAsset->SetMorphTargets(m_Device, primitive.Geometry.Morphs);
 			m_Meshes.Register(name, part.MeshAsset);
 
 			if (primitive.Material >= 0)
@@ -205,6 +206,7 @@ Ref<Model> AssetManager::LoadModel(const std::string& path)
 			parts.push_back(std::move(part));
 		}
 		model->Meshes.push_back(std::move(parts));
+		model->MorphWeights.push_back(data.Meshes[m].MorphWeights);
 	}
 
 	CLOG_INFO("[Assets] loaded '{}' ({} nodes, {} meshes, {} images)", path, data.Nodes.size(), data.Meshes.size(), data.Images.size());

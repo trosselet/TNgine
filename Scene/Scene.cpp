@@ -136,12 +136,20 @@ Entity Scene::FindEntityByName(std::string_view name)
 
 Entity Scene::FindEntityByUUID(uint64 uuid)
 {
+	// Where it was found last time, if it is still there (entities come and go, ids may be given
+	// after the entity is made: the index is only a guess, checked each time).
+	if (const auto found = m_FoundById.find(uuid); found != m_FoundById.end())
+	{
+		const IDComponent* id = m_Registry.valid(found->second) ? m_Registry.try_get<IDComponent>(found->second) : nullptr;
+		if (id && id->ID.GetID() == uuid) return Entity(found->second, this);
+		m_FoundById.erase(found);
+	}
+	if (m_FoundById.size() > 2 * m_Registry.view<IDComponent>().size() + 64) m_FoundById.clear();   // entities long gone
 	for (auto [handle, id] : m_Registry.view<IDComponent>().each())
 	{
-		if (id.ID.GetID() == uuid)
-		{
-			return Entity(handle, this);
-		}
+		// (what the search passes is remembered too: the next ones find theirs at once)
+		m_FoundById.try_emplace(id.ID.GetID(), handle).first->second = handle;
+		if (id.ID.GetID() == uuid) return Entity(handle, this);
 	}
 	return {};
 }

@@ -106,9 +106,39 @@ const TriangleMesh* Mesh::GetTriangles() const
 	return m_Triangles && !m_Triangles->GetTriangles().empty() ? m_Triangles.get() : nullptr;
 }
 
-void Mesh::SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin)
+void Mesh::SetMorphTargets(RHIDevice* device, const std::vector<MorphTarget>& targets)
 {
-	m_SkinCount = skin.size();
+	m_MorphNames.clear();
+	m_MorphReach.clear();
+	m_MorphBuffer.reset();
+	std::vector<glm::vec4> data(targets.size() * m_VertexCount * 2, glm::vec4(0.0f));
+	for (size_t t = 0; t < targets.size(); ++t)
+	{
+		float reach = 0.0f;
+		for (size_t v = 0; v < m_VertexCount; ++v)
+		{
+			glm::vec4* out = &data[(t * m_VertexCount + v) * 2];
+			if (v < targets[t].Positions.size()) out[0] = glm::vec4(targets[t].Positions[v], 0.0f);
+			if (v < targets[t].Normals.size()) out[1] = glm::vec4(targets[t].Normals[v], 0.0f);
+			reach = std::max(reach, glm::length(glm::vec3(out[0])));
+		}
+		m_MorphNames.push_back(targets[t].Name);
+		m_MorphReach.push_back(reach);
+	}
+	if (!device || data.empty()) return;
+	BufferDesc desc;
+	desc.Size = data.size() * sizeof(glm::vec4);
+	desc.Usage = BufferUsage::Storage;
+	desc.Memory = MemoryUsage::GPUOnly;
+	desc.InitialData = data.data();
+	desc.DebugName = m_Name + " Morphs";
+	m_MorphBuffer = device->CreateBuffer(desc);
+}
+
+void Mesh::SetSkin(RHIDevice* device, const std::vector<SkinVertex>& skin, uint32 perVertex)
+{
+	m_SkinPerVertex = std::max(perVertex, 1u);
+	m_SkinCount = skin.size() / m_SkinPerVertex;
 	m_SkinBuffer.reset();
 	if (!device || skin.empty()) return;
 	BufferDesc desc;

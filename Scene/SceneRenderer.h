@@ -180,8 +180,9 @@ namespace TNgine
 			glm::uvec4 Textures1;       // x: occlusion, y: emissive, z: alpha mode | double-sided, w: cutoff bits
 			glm::uvec4 Skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
 			glm::uvec4 Terrain;   // painted ground: x: paint map, y: layer buffer, z: first layer, w: layers (0: none)
+			glm::uvec4 Morph;     // x: morph target buffer, y: weight buffer, z: first weight, w: weights (0: none)
 		};
-		static_assert(sizeof(ObjectData) == 240, "ObjectData must match mesh.glsl (std430)");
+		static_assert(sizeof(ObjectData) == 256, "ObjectData must match mesh.glsl (std430)");
 
 		struct PushConstants
 		{
@@ -254,6 +255,8 @@ namespace TNgine
 			Ref<RHIBuffer> ShadowTiles;
 			Ref<RHIBuffer> Joints;      // skinning matrices of this frame
 			uint32 JointCapacity = 0;
+			Ref<RHIBuffer> MorphWeights;   // of this frame's morphed meshes
+			uint32 MorphCapacity = 0;
 		};
 
 		// Mirror of trail.vert: one vertex of a ribbon triangle.
@@ -342,6 +345,8 @@ namespace TNgine
 		std::vector<TextVertex> m_TextVertices;
 		Ref<ReloadablePipeline> m_TextPipeline;
 		WorldTextFont m_TextFont;
+		struct MorphWeight { uint32 Offset; float Weight; };   // mirror of mesh.glsl
+		std::vector<MorphWeight> m_MorphWeights;      // this frame's, all morphed meshes
 		std::vector<glm::mat4> m_Joints;              // this frame's skinning matrices, all skinned meshes
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

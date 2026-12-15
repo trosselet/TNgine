@@ -1,5 +1,6 @@
 #include "GltfImporter.h"
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 
@@ -33,6 +34,51 @@ using namespace TNgine;
 
 namespace
 {
+	bool ReadNumber(const tinygltf::Accessor& accessor, const unsigned char* p, float& value)
+	{
+		switch (accessor.componentType)
+		{
+		case TINYGLTF_COMPONENT_TYPE_FLOAT:          std::memcpy(&value, p, 4); return true;
+		case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:  value = accessor.normalized ? *p / 255.0f : float(*p); return true;
+		case TINYGLTF_COMPONENT_TYPE_BYTE:           { int8_t v; std::memcpy(&v, p, 1); value = accessor.normalized ? std::max(v / 127.0f, -1.0f) : float(v); return true; }
+		case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: { uint16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? v / 65535.0f : float(v); return true; }
+		case TINYGLTF_COMPONENT_TYPE_SHORT:          { int16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? std::max(v / 32767.0f, -1.0f) : float(v); return true; }
+		default: return false;
+		}
+	}
+
+	// A sparse accessor's few values over the others (morph targets: the vertices that move).
+	bool ReadSparse(const tinygltf::Model& model, const tinygltf::Accessor& accessor, int components, std::vector<float>& out)
+	{
+		if (!accessor.sparse.isSparse) return true;
+		auto bytes = [&](int viewIndex, size_t offset, size_t size) -> const unsigned char*
+		{
+			if (viewIndex < 0 || viewIndex >= int(model.bufferViews.size())) return nullptr;
+			const tinygltf::BufferView& view = model.bufferViews[size_t(viewIndex)];
+			if (view.buffer < 0 || view.buffer >= int(model.buffers.size())) return nullptr;
+			const auto& data = model.buffers[size_t(view.buffer)].data;
+			return view.byteOffset + offset + size <= data.size() ? data.data() + view.byteOffset + offset : nullptr;
+		};
+		const size_t count = size_t(accessor.sparse.count);
+		const size_t indexSize = size_t(std::max(tinygltf::GetComponentSizeInBytes(uint32_t(accessor.sparse.indices.componentType)), 0));
+		const size_t valueSize = size_t(std::max(tinygltf::GetComponentSizeInBytes(uint32_t(accessor.componentType)), 0));
+		if (indexSize == 0 || indexSize > 4 || valueSize == 0) return false;
+		const unsigned char* indices = bytes(accessor.sparse.indices.bufferView, size_t(accessor.sparse.indices.byteOffset), count * indexSize);
+		const unsigned char* values = bytes(accessor.sparse.values.bufferView, size_t(accessor.sparse.values.byteOffset), count * valueSize * size_t(components));
+		if (!indices || !values) return false;
+		for (size_t i = 0; i < count; ++i)
+		{
+			uint32 index = 0;
+			std::memcpy(&index, indices + i * indexSize, indexSize);   // (little endian)
+			if (index >= accessor.count) return false;
+			for (size_t c = 0; c < size_t(components); ++c)
+			{
+				if (!ReadNumber(accessor, values + (i * size_t(components) + c) * valueSize, out[index * size_t(components) + c])) return false;
+			}
+		}
+		return true;
+	}
+
 	// Reads an accessor as floats (components per element), converting normalized integers.
 	bool ReadFloats(const tinygltf::Model& model, int accessorIndex, int components, std::vector<float>& out)
 	{
@@ -41,10 +87,7 @@ namespace
 		if (tinygltf::GetNumComponentsInType(uint32_t(accessor.type)) != components) return false;
 
 		out.assign(accessor.count * size_t(components), 0.0f);
-		if (accessor.bufferView < 0)
-		{
-			return true;   // no data: all zeros (sparse-only accessors are not supported)
-		}
+		if (accessor.bufferView < 0) return ReadSparse(model, accessor, components, out);   // zeros but for these
 
 		const tinygltf::BufferView& view = model.bufferViews[size_t(accessor.bufferView)];
 		const tinygltf::Buffer& buffer = model.buffers[size_t(view.buffer)];
@@ -60,21 +103,10 @@ namespace
 			const unsigned char* element = buffer.data.data() + start + stride * i;
 			for (int c = 0; c < components; ++c)
 			{
-				const unsigned char* p = element + size_t(c) * size_t(componentSize);
-				float value = 0.0f;
-				switch (accessor.componentType)
-				{
-				case TINYGLTF_COMPONENT_TYPE_FLOAT:          std::memcpy(&value, p, 4); break;
-				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:  value = accessor.normalized ? *p / 255.0f : float(*p); break;
-				case TINYGLTF_COMPONENT_TYPE_BYTE:           { int8_t v; std::memcpy(&v, p, 1); value = accessor.normalized ? std::max(v / 127.0f, -1.0f) : float(v); break; }
-				case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: { uint16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? v / 65535.0f : float(v); break; }
-				case TINYGLTF_COMPONENT_TYPE_SHORT:          { int16_t v; std::memcpy(&v, p, 2); value = accessor.normalized ? std::max(v / 32767.0f, -1.0f) : float(v); break; }
-				default: return false;
-				}
-				out[i * size_t(components) + size_t(c)] = value;
+				if (!ReadNumber(accessor, element + size_t(c) * size_t(componentSize), out[i * size_t(components) + size_t(c)])) return false;
 			}
 		}
-		return true;
+		return ReadSparse(model, accessor, components, out);
 	}
 
 	bool ReadIndices(const tinygltf::Model& model, int accessorIndex, std::vector<uint32>& out)
@@ -175,20 +207,72 @@ namespace
 
 		if (!hasNormals) ComputeNormals(vertices, indices);
 
-		// Skinning: up to 4 joints and weights per vertex (normalized: they add up to 1).
-		std::vector<float> joints, weights;
-		if (ReadFloats(model, attribute("JOINTS_0"), 4, joints) && joints.size() == count * 4 &&
-			ReadFloats(model, attribute("WEIGHTS_0"), 4, weights) && weights.size() == count * 4)
+		// Skinning: every set of 4 joints and weights; the 8 that pull the most are kept, and add up to 1.
+		std::vector<std::pair<std::vector<float>, std::vector<float>>> sets;
+		for (int set = 0; set < 8; ++set)
 		{
-			out.Geometry.Skin.resize(count);
+			std::vector<float> joints, weights;
+			const std::string index = std::to_string(set);
+			if (!ReadFloats(model, attribute(("JOINTS_" + index).c_str()), 4, joints) || joints.size() != count * 4 ||
+				!ReadFloats(model, attribute(("WEIGHTS_" + index).c_str()), 4, weights) || weights.size() != count * 4) break;
+			sets.emplace_back(std::move(joints), std::move(weights));
+		}
+		if (!sets.empty())
+		{
+			std::vector<std::vector<std::pair<float, uint32>>> pulls(count);   // weight, joint
+			size_t most = 0;
 			for (size_t i = 0; i < count; ++i)
 			{
-				SkinVertex& skin = out.Geometry.Skin[i];
-				skin.Joints = glm::uvec4(glm::make_vec4(&joints[i * 4]) + 0.5f);
-				skin.Weights = glm::make_vec4(&weights[i * 4]);
-				const float sum = skin.Weights.x + skin.Weights.y + skin.Weights.z + skin.Weights.w;
-				skin.Weights = sum > 1e-6f ? skin.Weights / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+				for (const auto& [joints, weights] : sets)
+					for (size_t k = i * 4; k < i * 4 + 4; ++k) if (weights[k] > 0.0f) pulls[i].emplace_back(weights[k], uint32(joints[k] + 0.5f));
+				std::stable_sort(pulls[i].begin(), pulls[i].end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+				if (pulls[i].size() > 8) pulls[i].resize(8);
+				most = std::max(most, pulls[i].size());
 			}
+			const size_t perVertex = most > 4 ? 2 : 1;
+			out.Geometry.SkinPerVertex = uint32(perVertex);
+			out.Geometry.Skin.assign(count * perVertex, SkinVertex{ glm::uvec4(0u), glm::vec4(0.0f) });
+			for (size_t i = 0; i < count; ++i)
+			{
+				float sum = 0.0f;
+				for (const auto& pull : pulls[i]) sum += pull.first;
+				if (sum <= 1e-6f) { out.Geometry.Skin[i * perVertex].Weights.x = 1.0f; continue; }
+				for (size_t k = 0; k < pulls[i].size(); ++k)
+				{
+					SkinVertex& skin = out.Geometry.Skin[i * perVertex + k / 4];
+					skin.Joints[glm::length_t(k % 4)] = pulls[i][k].second;
+					skin.Weights[glm::length_t(k % 4)] = pulls[i][k].first / sum;
+				}
+			}
+		}
+
+		// Morph targets: how far each vertex moves.
+		for (size_t t = 0; t < primitive.targets.size(); ++t)
+		{
+			MorphTarget target;
+			target.Name = "Target " + std::to_string(t);
+			auto read = [&](const char* name, std::vector<glm::vec3>& values)
+			{
+				auto it = primitive.targets[t].find(name);
+				std::vector<float> floats;
+				if (it == primitive.targets[t].end() || !ReadFloats(model, it->second, 3, floats) || floats.size() != count * 3) return false;
+				values.resize(count);
+				for (size_t i = 0; i < count; ++i) values[i] = glm::make_vec3(&floats[i * 3]);
+				return true;
+			};
+			const bool moves = read("POSITION", target.Positions);
+			if (!read("NORMAL", target.Normals) && moves)
+			{
+				// Not given: the moved shape's own normals.
+				std::vector<MeshVertex> moved = vertices;
+				for (size_t i = 0; i < count; ++i) moved[i].Position += target.Positions[i];
+				std::vector<MeshVertex> still = vertices;
+				ComputeNormals(moved, indices);
+				ComputeNormals(still, indices);
+				target.Normals.resize(count);
+				for (size_t i = 0; i < count; ++i) target.Normals[i] = moved[i].Normal - still[i].Normal;
+			}
+			out.Geometry.Morphs.push_back(std::move(target));
 		}
 		out.Material = primitive.material;
 		return !indices.empty();
@@ -368,9 +452,17 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 			if (ConvertPrimitive(model, primitive, converted, notes))
 			{
 				if (converted.Material >= int(out.Materials.size())) converted.Material = -1;
+				// Their names are a convention of the exporters (mesh.extras.targetNames).
+				if (source.extras.Has("targetNames"))
+				{
+					const tinygltf::Value& names = source.extras.Get("targetNames");
+					for (size_t t = 0; t < converted.Geometry.Morphs.size() && t < names.ArrayLen(); ++t)
+						if (names.Get(int(t)).IsString()) converted.Geometry.Morphs[t].Name = names.Get(int(t)).Get<std::string>();
+				}
 				mesh.Primitives.push_back(std::move(converted));
 			}
 		}
+		for (double weight : source.weights) mesh.MorphWeights.push_back(float(weight));
 		out.Meshes.push_back(std::move(mesh));
 	}
 
@@ -403,6 +495,7 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 		node.Parent = parent;
 		node.Mesh = source.mesh >= 0 && source.mesh < int(out.Meshes.size()) ? source.mesh : -1;
 		ReadNodeTransform(source, node);
+		for (double weight : source.weights) node.MorphWeights.push_back(float(weight));
 		node.Skin = source.mesh >= 0 && source.skin >= 0 && source.skin < int(model.skins.size()) ? source.skin : -1;
 
 		const int index = int(out.Nodes.size());
@@ -428,7 +521,7 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 		out.Skins.push_back(std::move(skin));
 	}
 
-	// ---- Animations: translation / rotation / scale channels of our nodes (morph weights skipped) ----
+	// ---- Animations: translation / rotation / scale / morph weight channels of our nodes ----
 	for (size_t a = 0; a < model.animations.size(); ++a)
 	{
 		const tinygltf::Animation& source = model.animations[a];
@@ -444,13 +537,30 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 			if (channel.target_path == "translation") out_channel.Target = ModelAnimationChannel::Property::Translation;
 			else if (channel.target_path == "rotation") { out_channel.Target = ModelAnimationChannel::Property::Rotation; components = 4; }
 			else if (channel.target_path == "scale") out_channel.Target = ModelAnimationChannel::Property::Scale;
-			else continue;   // morph target weights: not supported
+			else if (channel.target_path == "weights") { out_channel.Target = ModelAnimationChannel::Property::Weights; components = 1; }
+			else continue;
 			const tinygltf::AnimationSampler& sampler = source.samplers[size_t(channel.sampler)];
 			std::vector<float> values;
 			if (!ReadFloats(model, sampler.input, 1, out_channel.Times) || out_channel.Times.empty()) continue;
 			if (!ReadFloats(model, sampler.output, components, values)) continue;
 			const size_t keys = out_channel.Times.size();
 			const bool cubic = sampler.interpolation == "CUBICSPLINE";
+			if (components == 1)
+			{
+				// Morph weights: one value per target for each key.
+				const size_t perKey = values.size() / keys;
+				const size_t targets = cubic ? perKey / 3 : perKey;
+				if (targets == 0 || values.size() != keys * perKey) continue;
+				out_channel.Mode = sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
+				for (size_t k = 0; k < keys; ++k)
+				{
+					const float* v = &values[k * perKey + (cubic ? targets : 0)];   // (cubic: in-tangents, values, out-tangents)
+					out_channel.Weights.insert(out_channel.Weights.end(), v, v + targets);
+				}
+				clip.Duration = std::max(clip.Duration, out_channel.Times.back());
+				clip.Channels.push_back(std::move(out_channel));
+				continue;
+			}
 			if (values.size() != keys * size_t(components) * (cubic ? 3u : 1u)) continue;
 			out_channel.Mode = sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
 			for (size_t k = 0; k < keys; ++k)

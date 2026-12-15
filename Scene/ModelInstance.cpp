@@ -16,8 +16,14 @@ namespace
 		return dot == std::string::npos || dot == 0 ? name : name.substr(0, dot);
 	}
 
-	void SetPart(Entity entity, const Model::Part& part)
+	void SetPart(Entity entity, const Model::Part& part, const std::vector<float>& morphWeights)
 	{
+		if (part.MeshAsset && !part.MeshAsset->GetMorphNames().empty())
+		{
+			auto& morph = entity.AddComponent<MorphTargetsComponent>();
+			morph.Weights = morphWeights;
+			morph.Weights.resize(part.MeshAsset->GetMorphNames().size(), 0.0f);
+		}
 		auto& renderer = entity.AddComponent<MeshRendererComponent>();
 		renderer.MeshAsset = part.MeshAsset;
 		static_cast<MaterialParams&>(renderer) = part.Material;
@@ -44,15 +50,17 @@ Entity TNgine::InstantiateModel(Scene& scene, const Model& model, Entity parent)
 		if (node.Mesh >= 0 && size_t(node.Mesh) < model.Meshes.size())
 		{
 			const auto& parts = model.Meshes[size_t(node.Mesh)];
+			static const std::vector<float> none;
+			const std::vector<float>& weights = !node.MorphWeights.empty() ? node.MorphWeights : size_t(node.Mesh) < model.MorphWeights.size() ? model.MorphWeights[size_t(node.Mesh)] : none;
 			if (parts.size() == 1)
 			{
-				SetPart(entity, parts[0]);
+				SetPart(entity, parts[0], weights);
 			}
 			else
 			{
 				for (size_t i = 0; i < parts.size(); ++i)
 				{
-					SetPart(scene.CreateEntity(node.Name + " [" + std::to_string(i) + "]", entity), parts[i]);
+					SetPart(scene.CreateEntity(node.Name + " [" + std::to_string(i) + "]", entity), parts[i], weights);
 				}
 			}
 		}

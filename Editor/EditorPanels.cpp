@@ -713,6 +713,7 @@ namespace
 		else if constexpr (std::is_same_v<T, AnimationComponent>) return "Animation";
 		else if constexpr (std::is_same_v<T, AnimatorComponent>) return "Animator";
 		else if constexpr (std::is_same_v<T, SkinnedMeshComponent>) return "SkinnedMesh";
+		else if constexpr (std::is_same_v<T, MorphTargetsComponent>) return "MorphTargets";
 		else if constexpr (std::is_same_v<T, JointComponent>) return "Joint";
 		else if constexpr (std::is_same_v<T, BoxColliderComponent>) return "BoxCollider";
 		else if constexpr (std::is_same_v<T, MeshColliderComponent>) return "MeshCollider";
@@ -1113,32 +1114,41 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		auto& animator = m_Selected.GetComponent<AnimatorComponent>();
 		ui.LabelDim(animator.ModelPath.empty() ? std::string("No model") : animator.ModelPath);
 		const ModelAnimation* clip = ModelAnimator::FindClip(animator);
-		// The clip: a menu of the model's clips.
-		ui.BeginRow();
-		ui.LabelDim("Clip");
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-		const std::string current = clip ? clip->Name : animator.Clip.empty() ? std::string("None") : animator.Clip + " (missing)";
-		if (ui.Button(current + "###animator_clip", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##animator_clips");
-		ui.EndRow();
-		if (ui.BeginPopup("##animator_clips"))
+		// A menu of what can be played: the blend trees, then the model's clips.
+		auto motionMenu = [&](const char* label, const std::string& id, const std::string& current, bool trees, auto&& choose)
 		{
+			ui.BeginRow();
+			ui.LabelDim(label);
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			const bool known = ModelAnimator::HasMotion(animator, current);
+			const std::string text = current.empty() ? std::string("None") : known ? current : current + " (missing)";
+			if (ui.Button(text + "###" + id, { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##menu_" + id);
+			ui.EndRow();
+			if (!ui.BeginPopup("##menu_" + id)) return;
+			if (trees)
+			{
+				for (const AnimatorBlendTree& tree : animator.BlendTrees)
+				{
+					if (!tree.Name.empty() && ui.MenuItem(tree.Name + "  (blend)")) { choose(std::string(tree.Name)); ui.CloseCurrentPopup(); }
+				}
+			}
 			if (animator.Clips)
 			{
 				for (const ModelAnimation& option : *animator.Clips)
 				{
-					char label[160];
-					std::snprintf(label, sizeof(label), "%s  (%.2f s)", option.Name.c_str(), option.Duration);
-					if (ui.MenuItem(label))
-					{
-						if (IsPlaying()) animator.CrossFade(option.Name);   // blended over the cross-fade time
-						else animator.Clip = option.Name;
-						ui.CloseCurrentPopup();
-					}
+					char line[160];
+					std::snprintf(line, sizeof(line), "%s  (%.2f s)", option.Name.c_str(), option.Duration);
+					if (ui.MenuItem(line)) { choose(option.Name); ui.CloseCurrentPopup(); }
 				}
 			}
 			if (!animator.Clips || animator.Clips->empty()) ui.LabelDim("The model has no clips");
 			ui.EndPopup();
-		}
+		};
+		motionMenu("Plays", "animator_clip", animator.Clip.empty() && clip ? clip->Name : animator.Clip, true, [&](const std::string& name)
+		{
+			if (IsPlaying()) animator.CrossFade(name);   // blended over the cross-fade time
+			else animator.Clip = name;
+		});
 		ui.Checkbox("Play on start", animator.PlayOnStart);
 		ui.Checkbox("Loop", animator.Loop);
 		ui.DragFloat("Speed", animator.Speed, 0.01f, -10.0f, 10.0f);
@@ -1154,10 +1164,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 				else animator.Play();
 			}
 			ui.EndRow();
-			if (clip)
+			if (animator.Length > 0.0f)
 			{
 				char text[64];
-				std::snprintf(text, sizeof(text), "%.2f / %.2f s", animator.Time, clip->Duration);
+				std::snprintf(text, sizeof(text), "%.2f / %.2f s", animator.Time, animator.Length);
 				ui.LabelDim(text);
 			}
 		}
@@ -1165,6 +1175,147 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		{
 			ui.LabelDim("Scripts: Get<AnimatorComponent>().CrossFade(\"Run\")");
 		}
+
+		// The blend trees' parameters, to try them (scripts: SetFloat).
+		std::vector<std::string> parameters;
+		for (const AnimatorBlendTree& tree : animator.BlendTrees)
+		{
+			for (const std::string& name : { tree.ParameterX, tree.ParameterY })
+			{
+				if (!name.empty() && std::find(parameters.begin(), parameters.end(), name) == parameters.end()) parameters.push_back(name);
+			}
+		}
+
+		// ---- Blend trees: several clips mixed by one or two parameters ----
+		ui.Separator();
+		ui.BeginRow();
+		ui.LabelDim("Blend trees");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("Add###add_tree", { .Height = 22.0f, .Icon = UI::Icon::Plus }))
+		{
+			AnimatorBlendTree tree;
+			tree.Name = "Blend " + std::to_string(animator.BlendTrees.size() + 1);
+			animator.BlendTrees.push_back(std::move(tree));
+		}
+		ui.SetTooltip("Idle, walk and run along a Speed, or walks in every direction in the plane of two parameters");
+		ui.EndRow();
+		for (const std::string& name : parameters)
+		{
+			float value = animator.GetFloat(name);
+			if (ui.DragFloat(name + " now###parameter_" + name, value, 0.01f)) animator.SetFloat(name, value);
+			ui.SetTooltip("Scripts: SetFloat(\"" + name + "\", value)");
+		}
+		int removeTree = -1;
+		for (size_t t = 0; t < animator.BlendTrees.size(); ++t)
+		{
+			AnimatorBlendTree& tree = animator.BlendTrees[t];
+			ui.PushID("tree" + std::to_string(t));
+			ui.InputText("Name", tree.Name, { .MaxLength = 48 });
+			ui.InputText("Parameter", tree.ParameterX, { .MaxLength = 48 });
+			ui.InputText("Second", tree.ParameterY, { .Placeholder = "(none)", .MaxLength = 48 });
+			ui.SetTooltip("A second parameter puts the clips in a plane: X and Z speeds, for example");
+			const std::vector<float> shares = ModelAnimator::BlendWeights(tree, animator.GetFloat(tree.ParameterX), animator.GetFloat(tree.ParameterY));
+			int removeClip = -1;
+			for (size_t c = 0; c < tree.Clips.size(); ++c)
+			{
+				AnimatorBlendTree::Entry& entry = tree.Clips[c];
+				ui.PushID(static_cast<int32>(c));
+				char share[32];
+				std::snprintf(share, sizeof(share), "%3.0f %%", (c < shares.size() ? shares[c] : 0.0f) * 100.0f);
+				motionMenu(share, "entry", entry.Clip, false, [&](const std::string& name) { entry.Clip = name; });
+				ui.BeginRow();
+				ui.DragFloat("at", entry.X, 0.01f);
+				if (!tree.ParameterY.empty()) ui.DragFloat("###y", entry.Y, 0.01f);
+				if (ui.Button("###remove_entry", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeClip = static_cast<int>(c);
+				ui.EndRow();
+				ui.PopID();
+			}
+			if (removeClip >= 0) tree.Clips.erase(tree.Clips.begin() + removeClip);
+			ui.BeginRow();
+			if (ui.Button("Add clip", { .Width = UI::Size::Grow(), .Height = 22.0f })) tree.Clips.push_back({ "", tree.Clips.empty() ? 0.0f : tree.Clips.back().X + 1.0f, 0.0f });
+			if (ui.Button("Remove blend", { .Width = UI::Size::Grow(), .Height = 22.0f })) removeTree = static_cast<int>(t);
+			ui.EndRow();
+			ui.PopID();
+		}
+		if (removeTree >= 0) animator.BlendTrees.erase(animator.BlendTrees.begin() + removeTree);
+
+		// ---- Layers: other motions over it ----
+		ui.Separator();
+		ui.BeginRow();
+		ui.LabelDim("Layers");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("Add###add_layer", { .Height = 22.0f, .Icon = UI::Icon::Plus }))
+		{
+			AnimatorLayer layer;
+			layer.Name = "Layer " + std::to_string(animator.Layers.size() + 1);
+			animator.Layers.push_back(std::move(layer));
+		}
+		ui.SetTooltip("A motion over the main one, on the whole body or from one bone on: waving while walking");
+		ui.EndRow();
+		int removeLayer = -1;
+		for (size_t l = 0; l < animator.Layers.size(); ++l)
+		{
+			AnimatorLayer& layer = animator.Layers[l];
+			ui.PushID("layer" + std::to_string(l));
+			ui.InputText("Name", layer.Name, { .MaxLength = 48 });
+			motionMenu("Plays", "motion", layer.Motion, true, [&](const std::string& name) { layer.Motion = name; layer.Time = layer.Length = 0.0f; });
+			ui.BeginRow();
+			ui.LabelDim("From bone");
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			if (ui.Button((layer.Mask.empty() ? std::string("Everything") : layer.Mask) + "###mask", { .Width = UI::Size::Fixed(170.0f), .Height = 24.0f, .AlignLeft = true, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##masks");
+			ui.SetTooltip("The layer moves this bone and what hangs from it");
+			ui.EndRow();
+			if (ui.BeginPopup("##masks"))
+			{
+				if (ui.MenuItem("Everything")) { layer.Mask.clear(); ui.CloseCurrentPopup(); }
+				for (uint64 id : animator.Nodes)
+				{
+					Entity node = m_Scene.FindEntityByUUID(id);
+					if (node && ui.MenuItem(node.GetName() + "###" + std::to_string(id))) { layer.Mask = node.GetName(); ui.CloseCurrentPopup(); }
+				}
+				ui.EndPopup();
+			}
+			ui.SliderFloat("Weight", layer.Weight, 0.0f, 1.0f);
+			ui.DragFloat("Speed", layer.Speed, 0.01f, -10.0f, 10.0f);
+			ui.Checkbox("Additive", layer.Additive);
+			ui.SetTooltip("Added to what is under it (what changes since its first frame) instead of in its place");
+			ui.Checkbox("Loop", layer.Loop);
+			ui.Checkbox("Play on start", layer.PlayOnStart);
+			ui.BeginRow();
+			if (IsPlaying() && ui.Button(layer.Playing ? "Stop###layer_play" : "Play###layer_play", { .Width = UI::Size::Grow(), .Height = 22.0f }))
+			{
+				if (layer.Playing) animator.StopLayer(layer.Name);
+				else animator.PlayLayer(layer.Name);
+			}
+			if (ui.Button("Remove layer", { .Width = UI::Size::Grow(), .Height = 22.0f })) removeLayer = static_cast<int>(l);
+			ui.EndRow();
+			ui.PopID();
+		}
+		if (removeLayer >= 0) animator.Layers.erase(animator.Layers.begin() + removeLayer);
+		ui.PopID();
+	}
+
+	if (m_Selected.HasComponent<MorphTargetsComponent>() && ComponentHeader<MorphTargetsComponent>(ui, "Morph Targets"))
+	{
+		ui.PushID("morph");
+		auto& morph = m_Selected.GetComponent<MorphTargetsComponent>();
+		const auto* renderer = m_Selected.TryGetComponent<MeshRendererComponent>();
+		for (size_t i = 0; i < morph.Weights.size(); ++i)
+		{
+			const bool named = renderer && renderer->MeshAsset && i < renderer->MeshAsset->GetMorphNames().size();
+			const float before = morph.Weights[i];
+			if (!ui.SliderFloat((named ? renderer->MeshAsset->GetMorphNames()[i] : "Target " + std::to_string(i)) + "###target" + std::to_string(i), morph.Weights[i], 0.0f, 1.0f) || morph.Weights[i] == before) continue;
+			// A mesh of several materials is several entities: the same shape for all.
+			if (Entity parent = m_Selected.GetParent(); parent && !parent.HasComponent<MeshRendererComponent>())
+			{
+				for (entt::entity sibling : parent.GetChildren())
+				{
+					auto* other = m_Scene.Wrap(sibling).TryGetComponent<MorphTargetsComponent>();
+					if (other && other->Weights.size() == morph.Weights.size()) other->Weights[i] = morph.Weights[i];
+				}
+			}
+		}
+		if (morph.Weights.empty()) ui.LabelDim("The mesh has no morph targets");
 		ui.PopID();
 	}
 

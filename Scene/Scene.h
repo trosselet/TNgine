@@ -3,6 +3,7 @@
 
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -92,6 +93,7 @@ namespace TNgine
 	private:
 		std::vector<std::pair<const void*, std::function<void()>>> m_ShutdownListeners;
 		entt::registry m_Registry;
+		std::unordered_map<uint64, entt::entity> m_FoundById;   // FindEntityByUUID: where each was last seen
 		std::vector<entt::entity> m_PendingDestroy;
 		uint64 m_NextOrder = 1;   // RelationshipComponent::Order of new entities: last
 		float m_Time = 0.0f;

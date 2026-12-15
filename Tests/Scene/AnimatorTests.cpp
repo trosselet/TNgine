@@ -1,0 +1,402 @@
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+
+#include <doctest/doctest.h>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <nlohmann/json.hpp>
+
+#include <Render/Assets/AssetManager.h>
+#include <Render/Model/GltfImporter.h>
+#include <Scene/Components.h>
+#include <Scene/ModelAnimator.h>
+#include <Scene/ModelInstance.h>
+#include <Scene/SceneSerializer.h>
+
+#include "TestHelpers.h"
+
+using namespace TNgine;
+using namespace TNgine::Tests;
+
+namespace
+{
+	using Property = ModelAnimationChannel::Property;
+
+	ModelAnimationChannel Turn(int node, std::vector<float> times, std::vector<float> degrees)
+	{
+		ModelAnimationChannel channel;
+		channel.Node = node;
+		channel.Target = Property::Rotation;
+		channel.Times = std::move(times);
+		for (float d : degrees)
+		{
+			const glm::quat q = glm::angleAxis(glm::radians(d), glm::vec3(0, 0, 1));
+			channel.Values.push_back({ q.x, q.y, q.z, q.w });
+		}
+		return channel;
+	}
+	ModelAnimationChannel Move(int node, std::vector<float> times, std::vector<float> xs)
+	{
+		ModelAnimationChannel channel;
+		channel.Node = node;
+		channel.Target = Property::Translation;
+		channel.Times = std::move(times);
+		for (float x : xs) channel.Values.push_back({ x, 0, 0, 0 });
+		return channel;
+	}
+	ModelAnimation Clip(const char* name, float duration, std::vector<ModelAnimationChannel> channels)
+	{
+		ModelAnimation clip;
+		clip.Name = name;
+		clip.Duration = duration;
+		clip.Channels = std::move(channels);
+		return clip;
+	}
+
+	// Hips -> { Leg, Chest -> Arm }, and a face with two shapes under Chest.
+	struct Puppet
+	{
+		Scene World;
+		Entity Root, Hips, Leg, Chest, Arm, Face;
+		AnimatorComponent& Animator() { return Root.GetComponent<AnimatorComponent>(); }
+
+		explicit Puppet(std::vector<ModelAnimation> clips)
+		{
+			Root = World.CreateEntity("Puppet");
+			Hips = World.CreateEntity("Hips", Root);
+			Leg = World.CreateEntity("Leg", Hips);
+			Chest = World.CreateEntity("Chest", Hips);
+			Arm = World.CreateEntity("Arm", Chest);
+			Face = World.CreateEntity("Face", Chest);
+			Face.AddComponent<MorphTargetsComponent>().Weights = { 0.0f, 0.0f };
+			auto& animator = Root.AddComponent<AnimatorComponent>();
+			for (Entity e : { Hips, Leg, Chest, Arm, Face }) animator.Nodes.push_back(e.GetUUID());
+			animator.Clips = std::make_shared<std::vector<ModelAnimation>>(std::move(clips));
+		}
+		void Run(float seconds) { for (int i = 0; i < static_cast<int>(std::lround(seconds * 100.0f)); ++i) ModelAnimator::Update(World, 0.01f); }
+		static float Degrees(Entity e) { const glm::quat q = e.GetTransform().GetRotationQuat(); return glm::degrees(2.0f * std::atan2(q.z, q.w)); }
+	};
+	enum { kHips, kLeg, kChest, kArm, kFace };
+}
+
+TEST_SUITE("Animator")
+{
+	TEST_CASE("Blend trees: each clip's share along one parameter, and in the plane of two")
+	{
+		AnimatorBlendTree line;
+		line.Clips = { { "Run", 4.0f }, { "Idle", 0.0f }, { "Walk", 1.0f } };   // in any order
+		CHECK(ModelAnimator::BlendWeights(line, -3.0f, 0) == std::vector<float>{ 0, 1, 0 });
+		CHECK(ModelAnimator::BlendWeights(line, 9.0f, 0) == std::vector<float>{ 1, 0, 0 });
+		const auto half = ModelAnimator::BlendWeights(line, 2.5f, 0);
+		CHECK(half[0] == doctest::Approx(0.5f));
+		CHECK(half[1] == 0.0f);
+		CHECK(half[2] == doctest::Approx(0.5f));
+		CHECK(ModelAnimator::BlendWeights({}, 1, 1).empty());
+
+		AnimatorBlendTree plane;
+		plane.ParameterY = "Forward";
+		plane.Clips = { { "Idle", 0, 0 }, { "Forward", 0, 1 }, { "Back", 0, -1 }, { "Left", -1, 0 }, { "Right", 1, 0 } };
+		for (size_t i = 0; i < plane.Clips.size(); ++i)
+		{
+			const auto at = ModelAnimator::BlendWeights(plane, plane.Clips[i].X, plane.Clips[i].Y);
+			for (size_t k = 0; k < at.size(); ++k) CHECK(at[k] == doctest::Approx(k == i ? 1.0f : 0.0f));
+		}
+		const auto diagonal = ModelAnimator::BlendWeights(plane, 0.5f, 0.5f);
+		CHECK(diagonal[1] == doctest::Approx(diagonal[4]));
+		CHECK(diagonal[1] > 0.2f);
+		CHECK(diagonal[2] == doctest::Approx(0.0f));
+		float sum = 0;
+		for (float w : diagonal) sum += w;
+		CHECK(sum == doctest::Approx(1.0f));
+	}
+
+	TEST_CASE("A blend tree plays its clips in step, and goes on from where it was when they change")
+	{
+		// The leg goes 0 -> 20 degrees in a 1 s walk, 0 -> 60 in a 0.5 s run.
+		Puppet p({ Clip("Walk", 1.0f, { Turn(kLeg, { 0, 1 }, { 0, 20 }) }), Clip("Run", 0.5f, { Turn(kLeg, { 0, 0.5f }, { 0, 60 }) }) });
+		auto& animator = p.Animator();
+		AnimatorBlendTree tree;
+		tree.Name = "Locomotion";
+		tree.Clips = { { "Walk", 1.0f }, { "Run", 3.0f } };
+		animator.BlendTrees.push_back(tree);
+		animator.Clip = "Locomotion";
+		animator.SetFloat("Speed", 2.0f);
+		CHECK(ModelAnimator::HasMotion(animator, "Locomotion"));
+		CHECK(ModelAnimator::MotionLength(animator, "Locomotion") == doctest::Approx(0.75f));
+		ModelAnimator::Begin(p.World);
+		CHECK(animator.Playing);
+		p.Run(0.375f + 0.005f);                                     // half a cycle: 10 and 30 degrees
+		CHECK(Puppet::Degrees(p.Leg) == doctest::Approx(20.0f).epsilon(0.05));
+		const float phase = animator.Time / animator.Length;
+		animator.SetFloat("Speed", 1.0f);                           // all walk: the same point of the cycle
+		ModelAnimator::Update(p.World, 0.0f);
+		CHECK(animator.Length == doctest::Approx(1.0f));
+		CHECK(animator.Time / animator.Length == doctest::Approx(phase));
+		CHECK(Puppet::Degrees(p.Leg) == doctest::Approx(20.0f * phase).epsilon(0.02));
+
+		// Cross-fade from a tree to a clip, as between two clips.
+		animator.CrossFade("Run", 0.4f);
+		p.Run(0.2f);
+		CHECK(animator.Fade == doctest::Approx(0.5f).epsilon(0.05));
+		p.Run(0.25f);
+		CHECK(animator.FadeFrom.empty());
+	}
+
+	TEST_CASE("Layers: from one bone on, by weight, coming in and leaving; additive ones add up")
+	{
+		Puppet p({ Clip("Walk", 1.0f, { Turn(kLeg, { 0 }, { 10 }), Turn(kArm, { 0 }, { 20 }), Move(kHips, { 0 }, { 3 }) }),
+			Clip("Wave", 1.0f, { Turn(kArm, { 0 }, { 80 }), Turn(kLeg, { 0 }, { 50 }), Turn(kChest, { 0 }, { 30 }) }),
+			Clip("Lean", 1.0f, { Turn(kArm, { 0, 0.01f }, { 5, 15 }) }) });
+		auto& animator = p.Animator();
+		animator.Clip = "Walk";
+		AnimatorLayer wave;
+		wave.Name = "Upper";
+		wave.Motion = "Wave";
+		wave.Mask = "Chest";
+		animator.Layers.push_back(wave);
+		ModelAnimator::Begin(p.World);
+		p.Run(0.1f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(20.0f));    // not started: the walk alone
+
+		REQUIRE(animator.PlayLayer("Upper", {}, 0.5f));
+		CHECK_FALSE(animator.PlayLayer("None"));
+		p.Run(0.25f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(50.0f).epsilon(0.05));     // halfway in
+		p.Run(0.4f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(80.0f));
+		CHECK(Puppet::Degrees(p.Chest) == doctest::Approx(30.0f));
+		CHECK(Puppet::Degrees(p.Leg) == doctest::Approx(10.0f));    // outside the mask: the walk's
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(3.0f));
+		animator.FindLayer("Upper")->Weight = 0.5f;
+		p.Run(0.02f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(50.0f));
+		CHECK(Puppet::Degrees(p.Chest) == doctest::Approx(15.0f));  // over the rest pose, frame after frame the same
+		p.Run(0.5f);
+		CHECK(Puppet::Degrees(p.Chest) == doctest::Approx(15.0f));
+
+		animator.StopLayer("Upper", 0.2f);
+		p.Run(0.3f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(20.0f));
+		CHECK(Puppet::Degrees(p.Chest) == doctest::Approx(0.0f));   // back to rest: the walk does not move it
+
+		// Additive: what Lean changes since its first frame (10 degrees), over the walk's 20.
+		AnimatorLayer lean;
+		lean.Name = "Lean";
+		lean.Motion = "Lean";
+		lean.Additive = true;
+		animator.Layers.push_back(lean);
+		animator.PlayLayer("Lean", {}, 0.0f);
+		p.Run(0.1f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(30.0f));
+		p.Run(0.3f);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(30.0f));    // not piling up
+
+		// A layer that does not loop ends by itself.
+		animator.FindLayer("Lean")->Loop = false;
+		animator.PlayLayer("Lean", {}, 0.1f);
+		p.Run(1.3f);
+		CHECK_FALSE(animator.FindLayer("Lean")->Playing);
+		CHECK(Puppet::Degrees(p.Arm) == doctest::Approx(20.0f));
+	}
+
+	TEST_CASE("Faces: morph weights animate, blend, and layers play them alone; all of it is saved")
+	{
+		ModelAnimationChannel talk;
+		talk.Node = kFace;
+		talk.Target = Property::Weights;
+		talk.Times = { 0, 1 };
+		talk.Weights = { 0, 1,  1, 0 };                             // two targets per key
+		Puppet p({ Clip("Walk", 1.0f, { Turn(kLeg, { 0 }, { 10 }) }), Clip("Talk", 1.0f, { talk }) });
+		auto& animator = p.Animator();
+		animator.Clip = "Walk";
+		AnimatorLayer face;
+		face.Name = "Face";
+		face.Motion = "Talk";
+		face.PlayOnStart = true;
+		face.Loop = false;
+		animator.Layers.push_back(face);
+		ModelAnimator::Begin(p.World);
+		p.Run(0.25f);
+		const auto& weights = p.Face.GetComponent<MorphTargetsComponent>().Weights;
+		CHECK(weights[0] == doctest::Approx(0.25f));
+		CHECK(weights[1] == doctest::Approx(0.75f));
+
+		AnimatorBlendTree tree;
+		tree.Name = "Plane";
+		tree.ParameterY = "Side";
+		tree.Clips = { { "Walk", 0.5f, -1.0f } };
+		animator.BlendTrees.push_back(tree);
+		animator.SetFloat("Speed", 2.5f);
+		animator.Layers[0].Mask = "Chest";
+		animator.Layers[0].Additive = true;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(p.World, {}), {}));
+		const auto& copy = loaded.FindEntityByName("Puppet").GetComponent<AnimatorComponent>();
+		REQUIRE(copy.Layers.size() == 1);
+		CHECK(copy.Layers[0].Motion == "Talk");
+		CHECK(copy.Layers[0].Mask == "Chest");
+		CHECK(copy.Layers[0].Additive);
+		CHECK_FALSE(copy.Layers[0].Loop);
+		REQUIRE(copy.BlendTrees.size() == 1);
+		CHECK(copy.BlendTrees[0].ParameterY == "Side");
+		REQUIRE(copy.BlendTrees[0].Clips.size() == 1);
+		CHECK(copy.BlendTrees[0].Clips[0].Y == doctest::Approx(-1.0f));
+		CHECK(copy.GetFloat("Speed") == doctest::Approx(2.5f));
+		CHECK(loaded.FindEntityByName("Face").GetComponent<MorphTargetsComponent>().Weights.size() == 2);
+	}
+
+	TEST_CASE("glTF: 8 joints a vertex, sparse morph targets with names, weight animations")
+	{
+		TempDirectory dir;
+		std::vector<uint8> buffer;
+		nlohmann::json views = nlohmann::json::array(), accessors = nlohmann::json::array();
+		auto view = [&](const void* data, size_t size)
+		{
+			while (buffer.size() % 4) buffer.push_back(0);
+			views.push_back({ { "buffer", 0 }, { "byteOffset", buffer.size() }, { "byteLength", size } });
+			buffer.insert(buffer.end(), static_cast<const uint8*>(data), static_cast<const uint8*>(data) + size);
+			return views.size() - 1;
+		};
+		auto add = [&](const void* data, size_t size, int componentType, size_t count, const char* type)
+		{
+			accessors.push_back({ { "bufferView", view(data, size) }, { "componentType", componentType }, { "count", count }, { "type", type } });
+			return accessors.size() - 1;
+		};
+		const float positions[] = { 0, 0, 0,  1, 0, 0,  0, 1, 0 };
+		const uint8 joints0[] = { 0, 1, 2, 3,  0, 0, 0, 0,  5, 0, 0, 0 }, joints1[] = { 4, 5, 6, 7,  0, 0, 0, 0,  0, 0, 0, 0 };
+		const float weights0[] = { 1, 1, 1, 1,  1, 0, 0, 0,  1, 0, 0, 0 }, weights1[] = { 1, 1, 1, 3,  0, 0, 0, 0,  0, 0, 0, 0 };
+		const uint16 moved[] = { 2 };
+		const float by[] = { 0, 0, 0.5f };
+		const float times[] = { 0, 1 }, shape[] = { 0, 1,  1, 0 };
+		const size_t position = add(positions, sizeof(positions), 5126, 3, "VEC3");
+		const size_t j0 = add(joints0, sizeof(joints0), 5121, 3, "VEC4"), w0 = add(weights0, sizeof(weights0), 5126, 3, "VEC4");
+		const size_t j1 = add(joints1, sizeof(joints1), 5121, 3, "VEC4"), w1 = add(weights1, sizeof(weights1), 5126, 3, "VEC4");
+		const size_t time = add(times, sizeof(times), 5126, 2, "SCALAR"), values = add(shape, sizeof(shape), 5126, 4, "SCALAR");
+		const size_t index = view(moved, sizeof(moved)), value = view(by, sizeof(by));
+		accessors.push_back({ { "componentType", 5126 }, { "count", 3 }, { "type", "VEC3" }, { "sparse", { { "count", 1 },
+			{ "indices", { { "bufferView", index }, { "componentType", 5123 } } }, { "values", { { "bufferView", value } } } } } });
+		const size_t sparse = accessors.size() - 1;
+		accessors.push_back({ { "componentType", 5126 }, { "count", 3 }, { "type", "VEC3" } });   // no data at all: nothing moves
+		const size_t still = accessors.size() - 1;
+
+		nlohmann::json nodes = { { { "name", "Mesh" }, { "mesh", 0 }, { "skin", 0 } } }, joints = nlohmann::json::array(), roots = { 0 };
+		for (int i = 0; i < 8; ++i) { nodes.push_back({ { "name", "Bone " + std::to_string(i) } }); joints.push_back(i + 1); roots.push_back(i + 1); }
+		nlohmann::json gltf = {
+			{ "asset", { { "version", "2.0" } } }, { "scene", 0 }, { "scenes", { { { "nodes", roots } } } }, { "nodes", nodes },
+			{ "skins", { { { "joints", joints } } } },
+			{ "meshes", { { { "weights", { 0.25, 0 } }, { "extras", { { "targetNames", { "Smile", "Blink" } } } },
+				{ "primitives", { { { "attributes", { { "POSITION", position }, { "JOINTS_0", j0 }, { "WEIGHTS_0", w0 }, { "JOINTS_1", j1 }, { "WEIGHTS_1", w1 } } },
+					{ "targets", { { { "POSITION", sparse } }, { { "POSITION", still } } } } } } } } } },
+			{ "animations", { { { "name", "Talk" }, { "samplers", { { { "input", time }, { "output", values } } } },
+				{ "channels", { { { "sampler", 0 }, { "target", { { "node", 0 }, { "path", "weights" } } } } } } } } },
+			{ "buffers", { { { "uri", "m.bin" }, { "byteLength", buffer.size() } } } }, { "bufferViews", views }, { "accessors", accessors } };
+		std::ofstream(dir.Path / "m.bin", std::ios::binary).write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
+		std::ofstream(dir.Path / "m.gltf") << gltf.dump(1);
+		const std::string path = (dir.Path / "m.gltf").generic_string();
+
+		ModelData data;
+		std::string error;
+		REQUIRE_MESSAGE(GltfImporter::Import(path, data, &error), error);
+		const MeshData& mesh = data.Meshes.at(0).Primitives.at(0).Geometry;
+		REQUIRE(mesh.SkinPerVertex == 2);
+		REQUIRE(mesh.Skin.size() == 6);
+		CHECK(mesh.Skin[0].Joints.x == 7u);                          // the strongest pull first
+		CHECK(mesh.Skin[0].Weights.x == doctest::Approx(0.3f));
+		CHECK(mesh.Skin[1].Weights.w == doctest::Approx(0.1f));
+		CHECK(mesh.Skin[4].Joints.x == 5u);
+		CHECK(mesh.Skin[4].Weights.x == doctest::Approx(1.0f));
+		CHECK(mesh.Skin[5].Weights.x == 0.0f);
+		REQUIRE(mesh.Morphs.size() == 2);
+		CHECK(mesh.Morphs[0].Name == "Smile");
+		CHECK(Near(mesh.Morphs[0].Positions[2], { 0, 0, 0.5f }));
+		CHECK(Near(mesh.Morphs[0].Positions[1], { 0, 0, 0 }));
+		CHECK(mesh.Morphs[0].Normals[0].y < -0.1f);                  // not in the file: the moved shape's
+		REQUIRE(data.Animations.size() == 1);
+		CHECK(data.Animations[0].Channels.at(0).Weights == std::vector<float>{ 0, 1, 1, 0 });
+
+		AssetManager assets(nullptr);
+		Ref<Model> model = assets.LoadModel(path);
+		REQUIRE(model);
+		CHECK(model->Meshes[0][0].MeshAsset->GetSkinVertexCount() == 3);
+		Scene scene;
+		Entity root = InstantiateModel(scene, *model);
+		const auto& morph = scene.FindEntityByName("Mesh").GetComponent<MorphTargetsComponent>();
+		REQUIRE(morph.Weights.size() == 2);
+		CHECK(morph.Weights[0] == doctest::Approx(0.25f));
+		ModelAnimator::Sample(scene, root.GetComponent<AnimatorComponent>(), data.Animations[0], 0.5f);
+		CHECK(morph.Weights[0] == doctest::Approx(0.5f));
+		CHECK(morph.Weights[1] == doctest::Approx(0.5f));
+	}
+}
+
+TEST_SUITE("Scene")
+{
+	TEST_CASE("Entities are found by id after others come, go, and change theirs")
+	{
+		Scene scene;
+		std::vector<Entity> entities;
+		for (int i = 0; i < 50; ++i) entities.push_back(scene.CreateEntity("E" + std::to_string(i)));
+		for (Entity e : entities) CHECK(scene.FindEntityByUUID(e.GetUUID()) == e);
+		const uint64 gone = entities[10].GetUUID();
+		scene.DestroyEntity(entities[10]);
+		scene.FlushDestroyed();
+		CHECK_FALSE(scene.FindEntityByUUID(gone));
+		Entity reused = scene.CreateEntity("New");   // takes the slot of the one destroyed
+		CHECK_FALSE(scene.FindEntityByUUID(gone));
+		CHECK(scene.FindEntityByUUID(reused.GetUUID()) == reused);
+		const uint64 before = entities[20].GetUUID();
+		entities[20].GetComponent<IDComponent>().ID = decltype(IDComponent::ID)(777);
+		CHECK(scene.FindEntityByUUID(777) == entities[20]);
+		CHECK_FALSE(scene.FindEntityByUUID(before));
+		scene.Clear();
+		CHECK_FALSE(scene.FindEntityByUUID(777));
+	}
+}
+
+TEST_SUITE("Stress")
+{
+	TEST_CASE("Stress: 200 characters of 20 bones, each a blend of three clips and a layer")
+	{
+		std::vector<ModelAnimation> clips;
+		for (const char* name : { "Idle", "Walk", "Run", "Wave" })
+		{
+			std::vector<ModelAnimationChannel> channels;
+			for (int node = 0; node < 20; ++node) channels.push_back(Turn(node, { 0, 0.25f, 0.5f, 0.75f, 1 }, { 0, 20, 0, -20, 0 }));
+			clips.push_back(Clip(name, 1.0f, channels));
+		}
+		const auto shared = std::make_shared<std::vector<ModelAnimation>>(clips);
+		Scene scene;
+		for (int i = 0; i < 200; ++i)
+		{
+			Entity root = scene.CreateEntity("Character");
+			AnimatorComponent animator;
+			Entity parent = root;
+			for (int b = 0; b < 20; ++b)
+			{
+				Entity bone = scene.CreateEntity("Bone " + std::to_string(b), b % 5 == 0 ? root : parent);
+				animator.Nodes.push_back(bone.GetUUID());
+				parent = bone;
+			}
+			animator.Clips = shared;
+			AnimatorBlendTree tree;
+			tree.Name = "Move";
+			tree.Clips = { { "Idle", 0.0f }, { "Walk", 1.0f }, { "Run", 2.0f } };
+			animator.BlendTrees.push_back(tree);
+			animator.Clip = "Move";
+			animator.SetFloat("Speed", static_cast<float>(i % 20) * 0.1f);
+			AnimatorLayer wave;
+			wave.Name = "Arm";
+			wave.Motion = "Wave";
+			wave.Mask = "Bone 10";
+			wave.PlayOnStart = true;
+			animator.Layers.push_back(wave);
+			root.AddComponent<AnimatorComponent>(animator);
+		}
+		ModelAnimator::Begin(scene);
+		const auto start = std::chrono::steady_clock::now();
+		for (int i = 0; i < 100; ++i) ModelAnimator::Update(scene, 1.0f / 60.0f);
+		MESSAGE("200 characters: ", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 100.0, " ms a frame");
+	}
+}

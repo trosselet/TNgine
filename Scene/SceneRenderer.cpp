@@ -657,6 +657,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	// ---- Objects ----
 	m_Objects.clear();
 	m_Joints.clear();
+	m_MorphWeights.clear();
 	m_TerrainLayers.clear();
 	UpdateFoliage(scene);
 	std::vector<glm::mat4> jointScratch;
@@ -737,9 +738,24 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			ModelAnimator::JointMatrices(scene, scene.Wrap(handle), jointScratch);
 			if (!jointScratch.empty())
 			{
-				object.Skin = glm::uvec4(renderer.MeshAsset->GetSkinBuffer()->GetBindlessIndex(), 0u, static_cast<uint32>(m_Joints.size()), 1u);
+				object.Skin = glm::uvec4(renderer.MeshAsset->GetSkinBuffer()->GetBindlessIndex(), 0u, static_cast<uint32>(m_Joints.size()), renderer.MeshAsset->GetSkinPerVertex() > 1 ? 3u : 1u);
 				m_Joints.insert(m_Joints.end(), jointScratch.begin(), jointScratch.end());
 			}
+		}
+
+		// Morphed: the targets in use and their weights.
+		float morphReach = 0.0f;
+		if (const auto* morph = scene.GetRegistry().try_get<MorphTargetsComponent>(handle); morph && renderer.MeshAsset->GetMorphBuffer())
+		{
+			const size_t targets = std::min(morph->Weights.size(), renderer.MeshAsset->GetMorphNames().size());
+			const uint32 first = static_cast<uint32>(m_MorphWeights.size());
+			for (size_t t = 0; t < targets; ++t)
+			{
+				if (std::abs(morph->Weights[t]) < 1e-4f) continue;
+				m_MorphWeights.push_back({ static_cast<uint32>(t * renderer.MeshAsset->GetVertexCount() * 2), morph->Weights[t] });
+				morphReach += std::abs(morph->Weights[t]) * renderer.MeshAsset->GetMorphReach(t);
+			}
+			object.Morph = glm::uvec4(renderer.MeshAsset->GetMorphBuffer()->GetBindlessIndex(), 0u, first, static_cast<uint32>(m_MorphWeights.size()) - first);
 		}
 
 		Draw draw{ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) };
@@ -749,7 +765,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			const glm::vec3 lo = renderer.MeshAsset->GetBoundsMin(), hi = renderer.MeshAsset->GetBoundsMax();
 			draw.Center = glm::vec3(object.Model * glm::vec4((lo + hi) * 0.5f, 1.0f));
 			const float scale = std::max({ glm::length(glm::vec3(object.Model[0])), glm::length(glm::vec3(object.Model[1])), glm::length(glm::vec3(object.Model[2])) });
-			draw.Radius = glm::length(hi - lo) * 0.5f * scale;
+			draw.Radius = (glm::length(hi - lo) * 0.5f + morphReach) * scale;
 			if (object.Skin.w != 0u) draw.Radius *= 2.0f;   // animated: its pose can reach past the bind pose's bounds
 			draw.InView = cameraFrustum.IntersectsSphere(draw.Center, draw.Radius);
 			if (!draw.InView) ++m_Stats.Culled;
@@ -860,7 +876,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			uint64 look = mixBytes(reinterpret_cast<uintptr_t>(draw.MeshAsset), &object.Model, sizeof(object.Model));
 			look = mix(look, reinterpret_cast<uintptr_t>(draw.MeshAsset->GetVertexBuffer()));   // another one after a terrain edit
 			if (draw.Mask) look = mix(look, (static_cast<uint64>(object.Textures0.x) << 32) | object.Textures1.w);
-			if (object.Skin.w == 1u) look = mix(look, m_FrameNumber);   // animated: always changing
+			for (uint32 w = 0; w < object.Morph.w; ++w) look = mixBytes(look, &m_MorphWeights[object.Morph.z + w], sizeof(MorphWeight));
+			if (object.Skin.w != 0u) look = mix(look, m_FrameNumber);   // animated: always changing
 			looks.push_back(look);
 		}
 
@@ -1031,6 +1048,30 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			if (object.Terrain.w == 0u) continue;
 			if (frame.TerrainLayers) object.Terrain.y = frame.TerrainLayers->GetBindlessIndex();
 			else object.Terrain.w = 0u;
+		}
+	}
+
+	// Morph weights: one buffer for every morphed mesh of the frame.
+	if (!m_MorphWeights.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_MorphWeights.size());
+		if (!frame.MorphWeights || frame.MorphCapacity < count)
+		{
+			const uint32 capacity = std::max(256u, count + count / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(MorphWeight);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Morph Weights";
+			frame.MorphWeights = m_Device.CreateBuffer(desc);
+			frame.MorphCapacity = frame.MorphWeights ? capacity : 0;
+		}
+		if (frame.MorphWeights) frame.MorphWeights->Upload(m_MorphWeights.data(), m_MorphWeights.size() * sizeof(MorphWeight));
+		for (ObjectData& object : m_Objects)
+		{
+			if (object.Morph.w == 0u) continue;
+			if (frame.MorphWeights) object.Morph.y = frame.MorphWeights->GetBindlessIndex();
+			else object.Morph.w = 0u;   // no buffer: the base shape
 		}
 	}
 
