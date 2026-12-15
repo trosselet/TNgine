@@ -1,6 +1,7 @@
 // Editor panels: HUD, scene hierarchy, inspector, settings, engine stats, shader reloads.
 
 #include "EditorLayer.h"
+#include "EditorStyle.h"
 
 #include <Scene/ModelAnimator.h>
 #include <UI/Native/UIRenderer.h>
@@ -72,15 +73,19 @@ namespace
 		const UI::Theme& t = ui.GetTheme();
 		const std::string popup = std::string("##colour_") + std::string(label);
 
-		ui.BeginRow();
-		ui.LabelDim(label.substr(0, label.find("###")));   // "Tint###id": only "Tint" is shown
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		ui.BeginRow(6.0f);
+		UI::BoxStyle name;
+		name.Width = UI::Size::Percent(t.LabelWidth);
+		name.ClipChildren = true;
+		ui.BeginBox({}, name);
+		ui.Text(label.substr(0, label.find("###")), t.FontSize, UI::Color::Lerp(t.TextDim, t.Text, 0.6f));   // "Tint###id": only "Tint" is shown
+		ui.EndBox();
 		UI::BoxStyle swatch;
-		swatch.Width = UI::Size::Fixed(110.0f);
-		swatch.Height = UI::Size::Fixed(24.0f);
+		swatch.Width = UI::Size::Grow();
+		swatch.Height = UI::Size::Fixed(20.0f);
 		swatch.Radius = t.WidgetRadius;
 		swatch.Background = UI::Color(rgb[0], rgb[1], rgb[2], 1.0f);
-		swatch.BorderColor = t.WidgetBorder;
+		swatch.BorderColor = t.FieldBorder;
 		swatch.BorderWidth = 1.0f;
 		if (mixed)
 		{
@@ -404,52 +409,31 @@ void EditorLayer::DrawHud(UI::Context& ui, bool docked)
 	Application& app = Application::Get();
 	char text[224];
 
+	if (docked && !m_ShowFps) return;
 	UI::BoxStyle hud;
 	hud.Floating = true;
 	hud.Anchor = { 1.0f, 0.0f };
 	hud.Pivot = { 1.0f, 0.0f };
-	hud.Offset = docked ? UI::Vec2{ -12.0f, 12.0f } : UI::Vec2{ -16.0f, 44.0f };   // docked: inside the viewport
-	hud.Pad = UI::Padding::XY(14.0f, 10.0f);
-	hud.Gap = 2.0f;
-	hud.Radius = 10.0f;
+	hud.Offset = docked ? UI::Vec2{ -10.0f, ShowsSceneView() ? 42.0f : 10.0f } : UI::Vec2{ -16.0f, 44.0f };   // docked: under the view's tools
+	hud.Pad = UI::Padding::XY(8.0f, 4.0f);
+	hud.Gap = 1.0f;
+	hud.Radius = 4.0f;
 	hud.CrossAlign = UI::Align::End;
-	hud.Background = UI::Color::Hex(0x0B0D12, 0.55f);
+	hud.Background = ui.GetTheme().Backdrop.WithAlpha(0.95f);
 
 	ui.BeginBox("hud", hud);
-	std::snprintf(text, sizeof(text), "%.0f FPS", app.GetFPS());
-	ui.Text(text, 20.0f, UI::Color::Hex(0xFFFFFF));
-	const SceneRenderStats& stats = m_Renderer->GetStats();
-	std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow, %u instanced, %u culled)  |  %u lights  |  %zu scripts", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.Instanced, stats.Culled, stats.Lights, IsPlaying() ? m_Scripts.GetRunningScriptCount() : size_t(0));
-	ui.Text(text, 14.0f, UI::Color::Hex(0xB8C0D0));
-	if (!IsPlaying())
+	const float fps = app.GetFPS();
+	std::snprintf(text, sizeof(text), "%.0f FPS   %.1f ms", fps, fps > 0.0f ? 1000.0f / fps : 0.0f);
+	ui.Text(text, 14.0f, fps >= 55.0f ? UI::Color::Hex(0x7BD35A) : fps >= 28.0f ? UI::Color::Hex(0xF2B83B) : UI::Color::Hex(0xFF6B5E));
+	if (!docked)
 	{
-		ui.Text("EDIT MODE  -  Ctrl+P to play", 14.0f, UI::Color::Hex(0x7FB8FF));
-		ui.Text("RMB look + WASD / QE fly  -  MMB pan  -  wheel zoom  -  F focus", 13.0f, UI::Color::Hex(0xD0D6E2));
-		ui.Text("W move  -  E rotate  -  R scale  -  Ctrl snap", 13.0f, UI::Color::Hex(0xD0D6E2));
+		const SceneRenderStats& stats = m_Renderer->GetStats();
+		std::snprintf(text, sizeof(text), "%u entities  |  %u draws (+%u shadow, %u instanced, %u culled)  |  %u lights", stats.Entities, stats.DrawCalls, stats.ShadowDrawCalls, stats.Instanced, stats.Culled, stats.Lights);
+		ui.Text(text, 12.0f, UI::Color::Hex(0xB8B8B8));
 	}
-	else if (m_Paused)
-	{
-		ui.Text("PAUSED", 14.0f, UI::Color::Hex(0xFFD166));
-	}
-	else if (m_Docked && !m_GameFocus)
-	{
-		ui.Text("PLAYING  -  input goes to the editor", 14.0f, UI::Color::Hex(0x7FB8FF));
-		ui.Text("Click in the game view to play it", 13.0f, UI::Color::Hex(0xD0D6E2));
-	}
-	else if (!m_Settings.PlayHint.empty())
-	{
-		ui.Text(m_Settings.PlayHint, 13.0f, UI::Color::Hex(0xD0D6E2));
-		if (m_Docked) ui.Text("Esc: back to the editor", 13.0f, UI::Color::Hex(0xD0D6E2));
-	}
-	if (m_Scripts.IsBuilding())
-	{
-		ui.Text("Compiling scripts...", 14.0f, UI::Color::Hex(0xFFD166));
-	}
-	else
-	{
-		std::snprintf(text, sizeof(text), "Scripts: module v%u", m_Scripts.GetModuleVersion());
-		ui.Text(text, 13.0f, UI::Color::Hex(0x9AD1A0));
-	}
+	if (IsPlaying() && m_Paused) ui.Text("PAUSED", 13.0f, UI::Color::Hex(0xF2B83B));
+	else if (IsPlaying() && m_Docked && !m_GameFocus) ui.Text("The editor has the input", 12.0f, UI::Color::Hex(0xB8B8B8));
+	else if (IsPlaying() && !m_Settings.PlayHint.empty()) ui.Text(m_Settings.PlayHint, 12.0f, UI::Color::Hex(0xB8B8B8));
 	ui.EndBox();
 }
 
@@ -468,6 +452,152 @@ void EditorLayer::DrawSceneWindow(UI::Context& ui)
 
 	DrawSceneContents(ui, false);
 	ui.EndWindow();
+}
+
+// Scene-wide rendering: exposure, tone mapping, bloom, sky, fog (saved with the scene).
+void EditorLayer::DrawEnvironment(UI::Context& ui)
+{
+	// Sections that fold, as the components'.
+	auto section = [&](const char* title, UI::Icon icon, UI::Color color) { return FoldHeader(ui, title, icon, color); };
+	ui.PushID("environment");
+	SceneEnvironment& environment = m_Scene.GetEnvironment();
+	// A file of the content browser dropped on a box, with a button to take it out.
+	auto fileSlot = [&](const char* id, const char* hint, std::string& path, bool (*accepts)(std::string_view))
+	{
+		auto fileOf = [](const std::string& data) { return data.substr(0, data.find('\n')); };
+		const bool hover = ui.IsDropHovered(id, "asset") && accepts(fileOf(ui.GetDragPayload()->Data));
+		UI::BoxStyle drop;
+		drop.Dir = UI::Direction::Row;
+		drop.Width = UI::Size::Grow();
+		drop.CrossAlign = UI::Align::Center;
+		drop.Pad = UI::Padding::XY(8.0f, 4.0f);
+		drop.Radius = ui.GetTheme().WidgetRadius;
+		drop.BorderWidth = 1.0f;
+		drop.BorderColor = hover ? ui.GetTheme().Accent : ui.GetTheme().WidgetBorder;
+		ui.BeginBox(id, drop);
+		ui.LabelDim(path.empty() ? std::string(hint) : path.substr(path.find_last_of('/') + 1));
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (!path.empty() && ui.Button(std::string("###clear") + id, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::Close })) path.clear();
+		ui.EndBox();
+		UI::DragPayload dropped;
+		if (ui.AcceptDrop(id, "asset", &dropped) && accepts(fileOf(dropped.Data))) path = fileOf(dropped.Data);
+	};
+	if (section("Exposure", UI::Icon::Sun, UI::Color::Hex(0xF2C64B)))
+	{
+		ui.DragFloat("Exposure", environment.Exposure, 0.01f, 0.0f, 16.0f);
+		ui.Checkbox("Automatic exposure", environment.AutoExposure);
+		ui.SetTooltip("Adapts to the picture's brightness, as an eye does; Exposure then corrects it");
+		if (environment.AutoExposure)
+		{
+			ui.SliderFloat("Darkest", environment.AutoExposureMin, 0.05f, 1.0f);
+			ui.SetTooltip("How far it may darken a bright picture (times)");
+			ui.SliderFloat("Brightest", environment.AutoExposureMax, 1.0f, 16.0f);
+			ui.SetTooltip("How far it may brighten a dark one (times)");
+			ui.SliderFloat("Adaptation speed", environment.AutoExposureSpeed, 0.1f, 10.0f);
+		}
+		ui.BeginRow();
+		for (ToneMapping mode : { ToneMapping::None, ToneMapping::Neutral, ToneMapping::ACES })
+		{
+			if (ui.Button(ToString(mode), { .Width = UI::Size::Grow(), .Primary = environment.Tonemapper == mode, .Height = 24.0f }))
+			{
+				environment.Tonemapper = mode;
+			}
+		}
+		ui.EndRow();
+	}
+	if (section("Bloom and occlusion", UI::Icon::Sparkles, UI::Color::Hex(0xD98CF0)))
+	{
+		ui.Checkbox("Bloom", environment.Bloom);
+		if (environment.Bloom)
+		{
+			ui.SliderFloat("Bloom intensity", environment.BloomIntensity, 0.0f, 0.5f, "%.3f");
+			ui.DragFloat("Bloom threshold", environment.BloomThreshold, 0.01f, 0.0f, 20.0f);
+		}
+		ui.Checkbox("Ambient occlusion", environment.AmbientOcclusion);
+		ui.SetTooltip("Darker creases, corners and contact shadows under objects (screen-space)");
+		if (environment.AmbientOcclusion)
+		{
+			ui.SliderFloat("Occlusion radius", environment.OcclusionRadius, 0.05f, 3.0f, "%.2f m");
+			ui.SliderFloat("Occlusion intensity", environment.OcclusionIntensity, 0.0f, 3.0f);
+		}
+	}
+	if (section("Sky", UI::Icon::Globe, UI::Color::Hex(0x4FA8E0)))
+	{
+		ui.Checkbox("Sky", environment.Sky);
+		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
+		if (environment.Sky)
+		{
+			fileSlot("##sky_image", "Drop a sky image here (.hdr, 2:1)", environment.SkyImage, &AssetManager::IsImageFile);
+			const bool gradient = environment.SkyImage.empty();
+			if (gradient)
+			{
+				ColorEdit(ui, "Sky top", &environment.SkyTop.r);
+				ColorEdit(ui, "Horizon", &environment.SkyHorizon.r);
+				ColorEdit(ui, "Ground", &environment.SkyGround.r);
+			}
+			else
+			{
+				ui.SliderFloat("Sky rotation", environment.SkyRotation, -180.0f, 180.0f, "%.0f deg");
+			}
+			ui.SliderFloat("Sky intensity", environment.SkyIntensity, 0.0f, 4.0f);
+			ui.SliderFloat("Reflections", environment.ReflectionIntensity, 0.0f, 2.0f);
+			ui.SetTooltip("How much of the sky every surface reflects. The directional light's Ambient sets the diffuse part (and dims the reflections under 0.2)");
+			if (gradient) ui.Checkbox("Sun", environment.Sun);
+			if (gradient && environment.Sun)
+			{
+				ui.SliderFloat("Sun size", environment.SunSize, 0.1f, 10.0f, "%.1f deg");
+				ui.DragFloat("Sun intensity", environment.SunIntensity, 0.5f, 0.0f, 500.0f);
+			}
+		}
+	}
+	if (section("Fog", UI::Icon::Wave, UI::Color::Hex(0xB8C4D0)))
+	{
+		ui.Checkbox("Fog", environment.Fog);
+		ui.SetTooltip("Far things fade into the fog colour (and the horizon with them)");
+		if (environment.Fog)
+		{
+			ColorEdit(ui, "Fog colour", &environment.FogColor.r);
+			if (environment.Sky && ui.Button("Fog = horizon###fog_match", { .Width = UI::Size::Grow(), .Height = 22.0f })) environment.FogColor = environment.SkyHorizon;
+			ui.DragFloat("Fog density", environment.FogDensity, 0.001f, 0.0f, 1.0f, "%.3f");
+			ui.DragFloat("Fog start", environment.FogStart, 0.1f, 0.0f, 1000.0f, "%.1f m");
+		}
+	}
+	// The look of the picture (the defaults change nothing).
+	if (section("Colour grading", UI::Icon::Chart, UI::Color::Hex(0xF07A9A)))
+	{
+		if (ui.Button("Reset###grade_reset", { .Height = 22.0f, .Icon = UI::Icon::Refresh }))
+		{
+			const SceneEnvironment defaults;
+			environment.Temperature = defaults.Temperature;
+			environment.Tint = defaults.Tint;
+			environment.Contrast = defaults.Contrast;
+			environment.Saturation = defaults.Saturation;
+			environment.Vignette = defaults.Vignette;
+			environment.Lut.clear();
+			environment.LutStrength = defaults.LutStrength;
+		}
+		ui.SliderFloat("Temperature", environment.Temperature, -1.0f, 1.0f);
+		ui.SetTooltip("Cold (blue) to warm (orange)");
+		ui.SliderFloat("Tint", environment.Tint, -1.0f, 1.0f);
+		ui.SetTooltip("Green to magenta");
+		ui.SliderFloat("Contrast", environment.Contrast, 0.5f, 2.0f);
+		ui.SliderFloat("Saturation", environment.Saturation, 0.0f, 2.0f);
+		ui.SetTooltip("0: black and white");
+		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
+		ui.SetTooltip("Darker corners");
+		fileSlot("##lut", "Drop a colour table here (.cube, or 1024 x 32 image)", environment.Lut,
+			[](std::string_view path) { return ColorLut::IsLutFile(path) || AssetManager::IsImageFile(path); });
+		if (!environment.Lut.empty()) ui.SliderFloat("Table strength", environment.LutStrength, 0.0f, 1.0f);
+	}
+	// The room the audio sources' reverb echoes in.
+	if (section("Sound", UI::Icon::Speaker, UI::Color::Hex(0xE8A33D)))
+	{
+		ui.SliderFloat("Reverb room", environment.ReverbRoom, 0.0f, 1.0f);
+		ui.SetTooltip("Small room .. cave (for the Audio Sources with Reverb)");
+		ui.SliderFloat("Reverb damping", environment.ReverbDamping, 0.0f, 1.0f);
+		ui.SetTooltip("Hard, bright walls .. soft, dull ones");
+	}
+	ui.PopID();
 }
 
 void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
@@ -498,11 +628,15 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 	if (!docked) ui.LabelDim("Hierarchy");   // docked: the panel title says it
 	DrawHierarchy(ui);
 
-	ui.BeginRow();
-	if (ui.Button("New", { .Width = UI::Size::Grow() })) CreateEntity();
-	if (ui.Button("Duplicate", { .Width = UI::Size::Grow() })) DuplicateSelected();
-	if (ui.Button("Delete", { .Width = UI::Size::Grow() })) DeleteSelected();
-	ui.EndRow();
+	if (docked && m_Scripts.GetErrors().empty()) return;   // (the menus, the keys and the status bar have the rest)
+	if (!docked)
+	{
+		ui.BeginRow();
+		if (ui.Button("New", { .Width = UI::Size::Grow() })) CreateEntity();
+		if (ui.Button("Duplicate", { .Width = UI::Size::Grow() })) DuplicateSelected();
+		if (ui.Button("Delete", { .Width = UI::Size::Grow() })) DeleteSelected();
+		ui.EndRow();
+	}
 
 	// glTF / GLB import (paths: Models://, Assets:// or a disk path). Docked: the content browser.
 	if (!docked)
@@ -536,144 +670,16 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		if (ui.Button("Reset", { .Width = UI::Size::Grow() }) && ConfirmDiscard("reset")) ResetScene();
 		ui.EndRow();
 	}
-	if (!m_SceneStatus.empty())
+	if (!docked && !m_SceneStatus.empty())
 	{
 		ui.LabelDim((m_Dirty ? "* " : "") + m_SceneStatus + "  (Ctrl+S / Ctrl+L)");
 	}
 
-	// Scene-wide rendering: exposure, tone mapping, bloom, sky, fog (saved with the scene).
-	ui.Separator();
-	ui.Toggle("Environment", m_ShowEnvironment);
-	if (m_ShowEnvironment)
+	if (!docked)
 	{
-		ui.PushID("environment");
-		SceneEnvironment& environment = m_Scene.GetEnvironment();
-		ui.DragFloat("Exposure", environment.Exposure, 0.01f, 0.0f, 16.0f);
-		ui.Checkbox("Automatic exposure", environment.AutoExposure);
-		ui.SetTooltip("Adapts to the picture's brightness, as an eye does; Exposure then corrects it");
-		if (environment.AutoExposure)
-		{
-			ui.SliderFloat("Darkest", environment.AutoExposureMin, 0.05f, 1.0f);
-			ui.SetTooltip("How far it may darken a bright picture (times)");
-			ui.SliderFloat("Brightest", environment.AutoExposureMax, 1.0f, 16.0f);
-			ui.SetTooltip("How far it may brighten a dark one (times)");
-			ui.SliderFloat("Adaptation speed", environment.AutoExposureSpeed, 0.1f, 10.0f);
-		}
-		// A file of the content browser dropped on a box, with a button to take it out.
-		auto fileSlot = [&](const char* id, const char* hint, std::string& path, bool (*accepts)(std::string_view))
-		{
-			auto fileOf = [](const std::string& data) { return data.substr(0, data.find('\n')); };
-			const bool hover = ui.IsDropHovered(id, "asset") && accepts(fileOf(ui.GetDragPayload()->Data));
-			UI::BoxStyle drop;
-			drop.Dir = UI::Direction::Row;
-			drop.Width = UI::Size::Grow();
-			drop.CrossAlign = UI::Align::Center;
-			drop.Pad = UI::Padding::XY(8.0f, 4.0f);
-			drop.Radius = ui.GetTheme().WidgetRadius;
-			drop.BorderWidth = 1.0f;
-			drop.BorderColor = hover ? ui.GetTheme().Accent : ui.GetTheme().WidgetBorder;
-			ui.BeginBox(id, drop);
-			ui.LabelDim(path.empty() ? std::string(hint) : path.substr(path.find_last_of('/') + 1));
-			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-			if (!path.empty() && ui.Button(std::string("###clear") + id, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::Close })) path.clear();
-			ui.EndBox();
-			UI::DragPayload dropped;
-			if (ui.AcceptDrop(id, "asset", &dropped) && accepts(fileOf(dropped.Data))) path = fileOf(dropped.Data);
-		};
-		ui.BeginRow();
-		for (ToneMapping mode : { ToneMapping::None, ToneMapping::Neutral, ToneMapping::ACES })
-		{
-			if (ui.Button(ToString(mode), { .Width = UI::Size::Grow(), .Primary = environment.Tonemapper == mode, .Height = 24.0f }))
-			{
-				environment.Tonemapper = mode;
-			}
-		}
-		ui.EndRow();
-		ui.Checkbox("Bloom", environment.Bloom);
-		if (environment.Bloom)
-		{
-			ui.SliderFloat("Bloom intensity", environment.BloomIntensity, 0.0f, 0.5f, "%.3f");
-			ui.DragFloat("Bloom threshold", environment.BloomThreshold, 0.01f, 0.0f, 20.0f);
-		}
-		ui.Checkbox("Ambient occlusion", environment.AmbientOcclusion);
-		ui.SetTooltip("Darker creases, corners and contact shadows under objects (screen-space)");
-		if (environment.AmbientOcclusion)
-		{
-			ui.SliderFloat("Occlusion radius", environment.OcclusionRadius, 0.05f, 3.0f, "%.2f m");
-			ui.SliderFloat("Occlusion intensity", environment.OcclusionIntensity, 0.0f, 3.0f);
-		}
-		ui.Checkbox("Sky", environment.Sky);
-		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
-		if (environment.Sky)
-		{
-			fileSlot("##sky_image", "Drop a sky image here (.hdr, 2:1)", environment.SkyImage, &AssetManager::IsImageFile);
-			const bool gradient = environment.SkyImage.empty();
-			if (gradient)
-			{
-				ColorEdit(ui, "Sky top", &environment.SkyTop.r);
-				ColorEdit(ui, "Horizon", &environment.SkyHorizon.r);
-				ColorEdit(ui, "Ground", &environment.SkyGround.r);
-			}
-			else
-			{
-				ui.SliderFloat("Sky rotation", environment.SkyRotation, -180.0f, 180.0f, "%.0f deg");
-			}
-			ui.SliderFloat("Sky intensity", environment.SkyIntensity, 0.0f, 4.0f);
-			ui.SliderFloat("Reflections", environment.ReflectionIntensity, 0.0f, 2.0f);
-			ui.SetTooltip("How much of the sky every surface reflects. The directional light's Ambient sets the diffuse part (and dims the reflections under 0.2)");
-			if (gradient) ui.Checkbox("Sun", environment.Sun);
-			if (gradient && environment.Sun)
-			{
-				ui.SliderFloat("Sun size", environment.SunSize, 0.1f, 10.0f, "%.1f deg");
-				ui.DragFloat("Sun intensity", environment.SunIntensity, 0.5f, 0.0f, 500.0f);
-			}
-		}
-		ui.Checkbox("Fog", environment.Fog);
-		ui.SetTooltip("Far things fade into the fog colour (and the horizon with them)");
-		if (environment.Fog)
-		{
-			ColorEdit(ui, "Fog colour", &environment.FogColor.r);
-			if (environment.Sky && ui.Button("Fog = horizon###fog_match", { .Width = UI::Size::Grow(), .Height = 22.0f })) environment.FogColor = environment.SkyHorizon;
-			ui.DragFloat("Fog density", environment.FogDensity, 0.001f, 0.0f, 1.0f, "%.3f");
-			ui.DragFloat("Fog start", environment.FogStart, 0.1f, 0.0f, 1000.0f, "%.1f m");
-		}
-		// Colour grading: the look of the picture (the defaults change nothing).
 		ui.Separator();
-		ui.BeginRow();
-		ui.LabelDim("Colour grading");
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-		if (ui.Button("Reset###grade_reset", { .Height = 22.0f }))
-		{
-			const SceneEnvironment defaults;
-			environment.Temperature = defaults.Temperature;
-			environment.Tint = defaults.Tint;
-			environment.Contrast = defaults.Contrast;
-			environment.Saturation = defaults.Saturation;
-			environment.Vignette = defaults.Vignette;
-			environment.Lut.clear();
-			environment.LutStrength = defaults.LutStrength;
-		}
-		ui.EndRow();
-		ui.SliderFloat("Temperature", environment.Temperature, -1.0f, 1.0f);
-		ui.SetTooltip("Cold (blue) to warm (orange)");
-		ui.SliderFloat("Tint", environment.Tint, -1.0f, 1.0f);
-		ui.SetTooltip("Green to magenta");
-		ui.SliderFloat("Contrast", environment.Contrast, 0.5f, 2.0f);
-		ui.SliderFloat("Saturation", environment.Saturation, 0.0f, 2.0f);
-		ui.SetTooltip("0: black and white");
-		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
-		ui.SetTooltip("Darker corners");
-		fileSlot("##lut", "Drop a colour table here (.cube, or 1024 x 32 image)", environment.Lut,
-			[](std::string_view path) { return ColorLut::IsLutFile(path) || AssetManager::IsImageFile(path); });
-		if (!environment.Lut.empty()) ui.SliderFloat("Table strength", environment.LutStrength, 0.0f, 1.0f);
-		// The room the audio sources' reverb echoes in.
-		ui.Separator();
-		ui.LabelDim("Audio");
-		ui.SliderFloat("Reverb room", environment.ReverbRoom, 0.0f, 1.0f);
-		ui.SetTooltip("Small room .. cave (for the Audio Sources with Reverb)");
-		ui.SliderFloat("Reverb damping", environment.ReverbDamping, 0.0f, 1.0f);
-		ui.SetTooltip("Hard, bright walls .. soft, dull ones");
-		ui.PopID();
+		ui.Toggle("Environment", m_ShowEnvironment);
+		if (m_ShowEnvironment) DrawEnvironment(ui);
 	}
 
 	// Script errors (cleared on fix + reload).
@@ -758,6 +764,39 @@ namespace
 	}
 }
 
+bool EditorLayer::FoldHeader(UI::Context& ui, const char* title, UI::Icon icon, UI::Color color, bool* menu)
+{
+	const UI::Theme& t = ui.GetTheme();
+	const bool collapsed = m_CollapsedComponents.count(title) != 0;
+	const std::string id = std::string("##fold_") + title;
+	UI::BoxStyle bar;
+	bar.Dir = UI::Direction::Row;
+	bar.Width = UI::Size::Grow();
+	bar.Height = UI::Size::Fixed(26.0f);
+	bar.Pad = UI::Padding{ 6.0f, 0.0f, 3.0f, 0.0f };
+	bar.Gap = 6.0f;
+	bar.CrossAlign = UI::Align::Center;
+	bar.Radius = 3.0f;
+	bar.Background = ui.PeekInteraction(id).Hovered ? UI::Color::Lerp(t.Header, t.Widget, 0.7f) : t.Header;
+	const UI::Interaction in = ui.BeginButtonBox(id, bar);
+	const bool context = ui.IsLastItemRightClicked();
+	if (menu) ui.SetTooltip("Click to fold - right-click or the dots: copy, paste, reset, remove");
+	ui.Symbol(collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown, 10.0f, t.TextDim);
+	ui.Symbol(icon, 15.0f, color);
+	ui.Text(title, t.FontSize, t.AccentText);
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	bool dots = false;
+	if (menu) dots = ui.Button(std::string("###more_") + title, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::More, .Flat = true });
+	ui.EndBox();
+	if (menu) *menu = context || dots;
+	if (in.Clicked && !dots)
+	{
+		if (collapsed) m_CollapsedComponents.erase(title);
+		else m_CollapsedComponents.insert(title);
+	}
+	return !collapsed;
+}
+
 template<typename T>
 void EditorLayer::OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable)
 {
@@ -805,24 +844,11 @@ template<typename T>
 bool EditorLayer::ComponentHeader(UI::Context& ui, const char* title, bool removable)
 {
 	// Foldable section (the fold state is per component type, like in Unity).
-	const bool collapsed = m_CollapsedComponents.count(title) != 0;
-	ui.Separator();
-	ui.BeginRow();
-	if (ui.Button(std::string(title) + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Icon = collapsed ? UI::Icon::ChevronRight : UI::Icon::ChevronDown }))
-	{
-		if (collapsed) m_CollapsedComponents.erase(title);
-		else m_CollapsedComponents.insert(title);
-	}
-	if (ui.IsLastItemRightClicked()) OnComponentHeaderRightClick<T>(ui, title, removable);
-	ui.SetTooltip("Click to fold - right-click: copy / paste values, reset");
-	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
-	ui.EndRow();
-	if (remove)
-	{
-		m_Selected.RemoveComponent<T>();
-		return false;
-	}
-	return !collapsed;
+	const EditorStyle::Kind kind = EditorStyle::KindOfComponent(title);
+	bool menu = false;
+	const bool open = FoldHeader(ui, title, kind.Icon, kind.Color, &menu);
+	if (menu) OnComponentHeaderRightClick<T>(ui, title, removable);
+	return open && m_Selected.HasComponent<T>();
 }
 
 void EditorLayer::DrawInspectorWindow(UI::Context& ui)
@@ -857,9 +883,16 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	// Per-entity widget ids: switching selection never carries a text edit over.
 	ui.PushID(static_cast<int32>(entt::to_integral(m_Selected.GetHandle())));
 
-	ui.InputText("Name", m_Selected.GetComponent<TagComponent>().Name, { .MaxLength = 48 });
-	ui.Checkbox("Active", m_Selected.GetComponent<TagComponent>().Active);
-	ui.SetTooltip("Off: not drawn, not clickable in the view, scripts paused - for its children too");
+	// What it is, on one line: shown or not, its kind, its name.
+	{
+		const EditorStyle::Kind kind = EditorStyle::KindOf(m_Selected);
+		ui.BeginRow(6.0f);
+		ui.Checkbox("###Active", m_Selected.GetComponent<TagComponent>().Active);
+		ui.SetTooltip("Active. Off: not drawn, not clickable in the view, scripts paused - for its children too");
+		ui.Symbol(kind.Icon, 18.0f, kind.Color);
+		ui.InputText("###Name", m_Selected.GetComponent<TagComponent>().Name, { .MaxLength = 48 });
+		ui.EndRow();
+	}
 	if (m_Selected.GetComponent<TagComponent>().Active && !m_Scene.IsActive(m_Selected))
 	{
 		ui.LabelDim("A parent is inactive: this entity is hidden too");
@@ -2524,24 +2557,11 @@ namespace
 template<typename C>
 bool EditorLayer::MultiComponentHeader(UI::Context& ui, const char* title, const std::vector<Entity>& selection, bool removable)
 {
-	const bool collapsed = m_CollapsedComponents.count(title) != 0;
-	ui.Separator();
-	ui.BeginRow();
-	if (ui.Button(std::string(title) + "###fold_" + title, { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Icon = collapsed ? UI::Icon::ChevronRight : UI::Icon::ChevronDown }))
-	{
-		if (collapsed) m_CollapsedComponents.erase(title);
-		else m_CollapsedComponents.insert(title);
-	}
-	if (ui.IsLastItemRightClicked()) OnComponentHeaderRightClick<C>(ui, title, removable);
-	const bool remove = removable && ui.Button("Remove", { .Height = 22.0f });
-	ui.SetTooltip("Remove it from every selected entity");
-	ui.EndRow();
-	if (remove)
-	{
-		for (Entity e : selection) e.RemoveComponent<C>();
-		return false;
-	}
-	return !collapsed;
+	const EditorStyle::Kind kind = EditorStyle::KindOfComponent(title);
+	bool menu = false;
+	const bool open = FoldHeader(ui, title, kind.Icon, kind.Color, &menu);
+	if (menu) OnComponentHeaderRightClick<C>(ui, title, removable);
+	return open && !selection.empty();
 }
 
 void EditorLayer::DrawMultiInspector(UI::Context& ui)

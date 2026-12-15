@@ -78,6 +78,10 @@ namespace TNgine::UI
 		bool Dim = false;                   // dimmed text (disabled-looking items, inactive entities)
 		UI::Icon Icon = UI::Icon::None;     // drawn before the label (alone when the label shows nothing)
 		UI::Icon TrailIcon = UI::Icon::None;   // drawn after the label, at the right edge (drop-downs)
+		bool Flat = false;                  // nothing behind it until the mouse is over it (toolbars, menu bars, rows)
+		float32 IconSize = 0.0f;            // 0: from the theme's text
+		Color IconColor = { 0.0f, 0.0f, 0.0f, 0.0f };   // unseen: the text's colour
+		float32 Padding = -1.0f;            // left and right of the content (< 0: the usual)
 	};
 
 	// The mouse cursor the UI asks for this frame (the application shows it).
@@ -261,10 +265,11 @@ namespace TNgine::UI
 		// The popup opens at the mouse, above everything, and closes on a click outside it,
 		// on Escape or when a menu item is chosen. One popup is open at a time.
 		void OpenPopup(std::string_view id);
+		void OpenPopup(std::string_view id, Vec2 position);   // there instead of at the mouse (under a menu bar's item)
 		bool IsPopupOpen(std::string_view id) const { return m_OpenPopup != 0 && m_OpenPopup == MakeID(id); }
 		bool BeginPopup(std::string_view id);
 		void EndPopup();
-		bool MenuItem(std::string_view label, std::string_view shortcut = {}, bool enabled = true);
+		bool MenuItem(std::string_view label, std::string_view shortcut = {}, bool enabled = true, UI::Icon icon = UI::Icon::None);
 		void MenuSeparator();
 		void CloseCurrentPopup() { m_OpenPopup = 0; }
 		bool IsLastItemSubmitted() const { return m_LastItemSubmitted; }
@@ -357,7 +362,10 @@ namespace TNgine::UI
 		WidgetID MakeID(std::string_view label) const;
 		static std::string_view DisplayText(std::string_view label);
 		bool DragField(WidgetID id, float32& value, float32 speed, float32 min, float32 max, const char* format, const Color* axis, bool mixed = false);
-		void DragLabel(std::string_view label);
+		// A property: its name in the theme's label column, its value in the rest. In a row of other
+		// widgets: side by side, the name as wide as it is. Close it with CloseNode().
+		bool InRow() const;
+		void OpenProperty(std::string_view label);
 		WidgetState& State(WidgetID id);
 		Interaction Interact(WidgetID id, int32 node);
 		float32 Animate(float32 current, float32 target) const;

@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <map>
 #include <vector>
 
 #include <Audio/AudioEngine.h>
@@ -187,7 +188,7 @@ namespace TNgine
 		void DrawHud(UI::Context& ui, bool docked);
 		// Hierarchy (EditorHierarchy.cpp)
 		void DrawHierarchy(UI::Context& ui);
-		void DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive);
+		void DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive, bool odd);
 		void DrawHierarchyMenus(UI::Context& ui);
 		void HandleHierarchyBackground(UI::Context& ui, std::string_view boxId);
 		void BeginRename(Entity entity);
@@ -223,6 +224,8 @@ namespace TNgine
 		void DrawNewScriptPopup(UI::Context& ui);
 		void OpenNewScript(const std::vector<Entity>& targets);
 		void OpenScriptSource(const std::string& className);
+		// A section's title bar: folds it, remembers it by its title. menu: asked for its menu (null: none).
+		bool FoldHeader(UI::Context& ui, const char* title, UI::Icon icon, UI::Color color, bool* menu = nullptr);
 		void DrawComponentMenu(UI::Context& ui);
 		void DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity>& targets);
 		template<typename T> void OnComponentHeaderRightClick(UI::Context& ui, const char* title, bool removable);
@@ -233,6 +236,15 @@ namespace TNgine
 		void DrawToolbar(UI::Context& ui, float width);
 		void DrawContentBrowser(UI::Context& ui, float height);
 		void DrawBottomTabs(UI::Context& ui);
+		void DrawMenuBar(UI::Context& ui, float width);
+		void DrawStatusBar(UI::Context& ui, float width);
+		void DrawCreateItems(UI::Context& ui);          // the things one can add to a scene, in a menu
+		void DrawFolderTree(UI::Context& ui, float height);
+		void DrawEnvironment(UI::Context& ui);          // the scene's light, sky, fog, picture
+		enum class SceneDialog { None, New, SaveAs };
+		void OpenSceneDialog(SceneDialog dialog);
+		void DrawSceneDialog(UI::Context& ui);
+		void InvalidateThumbnail(const std::string& path);
 		void DrawConsole(UI::Context& ui, float height);
 		void DrawViewportOverlay(UI::Context& ui);
 		void DrawViewTabs(UI::Context& ui);
@@ -280,6 +292,7 @@ namespace TNgine
 		// stops its scripts while the script module of the ScriptEngine is still loaded.
 		ScriptEngine m_Scripts;
 		SceneRuntime m_Runtime;                   // the game while playing: animation, physics, scripts, sounds
+		bool m_ShowFps = true;
 		bool m_ShowColliders = false;             // every collider, not only the selection's
 		bool m_ShowNavigation = false;            // the walkable grid (and agents' paths while playing)
 		Navigation::NavGrid m_NavPreview;         // baked in edit mode for the display
@@ -344,6 +357,14 @@ namespace TNgine
 		float m_ClearColor[3] = { 0.42f, 0.55f, 0.72f };   // linear sky blue
 		bool m_AntiAliasing = true;
 		bool m_ShowEnvironment = false;
+		int m_RightTab = 0;                       // inspector, world
+		uint64 m_RightTabEntity = 0;              // a new selection brings the inspector back
+		SceneDialog m_SceneDialog = SceneDialog::None;
+		bool m_SceneDialogOpen = false;
+		bool m_SceneDialogFocus = false;
+		std::unordered_set<std::string> m_OpenFolders;                       // folder tree
+		std::map<std::string, std::vector<std::string>> m_FolderTree;        // folder -> its folders (asked once)
+		float m_FolderTreeWidth = 190.0f;
 		bool m_ShowSettings = false;              // F2
 		bool m_ShowInput = false;                 // the game's controls
 		// Animator window

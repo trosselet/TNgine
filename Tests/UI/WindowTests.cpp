@@ -216,7 +216,7 @@ TEST_SUITE("UI windows")
 		frame();
 		UI::Rect targetRect;
 		REQUIRE(ui.GetBoxRect("target", targetRect));   // laid out last frame: drops can test against it
-		CHECK(Near(targetRect.X, panel + 6.0f));
+		CHECK(Near(targetRect.X, panel + 4.0f));
 
 		// Press on the tile, move a little: still a click, not a drag.
 		input.MousePosition = { 50.0f, 50.0f };
@@ -423,9 +423,9 @@ TEST_SUITE("UI windows")
 		CHECK(changedMask == 0u);
 
 		// The Y field is the second of three after the label: drag it to the right.
-		// (Label ~ 90 units, then three equal fields share the rest of the 600-unit row.)
-		const float fieldWidth = (600.0f - 90.0f) / 3.0f;
-		input.MousePosition = { 90.0f + fieldWidth * 1.5f, 13.0f };
+		// (The name in its column, then three equal fields share the rest of the 600-unit row.)
+		const float names = 600.0f * ui.GetTheme().LabelWidth + 6.0f, fieldWidth = (600.0f - names) / 3.0f;
+		input.MousePosition = { names + fieldWidth * 1.5f, 13.0f };
 		frame();
 		input.MouseDown[0] = true;
 		frame();

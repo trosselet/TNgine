@@ -572,6 +572,8 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	bar.Pad = Padding::XY(t.WindowPadding, 0.0f);
 	bar.CrossAlign = Align::Center;
 	bar.Gap = t.Spacing;
+	bar.Background = t.Backdrop;
+	bar.Radius = t.WindowRadius;
 
 	const WidgetID barId = HashBytes("##titlebar", 10, id);
 	const int32 barNode = OpenNode(barId, bar);
@@ -623,8 +625,8 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 		WidgetState& closeState = State(closeId);
 
 		BoxStyle close;
-		close.Width = Size::Fixed(24.0f);
-		close.Height = Size::Fixed(24.0f);
+		close.Width = Size::Fixed(22.0f);
+		close.Height = Size::Fixed(20.0f);
 		close.Radius = t.WidgetRadius;
 		close.CrossAlign = Align::Center;
 		close.MainJustify = Justify::Center;
@@ -633,7 +635,7 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 		const Interaction in = Interact(closeId, closeNode);
 		closeState.HoverT = Animate(closeState.HoverT, in.Hovered ? 1.0f : 0.0f);
 		m_Nodes[static_cast<size_t>(closeNode)].Style.Background = t.WidgetHover.WithAlpha(closeState.HoverT);
-		AddText("\xC3\x97", t.FontSize + 3.0f, Color::Lerp(t.TextDim, t.Text, closeState.HoverT)); // ×
+		AddIcon(UI::Icon::Close, 11.0f, Color::Lerp(t.TextDim, t.Text, closeState.HoverT));
 		CloseNode();
 
 		if (in.Clicked)
@@ -800,9 +802,8 @@ bool Context::Splitter(std::string_view id, bool vertical, float32& size, float3
 	WidgetState& state = State(wid);
 
 	BoxStyle bar;
-	bar.Width = vertical ? Size::Fixed(6.0f) : Size::Grow();
-	bar.Height = vertical ? Size::Grow() : Size::Fixed(6.0f);
-	bar.Radius = 3.0f;
+	bar.Width = vertical ? Size::Fixed(4.0f) : Size::Grow();
+	bar.Height = vertical ? Size::Grow() : Size::Fixed(4.0f);
 	const int32 node = AddLeaf(wid, bar);
 	const Interaction in = Interact(wid, node);
 	if (in.Hovered || in.Held) m_Cursor = vertical ? CursorKind::ResizeEW : CursorKind::ResizeNS;
@@ -881,6 +882,12 @@ bool Context::AcceptDrop(std::string_view boxId, std::string_view type, DragPayl
 	return true;
 }
 
+void Context::OpenPopup(std::string_view id, Vec2 position)
+{
+	OpenPopup(id);
+	m_PopupPosition = position;
+}
+
 void Context::OpenPopup(std::string_view id)
 {
 	m_OpenPopup = MakeID(id);
@@ -907,10 +914,10 @@ bool Context::BeginPopup(std::string_view id)
 	BoxStyle menu;
 	menu.Dir = Direction::Column;
 	menu.Width = Size::Fit();
-	menu.Pad = Padding::All(5.0f);
+	menu.Pad = Padding::XY(4.0f, 5.0f);
 	menu.Gap = 1.0f;
-	menu.Background = m_Theme.WindowBg.WithAlpha(1.0f);
-	menu.BorderColor = m_Theme.WindowBorder;
+	menu.Background = Color::Lerp(m_Theme.WindowBg, m_Theme.Widget, 0.25f).WithAlpha(1.0f);
+	menu.BorderColor = m_Theme.WidgetBorder;
 	menu.BorderWidth = m_Theme.BorderWidth;
 	menu.Radius = m_Theme.WidgetRadius;
 	menu.DropShadow = m_Theme.WindowShadow;
@@ -932,7 +939,7 @@ void Context::EndPopup()
 	}
 }
 
-bool Context::MenuItem(std::string_view label, std::string_view shortcut, bool enabled)
+bool Context::MenuItem(std::string_view label, std::string_view shortcut, bool enabled, UI::Icon icon)
 {
 	const WidgetID id = MakeID(label);
 	WidgetState& state = State(id);
@@ -940,21 +947,24 @@ bool Context::MenuItem(std::string_view label, std::string_view shortcut, bool e
 	BoxStyle row;
 	row.Dir = Direction::Row;
 	row.Width = Size::Grow();
-	row.Height = Size::Fixed(28.0f);
-	row.Pad = Padding::XY(10.0f, 0.0f);
-	row.Gap = 24.0f;
+	row.Height = Size::Fixed(24.0f);
+	row.Width.Min = 150.0f;
+	row.Pad = Padding{ 6.0f, 0.0f, 12.0f, 0.0f };
+	row.Gap = 7.0f;
 	row.CrossAlign = Align::Center;
 	row.Radius = m_Theme.WidgetRadius - 2.0f;
 
 	const int32 node = OpenNode(id, row);
 	const Interaction in = Interact(id, node);
 	state.HoverT = Animate(state.HoverT, (in.Hovered && enabled) ? 1.0f : 0.0f);
-	m_Nodes[static_cast<size_t>(node)].Style.Background = m_Theme.Accent.WithAlpha(0.85f * state.HoverT);
-	AddText(DisplayText(label), m_Theme.FontSize, enabled ? Color::Lerp(m_Theme.Text, m_Theme.AccentText, state.HoverT) : m_Theme.TextDim);
+	m_Nodes[static_cast<size_t>(node)].Style.Background = m_Theme.Accent.WithAlpha(state.HoverT);
+	AddIcon(icon, 13.0f, enabled ? Color::Lerp(m_Theme.TextDim, m_Theme.AccentText, 0.35f + 0.65f * state.HoverT) : m_Theme.TextDim.WithAlpha(0.5f));   // (the column is there without one: the names line up)
+	AddText(DisplayText(label), m_Theme.FontSize, enabled ? Color::Lerp(m_Theme.Text, m_Theme.AccentText, state.HoverT) : m_Theme.TextDim.WithAlpha(0.6f));
 	if (!shortcut.empty())
 	{
+		Spacer(Size::Fixed(18.0f), Size::Fixed(1.0f));
 		Spacer(Size::Grow(), Size::Fixed(1.0f));
-		AddText(shortcut, m_Theme.FontSize - 1.0f, m_Theme.TextDim);
+		AddText(shortcut, m_Theme.FontSize - 1.0f, Color::Lerp(m_Theme.TextDim, m_Theme.AccentText, 0.7f * state.HoverT));
 	}
 	CloseNode();
 
@@ -1105,7 +1115,7 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 	style.Dir = Direction::Row;
 	style.Width = options.Width;
 	style.Height = Size::Fixed(options.Height > 0.0f ? options.Height : t.WidgetHeight);
-	style.Pad = Padding::XY(options.AlignLeft ? 10.0f : 14.0f, 0.0f);
+	style.Pad = Padding::XY(options.Padding >= 0.0f ? options.Padding : options.AlignLeft ? 8.0f : 11.0f, 0.0f);
 	style.CrossAlign = Align::Center;
 	style.MainJustify = options.AlignLeft ? Justify::Start : Justify::Center;
 	style.Radius = t.WidgetRadius;
@@ -1121,9 +1131,7 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 	}
 	else
 	{
-		s.Background = in.Held ? t.WidgetActive : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
-		s.BorderColor = t.WidgetBorder;
-		s.BorderWidth = t.BorderWidth;
+		s.Background = in.Held ? t.WidgetActive : options.Flat ? t.WidgetHover.WithAlpha(0.55f * state.HoverT) : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
 	}
 
 	const Color textColor = options.Primary ? (options.Dim ? t.AccentText.WithAlpha(0.6f) : t.AccentText) : (options.Dim ? t.TextDim : t.Text);
@@ -1138,7 +1146,7 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 		{
 			s.Gap = 6.0f;
 		}
-		AddIcon(options.Icon, 10.0f, textColor);
+		AddIcon(options.Icon, options.IconSize > 0.0f ? options.IconSize : 13.0f, options.IconColor.IsVisible() ? options.IconColor.WithAlpha(options.IconColor.A * textColor.A) : textColor);
 	}
 	if (!shown.empty() || options.Icon == UI::Icon::None)
 	{
@@ -1157,11 +1165,38 @@ bool Context::Button(std::string_view label, const ButtonOptions& options)
 		{
 			s.Gap = 6.0f;
 		}
-		AddIcon(options.TrailIcon, 9.0f, Color::Lerp(t.TextDim, textColor, 0.5f + 0.5f * state.HoverT));
+		AddIcon(options.TrailIcon, 10.0f, Color::Lerp(t.TextDim, textColor, 0.5f + 0.5f * state.HoverT));
 	}
 	CloseNode();
 
 	return in.Clicked;
+}
+
+bool Context::InRow() const
+{
+	return !m_Stack.empty() && m_Stack.back() >= 0 && m_Nodes[static_cast<size_t>(m_Stack.back())].Style.Dir == Direction::Row;
+}
+
+void Context::OpenProperty(std::string_view label)
+{
+	const Theme& t = m_Theme;
+	const bool inRow = InRow();
+	BoxStyle row;
+	row.Dir = Direction::Row;
+	row.Width = Size::Grow();
+	row.Gap = 6.0f;
+	row.CrossAlign = Align::Center;
+	OpenNode(0, row);
+	const std::string_view shown = DisplayText(label);
+	if (inRow && shown.empty()) return;
+	BoxStyle name;
+	name.Width = inRow ? Size::Fit() : Size::Percent(t.LabelWidth);
+	name.Height = Size::Fixed(t.WidgetHeight);
+	name.MainJustify = Justify::Center;
+	name.ClipChildren = true;
+	OpenNode(0, name);
+	if (!shown.empty()) AddText(shown, t.FontSize, Color::Lerp(t.TextDim, t.Text, 0.6f));
+	CloseNode();
 }
 
 bool Context::Checkbox(std::string_view label, bool& value)
@@ -1170,11 +1205,18 @@ bool Context::Checkbox(std::string_view label, bool& value)
 	const WidgetID id = MakeID(label);
 	WidgetState& state = State(id);
 
+	// A property like the others: its name in the label column. In a row, or too long for that
+	// column: the box, then its name.
+	const std::string_view shown = DisplayText(label);
+	const float32 textWidth = m_Font ? m_Font->MeasureText(shown, t.FontSize).X : 0.0f;
+	const bool property = !InRow() && !shown.empty() && (state.Bounds.W <= 0.0f || textWidth <= state.Bounds.W * t.LabelWidth);
+
 	BoxStyle row;
 	row.Dir = Direction::Row;
-	row.Gap = t.Spacing;
+	row.Gap = 6.0f;
 	row.CrossAlign = Align::Center;
-	row.Height = Size::Fixed(t.WidgetHeight * 0.8f);
+	row.Height = Size::Fixed(t.WidgetHeight);
+	if (!InRow()) row.Width = Size::Grow();
 
 	const int32 node = OpenNode(id, row);
 	const Interaction in = Interact(id, node);
@@ -1190,14 +1232,26 @@ bool Context::Checkbox(std::string_view label, bool& value)
 	state.HoverT = Animate(state.HoverT, in.Hovered ? 1.0f : 0.0f);
 	state.ValueT = Animate(state.ValueT, value && !mixed ? 1.0f : 0.0f);
 
+	if (property)
+	{
+		BoxStyle name;
+		name.Width = Size::Percent(t.LabelWidth);
+		name.Height = Size::Fixed(t.WidgetHeight);
+		name.MainJustify = Justify::Center;
+		name.ClipChildren = true;
+		OpenNode(0, name);
+		AddText(shown, t.FontSize, Color::Lerp(t.TextDim, t.Text, 0.6f));
+		CloseNode();
+	}
+
 	BoxStyle box;
-	box.Width = Size::Fixed(18.0f);
-	box.Height = Size::Fixed(18.0f);
-	box.Radius = 4.0f;
+	box.Width = Size::Fixed(17.0f);
+	box.Height = Size::Fixed(17.0f);
+	box.Radius = 3.0f;
 	box.CrossAlign = Align::Center;
 	box.MainJustify = Justify::Center;
-	box.Background = Color::Lerp(Color::Lerp(t.Widget, t.WidgetHover, state.HoverT), t.Accent, state.ValueT);
-	box.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, state.ValueT);
+	box.Background = Color::Lerp(t.Field, Color::Lerp(t.Accent, t.AccentHover, state.HoverT), state.ValueT);
+	box.BorderColor = Color::Lerp(Color::Lerp(t.FieldBorder, t.FieldHover, state.HoverT), t.Accent, state.ValueT);
 	box.BorderWidth = t.BorderWidth;
 
 	OpenNode(0, box);
@@ -1212,11 +1266,11 @@ bool Context::Checkbox(std::string_view label, bool& value)
 	}
 	else if (state.ValueT > 0.01f)
 	{
-		AddIcon(UI::Icon::Check, 11.0f, t.AccentText.WithAlpha(state.ValueT));
+		AddIcon(UI::Icon::Check, 12.0f, t.AccentText.WithAlpha(state.ValueT));
 	}
 	CloseNode();
 
-	AddText(DisplayText(label), t.FontSize, t.Text);
+	if (!property) AddText(shown, t.FontSize, t.Text);
 	CloseNode();
 
 	return in.Clicked;
@@ -1230,9 +1284,9 @@ bool Context::Toggle(std::string_view label, bool& value)
 
 	BoxStyle row;
 	row.Dir = Direction::Row;
-	row.Gap = t.Spacing + 2.0f;
+	row.Gap = 7.0f;
 	row.CrossAlign = Align::Center;
-	row.Height = Size::Fixed(t.WidgetHeight * 0.8f);
+	row.Height = Size::Fixed(t.WidgetHeight);
 
 	const int32 node = OpenNode(id, row);
 	const Interaction in = Interact(id, node);
@@ -1247,23 +1301,23 @@ bool Context::Toggle(std::string_view label, bool& value)
 	const float32 k = state.ValueT;
 
 	BoxStyle track;
-	track.Width = Size::Fixed(38.0f);
-	track.Height = Size::Fixed(22.0f);
-	track.Radius = 11.0f;
-	track.Background = Color::Lerp(Color::Lerp(t.Widget, t.WidgetHover, state.HoverT), t.Accent, k);
-	track.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, k);
+	track.Width = Size::Fixed(30.0f);
+	track.Height = Size::Fixed(16.0f);
+	track.Radius = 8.0f;
+	track.Background = Color::Lerp(Color::Lerp(t.Field, t.Widget, state.HoverT), t.Accent, k);
+	track.BorderColor = Color::Lerp(t.FieldBorder, t.Accent, k);
 	track.BorderWidth = t.BorderWidth;
 	OpenNode(0, track);
 
 	BoxStyle knob;
 	knob.Floating = true;
-	knob.Width = Size::Fixed(16.0f);
-	knob.Height = Size::Fixed(16.0f);
-	knob.Radius = 8.0f;
-	knob.Background = t.Knob;
+	knob.Width = Size::Fixed(11.0f);
+	knob.Height = Size::Fixed(11.0f);
+	knob.Radius = 5.5f;
+	knob.Background = Color::Lerp(t.TextDim, t.Knob, k);
 	knob.Anchor = { k, 0.5f };
 	knob.Pivot = { k, 0.5f };
-	knob.Offset = { 3.0f - 6.0f * k, 0.0f };
+	knob.Offset = { 2.5f - 5.0f * k, 0.0f };
 	AddLeaf(0, knob);
 
 	CloseNode(); // track
@@ -1272,20 +1326,6 @@ bool Context::Toggle(std::string_view label, bool& value)
 	CloseNode();
 
 	return in.Clicked;
-}
-
-void Context::DragLabel(std::string_view label)
-{
-	// Fixed label column so stacked fields line up (inspector layout).
-	BoxStyle box;
-	box.Width = Size::Fixed(78.0f);
-	box.Height = Size::Fixed(m_Theme.WidgetHeight - 4.0f);
-	box.CrossAlign = Align::Start;
-	box.MainJustify = Justify::Center;
-	box.ClipChildren = true;
-	OpenNode(0, box);
-	AddText(DisplayText(label), m_Theme.FontSize - 1.0f, m_Theme.TextDim);
-	CloseNode();
 }
 
 const char* Context::MixedText() const
@@ -1301,9 +1341,9 @@ bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min,
 	BoxStyle field;
 	field.Dir = Direction::Row;
 	field.Width = Size::Grow();
-	field.Height = Size::Fixed(t.WidgetHeight - 4.0f);
+	field.Height = Size::Fixed(t.WidgetHeight - 2.0f);
+	field.Pad = Padding{ axis ? 8.0f : 7.0f, 0.0f, 4.0f, 0.0f };
 	field.CrossAlign = Align::Center;
-	field.MainJustify = Justify::Center;
 	field.Radius = t.WidgetRadius - 1.0f;
 	field.ClipChildren = true;
 
@@ -1322,14 +1362,25 @@ bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min,
 
 	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
 	BoxStyle& s = m_Nodes[static_cast<size_t>(node)].Style;
-	s.Background = in.Held ? t.WidgetActive : Color::Lerp(t.Widget, t.WidgetHover, state.HoverT);
-	s.BorderColor = axis ? *axis : t.WidgetBorder;
-	s.BorderWidth = axis ? 1.5f : t.BorderWidth;
+	s.Background = t.Field;
+	s.BorderColor = in.Held ? t.Accent : Color::Lerp(t.FieldBorder, t.FieldHover, state.HoverT);
+	s.BorderWidth = t.BorderWidth;
+	if (axis)
+	{
+		// X red, Y green, Z blue: a band on the left.
+		BoxStyle band;
+		band.Floating = true;
+		band.Offset = { -field.Pad.Left, 0.0f };
+		band.Width = Size::Fixed(3.0f);
+		band.Height = Size::Fixed(field.Height.Value);
+		band.Background = *axis;
+		AddLeaf(0, band);
+	}
 
 	char text[64];
 	std::snprintf(text, sizeof(text), format, static_cast<double>(value));
 	// Mixed: a dash until it is dragged (then every object gets the new value).
-	AddText(mixed && !changed && !in.Held ? MixedText() : text, t.FontSize - 1.0f, mixed && !in.Held ? t.TextDim : t.Text);
+	AddText(mixed && !changed && !in.Held ? MixedText() : text, t.FontSize, mixed && !in.Held ? t.TextDim : t.Text);
 
 	CloseNode();
 	return changed;
@@ -1337,13 +1388,7 @@ bool Context::DragField(WidgetID id, float32& value, float32 speed, float32 min,
 
 bool Context::DragFloat(std::string_view label, float32& value, float32 speed, float32 min, float32 max, const char* format)
 {
-	BoxStyle row;
-	row.Dir = Direction::Row;
-	row.Width = Size::Grow();
-	row.Gap = 6.0f;
-	row.CrossAlign = Align::Center;
-	OpenNode(0, row);
-	DragLabel(label);
+	OpenProperty(label);
 	const bool mixed = (m_NextMixedMask & 1u) != 0;
 	m_NextMixedMask = 0;
 	const bool changed = DragField(MakeID(label), value, speed, min, max, format, nullptr, mixed);
@@ -1354,15 +1399,9 @@ bool Context::DragFloat(std::string_view label, float32& value, float32 speed, f
 
 bool Context::DragFloat3(std::string_view label, float32 values[3], float32 speed, const char* format)
 {
-	static const Color axes[3] = { Color::Hex(0xE5535B), Color::Hex(0x6CC24A), Color::Hex(0x4C8DFF) };
+	static const Color axes[3] = { Color::Hex(0xC8322B), Color::Hex(0x4E9A1E), Color::Hex(0x2763C4) };
 
-	BoxStyle row;
-	row.Dir = Direction::Row;
-	row.Width = Size::Grow();
-	row.Gap = 4.0f;
-	row.CrossAlign = Align::Center;
-	OpenNode(0, row);
-	DragLabel(label);
+	OpenProperty(label);
 
 	const WidgetID base = MakeID(label);
 	const uint32 mixed = m_NextMixedMask;
@@ -1390,36 +1429,20 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 	const bool mixed = (m_NextMixedMask & 1u) != 0;
 	m_NextMixedMask = 0;
 
-	BoxStyle column;
-	column.Dir = Direction::Column;
-	column.Width = Size::Grow();
-	column.Gap = 4.0f;
-	OpenNode(0, column);
-
-	// Header: label ... value (a dash when the objects disagree)
-	char valueText[64];
-	std::snprintf(valueText, sizeof(valueText), format, static_cast<double>(value));
-	if (mixed && !(state.LastFrame == m_Frame && m_ActiveId == id)) std::snprintf(valueText, sizeof(valueText), "%s", MixedText());
-
-	BoxStyle header;
-	header.Dir = Direction::Row;
-	header.Width = Size::Grow();
-	header.CrossAlign = Align::Center;
-	OpenNode(0, header);
-	AddText(DisplayText(label), t.FontSize, t.Text);
-	Spacer(Size::Grow(), Size::Fixed(1.0f));
-	AddText(valueText, t.FontSize, t.TextDim);
-	CloseNode();
-
-	// Track (the whole 20px band is the grab area).
+	// A field filled up to its value: press or drag anywhere in it.
+	OpenProperty(label);
 	BoxStyle area;
 	area.Dir = Direction::Row;
 	area.Width = Size::Grow();
-	area.Height = Size::Fixed(20.0f);
+	area.Height = Size::Fixed(t.WidgetHeight - 2.0f);
+	area.Pad = Padding::XY(7.0f, 0.0f);
 	area.CrossAlign = Align::Center;
+	area.Radius = t.WidgetRadius - 1.0f;
+	area.ClipChildren = true;
 
 	const int32 areaNode = OpenNode(id, area);
 	const Interaction in = Interact(id, areaNode);
+	if (in.Hovered || in.Held) m_Cursor = CursorKind::ResizeEW;
 
 	bool changed = false;
 	if (in.Held && state.Bounds.W > 0.0f && max > min)
@@ -1433,39 +1456,27 @@ bool Context::SliderFloat(std::string_view label, float32& value, float32 min, f
 	state.HoverT = Animate(state.HoverT, in.Hovered || in.Held ? 1.0f : 0.0f);
 	const float32 k = max > min ? Clamp01((value - min) / (max - min)) : 0.0f;
 	m_LastChangedMask = changed ? 1u : 0u;
-	const float32 knobAlpha = mixed && !in.Held ? 0.35f : 1.0f;   // mixed: a faint knob
 
-	BoxStyle bar;
-	bar.Dir = Direction::Row;
-	bar.Width = Size::Grow();
-	bar.Height = Size::Fixed(6.0f);
-	bar.Radius = 3.0f;
-	bar.Background = t.Widget;
-	OpenNode(0, bar);
+	BoxStyle& s = m_Nodes[static_cast<size_t>(areaNode)].Style;
+	s.Background = t.Field;
+	s.BorderColor = in.Held ? t.Accent : Color::Lerp(t.FieldBorder, t.FieldHover, state.HoverT);
+	s.BorderWidth = t.BorderWidth;
 
+	const bool unknown = mixed && !in.Held;
 	BoxStyle fill;
-	fill.Width = Size::Percent(k);
-	fill.Height = Size::Grow();
-	fill.Radius = 3.0f;
-	fill.Background = Color::Lerp(t.Accent, t.AccentHover, state.HoverT);
-	AddLeaf(0, fill);
-	CloseNode(); // bar
+	fill.Floating = true;
+	fill.Offset = { -area.Pad.Left + 1.0f, 1.0f };
+	fill.Width = Size::Fixed(std::max(0.0f, (state.Bounds.W - 2.0f) * k));
+	fill.Height = Size::Fixed(area.Height.Value - 2.0f);
+	fill.Radius = area.Radius - 1.0f;
+	fill.Background = Color::Lerp(t.Accent, t.AccentHover, state.HoverT).WithAlpha(unknown ? 0.15f : 0.55f);
+	if (fill.Width.Value > 0.5f) AddLeaf(0, fill);
 
-	const float32 knobSize = 14.0f + 2.0f * state.HoverT;
-	BoxStyle knob;
-	knob.Floating = true;
-	knob.Width = Size::Fixed(knobSize);
-	knob.Height = Size::Fixed(knobSize);
-	knob.Radius = knobSize * 0.5f;
-	knob.Background = t.Knob.WithAlpha(knobAlpha);
-	knob.BorderColor = t.Accent.WithAlpha(knobAlpha);
-	knob.BorderWidth = 2.0f;
-	knob.Anchor = { k, 0.5f };
-	knob.Pivot = { 0.5f, 0.5f };
-	AddLeaf(0, knob);
-
+	char valueText[64];
+	std::snprintf(valueText, sizeof(valueText), format, static_cast<double>(value));
+	AddText(unknown ? MixedText() : valueText, t.FontSize, unknown ? t.TextDim : t.Text);
 	CloseNode(); // area
-	CloseNode(); // column
+	CloseNode(); // property
 
 	return changed;
 }
@@ -1522,17 +1533,15 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 
 	const std::string_view display = DisplayText(label);
 	const float32 fontSize = t.FontSize;
-	const float32 padX = 10.0f;
+	const float32 padX = 7.0f;
 
-	BoxStyle column;
-	column.Dir = Direction::Column;
-	column.Width = options.Width;
-	column.Gap = 4.0f;
-	OpenNode(0, column);
-
-	if (!display.empty())
+	if (!display.empty()) OpenProperty(label);
+	else
 	{
-		AddText(display, fontSize, t.Text);
+		BoxStyle column;
+		column.Dir = Direction::Column;
+		column.Width = options.Width;
+		OpenNode(0, column);
 	}
 
 	BoxStyle field;
@@ -1822,9 +1831,9 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	state.ValueT = Animate(state.ValueT, stillFocused ? 1.0f : 0.0f);
 
 	BoxStyle& fs = m_Nodes[static_cast<size_t>(fieldNode)].Style;
-	fs.Background = Color::Lerp(t.Widget, t.WidgetHover, state.HoverT * 0.6f);
-	fs.BorderColor = Color::Lerp(t.WidgetBorder, t.Accent, state.ValueT);
-	fs.BorderWidth = t.BorderWidth + state.ValueT;
+	fs.Background = t.Field;
+	fs.BorderColor = Color::Lerp(Color::Lerp(t.FieldBorder, t.FieldHover, state.HoverT), t.Accent, state.ValueT);
+	fs.BorderWidth = t.BorderWidth;
 
 	const float32 innerWidth = std::max(1.0f, state.Bounds.W - 2.0f * padX);
 	const float32 textWidth = positions.back();
@@ -1863,7 +1872,7 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	{
 		if (!options.Placeholder.empty())
 		{
-			const int32 placeholder = AddText(options.Placeholder, fontSize, t.TextDim);
+			const int32 placeholder = AddText(options.Placeholder, fontSize, t.TextDim.WithAlpha(0.75f));
 			BoxStyle& ps = m_Nodes[static_cast<size_t>(placeholder)].Style;
 			ps.Floating = true;
 			ps.Anchor = { 0.0f, 0.5f };

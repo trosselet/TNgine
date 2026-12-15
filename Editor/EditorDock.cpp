@@ -25,16 +25,16 @@
 #include <Platform/OS/PlatformUtils.h>
 #include <Render/Assets/AssetFile.h>
 
+#include "EditorStyle.h"
 #include "ThumbnailCache.h"
 
 using namespace TNgine;
+using namespace TNgine::EditorStyle;
 
 namespace
 {
-	constexpr float kToolbarHeight = 46.0f;
-	constexpr float kPanelTitleHeight = 32.0f;
-	constexpr float kTileWidth = 116.0f;
-	constexpr float kThumbnailSize = 100.0f;
+	constexpr float kTileWidth = 104.0f;
+	constexpr float kThumbnailSize = 104.0f;
 
 	struct AssetType
 	{
@@ -44,15 +44,8 @@ namespace
 
 	AssetType TypeOf(const std::string& path)
 	{
-		const std::string extension = AssetExtension(path);
-		if (extension == ".tscene") return { "Scene", UI::Color::Hex(0x7FB8FF) };
-		if (extension == ".tprefab") return { "Prefab", UI::Color::Hex(0x5CD6A9) };
-		if (AssetManager::IsModelFile(path)) return { "Model", UI::Color::Hex(0xFFB35C) };
-		if (AssetManager::IsImageFile(path)) return { "Texture", UI::Color::Hex(0xD58CFF) };
-		if (extension == ".cube") return { "Colour table", UI::Color::Hex(0x9FE0E8) };
-		if (extension == ".wav") return { "Audio", UI::Color::Hex(0xFFD45C) };
-		if (extension == ".tmat") return { "Material", UI::Color::Hex(0xFF7FB0) };
-		return { "File", UI::Color::Hex(0x8B93A5) };
+		const Kind kind = KindOfAsset(path);
+		return { kind.Name, kind.Color };
 	}
 
 	std::string FileName(const std::string& path)
@@ -89,26 +82,8 @@ namespace
 		UI::BoxStyle panel;
 		panel.Dir = UI::Direction::Column;
 		panel.Background = t.WindowBg;
-		panel.BorderColor = t.WindowBorder;
-		panel.BorderWidth = t.BorderWidth;
-		panel.Radius = 8.0f;
 		panel.ClipChildren = true;
 		return panel;
-	}
-
-	void PanelTitle(UI::Context& ui, std::string_view title)
-	{
-		const UI::Theme& t = ui.GetTheme();
-		UI::BoxStyle bar;
-		bar.Dir = UI::Direction::Row;
-		bar.Width = UI::Size::Grow();
-		bar.Height = UI::Size::Fixed(kPanelTitleHeight);
-		bar.Pad = UI::Padding::XY(12.0f, 0.0f);
-		bar.CrossAlign = UI::Align::Center;
-		ui.BeginBox({}, bar);
-		ui.Text(title, t.TitleSize, t.TitleText);
-		ui.EndBox();
-		ui.Separator();
 	}
 
 	// Scrolling content area of a fixed height (the rest of its panel).
@@ -119,7 +94,7 @@ namespace
 		content.Dir = UI::Direction::Column;
 		content.Width = UI::Size::Grow();
 		content.Height = UI::Size::Fixed(std::max(height, 0.0f));
-		content.Pad = UI::Padding::All(10.0f);
+		content.Pad = UI::Padding::XY(8.0f, 6.0f);
 		content.Gap = t.Spacing;
 		content.ScrollY = true;
 		ui.BeginBox(id, content);
@@ -138,27 +113,28 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	IWindow& window = Application::Get().GetWindow();
 	const float scale = std::max(0.5f, window.GetContentScale());
 	const UI::Vec2 display = { static_cast<float>(window.GetWidth()) / scale, static_cast<float>(window.GetHeight()) / scale };
-	const float splitter = 6.0f, margin = 6.0f;
+	const float splitter = 4.0f;
 
-	m_BottomHeight = std::clamp(m_BottomHeight, 120.0f, std::max(120.0f, display.Y - kToolbarHeight - 200.0f));
+	m_BottomHeight = std::clamp(m_BottomHeight, 120.0f, std::max(120.0f, display.Y - kTopHeight - kStatusHeight - 200.0f));
 	m_LeftWidth = std::clamp(m_LeftWidth, 180.0f, std::max(180.0f, display.X * 0.4f));
 	m_RightWidth = std::clamp(m_RightWidth, 240.0f, std::max(240.0f, display.X * 0.45f));
 
 	const float middleHeight = m_ViewportMaximized
-		? display.Y - kToolbarHeight - margin
-		: display.Y - kToolbarHeight - splitter - m_BottomHeight - margin;
+		? display.Y - kTopHeight - kStatusHeight
+		: display.Y - kTopHeight - kStatusHeight - splitter - m_BottomHeight;
 	const float sides = m_ViewportMaximized ? 0.0f : m_LeftWidth + m_RightWidth + 2.0f * splitter;
-	const float viewportWidth = std::max(100.0f, display.X - 2.0f * margin - sides);
-	const float panelContent = middleHeight - kPanelTitleHeight - 1.0f;
+	const float viewportWidth = std::max(100.0f, display.X - sides);
+	const float panelContent = middleHeight - kTabsHeight;
 
 	DrawToolbar(ui, display.X);
+	UI::DragPayload viewportDrop;
 
 	// ---- Middle: hierarchy | viewport | inspector ----
 	UI::BoxStyle middle;
 	middle.Dir = UI::Direction::Row;
 	middle.Width = UI::Size::Fixed(display.X);
 	middle.Height = UI::Size::Fixed(std::max(middleHeight, 50.0f));
-	middle.Pad = UI::Padding{ margin, 0.0f, margin, 0.0f };
+	middle.Background = t.Backdrop;
 	ui.BeginBox("##middle", middle);
 
 	if (!m_ViewportMaximized)
@@ -167,7 +143,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		left.Width = UI::Size::Fixed(m_LeftWidth);
 		left.Height = UI::Size::Fixed(middleHeight);
 		ui.BeginBox("##hierarchy", left);
-		PanelTitle(ui, "Hierarchy");
+		Tabs(ui, "left_tabs", { { "Hierarchy", UI::Icon::Menu, {} } }, 0);
 		BeginPanelContent(ui, "##hierarchy_content", panelContent);
 		DrawSceneContents(ui, true);
 		ui.EndBox();
@@ -176,12 +152,19 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		ui.Splitter("##split_left", true, m_LeftWidth, 180.0f, 600.0f);
 	}
 
+	// The view, under its tabs: the scene as edited, or the game through its camera.
+	UI::BoxStyle center;
+	center.Dir = UI::Direction::Column;
+	center.Width = UI::Size::Fixed(viewportWidth);
+	center.Height = UI::Size::Fixed(middleHeight);
+	ui.BeginBox("##center", center);
+	DrawViewTabs(ui);
+
 	// The viewport: the scene rendered into a texture of exactly this size (OnRender).
 	UI::BoxStyle view;
 	view.Width = UI::Size::Fixed(viewportWidth);
-	view.Height = UI::Size::Fixed(middleHeight);
+	view.Height = UI::Size::Fixed(std::max(middleHeight - kTabsHeight, 20.0f));
 	view.ClipChildren = true;
-	view.Radius = 6.0f;
 	const bool dropHover = ui.IsDropHovered("##viewport", "asset");
 	// Playing: an accent outline, bright while the game has the input.
 	view.BorderColor = dropHover ? t.Accent : IsPlaying() ? t.Accent.WithAlpha(m_GameFocus && !ShowsSceneView() ? 1.0f : 0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
@@ -232,12 +215,10 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	}
 	ui.EndBox();
 	ui.GetBoxRect("##viewport", m_ViewportRect);
+	const bool assetDropped = ui.AcceptDrop("##viewport", "asset", &viewportDrop);
+	ui.EndBox();   // center
 
-	UI::DragPayload drop;
-	if (ui.AcceptDrop("##viewport", "asset", &drop))
-	{
-		DropAssetInViewport(drop.Data);
-	}
+	if (assetDropped) DropAssetInViewport(viewportDrop.Data);
 
 	if (!m_ViewportMaximized)
 	{
@@ -246,9 +227,17 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		right.Width = UI::Size::Fixed(m_RightWidth);
 		right.Height = UI::Size::Fixed(middleHeight);
 		ui.BeginBox("##inspector", right);
-		PanelTitle(ui, "Inspector");
-		BeginPanelContent(ui, "##inspector_content", panelContent);
-		if (m_InspectAsset && !m_BrowserSelected.empty()) DrawAssetInspector(ui, m_BrowserSelected);
+		const uint64 chosen = m_Selected ? static_cast<uint64>(m_Selected.GetUUID()) : 0;
+		if (chosen != m_RightTabEntity || m_InspectAsset) m_RightTab = 0;   // something to look at
+		m_RightTabEntity = chosen;
+		if (const int tab = Tabs(ui, "right_tabs", { { "Inspector", UI::Icon::Filter, {} }, { "World", UI::Icon::Globe, {} } }, m_RightTab); tab >= 0)
+		{
+			m_RightTab = tab;
+			if (tab == 1) m_InspectAsset = false;
+		}
+		BeginPanelContent(ui, m_RightTab == 1 ? "##world_content" : "##inspector_content", panelContent);
+		if (m_RightTab == 1) DrawEnvironment(ui);
+		else if (m_InspectAsset && !m_BrowserSelected.empty()) DrawAssetInspector(ui, m_BrowserSelected);
 		else DrawInspectorContents(ui);
 		ui.EndBox();
 		ui.EndBox();
@@ -262,7 +251,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	{
 		UI::BoxStyle splitRow;
 		splitRow.Width = UI::Size::Fixed(display.X);
-		splitRow.Pad = UI::Padding::XY(margin, 0.0f);
+		splitRow.Background = t.Backdrop;
 		ui.BeginBox({}, splitRow);
 		ui.Splitter("##split_bottom", false, m_BottomHeight, 120.0f, 600.0f, true);
 		ui.EndBox();
@@ -270,107 +259,18 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		UI::BoxStyle bottomRow;
 		bottomRow.Width = UI::Size::Fixed(display.X);
 		bottomRow.Height = UI::Size::Fixed(m_BottomHeight);
-		bottomRow.Pad = UI::Padding{ margin, 0.0f, margin, 0.0f };
 		ui.BeginBox({}, bottomRow);
 		if (m_BottomTab == 0) DrawContentBrowser(ui, m_BottomHeight);
 		else DrawConsole(ui, m_BottomHeight);
 		ui.EndBox();
 	}
+	DrawStatusBar(ui, display.X);
+	DrawSceneDialog(ui);
 }
 
-void EditorLayer::DrawToolbar(UI::Context& ui, float width)
+void EditorLayer::InvalidateThumbnail(const std::string& path)
 {
-	const UI::Theme& t = ui.GetTheme();
-
-	UI::BoxStyle bar;
-	bar.Dir = UI::Direction::Row;
-	bar.Width = UI::Size::Fixed(width);
-	bar.ClipChildren = true;
-	bar.Height = UI::Size::Fixed(kToolbarHeight);
-	bar.Pad = UI::Padding::XY(10.0f, 0.0f);
-	bar.Gap = 6.0f;
-	bar.CrossAlign = UI::Align::Center;
-	// Playing: a tinted toolbar, so edits that will be lost on Stop are not made by mistake.
-	bar.Background = IsPlaying() ? UI::Color::Lerp(t.WindowBg, t.Accent, m_Paused ? 0.18f : 0.32f).WithAlpha(1.0f) : t.WindowBg;
-	ui.BeginBox("##toolbar", bar);
-
-	const float h = 30.0f;
-	if (ui.Button(IsPlaying() ? "Stop###play" : "Play###play", { .Width = UI::Size::Fixed(76.0f), .Primary = !IsPlaying(), .Height = h }))
-	{
-		IsPlaying() ? Stop() : Play();
-	}
-	ui.SetTooltip(IsPlaying() ? "Stop: back to the edited scene (Ctrl+P)" : "Play the scene: scripts run (Ctrl+P)");
-	{
-		const char* mode = m_PlayMode == PlayMode::InViewport ? "In viewport" : m_PlayMode == PlayMode::Maximized ? "Maximized" : "Game window";
-		if (ui.Button(std::string(mode) + "###playmode", { .Height = h, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##play_menu");
-		ui.SetTooltip("Where Play shows the game, and whether it takes the input at once");
-		DrawPlayMenu(ui);
-	}
-	if (IsPlaying() && ui.Button(m_Paused ? "Resume###pause" : "Pause###pause", { .Width = UI::Size::Fixed(80.0f), .Height = h }))
-	{
-		m_Paused = !m_Paused;
-	}
-	if (IsPlaying())
-	{
-		ui.SetTooltip("Pause / resume the game (Ctrl+Shift+P)");
-		if (ui.Button("Step###step", { .Height = h }))
-		{
-			m_Paused = true;
-			m_StepFrame = true;
-		}
-		ui.SetTooltip("Pause and advance the game by one frame: physics, scripts, sound (Ctrl+Alt+P)");
-	}
-	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
-
-	if (ui.Button("Save", { .Height = h }) ) SaveScene();
-	ui.SetTooltip("Save " + m_Settings.ScenePath + " (Ctrl+S)");
-	if (!IsPlaying())
-	{
-		if (ui.Button("Build###build", { .Height = h })) ui.OpenPopup("##build_menu");
-		ui.SetTooltip("Build the game: a folder that runs without the editor (Build and Run starts it)");
-		DrawBuildMenu(ui);
-	}
-	if (!IsPlaying())
-	{
-		const std::string undo = "Undo (" + std::to_string(m_History.GetUndoCount()) + ")###undo";
-		const std::string redo = "Redo (" + std::to_string(m_History.GetRedoCount()) + ")###redo";
-		if (ui.Button(undo, { .Height = h })) Undo();
-		ui.SetTooltip("Undo (Ctrl+Z)");
-		if (ui.Button(redo, { .Height = h })) Redo();
-		ui.SetTooltip("Redo (Ctrl+Y)");
-		if (ui.Button("History", { .Height = h })) ui.OpenPopup("##history_menu");
-		ui.SetTooltip("Every undo step: click one to go back (or forward) to it");
-		DrawHistoryMenu(ui);
-	}
-	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
-
-	if (!IsPlaying())
-	{
-		if (ui.Button("Move (W)", { .Primary = m_Gizmo.Mode == GizmoMode::Translate, .Height = h })) m_Gizmo.Mode = GizmoMode::Translate;
-		ui.SetTooltip("Move the selection along an axis (W)");
-		if (ui.Button("Rotate (E)", { .Primary = m_Gizmo.Mode == GizmoMode::Rotate, .Height = h })) m_Gizmo.Mode = GizmoMode::Rotate;
-		ui.SetTooltip("Rotate the selection around an axis (E)");
-		if (ui.Button("Scale (R)", { .Primary = m_Gizmo.Mode == GizmoMode::Scale, .Height = h })) m_Gizmo.Mode = GizmoMode::Scale;
-		ui.SetTooltip("Scale the selection along an axis (R)");
-		if (ui.Button(m_Gizmo.LocalSpace ? "Local###space" : "World###space", { .Height = h })) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;
-		ui.SetTooltip(m_Gizmo.LocalSpace ? "Move / rotate along the object's own axes (X: world axes)" : "Move / rotate along the world axes (X: the object's own axes)");
-		if (ui.Button(m_PivotCenter ? "Center###pivot" : "Pivot###pivot", { .Height = h })) m_PivotCenter = !m_PivotCenter;
-		ui.SetTooltip(m_PivotCenter ? "Several selected: the gizmo sits at their centre and turns / scales them around it (Z: on the active object)"
-			: "The gizmo sits on the active object, the others follow it (Z: at the centre of the selection)");
-	}
-
-	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-	ui.LabelDim((m_Dirty ? "* " : "") + m_Settings.ScenePath + (m_SceneStatus.empty() ? std::string() : "   -   " + m_SceneStatus));
-	ui.Spacer(UI::Size::Fixed(8.0f), UI::Size::Fixed(1.0f));
-	if (ui.Button(m_ViewportMaximized ? "Panels" : "Maximize", { .Height = h })) m_ViewportMaximized = !m_ViewportMaximized;
-	ui.SetTooltip(m_ViewportMaximized ? "Show the panels again" : "Hide the panels: the viewport fills the window");
-	if (ui.Button("Profiler", { .Height = h })) m_ShowProfiler = !m_ShowProfiler;
-	ui.SetTooltip("Where each frame's time goes: scripts, physics, rendering... (Ctrl+7)");
-	if (ui.Button("Input", { .Height = h })) m_ShowInput = !m_ShowInput;
-	ui.SetTooltip("The game's controls by name: keys, mouse and gamepads (Xbox, PlayStation...)");
-	if (ui.Button("Settings", { .Height = h })) m_ShowSettings = !m_ShowSettings;
-	ui.SetTooltip("VSync, anti-aliasing, theme, window layout, debug tools");
-	ui.EndBox();
+	if (m_Thumbnails) m_Thumbnails->Invalidate(path);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -406,57 +306,62 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	}
 	ui.BeginBox("##browser", panel);
 
-	// ---- Header: filters, search, scene files ----
+	DrawBottomTabs(ui);
+
+	// ---- Header: new folder, where we are, search, what to show ----
 	UI::BoxStyle header;
 	header.Dir = UI::Direction::Row;
 	header.Width = UI::Size::Grow();
-	header.Height = UI::Size::Fixed(40.0f);
-	header.Pad = UI::Padding::XY(12.0f, 0.0f);
-	header.Gap = 6.0f;
+	header.Height = UI::Size::Fixed(34.0f);
+	header.Pad = UI::Padding::XY(8.0f, 0.0f);
+	header.Gap = 4.0f;
 	header.CrossAlign = UI::Align::Center;
 	ui.BeginBox({}, header);
-	DrawBottomTabs(ui);
-	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
-	static const char* kFilters[] = { "All", "Scenes", "Prefabs", "Models", "Textures", "Materials", "Audio" };
-	for (int i = 0; i < 7; ++i)
+	if (ui.Button("Add###browser_add", { .Height = 24.0f, .Icon = UI::Icon::Plus, .TrailIcon = UI::Icon::ChevronDown, .IconColor = UI::Color::Hex(0x5FBF3F) })) ui.OpenPopup("##browser_add_menu");
+	if (ui.BeginPopup("##browser_add_menu"))
 	{
-		if (ui.Button(std::string(kFilters[i]) + "###filter" + std::to_string(i), { .Primary = m_BrowserFilter == i, .Height = 26.0f }))
-		{
-			m_BrowserFilter = i;
-		}
+		if (ui.MenuItem("New folder", {}, !m_BrowserFolder.empty(), UI::Icon::Folder)) CreateFolder();
+		if (ui.MenuItem("New scene...", {}, !IsPlaying(), UI::Icon::Film)) OpenSceneDialog(SceneDialog::New);
+		if (ui.MenuItem("Prefab of the selection", {}, static_cast<bool>(m_Selected), UI::Icon::Cube)) SaveEntityAsPrefabIn(m_Selected, m_BrowserFolder);
+		ui.EndPopup();
 	}
-	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
-	ui.InputText("###browser_search", m_BrowserSearch, { .Placeholder = "Search", .Width = UI::Size::Fixed(170.0f) });
-	if (ui.Button("Refresh", { .Height = 26.0f })) { m_BrowserValid = false; }
+	if (ToolButton(ui, "browser_refresh", UI::Icon::Refresh, "Look at the disk again")) { m_BrowserValid = false; }
+	BarSeparator(ui);
+	DrawBreadcrumbs(ui);
 	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-	ui.InputText("###scenename", m_ScenePathInput, { .Placeholder = "Scene name", .Width = UI::Size::Fixed(150.0f) });
-	if (ui.Button("New scene", { .Height = 26.0f }) && !m_ScenePathInput.empty() && ConfirmDiscard("new"))
+	static const char* kFilters[] = { "Everything", "Scenes", "Prefabs", "Models", "Textures", "Materials", "Audio" };
+	static const char* kFilterFiles[] = { "", "a.tscene", "a.tprefab", "a.gltf", "a.png", "a.tmat", "a.wav" };
+	if (ui.Button(std::string(m_BrowserFilter == 0 ? "Filter" : kFilters[m_BrowserFilter]) + "###browser_filter", { .Primary = m_BrowserFilter != 0, .Height = 24.0f, .Icon = UI::Icon::Filter, .TrailIcon = UI::Icon::ChevronDown })) ui.OpenPopup("##filter_menu");
+	ui.SetTooltip("Only one kind of file. At the top: wherever it is");
+	if (ui.BeginPopup("##filter_menu"))
 	{
-		std::string path = m_ScenePathInput;
-		if (path.find("://") == std::string::npos) path = "Scenes://" + path;
-		if (AssetExtension(path) != ".tscene") path += ".tscene";
-		NewScene(path);
-	}
-	if (ui.Button("Save as", { .Height = 26.0f }) && !m_ScenePathInput.empty())
-	{
-		std::string path = m_ScenePathInput;
-		if (path.find("://") == std::string::npos) path = "Scenes://" + path;
-		if (AssetExtension(path) != ".tscene") path += ".tscene";
-		if (SaveSceneAs(path))
+		for (int i = 0; i < 7; ++i)
 		{
-			m_BrowserValid = false;
-			if (m_Thumbnails) m_Thumbnails->Invalidate(path);
+			if (ui.MenuItem(kFilters[i], {}, true, m_BrowserFilter == i ? UI::Icon::Check : i == 0 ? UI::Icon::None : KindOfAsset(kFilterFiles[i]).Icon)) m_BrowserFilter = i;
 		}
+		ui.EndPopup();
 	}
+	ui.InputText("###browser_search", m_BrowserSearch, { .Placeholder = "Search the content", .Width = UI::Size::Fixed(220.0f) });
 	ui.EndBox();
 	ui.Separator();
 
-	// ---- Path: Content > Models > Table ----
-	DrawBreadcrumbs(ui);
+	UI::BoxStyle both;
+	both.Dir = UI::Direction::Row;
+	both.Width = UI::Size::Grow();
+	both.Height = UI::Size::Fixed(height - kTabsHeight - 35.0f);
+	ui.BeginBox({}, both);
+	DrawFolderTree(ui, both.Height.Value);
+	ui.Splitter("##split_folders", true, m_FolderTreeWidth, 110.0f, 420.0f);
 	m_VisibleTiles.clear();
 
 	// ---- Tiles ----
-	BeginPanelContent(ui, "##browser_content", height - 41.0f - 34.0f);
+	UI::BoxStyle files_box;
+	files_box.Dir = UI::Direction::Column;
+	files_box.Width = UI::Size::Grow();
+	files_box.Height = UI::Size::Fixed(both.Height.Value);
+	files_box.Background = UI::Color::Lerp(t.Backdrop, t.WindowBg, 0.45f);
+	ui.BeginBox({}, files_box);
+	BeginPanelContent(ui, "##browser_content", both.Height.Value - 22.0f);
 	static const char* kFilterTypes[] = { nullptr, "Scene", "Prefab", "Model", "Texture", "Material", "Audio" };
 	const std::string search = Lower(m_BrowserSearch);
 	auto passesFilter = [&](const std::string& path)
@@ -512,8 +417,8 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 	}
 
 	UI::Rect area;
-	const float width = ui.GetBoxRect("##browser_content", area) ? area.W - 20.0f : 800.0f;
-	const float gap = 8.0f;
+	const float width = ui.GetBoxRect("##browser_content", area) ? area.W - 16.0f : 800.0f;
+	const float gap = 7.0f;
 	const size_t columns = static_cast<size_t>(std::max(1, static_cast<int>((width + gap) / (kTileWidth + gap))));
 	const size_t count = folders.size() + files.size();
 	for (size_t i = 0; i < count; i += columns)
@@ -527,10 +432,23 @@ void EditorLayer::DrawContentBrowser(UI::Context& ui, float height)
 		ui.EndRow();
 	}
 
-	ui.LabelDim(ui.IsDragging("entity") ? "Drop here to save it as a prefab (in this folder)"
-		: ui.IsDragging("asset") ? "Drop on a folder to move the file there"
-		: "Double-click a folder to open it - drag a file into the view to place it - drag an entity here to make a prefab");
 	ui.EndBox();   // content
+
+	// How many, and what can be done.
+	UI::BoxStyle foot;
+	foot.Dir = UI::Direction::Row;
+	foot.Width = UI::Size::Grow();
+	foot.Height = UI::Size::Fixed(22.0f);
+	foot.Pad = UI::Padding::XY(9.0f, 0.0f);
+	foot.CrossAlign = UI::Align::Center;
+	ui.BeginBox({}, foot);
+	ui.Text(std::to_string(count) + (count == 1 ? " item" : " items") + (m_BrowserSelection.size() > 1 ? "  (" + std::to_string(m_BrowserSelection.size()) + " selected)" : std::string()), 12.0f, t.TextDim);
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	if (ui.IsDragging("entity")) ui.Text("Drop here to save it as a prefab (in this folder)", 12.0f, t.AccentHover);
+	else if (ui.IsDragging("asset")) ui.Text("Drop on a folder to move the file there", 12.0f, t.AccentHover);
+	ui.EndBox();
+	ui.EndBox();   // files
+	ui.EndBox();   // tree and files
 	ui.EndBox();   // panel
 	DrawAssetMenu(ui);
 
@@ -556,18 +474,92 @@ void EditorLayer::SaveEntityAsPrefabIn(Entity entity, const std::string& folder)
 	}
 }
 
+void EditorLayer::DrawFolderTree(UI::Context& ui, float height)
+{
+	const UI::Theme& t = ui.GetTheme();
+	if (!m_BrowserValid) m_FolderTree.clear();
+	auto foldersOf = [&](const std::string& folder) -> const std::vector<std::string>&
+	{
+		auto [it, added] = m_FolderTree.try_emplace(folder);
+		if (added)
+		{
+			std::vector<std::string> unused;
+			ListAssetFolder(folder, it->second, unused);
+		}
+		return it->second;
+	};
+
+	UI::BoxStyle panel;
+	panel.Dir = UI::Direction::Column;
+	panel.Width = UI::Size::Fixed(m_FolderTreeWidth);
+	panel.Height = UI::Size::Fixed(height);
+	panel.Pad = UI::Padding::XY(0.0f, 4.0f);
+	panel.ScrollY = true;
+	ui.BeginBox("##folder_tree", panel);
+	auto row = [&](auto&& self, const std::string& path, const std::string& label, int depth, bool open, bool hasChildren) -> void
+	{
+		const std::string id = "##tree_" + path;
+		const bool here = m_BrowserFolder == path && m_BrowserSearch.empty();
+		const bool drop = !path.empty() && (ui.IsDropHovered(id, "asset") || ui.IsDropHovered(id, "entity"));
+		UI::BoxStyle box;
+		box.Dir = UI::Direction::Row;
+		box.Width = UI::Size::Grow();
+		box.Height = UI::Size::Fixed(kRowHeight);
+		box.Pad = UI::Padding{ 4.0f + 13.0f * static_cast<float>(depth), 0.0f, 4.0f, 0.0f };
+		box.Gap = 4.0f;
+		box.CrossAlign = UI::Align::Center;
+		box.ClipChildren = true;
+		box.Background = drop ? t.Accent.WithAlpha(0.4f) : here ? t.Accent : ui.PeekInteraction(id).Hovered ? t.RowHover : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+		const UI::Interaction in = ui.BeginButtonBox(id, box);
+		const bool twice = ui.IsLastItemDoubleClicked();
+		bool folded = false;
+		if (hasChildren) folded = ui.Button("###fold_" + path, { .Width = UI::Size::Fixed(14.0f), .Height = 18.0f, .Icon = open ? UI::Icon::CaretDown : UI::Icon::CaretRight, .Flat = true, .IconSize = 10.0f });
+		else ui.Spacer(UI::Size::Fixed(14.0f), UI::Size::Fixed(1.0f));
+		ui.Symbol(UI::Icon::Folder, 14.0f, UI::Color::Hex(0xB98F57));
+		ui.Text(label, t.FontSize, here ? t.AccentText : t.Text);
+		ui.EndBox();
+		if (folded || (twice && hasChildren))
+		{
+			if (open) m_OpenFolders.erase(path); else m_OpenFolders.insert(path);
+		}
+		else if (in.Clicked)
+		{
+			m_BrowserFolder = path;
+			m_BrowserSearch.clear();
+			m_FocusPanel = Panel::Browser;
+		}
+		UI::DragPayload dropped;
+		if (!path.empty() && ui.AcceptDrop(id, "asset", &dropped))
+		{
+			for (size_t start = 0; start <= dropped.Data.size();)
+			{
+				size_t end = dropped.Data.find('\n', start);
+				if (end == std::string::npos) end = dropped.Data.size();
+				if (const std::string item = dropped.Data.substr(start, end - start); !item.empty() && item != path) MoveAsset(item, path);
+				start = end + 1;
+			}
+			m_BrowserSelection.clear();
+		}
+		else if (!path.empty() && ui.AcceptDrop(id, "entity", &dropped))
+		{
+			if (Entity entity = m_Scene.FindEntityByUUID(std::strtoull(dropped.Data.c_str(), nullptr, 10))) SaveEntityAsPrefabIn(entity, path);
+		}
+		if (!open || path.empty()) return;
+		const std::vector<std::string> children = foldersOf(path);   // (a copy: a move empties the cache)
+		for (const std::string& child : children) self(self, child, FileName(child), depth + 1, m_OpenFolders.count(child) != 0, !foldersOf(child).empty());
+	};
+	row(row, "", "Content", 0, true, false);
+	for (const char* root : { "Scenes://", "Prefabs://", "Models://", "Textures://", "Materials://", "Audio://" })
+	{
+		const std::string path = root;
+		row(row, path, path.substr(0, path.size() - 3), 1, m_OpenFolders.count(path) != 0, !foldersOf(path).empty());
+	}
+	ui.EndBox();
+}
+
 void EditorLayer::DrawBreadcrumbs(UI::Context& ui)
 {
-	UI::BoxStyle bar;
-	bar.Dir = UI::Direction::Row;
-	bar.Width = UI::Size::Grow();
-	bar.Height = UI::Size::Fixed(34.0f);
-	bar.Pad = UI::Padding::XY(12.0f, 0.0f);
-	bar.Gap = 2.0f;
-	bar.CrossAlign = UI::Align::Center;
-	ui.BeginBox({}, bar);
-
-	if (ui.Button("Content###crumb_root", { .Primary = m_BrowserFolder.empty() && m_BrowserSearch.empty(), .Height = 24.0f }))
+	if (ui.Button("Content###crumb_root", { .Height = 22.0f, .Icon = UI::Icon::Folder, .Flat = true, .IconColor = UI::Color::Hex(0xB98F57), .Padding = 6.0f }))
 	{
 		m_BrowserFolder.clear();
 		m_BrowserSearch.clear();
@@ -595,22 +587,19 @@ void EditorLayer::DrawBreadcrumbs(UI::Context& ui)
 		for (size_t i = 0; i < crumbs.size(); ++i)
 		{
 			ui.Symbol(UI::Icon::ChevronRight, 9.0f, ui.GetTheme().TextDim);
-			if (ui.Button(crumbs[i].second + "###crumb" + std::to_string(i), { .Primary = i + 1 == crumbs.size(), .Height = 24.0f }))
+			if (ui.Button(crumbs[i].second + "###crumb" + std::to_string(i), { .Height = 22.0f, .Dim = i + 1 != crumbs.size(), .Flat = true, .Padding = 6.0f }))
 			{
 				m_BrowserFolder = crumbs[i].first;
 				m_BrowserSearch.clear();
 			}
 		}
-		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
-		if (ui.Button("New folder", { .Height = 24.0f })) CreateFolder();
 	}
-	ui.EndBox();
 }
 
 void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const std::string& label)
 {
 	const UI::Theme& t = ui.GetTheme();
-	const UI::Color folderColor = UI::Color::Hex(0xE8C46A);
+	const UI::Color folderColor = UI::Color::Hex(0xB98F57);
 	const std::string id = "##folder_" + path;
 	const bool dropHover = ui.IsDropHovered(id, "asset") || ui.IsDropHovered(id, "entity");
 
@@ -619,32 +608,19 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 
 	UI::BoxStyle icon;
 	icon.Width = UI::Size::Fixed(kThumbnailSize);
-	icon.Height = UI::Size::Fixed(kThumbnailSize);
-	icon.Radius = 4.0f;
-	icon.Background = folderColor.WithAlpha(0.16f);
+	icon.Height = UI::Size::Fixed(kThumbnailSize - 10.0f);
 	icon.CrossAlign = UI::Align::Center;
 	icon.MainJustify = UI::Justify::Center;
 	ui.BeginBox({}, icon);
-	// A folder shape: a tab over a body.
-	UI::BoxStyle tab;
-	tab.Width = UI::Size::Fixed(30.0f);
-	tab.Height = UI::Size::Fixed(8.0f);
-	tab.Radius = 2.0f;
-	tab.Background = folderColor.WithAlpha(0.85f);
-	UI::BoxStyle body;
-	body.Width = UI::Size::Fixed(62.0f);
-	body.Height = UI::Size::Fixed(40.0f);
-	body.Radius = 4.0f;
-	body.Background = folderColor;
-	UI::BoxStyle tabRow;
-	tabRow.Width = UI::Size::Fixed(62.0f);
-	ui.BeginBox({}, tabRow);
-	ui.BeginBox({}, tab);
+	ui.Symbol(UI::Icon::Folder, 78.0f, folderColor);
 	ui.EndBox();
-	ui.EndBox();
-	ui.BeginBox({}, body);
-	ui.EndBox();
-	ui.EndBox();
+	UI::BoxStyle caption;
+	caption.Dir = UI::Direction::Column;
+	caption.Width = UI::Size::Grow();
+	caption.Height = UI::Size::Fixed(24.0f);
+	caption.CrossAlign = UI::Align::Center;
+	caption.ClipChildren = true;
+	ui.BeginBox({}, caption);
 
 	if (m_RenamingAsset == path)
 	{
@@ -653,7 +629,7 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 			ui.SetKeyboardFocus("###asset_rename");
 			m_AssetRenameFocusPending = false;
 		}
-		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize), .MaxLength = 64 });
+		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize - 10.0f), .MaxLength = 64 });
 		const bool escape = Input::IsKeyDown(Key::Escape);
 		if (ui.IsLastItemSubmitted() || (!ui.WantsKeyboard() && !escape))
 		{
@@ -670,7 +646,7 @@ void EditorLayer::DrawFolderTile(UI::Context& ui, const std::string& path, const
 	{
 		ui.Text(label, 13.0f, t.Text);
 	}
-	ui.Text("Folder", 11.0f, folderColor);
+	ui.EndBox();   // caption
 	ui.EndBox();
 	ui.SetTooltip(path + "\nDouble-click to open, drop files here to move them");
 	if (ui.IsLastItemHovered() && Input::IsMouseButtonDown(MouseButton::Left) && !path.ends_with("://"))
@@ -732,25 +708,39 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 	const std::string id = "##tile_" + path;
 	const UI::Interaction in = ui.BeginButtonBox(id, TileStyle(ui, id, selected, false));
 
-	// Preview, or a placeholder with the type while it renders.
+	// Preview, or its icon while there is none; then a band in its kind's colour.
+	const Kind kind = KindOfAsset(path);
 	const uint32 preview = m_Thumbnails ? m_Thumbnails->Get(path) : 0;
 	if (preview != 0)
 	{
-		ui.Image(preview, { kThumbnailSize, kThumbnailSize }, 4.0f);
+		ui.Image(preview, { kThumbnailSize, kThumbnailSize }, 3.0f);
 	}
 	else
 	{
 		UI::BoxStyle placeholder;
 		placeholder.Width = UI::Size::Fixed(kThumbnailSize);
 		placeholder.Height = UI::Size::Fixed(kThumbnailSize);
-		placeholder.Radius = 4.0f;
-		placeholder.Background = type.Color.WithAlpha(0.18f);
+		placeholder.Background = t.Field;
+		placeholder.Radius = 3.0f;
 		placeholder.CrossAlign = UI::Align::Center;
 		placeholder.MainJustify = UI::Justify::Center;
 		ui.BeginBox({}, placeholder);
-		ui.Text(type.Name, 14.0f, type.Color);
+		ui.Symbol(kind.Icon, 44.0f, kind.Color.WithAlpha(0.9f));
 		ui.EndBox();
 	}
+	UI::BoxStyle band;
+	band.Width = UI::Size::Grow();
+	band.Height = UI::Size::Fixed(2.0f);
+	band.Background = kind.Color;
+	ui.BeginBox({}, band);
+	ui.EndBox();
+	UI::BoxStyle caption;
+	caption.Dir = UI::Direction::Column;
+	caption.Width = UI::Size::Grow();
+	caption.Pad = UI::Padding{ 6.0f, 4.0f, 4.0f, 4.0f };
+	caption.Gap = 5.0f;
+	caption.ClipChildren = true;
+	ui.BeginBox({}, caption);
 
 	if (m_RenamingAsset == path)
 	{
@@ -759,7 +749,7 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 			ui.SetKeyboardFocus("###asset_rename");
 			m_AssetRenameFocusPending = false;
 		}
-		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize), .MaxLength = 64 });
+		ui.InputText("###asset_rename", m_AssetRenameBuffer, { .Width = UI::Size::Fixed(kThumbnailSize - 10.0f), .MaxLength = 64 });
 		const bool escape = Input::IsKeyDown(Key::Escape);
 		if (ui.IsLastItemSubmitted() || (!ui.WantsKeyboard() && !escape))
 		{
@@ -776,7 +766,8 @@ void EditorLayer::DrawAssetTile(UI::Context& ui, const std::string& path)
 	{
 		ui.Text(Stem(path), 13.0f, t.Text);
 	}
-	ui.Text(type.Name, 11.0f, type.Color);
+	ui.Text(type.Name, 11.0f, t.TextDim);
+	ui.EndBox();   // caption
 	ui.EndBox();
 	ui.SetTooltip(path + "\n" + type.Name + "  -  double-click to " + (std::string(type.Name) == "Scene" ? "open" : std::string(type.Name) == "Texture" ? "apply" : "place")
 		+ ", drag into the view, right-click for more");
@@ -821,25 +812,18 @@ UI::BoxStyle EditorLayer::TileStyle(UI::Context& ui, const std::string& id, bool
 	const float hover = ui.AnimateTowards(id + "#hover", peek.Hovered || dropHover ? 1.0f : 0.0f);
 	const float select = ui.AnimateTowards(id + "#select", selected ? 1.0f : 0.0f);
 
-	UI::Color background = UI::Color::Lerp(t.Widget.WithAlpha(0.45f), t.WidgetActive.WithAlpha(0.95f), hover);
-	background = UI::Color::Lerp(background, UI::Color::Lerp(t.Accent.WithAlpha(0.30f), t.Accent.WithAlpha(0.45f), hover), select);
-	if (peek.Held) background = UI::Color::Lerp(background, t.Widget, 0.5f);
-	if (dropHover) background = UI::Color::Lerp(background, t.Accent.WithAlpha(0.5f), 0.7f);
+	const bool folder = id.starts_with("##folder_");   // no card behind a folder
+	UI::Color background = UI::Color::Lerp(folder ? t.Widget.WithAlpha(0.0f) : t.Header, folder ? t.Widget.WithAlpha(0.6f) : t.Widget, hover);
+	background = UI::Color::Lerp(background, t.Accent, select);
+	if (dropHover) background = UI::Color::Lerp(background, t.Accent, 0.6f);
 
 	UI::BoxStyle tile;
 	tile.Dir = UI::Direction::Column;
 	tile.Width = UI::Size::Fixed(kTileWidth);
-	tile.Pad = UI::Padding::All(7.0f);
-	tile.Gap = 3.0f;
-	tile.Radius = 7.0f;
+	tile.Radius = 4.0f;
 	tile.ClipChildren = true;
 	tile.CrossAlign = UI::Align::Start;
 	tile.Background = background;
-	tile.BorderColor = UI::Color::Lerp(UI::Color::Lerp(t.WidgetBorder.WithAlpha(0.5f), t.AccentHover.WithAlpha(0.7f), hover * 0.6f), t.Accent, std::max(select, dropHover ? 1.0f : 0.0f));
-	tile.BorderWidth = 1.0f + std::max(select, dropHover ? 1.0f : 0.0f);
-	tile.DropShadow = hover > 0.01f || select > 0.01f
-		? UI::Shadow{ UI::Color(0.0f, 0.0f, 0.0f, 0.35f * std::max(hover, select)), { 0.0f, 3.0f }, 10.0f }
-		: UI::Shadow{};
 	return tile;
 }
 
@@ -984,14 +968,10 @@ Entity EditorLayer::CreateAudioSource(const std::string& path, const glm::vec3& 
 void EditorLayer::DrawBottomTabs(UI::Context& ui)
 {
 	const Core::LogHistory& log = Core::LogHistory::Instance();
-	const size_t warnings = log.GetCount(Core::LogLevel::Warning);
 	const size_t errors = log.GetCount(Core::LogLevel::Error);
 
-	if (ui.Button("Content###tab_content", { .Primary = m_BottomTab == 0, .Height = 26.0f })) m_BottomTab = 0;
-	std::string console = "Console";
-	if (errors > 0) console += "  " + std::to_string(errors) + " error" + (errors > 1 ? "s" : "");
-	else if (warnings > 0) console += "  " + std::to_string(warnings) + " warning" + (warnings > 1 ? "s" : "");
-	if (ui.Button(console + "###tab_console", { .Primary = m_BottomTab == 1, .Height = 26.0f })) m_BottomTab = 1;
+	const int tab = Tabs(ui, "bottom_tabs", { { "Content browser", UI::Icon::Folder, {} }, { "Console", UI::Icon::Terminal, errors > 0 ? std::to_string(errors) : std::string() } }, m_BottomTab);
+	if (tab >= 0) m_BottomTab = tab;
 }
 
 void EditorLayer::DrawConsole(UI::Context& ui, float height)
@@ -1004,31 +984,38 @@ void EditorLayer::DrawConsole(UI::Context& ui, float height)
 	panel.Height = UI::Size::Fixed(height);
 	ui.BeginBox("##console", panel);
 
+	DrawBottomTabs(ui);
 	UI::BoxStyle header;
 	header.Dir = UI::Direction::Row;
 	header.Width = UI::Size::Grow();
-	header.Height = UI::Size::Fixed(40.0f);
-	header.Pad = UI::Padding::XY(12.0f, 0.0f);
-	header.Gap = 6.0f;
+	header.Height = UI::Size::Fixed(34.0f);
+	header.Pad = UI::Padding::XY(8.0f, 0.0f);
+	header.Gap = 4.0f;
 	header.CrossAlign = UI::Align::Center;
 	ui.BeginBox({}, header);
-	DrawBottomTabs(ui);
-	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
-	if (ui.Button("Clear", { .Height = 26.0f })) log.Clear();
+	if (ui.Button("Clear", { .Height = 24.0f, .Icon = UI::Icon::Trash })) log.Clear();
+	BarSeparator(ui);
 	static const char* kLevels[] = { "Info", "Warnings", "Errors" };
 	static const Core::LogLevel kLevelValues[] = { Core::LogLevel::Info, Core::LogLevel::Warning, Core::LogLevel::Error };
+	const UI::Color kLevelColors[] = { t.Text, UI::Color::Hex(0xF2B83B), UI::Color::Hex(0xE0503F) };
 	for (int i = 0; i < 3; ++i)
 	{
-		const std::string label = std::string(kLevels[i]) + " (" + std::to_string(log.GetCount(kLevelValues[i])) + ")###level" + std::to_string(i);
-		if (ui.Button(label, { .Primary = m_ConsoleShow[i], .Height = 26.0f })) m_ConsoleShow[i] = !m_ConsoleShow[i];
+		const std::string label = std::string(kLevels[i]) + "  " + std::to_string(log.GetCount(kLevelValues[i])) + "###level" + std::to_string(i);
+		if (ui.Button(label, { .Height = 24.0f, .Dim = !m_ConsoleShow[i], .Icon = UI::Icon::Dot, .Flat = !m_ConsoleShow[i], .IconColor = kLevelColors[i] })) m_ConsoleShow[i] = !m_ConsoleShow[i];
+		ui.SetTooltip("Show or hide them");
 	}
-	ui.Spacer(UI::Size::Fixed(10.0f), UI::Size::Fixed(1.0f));
-	ui.InputText("###console_search", m_ConsoleSearch, { .Placeholder = "Filter", .Width = UI::Size::Fixed(200.0f) });
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	ui.InputText("###console_search", m_ConsoleSearch, { .Placeholder = "Search the log", .Width = UI::Size::Fixed(220.0f) });
 	ui.EndBox();
 	ui.Separator();
 
 	// Newest first, so the latest message is always in view.
-	BeginPanelContent(ui, "##console_content", height - 41.0f);
+	UI::BoxStyle lines;
+	lines.Dir = UI::Direction::Column;
+	lines.Width = UI::Size::Grow();
+	lines.Background = UI::Color::Lerp(t.Backdrop, t.WindowBg, 0.45f);
+	ui.BeginBox({}, lines);
+	BeginPanelContent(ui, "##console_content", height - kTabsHeight - 35.0f);
 	log.Snapshot(m_ConsoleLines);
 	const std::string filter = Lower(m_ConsoleSearch);
 	int shown = 0;
@@ -1038,16 +1025,21 @@ void EditorLayer::DrawConsole(UI::Context& ui, float height)
 		if (!m_ConsoleShow[level]) continue;
 		if (!filter.empty() && Lower(it->Message).find(filter) == std::string::npos) continue;
 
-		const UI::Color color = level == 2 ? UI::Color::Hex(0xFF6B6B) : level == 1 ? UI::Color::Hex(0xFFD166) : t.Text;
+		const UI::Color color = level == 2 ? UI::Color::Hex(0xFF6B5E) : level == 1 ? UI::Color::Hex(0xF2B83B) : t.Text;
 		ui.BeginRow(10.0f, UI::Align::Start);
 		ui.Text(it->Time, 12.0f, t.TextDim);
-		ui.Text(level == 2 ? "ERROR" : level == 1 ? "WARN " : "INFO ", 12.0f, color.WithAlpha(0.9f));
-		ui.TextWrapped(it->Message);
+		UI::BoxStyle line;   // (its colour says how bad it is)
+		line.Width = UI::Size::Grow();
+		ui.BeginBox({}, line);
+		if (level == 0) ui.TextWrapped(it->Message);
+		else ui.Text(it->Message, t.FontSize, color);
+		ui.EndBox();
 		ui.EndRow();
 		++shown;
 	}
 	if (shown == 0) ui.LabelDim("No messages");
 	ui.EndBox();
+	ui.EndBox();   // lines
 	ui.EndBox();
 }
 
@@ -1058,50 +1050,81 @@ void EditorLayer::DrawConsole(UI::Context& ui, float height)
 void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 {
 	const UI::Theme& t = ui.GetTheme();
-	UI::BoxStyle bar;
-	bar.Floating = true;
-	bar.Offset = { 10.0f, 10.0f };
-	bar.Dir = UI::Direction::Row;
-	bar.Gap = 4.0f;
-	bar.Pad = UI::Padding::All(4.0f);
-	bar.Radius = t.WidgetRadius + 2.0f;
-	bar.CrossAlign = UI::Align::Center;
-	bar.Background = UI::Color::Hex(0x0B0D12, 0.65f);
-	ui.BeginBox("##viewport_tools", bar);
-	DrawViewTabs(ui);
+	auto group = [&](const char* id, float anchor, float offset)
+	{
+		UI::BoxStyle bar;
+		bar.Floating = true;
+		bar.Anchor = { anchor, 0.0f };
+		bar.Pivot = { anchor, 0.0f };
+		bar.Offset = { offset, 8.0f };
+		bar.Dir = UI::Direction::Row;
+		bar.Gap = 1.0f;
+		bar.Pad = UI::Padding::XY(3.0f, 2.0f);
+		bar.Radius = 5.0f;
+		bar.CrossAlign = UI::Align::Center;
+		bar.Background = t.Backdrop.WithAlpha(0.97f);
+		ui.BeginBox(id, bar);
+	};
 	if (!ShowsSceneView())
 	{
-		ui.Text(IsPlaying() ? (m_GameFocus ? "Game has the input (Esc)" : "Click to play") : "Primary camera preview", 12.0f, t.TextDim);
+		group("##viewport_note", 0.0f, 8.0f);
+		ui.Text(IsPlaying() ? (m_GameFocus ? "  The game has the input  -  Esc  " : "  Click to play  ") : "  Through the scene's camera  ", 12.0f, t.TextDim);
 		ui.EndBox();
 		return;
 	}
-	ui.Spacer(UI::Size::Fixed(6.0f), UI::Size::Fixed(1.0f));
-	if (ui.Button("Snap", { .Primary = m_SnapAlways, .Height = 26.0f })) m_SnapAlways = !m_SnapAlways;
+
+	// ---- Left: how the scene is seen ----
+	group("##viewport_view", 0.0f, 8.0f);
+	const bool top = m_EditorCamera.Orthographic && m_EditorCamera.Pitch > 1.5f;
+	if (ui.Button(std::string(top ? "Top" : m_EditorCamera.Orthographic ? "Orthographic" : "Perspective") + "###projection", { .Height = 24.0f, .Icon = UI::Icon::Camera, .TrailIcon = UI::Icon::ChevronDown, .Flat = true, .Padding = 8.0f })) ui.OpenPopup("##view_menu");
+	ui.SetTooltip("Where the scene is seen from");
+	if (ui.BeginPopup("##view_menu"))
 	{
-		char tip[96];
+		if (ui.MenuItem("Perspective", {}, true, m_EditorCamera.Orthographic ? UI::Icon::None : UI::Icon::Check)) m_EditorCamera.Orthographic = false;
+		if (ui.MenuItem("Orthographic", {}, true, m_EditorCamera.Orthographic ? UI::Icon::Check : UI::Icon::None)) m_EditorCamera.Orthographic = true;
+		ui.MenuSeparator();
+		if (ui.MenuItem("Top", "straight down")) { m_EditorCamera.SetView(m_EditorCamera.Yaw, 1.5707f); m_EditorCamera.Orthographic = true; }
+		if (ui.MenuItem("Front", "along -Z")) { m_EditorCamera.SetView(0.0f, 0.0f); m_EditorCamera.Orthographic = true; }
+		if (ui.MenuItem("Right", "along -X")) { m_EditorCamera.SetView(1.5707963f, 0.0f); m_EditorCamera.Orthographic = true; }
+		ui.EndPopup();
+	}
+	if (ui.Button("Show###view_show", { .Height = 24.0f, .Icon = UI::Icon::Eye, .TrailIcon = UI::Icon::ChevronDown, .Flat = true, .Padding = 8.0f })) ui.OpenPopup("##show_menu");
+	ui.SetTooltip("What is drawn over the scene");
+	if (ui.BeginPopup("##show_menu"))
+	{
+		if (ui.MenuItem("Ground grid", {}, true, m_ShowGrid ? UI::Icon::Check : UI::Icon::None)) m_ShowGrid = !m_ShowGrid;
+		if (ui.MenuItem("Every collider", {}, true, m_ShowColliders ? UI::Icon::Check : UI::Icon::None)) m_ShowColliders = !m_ShowColliders;
+		if (ui.MenuItem("Frame rate", {}, true, m_ShowFps ? UI::Icon::Check : UI::Icon::None)) m_ShowFps = !m_ShowFps;
+		ui.EndPopup();
+	}
+	ui.EndBox();
+
+	// ---- Right: the tools ----
+	group("##viewport_tools", 1.0f, -8.0f);
+	auto tool = [&](const char* id, UI::Icon icon, GizmoMode mode, const char* tip) { if (ToolButton(ui, id, icon, tip, m_Gizmo.Mode == mode)) m_Gizmo.Mode = mode; };
+	tool("gizmo_move", UI::Icon::Move, GizmoMode::Translate, "Move the selection along an axis (W)");
+	tool("gizmo_rotate", UI::Icon::Rotate, GizmoMode::Rotate, "Rotate the selection around an axis (E)");
+	tool("gizmo_scale", UI::Icon::Scale, GizmoMode::Scale, "Scale the selection along an axis (R)");
+	BarSeparator(ui, 14.0f);
+	if (ToolButton(ui, "space", m_Gizmo.LocalSpace ? UI::Icon::Axes : UI::Icon::Globe, m_Gizmo.LocalSpace ? "Along the object's own axes (X: the world's)" : "Along the world's axes (X: the object's own)")) m_Gizmo.LocalSpace = !m_Gizmo.LocalSpace;
+	if (ToolButton(ui, "pivot", m_PivotCenter ? UI::Icon::Sphere : UI::Icon::Dot, m_PivotCenter ? "Several selected: the tool sits at their centre (Z: on the active object)" : "The tool sits on the active object (Z: at the centre of the selection)")) m_PivotCenter = !m_PivotCenter;
+	BarSeparator(ui, 14.0f);
+	{
+		char tip[128], step[24];
 		std::snprintf(tip, sizeof(tip), "Snap moves to %.2f m and rotations to %.0f degrees (Ctrl inverts it; steps in Settings)", m_SnapMove, m_SnapRotate);
-		ui.SetTooltip(tip);
+		if (ToolButton(ui, "snap", UI::Icon::Magnet, tip, m_SnapAlways)) m_SnapAlways = !m_SnapAlways;
+		std::snprintf(step, sizeof(step), "%g m", static_cast<double>(m_SnapMove));
+		ui.Text(step, 12.0f, m_SnapAlways ? t.Text : t.TextDim);
 	}
-	if (ui.Button("Grid", { .Primary = m_ShowGrid, .Height = 26.0f })) m_ShowGrid = !m_ShowGrid;
-	ui.SetTooltip("Show the ground grid");
-	if (ui.Button("Focus (F)", { .Height = 26.0f })) FocusSelected();
-	ui.SetTooltip("Frame the selection (F)");
-	ui.Spacer(UI::Size::Fixed(6.0f), UI::Size::Fixed(1.0f));
-	// Views (Unity's scene gizmo): axis views are orthographic, Persp goes back to perspective.
-	if (ui.Button(m_EditorCamera.Orthographic ? "Ortho###projection" : "Persp###projection", { .Primary = m_EditorCamera.Orthographic, .Height = 26.0f }))
+	BarSeparator(ui, 14.0f);
+	if (ToolButton(ui, "focus", UI::Icon::Target, "Frame the selection (F)")) FocusSelected();
+	if (ToolButton(ui, "maximize", UI::Icon::Maximize, m_ViewportMaximized ? "Show the panels again" : "Hide the panels: the view fills the window", m_ViewportMaximized)) m_ViewportMaximized = !m_ViewportMaximized;
 	{
-		m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
+		char speed[32];
+		std::snprintf(speed, sizeof(speed), "%g m/s ", static_cast<double>(std::round(m_EditorCamera.FlySpeed * 10.0f) / 10.0f));
+		ui.Symbol(UI::Icon::Camera, 13.0f, t.TextDim);
+		ui.Text(speed, 12.0f, t.TextDim);
 	}
-	ui.SetTooltip("Perspective or orthographic projection");
-	if (ui.Button("Top", { .Height = 26.0f })) { m_EditorCamera.SetView(m_EditorCamera.Yaw, 1.5707f); m_EditorCamera.Orthographic = true; }
-	ui.SetTooltip("Look straight down (orthographic)");
-	if (ui.Button("Front", { .Height = 26.0f })) { m_EditorCamera.SetView(0.0f, 0.0f); m_EditorCamera.Orthographic = true; }
-	ui.SetTooltip("Look along -Z (orthographic)");
-	if (ui.Button("Right", { .Height = 26.0f })) { m_EditorCamera.SetView(1.5707963f, 0.0f); m_EditorCamera.Orthographic = true; }
-	ui.SetTooltip("Look along -X (orthographic)");
-	char speed[48];
-	std::snprintf(speed, sizeof(speed), "Fly %.1f m/s", m_EditorCamera.FlySpeed);
-	ui.Text(speed, 12.0f, t.TextDim);
 	ui.EndBox();
 }
 
@@ -1353,7 +1376,7 @@ void EditorLayer::DrawToasts(UI::Context& ui)
 		box.CrossAlign = UI::Align::Center;
 		box.Pad = UI::Padding::XY(12.0f, 8.0f);
 		box.Radius = t.WidgetRadius + 2.0f;
-		box.Background = UI::Color::Hex(0x11141A, 0.94f * alpha);
+		box.Background = t.Backdrop.WithAlpha(0.95f * alpha);
 		box.BorderColor = (problem ? UI::Color::Hex(0xFF6B6B) : t.Accent).WithAlpha(0.9f * alpha);
 		box.BorderWidth = 1.0f;
 		box.DropShadow = { UI::Color(0.0f, 0.0f, 0.0f, 0.4f * alpha), { 0.0f, 4.0f }, 12.0f };
@@ -1590,17 +1613,13 @@ void EditorLayer::HandleNavigationKeys()
 void EditorLayer::DrawViewTabs(UI::Context& ui)
 {
 	const bool gameWindow = IsPlaying() && m_PlayMode == PlayMode::GameWindow;
-	if (ui.Button("Scene###view_scene", { .Primary = ShowsSceneView(), .Height = 26.0f }))
+	const int tab = Tabs(ui, "view_tabs", { { "Scene", UI::Icon::Grid, {} }, { "Game", UI::Icon::Gamepad, {} } }, ShowsSceneView() ? 0 : 1);
+	if (tab == 0)
 	{
 		m_ViewMode = ViewMode::Scene;
 		SetGameFocus(false);   // the editor camera needs the keys
 	}
-	ui.SetTooltip("Scene view: the editor camera, selection and gizmos (also while playing)");
-	if (ui.Button("Game###view_game", { .Primary = !ShowsSceneView(), .Height = 26.0f }) && !gameWindow)
-	{
-		m_ViewMode = ViewMode::Game;
-	}
-	ui.SetTooltip(gameWindow ? "The game is in its own window" : "Game view: through the scene's primary camera, as the player sees it");
+	else if (tab == 1 && !gameWindow) m_ViewMode = ViewMode::Game;
 }
 
 void EditorLayer::DrawPlayMenu(UI::Context& ui)
@@ -1611,14 +1630,13 @@ void EditorLayer::DrawPlayMenu(UI::Context& ui)
 	}
 	auto item = [&](const char* label, PlayMode mode, const char* hint)
 	{
-		const std::string text = std::string(m_PlayMode == mode ? "(o)  " : "( )  ") + label;
-		if (ui.MenuItem(text, hint, !IsPlaying())) m_PlayMode = mode;
+		if (ui.MenuItem(label, hint, !IsPlaying(), m_PlayMode == mode ? UI::Icon::Check : UI::Icon::None)) m_PlayMode = mode;
 	};
 	item("Play in the viewport", PlayMode::InViewport, "Game tab");
 	item("Play maximized", PlayMode::Maximized, "panels hidden");
 	item("Play in a Game window", PlayMode::GameWindow, "scene view stays");
 	ui.MenuSeparator();
-	if (ui.MenuItem(std::string(m_FocusOnPlay ? "[x]  " : "[ ]  ") + "Give the game the input on Play")) m_FocusOnPlay = !m_FocusOnPlay;
+	if (ui.MenuItem("Give the game the input on Play", {}, true, m_FocusOnPlay ? UI::Icon::Check : UI::Icon::None)) m_FocusOnPlay = !m_FocusOnPlay;
 	if (IsPlaying() && ui.MenuItem(m_GameFocus ? "Release the input (Esc)" : "Give the game the input")) SetGameFocus(!m_GameFocus);
 	ui.EndPopup();
 }
@@ -1687,14 +1705,14 @@ void EditorLayer::DrawHistoryMenu(UI::Context& ui)
 	for (size_t i = redoCount; i-- > 0;)
 	{
 		const std::string name = i < m_RedoNames.size() ? m_RedoNames[i] : std::string("Step");
-		if (ui.MenuItem("    " + name + "###redo" + std::to_string(i), "redo")) jump = static_cast<int>(i) + 1;
+		if (ui.MenuItem(name + "###redo" + std::to_string(i), "redo")) jump = static_cast<int>(i) + 1;
 	}
-	ui.MenuItem("Current state###current", {}, false);
+	ui.MenuItem("Now###current", {}, false, UI::Icon::ChevronRight);
 	for (size_t i = 0; i < undoCount && i < 30; ++i)
 	{
 		const size_t index = m_HistoryNames.size() >= i + 1 ? m_HistoryNames.size() - 1 - i : SIZE_MAX;
 		const std::string name = index != SIZE_MAX ? m_HistoryNames[index] : std::string("Step");
-		if (ui.MenuItem("    " + name + "###undo" + std::to_string(i), i == 0 ? "Ctrl+Z" : "")) jump = -static_cast<int>(i) - 1;
+		if (ui.MenuItem(name + "###undo" + std::to_string(i), i == 0 ? "Ctrl+Z" : "")) jump = -static_cast<int>(i) - 1;
 	}
 	if (undoCount == 0 && redoCount == 0) ui.MenuItem("Nothing to undo yet", {}, false);
 	ui.EndPopup();

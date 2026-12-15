@@ -41,6 +41,53 @@ const uint ICON_PLUS          = 9u;
 const uint ICON_MINUS         = 10u;
 const uint ICON_SEARCH        = 11u;
 const uint ICON_DOT           = 12u;
+const uint ICON_SAVE = 13u;
+const uint ICON_UNDO = 14u;
+const uint ICON_REDO = 15u;
+const uint ICON_PLAY = 16u;
+const uint ICON_PAUSE = 17u;
+const uint ICON_STOP = 18u;
+const uint ICON_STEP = 19u;
+const uint ICON_MOVE = 20u;
+const uint ICON_ROTATE = 21u;
+const uint ICON_SCALE = 22u;
+const uint ICON_GLOBE = 23u;
+const uint ICON_AXES = 24u;
+const uint ICON_GEAR = 25u;
+const uint ICON_FOLDER = 26u;
+const uint ICON_FILE = 27u;
+const uint ICON_EYE = 28u;
+const uint ICON_EYE_OFF = 29u;
+const uint ICON_CUBE = 30u;
+const uint ICON_BULB = 31u;
+const uint ICON_SUN = 32u;
+const uint ICON_CAMERA = 33u;
+const uint ICON_PERSON = 34u;
+const uint ICON_CODE = 35u;
+const uint ICON_SPEAKER = 36u;
+const uint ICON_SPARKLES = 37u;
+const uint ICON_GRID = 38u;
+const uint ICON_MAGNET = 39u;
+const uint ICON_FILTER = 40u;
+const uint ICON_MORE = 41u;
+const uint ICON_MOUNTAIN = 42u;
+const uint ICON_WAVE = 43u;
+const uint ICON_PICTURE = 44u;
+const uint ICON_SPHERE = 45u;
+const uint ICON_FILM = 46u;
+const uint ICON_LETTER = 47u;
+const uint ICON_TARGET = 48u;
+const uint ICON_MAXIMIZE = 49u;
+const uint ICON_REFRESH = 50u;
+const uint ICON_TRASH = 51u;
+const uint ICON_MENU = 52u;
+const uint ICON_LINK = 53u;
+const uint ICON_HAMMER = 54u;
+const uint ICON_TERMINAL = 55u;
+const uint ICON_GAMEPAD = 56u;
+const uint ICON_CHART = 57u;
+const uint ICON_CURSOR = 58u;
+const uint ICON_CURVE = 59u;
 
 const uint FLAG_PREMULTIPLIED = 2u;   // UIRenderer: drawing into the UI cache
 const uint FLAG_HOLE = 4u;            // UIRenderer: a live image's place in the cache
@@ -78,6 +125,51 @@ float Triangle(vec2 p, vec2 p0, vec2 p1, vec2 p2)
     return -sqrt(d.x) * sign(d.y);
 }
 
+// Part of a ring: where the direction to its middle turns less than acos(limit) from `towards`
+// (limit 0: a half, towards 1: less). Its ends are cut square.
+float Arc(vec2 p, float radius, vec2 towards, float limit)
+{
+    float d = abs(length(p) - radius);
+    return dot(normalize(p + 1e-5), towards) >= limit ? d : 1e2;
+}
+
+float ArrowEnds(vec2 p)
+{
+    vec2 q = abs(p);
+    if (q.y > q.x) q = q.yx;   // the four ends are one
+    return Segment(q, vec2(0.76, 0.0), vec2(0.54, 0.22));
+}
+
+float Rays(vec2 p, float from, float to, float count)
+{
+    float turn = 6.2831853 / count;
+    float a = mod(atan(p.y, p.x) + turn * 0.5, turn) - turn * 0.5;
+    return Segment(length(p) * vec2(cos(a), sin(a)), vec2(from, 0.0), vec2(to, 0.0));
+}
+
+float Gear(vec2 p, float r)
+{
+    float teeth = Rays(p, 0.50, 0.70, 8.0) - 0.13;
+    return max(min(length(p) - 0.54, teeth), 0.24 - length(p));
+}
+
+float Lens(vec2 p)   // an eye's outline
+{
+    float top = abs(length(p - vec2(0.0, 0.42)) - 0.90), bottom = abs(length(p - vec2(0.0, -0.42)) - 0.90);
+    return min(p.y <= 0.0 && abs(p.x) <= 0.80 ? top : 1e2, p.y >= 0.0 && abs(p.x) <= 0.80 ? bottom : 1e2);
+}
+
+float Star(vec2 p, float size)   // four points
+{
+    vec2 q = abs(p) / size;
+    return (pow(q.x + 1e-4, 0.55) + pow(q.y + 1e-4, 0.55) - 1.0) * size * 0.5;
+}
+
+float Turned(vec2 p, vec2 halfSize)   // a box at 45 degrees
+{
+    return RoundedBox(vec2(p.x + p.y, p.y - p.x) * 0.70710678, halfSize, 0.05);
+}
+
 // Icons live in [-1, 1] (y down); strokes are round-capped. Returns pixels.
 float IconDistance(uint icon, vec2 local, float halfSize, float strokePixels)
 {
@@ -96,6 +188,53 @@ float IconDistance(uint icon, vec2 local, float halfSize, float strokePixels)
     else if (icon == ICON_MINUS)         d = Segment(p, vec2(-0.6, 0.0), vec2(0.6, 0.0)) - r;
     else if (icon == ICON_SEARCH)        d = min(abs(length(p - vec2(-0.14, -0.14)) - 0.42), Segment(p, vec2(0.18, 0.18), vec2(0.6, 0.6))) - r;
     else if (icon == ICON_DOT)           d = length(p) - 0.32;
+    else if (icon == ICON_SAVE) d = min(min(abs(RoundedBox(p, vec2(0.66), 0.12)), abs(RoundedBox(p - vec2(0.0, 0.36), vec2(0.36, 0.30), 0.04))), abs(RoundedBox(p - vec2(0.0, -0.46), vec2(0.28, 0.20), 0.04))) - r;
+    else if (icon == ICON_UNDO) d = min(min(min(Segment(p, vec2(-0.62, -0.22), vec2(0.2, -0.22)), Arc(p - vec2(0.2, 0.17), 0.39, vec2(1.0, 0.0), 0.0)), Segment(p, vec2(0.2, 0.56), vec2(-0.28, 0.56))), min(Segment(p, vec2(-0.62, -0.22), vec2(-0.28, -0.56)), Segment(p, vec2(-0.62, -0.22), vec2(-0.28, 0.12)))) - r;
+    else if (icon == ICON_REDO) d = min(min(min(Segment(p, vec2(0.62, -0.22), vec2(-0.2, -0.22)), Arc(p - vec2(-0.2, 0.17), 0.39, vec2(-1.0, 0.0), 0.0)), Segment(p, vec2(-0.2, 0.56), vec2(0.28, 0.56))), min(Segment(p, vec2(0.62, -0.22), vec2(0.28, -0.56)), Segment(p, vec2(0.62, -0.22), vec2(0.28, 0.12)))) - r;
+    else if (icon == ICON_PLAY) d = Triangle(p, vec2(-0.42, -0.62), vec2(0.62, 0.0), vec2(-0.42, 0.62)) - 0.08;
+    else if (icon == ICON_PAUSE) d = min(RoundedBox(p - vec2(-0.32, 0.0), vec2(0.17, 0.62), 0.06), RoundedBox(p - vec2(0.32, 0.0), vec2(0.17, 0.62), 0.06));
+    else if (icon == ICON_STOP) d = RoundedBox(p, vec2(0.56), 0.10);
+    else if (icon == ICON_STEP) d = min(Triangle(p, vec2(-0.56, -0.56), vec2(0.26, 0.0), vec2(-0.56, 0.56)) - 0.06, RoundedBox(p - vec2(0.50, 0.0), vec2(0.12, 0.62), 0.04));
+    else if (icon == ICON_MOVE) d = min(min(Segment(p, vec2(-0.76, 0.0), vec2(0.76, 0.0)), Segment(p, vec2(0.0, -0.76), vec2(0.0, 0.76))), ArrowEnds(p)) - r;
+    else if (icon == ICON_ROTATE) d = min(Arc(p, 0.62, vec2(-0.6, 0.8), -0.35), min(Segment(p, vec2(0.62, -0.62), vec2(0.60, -0.16)), Segment(p, vec2(0.12, -0.20), vec2(0.60, -0.16)))) - r;
+    else if (icon == ICON_SCALE) d = min(min(abs(RoundedBox(p - vec2(-0.38, 0.38), vec2(0.30), 0.04)), Segment(p, vec2(-0.02, 0.02), vec2(0.66, -0.66))), min(Segment(p, vec2(0.66, -0.66), vec2(0.18, -0.66)), Segment(p, vec2(0.66, -0.66), vec2(0.66, -0.18)))) - r;
+    else if (icon == ICON_GLOBE) d = min(min(abs(length(p) - 0.70), Segment(p, vec2(-0.70, 0.0), vec2(0.70, 0.0))), abs(length(p * vec2(2.2, 1.0)) - 0.70) / 1.6) - r;
+    else if (icon == ICON_AXES) d = min(min(Segment(p, vec2(-0.30, 0.30), vec2(-0.30, -0.70)), Segment(p, vec2(-0.30, 0.30), vec2(0.70, 0.30))), Segment(p, vec2(-0.30, 0.30), vec2(-0.72, 0.70))) - r * 1.2;
+    else if (icon == ICON_GEAR) d = Gear(p, r);
+    else if (icon == ICON_FOLDER) d = min(RoundedBox(p - vec2(0.0, 0.12), vec2(0.78, 0.50), 0.10), RoundedBox(p - vec2(-0.36, -0.40), vec2(0.40, 0.22), 0.10));
+    else if (icon == ICON_FILE) d = min(min(Segment(p, vec2(-0.50, -0.72), vec2(0.14, -0.72)), Segment(p, vec2(0.14, -0.72), vec2(0.50, -0.34))), min(min(Segment(p, vec2(0.50, -0.34), vec2(0.50, 0.72)), Segment(p, vec2(0.50, 0.72), vec2(-0.50, 0.72))), min(Segment(p, vec2(-0.50, 0.72), vec2(-0.50, -0.72)), min(Segment(p, vec2(0.14, -0.72), vec2(0.14, -0.34)), Segment(p, vec2(0.14, -0.34), vec2(0.50, -0.34)))))) - r;
+    else if (icon == ICON_EYE) d = min(Lens(p) - r, length(p) - 0.22);
+    else if (icon == ICON_EYE_OFF) d = min(Lens(p), Segment(p, vec2(-0.62, 0.62), vec2(0.62, -0.62))) - r;
+    else if (icon == ICON_CUBE) d = min(min(min(Segment(p, vec2(0.0, -0.76), vec2(0.66, -0.38)), Segment(p, vec2(0.66, -0.38), vec2(0.66, 0.38))), min(Segment(p, vec2(0.66, 0.38), vec2(0.0, 0.76)), Segment(p, vec2(0.0, 0.76), vec2(-0.66, 0.38)))), min(min(Segment(p, vec2(-0.66, 0.38), vec2(-0.66, -0.38)), Segment(p, vec2(-0.66, -0.38), vec2(0.0, -0.76))), min(min(Segment(p, vec2(0.0, 0.0), vec2(-0.66, -0.38)), Segment(p, vec2(0.0, 0.0), vec2(0.66, -0.38))), Segment(p, vec2(0.0, 0.0), vec2(0.0, 0.76))))) - r;
+    else if (icon == ICON_BULB) d = min(abs(length(p - vec2(0.0, -0.22)) - 0.48), min(Segment(p, vec2(-0.20, 0.42), vec2(0.20, 0.42)), Segment(p, vec2(-0.14, 0.70), vec2(0.14, 0.70)))) - r;
+    else if (icon == ICON_SUN) d = min(abs(length(p) - 0.32) - r, Rays(p, 0.54, 0.78, 8.0) - r);
+    else if (icon == ICON_CAMERA) d = min(abs(RoundedBox(p - vec2(-0.18, 0.0), vec2(0.54, 0.42), 0.10)) - r, Triangle(p, vec2(0.74, -0.36), vec2(0.74, 0.36), vec2(0.38, 0.0)) - 0.04);
+    else if (icon == ICON_PERSON) d = min(length(p - vec2(0.0, -0.42)) - 0.27, max(RoundedBox(p - vec2(0.0, 0.62), vec2(0.52, 0.58), 0.50), p.y - 0.74));
+    else if (icon == ICON_CODE) d = min(min(min(Segment(p, vec2(-0.36, -0.44), vec2(-0.78, 0.0)), Segment(p, vec2(-0.78, 0.0), vec2(-0.36, 0.44))), min(Segment(p, vec2(0.36, -0.44), vec2(0.78, 0.0)), Segment(p, vec2(0.78, 0.0), vec2(0.36, 0.44)))), Segment(p, vec2(0.14, -0.60), vec2(-0.14, 0.60))) - r;
+    else if (icon == ICON_SPEAKER) d = min(min(RoundedBox(p - vec2(-0.52, 0.0), vec2(0.18, 0.22), 0.02), Triangle(p, vec2(-0.62, 0.0), vec2(0.0, -0.58), vec2(0.0, 0.58))), min(Arc(p - vec2(0.0, 0.0), 0.36, vec2(1.0, 0.0), 0.55), Arc(p - vec2(0.0, 0.0), 0.68, vec2(1.0, 0.0), 0.55)) - r);
+    else if (icon == ICON_SPARKLES) d = min(Star(p - vec2(-0.14, 0.10), 0.62), Star(p - vec2(0.52, -0.50), 0.30));
+    else if (icon == ICON_GRID) d = min(abs(RoundedBox(p, vec2(0.66), 0.06)), min(min(abs(p.x - 0.22), abs(p.x + 0.22)) + 1e2 * step(0.66, abs(p.y)), min(abs(p.y - 0.22), abs(p.y + 0.22)) + 1e2 * step(0.66, abs(p.x)))) - r * 0.8;
+    else if (icon == ICON_MAGNET) d = min(min(Arc(p - vec2(0.0, 0.10), 0.46, vec2(0.0, 1.0), 0.0), min(Segment(p, vec2(-0.46, 0.10), vec2(-0.46, -0.58)), Segment(p, vec2(0.46, 0.10), vec2(0.46, -0.58)))) - r * 1.9, 1e3);
+    else if (icon == ICON_FILTER) d = min(min(Segment(p, vec2(-0.70, -0.46), vec2(0.70, -0.46)), Segment(p, vec2(-0.44, 0.0), vec2(0.44, 0.0))), Segment(p, vec2(-0.18, 0.46), vec2(0.18, 0.46))) - r * 1.1;
+    else if (icon == ICON_MORE) d = min(length(p) - 0.15, min(length(p - vec2(0.0, -0.52)) - 0.15, length(p - vec2(0.0, 0.52)) - 0.15));
+    else if (icon == ICON_MOUNTAIN) d = min(Triangle(p, vec2(-0.80, 0.56), vec2(-0.18, -0.56), vec2(0.44, 0.56)), Triangle(p, vec2(0.04, 0.56), vec2(0.42, -0.10), vec2(0.82, 0.56))) - 0.03;
+    else if (icon == ICON_WAVE) d = min(abs(p.y + 0.30 - 0.14 * sin(p.x * 6.0)), abs(p.y - 0.26 - 0.14 * sin(p.x * 6.0))) * 0.8 + 1e2 * step(0.76, abs(p.x)) - r;
+    else if (icon == ICON_PICTURE) d = min(abs(RoundedBox(p, vec2(0.74, 0.60), 0.10)) - r, min(Triangle(p, vec2(-0.56, 0.42), vec2(-0.14, -0.10), vec2(0.28, 0.42)), min(Triangle(p, vec2(0.06, 0.42), vec2(0.32, 0.08), vec2(0.58, 0.42)), length(p - vec2(0.32, -0.24)) - 0.11)));
+    else if (icon == ICON_SPHERE) d = min(abs(length(p) - 0.70) - r, Arc(p - vec2(0.0), 0.42, vec2(-0.7071, -0.7071), 0.62) - r);
+    else if (icon == ICON_FILM) d = min(abs(RoundedBox(p - vec2(0.0, 0.14), vec2(0.72, 0.50), 0.06)) - r, min(Segment(p, vec2(-0.72, -0.14), vec2(0.72, -0.14)), min(Segment(p, vec2(-0.70, -0.46), vec2(0.66, -0.72)), min(Segment(p, vec2(-0.30, -0.16), vec2(-0.14, -0.54)), Segment(p, vec2(0.16, -0.16), vec2(0.32, -0.62))))) - r);
+    else if (icon == ICON_LETTER) d = min(min(Segment(p, vec2(-0.56, -0.60), vec2(0.56, -0.60)), Segment(p, vec2(0.0, -0.60), vec2(0.0, 0.64))), Segment(p, vec2(-0.20, 0.64), vec2(0.20, 0.64))) - r * 1.1;
+    else if (icon == ICON_TARGET) d = min(min(abs(length(p) - 0.48), length(p) - 0.04), min(min(Segment(p, vec2(0.0, -0.80), vec2(0.0, -0.40)), Segment(p, vec2(0.0, 0.80), vec2(0.0, 0.40))), min(Segment(p, vec2(-0.80, 0.0), vec2(-0.40, 0.0)), Segment(p, vec2(0.80, 0.0), vec2(0.40, 0.0))))) - r;
+    else if (icon == ICON_MAXIMIZE) d = min(min(Segment(abs(p), vec2(0.66, 0.66), vec2(0.66, 0.26)), Segment(abs(p), vec2(0.66, 0.66), vec2(0.26, 0.66))), 1e3) - r;
+    else if (icon == ICON_REFRESH) d = min(Arc(p, 0.56, vec2(0.0, 1.0), -0.30), min(Segment(p, vec2(0.56, -0.66), vec2(0.52, -0.20)), Segment(p, vec2(0.06, -0.26), vec2(0.52, -0.20)))) - r;
+    else if (icon == ICON_TRASH) d = min(min(Segment(p, vec2(-0.64, -0.48), vec2(0.64, -0.48)), Segment(p, vec2(-0.20, -0.72), vec2(0.20, -0.72))), min(Segment(p, vec2(-0.48, -0.48), vec2(-0.38, 0.72)), min(Segment(p, vec2(0.48, -0.48), vec2(0.38, 0.72)), Segment(p, vec2(-0.38, 0.72), vec2(0.38, 0.72))))) - r;
+    else if (icon == ICON_MENU) d = min(Segment(p, vec2(-0.62, 0.0), vec2(0.62, 0.0)), min(Segment(p, vec2(-0.62, -0.46), vec2(0.62, -0.46)), Segment(p, vec2(-0.62, 0.46), vec2(0.62, 0.46)))) - r;
+    else if (icon == ICON_LINK) d = min(min(abs(length(p - vec2(-0.44, 0.40)) - 0.26), abs(length(p - vec2(0.44, -0.40)) - 0.26)), Segment(p, vec2(-0.24, 0.22), vec2(0.24, -0.22))) - r;
+    else if (icon == ICON_HAMMER) d = min(Segment(p, vec2(-0.60, 0.66), vec2(0.12, -0.10)) - r * 1.6, Turned(p - vec2(0.24, -0.26), vec2(0.46, 0.20)));
+    else if (icon == ICON_TERMINAL) d = min(abs(RoundedBox(p, vec2(0.76, 0.60), 0.10)), min(min(Segment(p, vec2(-0.46, -0.24), vec2(-0.16, 0.02)), Segment(p, vec2(-0.16, 0.02), vec2(-0.46, 0.28))), Segment(p, vec2(0.04, 0.28), vec2(0.42, 0.28)))) - r;
+    else if (icon == ICON_GAMEPAD) d = min(abs(RoundedBox(p, vec2(0.80, 0.46), 0.42)) - r, min(min(Segment(p, vec2(-0.60, 0.0), vec2(-0.24, 0.0)), Segment(p, vec2(-0.42, -0.18), vec2(-0.42, 0.18))) - r, min(length(p - vec2(0.30, 0.12)) - 0.10, length(p - vec2(0.54, -0.12)) - 0.10)));
+    else if (icon == ICON_CHART) d = min(min(RoundedBox(p - vec2(-0.48, 0.34), vec2(0.15, 0.34), 0.03), RoundedBox(p - vec2(0.0, 0.0), vec2(0.15, 0.68), 0.03)), RoundedBox(p - vec2(0.48, 0.18), vec2(0.15, 0.50), 0.03));
+    else if (icon == ICON_CURSOR) d = min(Triangle(p, vec2(-0.40, -0.76), vec2(0.50, 0.14), vec2(-0.40, 0.46)), Segment(p, vec2(-0.04, 0.10), vec2(0.22, 0.68)) - r * 1.4);
+    else if (icon == ICON_CURVE) d = min(Segment(p, vec2(-0.66, 0.50), vec2(-0.20, -0.30)), min(Segment(p, vec2(-0.20, -0.30), vec2(0.20, 0.30)), min(Segment(p, vec2(0.20, 0.30), vec2(0.66, -0.50)), min(length(p - vec2(-0.66, 0.50)) - 0.10, length(p - vec2(0.66, -0.50)) - 0.10)))) - r;
     return d * halfSize;
 }
 

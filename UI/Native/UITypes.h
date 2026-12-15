@@ -82,6 +82,12 @@ namespace TNgine::UI
 		ChevronRight, ChevronDown, ChevronLeft, ChevronUp,   // strokes: folds, submenus, steppers
 		CaretRight, CaretDown,                               // filled triangles: tree folds
 		Close, Check, Plus, Minus, Search, Dot,
+		// Tools and kinds of things (the order is ui.frag's).
+		Save, Undo, Redo, Play, Pause, Stop, Step, Move, Rotate, Scale,
+		Globe, Axes, Gear, Folder, File, Eye, EyeOff, Cube, Bulb, Sun,
+		Camera, Person, Code, Speaker, Sparkles, Grid, Magnet, Filter, More, Mountain,
+		Wave, Picture, Sphere, Film, Letter, Target, Maximize, Refresh, Trash, Menu,
+		Link, Hammer, Terminal, Gamepad, Chart, Cursor, Curve,
 	};
 
 	// ---- Layout description ----

@@ -2,6 +2,7 @@
 // menus, double-click to rename, and the entity commands they use (create, focus, copy / paste).
 
 #include "EditorLayer.h"
+#include "EditorStyle.h"
 
 #include <Scene/PrefabOverrides.h>
 #include <Scene/Terrain.h>
@@ -43,7 +44,28 @@ namespace
 void EditorLayer::DrawHierarchy(UI::Context& ui)
 {
 	m_VisibleEntities.clear();
-	ui.InputText("###hierarchy_search", m_HierarchySearch, { .Placeholder = "Search entities" });
+	const UI::Theme& theme = ui.GetTheme();
+	ui.BeginRow(4.0f);
+	ui.InputText("###hierarchy_search", m_HierarchySearch, { .Placeholder = "Search..." });
+	if (ui.Button("###hierarchy_add", { .Width = UI::Size::Fixed(26.0f), .Height = 24.0f, .Icon = UI::Icon::Plus, .IconColor = UI::Color::Hex(0x5FBF3F) })) ui.OpenPopup("##create_menu");
+	ui.SetTooltip("Add an entity");
+	ui.EndRow();
+
+	// The columns' names.
+	UI::BoxStyle columns;
+	columns.Dir = UI::Direction::Row;
+	columns.Width = UI::Size::Grow();
+	columns.Height = UI::Size::Fixed(20.0f);
+	columns.Pad = UI::Padding::XY(6.0f, 0.0f);
+	columns.Gap = 8.0f;
+	columns.CrossAlign = UI::Align::Center;
+	columns.Background = theme.Header;
+	ui.BeginBox({}, columns);
+	ui.Symbol(UI::Icon::Eye, 12.0f, theme.TextDim);
+	ui.Text("Name", 12.0f, theme.TextDim);
+	ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+	ui.Text("Type", 12.0f, theme.TextDim);
+	ui.EndBox();
 
 	// The rows in order (the tree flattened, folded branches left out), then only those on screen
 	// are built: a scene of thousands of entities costs the few dozen rows the panel shows.
@@ -82,7 +104,7 @@ void EditorLayer::DrawHierarchy(UI::Context& ui)
 	}
 	for (const Row& row : rows) m_VisibleEntities.push_back(row.Item.GetUUID());   // keyboard moves, ranges: all of them
 
-	const float pitch = 24.0f + ui.GetTheme().Spacing;   // a row and the gap after it
+	const float pitch = EditorStyle::kRowHeight;
 	int first = 0, last = std::min<int>(static_cast<int>(rows.size()), 64) - 1;   // before the first layout
 	UI::Rect bounds, visible;
 	if (ui.GetBoxRect("##hierarchy_rows", bounds) && ui.GetBoxVisibleRect("##hierarchy_rows", visible))
@@ -98,7 +120,7 @@ void EditorLayer::DrawHierarchy(UI::Context& ui)
 	if (first > 0) ui.Spacer(UI::Size::Fixed(1.0f), UI::Size::Fixed(pitch * static_cast<float>(first)));
 	for (int i = first; i <= last && i < static_cast<int>(rows.size()); ++i)
 	{
-		if (rows[static_cast<size_t>(i)].Item.IsValid()) DrawEntityRow(ui, rows[static_cast<size_t>(i)].Item, rows[static_cast<size_t>(i)].Depth, rows[static_cast<size_t>(i)].Recursive);
+		if (rows[static_cast<size_t>(i)].Item.IsValid()) DrawEntityRow(ui, rows[static_cast<size_t>(i)].Item, rows[static_cast<size_t>(i)].Depth, rows[static_cast<size_t>(i)].Recursive, (i & 1) != 0);
 	}
 	ui.EndBox();
 	if (!search.empty() && rows.empty()) ui.LabelDim("No entity matches");
@@ -116,7 +138,7 @@ void EditorLayer::DrawHierarchy(UI::Context& ui)
 	DrawHierarchyMenus(ui);
 }
 
-void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive)
+void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool recursive, bool odd)
 {
 	const UI::Theme& t = ui.GetTheme();
 	const uint64 uuid = entity.GetUUID();
@@ -142,11 +164,14 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 	UI::BoxStyle row;
 	row.Dir = UI::Direction::Row;
 	row.Width = UI::Size::Grow();
-	row.Height = UI::Size::Fixed(24.0f + t.Spacing);   // the list's pitch (DrawHierarchy builds only the rows on screen)
-	row.Gap = 2.0f;
+	row.Height = UI::Size::Fixed(EditorStyle::kRowHeight);   // the list's pitch (DrawHierarchy builds only the rows on screen)
+	row.Pad = UI::Padding::XY(3.0f, 0.0f);
+	row.Gap = 3.0f;
 	row.CrossAlign = UI::Align::Center;
-	row.Radius = t.WidgetRadius;
-	row.Background = dropHover ? t.Accent.WithAlpha(0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+	row.ClipChildren = true;
+	const bool chosen = IsSelected(entity), active = m_Scene.IsActive(entity);
+	const bool hovered = ui.PeekInteraction("###entity").Hovered || ui.PeekInteraction("###eye").Hovered;
+	row.Background = dropHover ? t.Accent.WithAlpha(0.45f) : chosen ? (entity == m_Selected ? t.Accent : t.Accent.WithAlpha(0.6f)) : hovered ? t.RowHover : odd ? t.RowOdd : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 	ui.BeginBox("##row", row);
 
 	if (zone == DropZone::Before || zone == DropZone::After)
@@ -157,7 +182,7 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 		line.Floating = true;
 		line.Anchor = { 0.0f, zone == DropZone::Before ? 0.0f : 1.0f };
 		line.Pivot = { 0.0f, 0.5f };
-		line.Offset = { 14.0f * lineDepth + 22.0f, 0.0f };
+		line.Offset = { 13.0f * lineDepth + 40.0f, 0.0f };
 		line.Width = UI::Size::Fixed(std::max(rowRect.W - line.Offset.X, 8.0f));   // ends with the row
 		line.Height = UI::Size::Fixed(3.0f);
 		line.Radius = 1.5f;
@@ -166,10 +191,17 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 		ui.EndBox();
 	}
 
-	if (depth > 0) ui.Spacer(UI::Size::Fixed(14.0f * depth), UI::Size::Fixed(1.0f));
+	// The eye: shown or not (seen when it is closed, or under the mouse).
+	{
+		const bool own = entity.GetComponent<TagComponent>().Active;
+		if (ui.Button("###eye", { .Width = UI::Size::Fixed(18.0f), .Height = 18.0f, .Icon = own ? UI::Icon::Eye : UI::Icon::EyeOff, .Flat = true, .IconSize = 13.0f,
+			.IconColor = !own ? t.TextDim : t.Text.WithAlpha(hovered || chosen ? 0.75f : 0.22f) })) entity.GetComponent<TagComponent>().Active = !own;
+		ui.SetTooltip(own ? "Hide it, and its children (inactive: not drawn, scripts paused)" : "Show it again");
+	}
+	if (depth > 0) ui.Spacer(UI::Size::Fixed(13.0f * static_cast<float>(depth)), UI::Size::Fixed(1.0f));
 	if (hasChildren)
 	{
-		if (ui.Button("###fold", { .Width = UI::Size::Fixed(22.0f), .Height = 24.0f, .Icon = collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown }))
+		if (ui.Button("###fold", { .Width = UI::Size::Fixed(14.0f), .Height = 18.0f, .Icon = collapsed ? UI::Icon::CaretRight : UI::Icon::CaretDown, .Flat = true, .IconSize = 10.0f }))
 		{
 			if (collapsed) m_CollapsedEntities.erase(uuid);
 			else m_CollapsedEntities.insert(uuid);
@@ -177,8 +209,11 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 	}
 	else
 	{
-		ui.Spacer(UI::Size::Fixed(22.0f), UI::Size::Fixed(1.0f));
+		ui.Spacer(UI::Size::Fixed(14.0f), UI::Size::Fixed(1.0f));
 	}
+	const EditorStyle::Kind kind = EditorStyle::KindOf(entity);
+	const bool prefab = entity.HasComponent<PrefabInstanceComponent>();
+	ui.Symbol(kind.Icon, 14.0f, (chosen ? t.AccentText : kind.Color).WithAlpha(active ? 1.0f : 0.45f));
 
 	if (m_RenamingEntity == uuid)
 	{
@@ -204,13 +239,7 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 	else
 	{
 		std::string label = entity.GetName();
-		if (auto* script = entity.TryGetComponent<ScriptComponent>())
-		{
-			label += "   \xE2\x80\xA2 " + script->ClassName;
-			for (const auto& extra : script->Extra) label += ", " + extra.ClassName;
-		}
-		if (entity.HasComponent<PrefabInstanceComponent>()) label += "   [prefab]";
-		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Primary = IsSelected(entity), .Height = 24.0f, .AlignLeft = true, .Dim = !m_Scene.IsActive(entity) }))
+		if (ui.Button(label + "###entity", { .Width = UI::Size::Grow(), .Height = EditorStyle::kRowHeight, .AlignLeft = true, .Dim = !active, .Flat = true, .Padding = 2.0f }))
 		{
 			// Ctrl: add / remove, Shift: a range, plain click: only this one.
 			const bool ctrl = Input::IsKeyPressed(Key::LeftControl) || Input::IsKeyPressed(Key::RightControl);
@@ -220,9 +249,8 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 			m_FocusPanel = Panel::Hierarchy;
 		}
 		std::string tip = entity.GetName();
-		if (entity.HasComponent<MeshRendererComponent>()) tip += "  -  mesh";
-		if (entity.HasComponent<DirectionalLightComponent>() || entity.HasComponent<PointLightComponent>() || entity.HasComponent<SpotLightComponent>()) tip += "  -  light";
-		if (entity.HasComponent<CameraComponent>()) tip += "  -  camera";
+		if (prefab) tip += "  -  prefab copy";
+		if (auto* script = entity.TryGetComponent<ScriptComponent>()) tip += "  -  " + script->ClassName;
 		if (!entity.GetChildren().empty()) tip += "  -  " + std::to_string(entity.GetChildren().size()) + " child(ren)";
 		ui.SetTooltip(tip + "\nDouble-click / F2 rename, Ctrl / Shift click to select several\nDrag onto a row: child; onto its top / bottom edge: reorder");
 		if (ui.IsLastItemDoubleClicked())
@@ -237,6 +265,9 @@ void EditorLayer::DrawEntityRow(UI::Context& ui, Entity entity, int depth, bool 
 		// Drag onto another row (re-parent), the panel's empty part (un-parent) or the content
 		// browser (save as a prefab).
 		ui.BeginDragSource("entity", std::to_string(uuid), entity.GetName());
+		const auto* script = entity.TryGetComponent<ScriptComponent>();
+		ui.Text(prefab ? "Prefab" : script ? script->ClassName : kind.Name, 12.0f, chosen ? t.AccentText.WithAlpha(0.8f) : script ? UI::Color::Hex(0x7BD389) : prefab ? UI::Color::Hex(0x6FB7F2) : t.TextDim);
+		ui.Spacer(UI::Size::Fixed(2.0f), UI::Size::Fixed(1.0f));
 	}
 	ui.EndBox();
 
@@ -308,13 +339,13 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 	if (ui.BeginPopup("##entity_menu"))
 	{
 		const bool selected = static_cast<bool>(m_Selected);
-		if (ui.MenuItem("Rename", "Double-click", selected)) BeginRename(m_Selected);
+		if (ui.MenuItem("Rename", "Double-click", selected, UI::Icon::Cursor)) BeginRename(m_Selected);
 		if (ui.MenuItem("Duplicate", "Ctrl+D", selected)) DuplicateSelected();
 		if (ui.MenuItem("Copy", "Ctrl+C", selected)) CopySelected();
 		if (ui.MenuItem("Paste", "Ctrl+V", !m_EntityClipboard.empty())) PasteEntities();
-		if (ui.MenuItem("Delete", "Del", selected)) DeleteSelected();
+		if (ui.MenuItem("Delete", "Del", selected, UI::Icon::Trash)) DeleteSelected();
 		ui.MenuSeparator();
-		if (ui.MenuItem("Focus", "F", selected)) FocusSelected();
+		if (ui.MenuItem("Focus", "F", selected, UI::Icon::Target)) FocusSelected();
 		{
 			const bool active = selected && m_Selected.GetComponent<TagComponent>().Active;
 			if (ui.MenuItem(active ? "Deactivate" : "Activate", {}, selected))
@@ -345,15 +376,7 @@ void EditorLayer::DrawHierarchyMenus(UI::Context& ui)
 
 	if (ui.BeginPopup("##create_menu"))
 	{
-		for (const char* kind : { "Empty", "Cube", "Sphere", "Capsule", "Cylinder", "Cone", "Plane", "Terrain", "Water" })
-		{
-			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
-		}
-		ui.MenuSeparator();
-		for (const char* kind : { "Directional Light", "Point Light", "Spot Light", "Camera" })
-		{
-			if (ui.MenuItem(std::string("Create ") + kind)) CreatePrimitive(kind, {});
-		}
+		DrawCreateItems(ui);
 		ui.MenuSeparator();
 		if (ui.MenuItem("Paste", "Ctrl+V", !m_EntityClipboard.empty())) PasteEntities();
 		ui.EndPopup();
