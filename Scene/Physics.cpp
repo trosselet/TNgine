@@ -1089,34 +1089,28 @@ namespace TNgine::Physics
 	// World
 	// ------------------------------------------------------------------------------------------------
 
-	static glm::vec3 Sweep(Scene& scene, Body& body, const glm::vec3& delta)
+	static glm::vec3 Sweep(Scene& scene, const Body& body, const glm::vec3& delta)
 	{
-		// Continuous collision: a step longer than half the body's thinnest size could jump over a
-		// wall or a floor between two steps. A ray from its centre along the move finds what is in
-		// the way; the body stops against it (bouncing by its restitution) and the contact takes
-		// over on the next step.
+		// Continuous collision: a body moving further than its own thickness in a step could sink
+		// deep into a floor or jump over a wall between two steps. A ray from its centre along the
+		// move finds what is in the way; the body stops just into it and keeps its speed, so the next
+		// step's contact answers the hit as any other (bounce, friction, momentum given to what it
+		// hits). Every fast body does it; Continuous ones already from half their thickness.
 		const float length = glm::length(delta);
-		const std::vector<Shape> shapes = GetShapes(scene, body.Owner);
-		if (shapes.empty() || length < 1e-6f) return delta;
+		if (length < 1e-6f) return delta;
+		Shape shapes[4];
+		if (GetShapes(scene, body.Owner, shapes) == 0) return delta;
 		const Shape& shape = shapes[0];
+		if (shape.IsTrigger) return delta;
 		const float thinnest = shape.Type == Shape::Kind::Box ? std::min({ shape.HalfExtents.x, shape.HalfExtents.y, shape.HalfExtents.z }) : shape.Radius;
-		if (length < 0.5f * thinnest) return delta;   // short moves: the contacts catch them
+		if (length < (body.Rigidbody->Continuous ? 0.5f : 1.0f) * thinnest) return delta;   // short moves: the contacts catch them
 
 		const glm::vec3 direction = delta / length;
 		RaycastHit hit;
 		if (!Raycast(scene, shape.Center, direction, length + thinnest, hit, false, body.Owner)) return delta;
-		const float allowed = std::max(hit.Distance - thinnest, 0.0f);
-		if (allowed >= length) return delta;
-
-		RigidbodyComponent& rb = *body.Rigidbody;
-		const float into = glm::dot(rb.Velocity, hit.Normal);
-		if (into < 0.0f)
-		{
-			float restitution = body.Restitution;
-			if (const auto* other = hit.Hit.TryGetComponent<RigidbodyComponent>()) restitution = std::max(restitution, std::clamp(other->Restitution, 0.0f, 1.0f));
-			rb.Velocity -= hit.Normal * (into * (1.0f + restitution));
-		}
-		return direction * allowed;
+		// A little into the surface, not just up to it: the next step finds the contact.
+		const float allowed = std::max(hit.Distance - thinnest * 0.9f, 0.0f);
+		return allowed >= length ? delta : direction * allowed;
 	}
 
 	glm::vec3 MoveCharacter(Scene& scene, Entity entity, const glm::vec3& delta)
@@ -2180,7 +2174,7 @@ namespace TNgine::Physics
 			if (!body.Moves || !body.Rigidbody) continue;
 			RigidbodyComponent& rb = *body.Rigidbody;
 			glm::vec3 delta = rb.Velocity * dt;
-			if (rb.Continuous && rb.Type == BodyType::Dynamic) delta = Sweep(scene, body, delta);
+			if (rb.Type == BodyType::Dynamic) delta = Sweep(scene, body, delta);
 			if (glm::dot(delta, delta) > 0.0f) MoveWorld(scene, body.Owner, delta);
 			const glm::vec3 w = rb.AngularVelocity;
 			if (glm::dot(w, w) > 1e-12f && !(rb.Type == BodyType::Dynamic && rb.FreezeRotation))

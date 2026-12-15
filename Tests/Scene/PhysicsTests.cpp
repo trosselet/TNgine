@@ -612,7 +612,7 @@ TEST_SUITE("Physics")
 			CHECK(hinge.Angle == doctest::Approx(-45.0f).epsilon(0.06));
 		}
 
-		// Continuous collision: a fast bullet goes through a thin wall unless it is swept.
+		// Continuous collision: a fast bullet stops at a thin wall, whether marked Continuous or not.
 		auto shoot = [](bool continuous) -> float
 		{
 			Scene scene;
@@ -633,9 +633,60 @@ TEST_SUITE("Physics")
 			for (int i = 0; i < 30; ++i) world.StepOnce(scene);
 			return bullet.GetTransform().Position.x;
 		};
-		CHECK(shoot(false) > 6.0f);    // tunnelled
-		CHECK(shoot(true) < 5.0f);     // stopped by the wall
-		CHECK(shoot(true) > 4.7f);     // against it
+		for (bool continuous : { false, true })
+		{
+			CHECK(shoot(continuous) < 5.0f);     // stopped by the wall
+			CHECK(shoot(continuous) > 4.7f);     // against it
+		}
+
+		// A fast ball gives its speed to the ball it hits (stopping short of it keeps the momentum).
+		{
+			Scene scene;
+			auto ball = [&](float x, float speed)
+			{
+				Entity e = scene.CreateEntity("Ball");
+				e.GetTransform().Position = { x, 0, 0 };
+				e.AddComponent<SphereColliderComponent>();
+				auto& body = e.AddComponent<RigidbodyComponent>();
+				body.Velocity = { speed, 0, 0 };
+				body.GravityScale = 0.0f;
+				body.LinearDamping = 0.0f;
+				body.Restitution = 1.0f;
+				return e;
+			};
+			Entity thrown = ball(0.0f, 120.0f);   // 2 m per step
+			Entity target = ball(15.0f, 0.0f);
+			PhysicsWorld world;
+			for (int i = 0; i < 30; ++i) world.StepOnce(scene);
+			CHECK(target.GetComponent<RigidbodyComponent>().Velocity.x == doctest::Approx(120.0f).epsilon(0.05));
+			CHECK(std::abs(thrown.GetComponent<RigidbodyComponent>().Velocity.x) < 6.0f);
+		}
+
+		// A ball dropped at 60 m/s never sinks past its middle into the floor, and bounces off it.
+		{
+			Scene scene;
+			Entity floor = scene.CreateEntity("Floor");
+			floor.GetTransform().Position = { 0, -0.5f, 0 };
+			floor.GetTransform().Scale = { 20, 1, 20 };
+			floor.AddComponent<BoxColliderComponent>();
+			Entity e = scene.CreateEntity("Ball");
+			e.GetTransform().Position = { 0, 20.3f, 0 };
+			e.GetTransform().Scale = glm::vec3(0.3f);
+			e.AddComponent<SphereColliderComponent>();
+			auto& body = e.AddComponent<RigidbodyComponent>();
+			body.Velocity = { 5, -60, 0 };
+			body.Restitution = 0.5f;
+			PhysicsWorld world;
+			float lowest = 1e9f, up = 0.0f;
+			for (int i = 0; i < 60; ++i)
+			{
+				world.StepOnce(scene);
+				lowest = std::min(lowest, e.GetTransform().Position.y);
+				up = std::max(up, e.GetComponent<RigidbodyComponent>().Velocity.y);
+			}
+			CHECK(lowest > 0.0f);
+			CHECK(up > 25.0f);   // half its speed back
+		}
 
 		// A slider along X: gravity, a sideways push and a spin cannot move it off its rail or turn it.
 		{
