@@ -1793,6 +1793,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			type.Sway = 0.08f;
 			type.ViewDistance = 250.0f;
 			type.CastShadows = true;
+			type.CollisionRadius = 0.22f;
+			type.CollisionHeight = 3.6f;
 			foliage.Types.push_back(type);
 		}
 		if (ui.Button("Rocks###add_rocks", { .Width = UI::Size::Grow(), .Height = 24.0f, .Icon = UI::Icon::Plus }))
@@ -1810,6 +1812,8 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			type.ViewDistance = 120.0f;
 			type.AlignToGround = true;
 			type.CastShadows = true;
+			type.CollisionRadius = 0.5f;
+			type.CollisionHeight = 0.5f;
 			foliage.Types.push_back(type);
 		}
 		ui.EndRow();
@@ -1855,12 +1859,20 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 				ui.SetTooltip("Metres. Past it they are not drawn (they shrink away before): the main cost of dense grass");
 				ui.Checkbox("Cast shadows", type.CastShadows);
 				ui.Checkbox("Follow the ground's tilt", type.AlignToGround);
+				bool solid = type.CollisionRadius > 0.0f;
+				if (ui.Checkbox("Solid", solid)) type.CollisionRadius = solid ? 0.25f : 0.0f;
+				ui.SetTooltip("Bodies, characters, raycasts and navigation stop at it: an upright capsule (tree trunks, boulders)");
+				if (solid)
+				{
+					ui.DragFloat("Solid radius", type.CollisionRadius, 0.01f, 0.01f, 50.0f);
+					ui.DragFloat("Solid height", type.CollisionHeight, 0.02f, 0.01f, 200.0f);
+					ui.SetTooltip("Metres at scale 1, from the foot. Settings > Show all colliders draws them");
+				}
 				if (ui.Button("Other spots", { .Height = 24.0f })) ++type.Seed;
 			}
 			ui.PopID();
 		}
 		if (removeType >= 0) foliage.Types.erase(foliage.Types.begin() + removeType);
-		ui.LabelDim("Drawn only: nothing collides with it");
 		ui.PopID();
 	}
 

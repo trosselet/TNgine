@@ -32,7 +32,7 @@ namespace TNgine::Physics
 	// A collider in world space.
 	struct Shape
 	{
-		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain };
+		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain, Foliage };
 		Kind Type = Kind::Box;
 		Entity Owner;
 		glm::vec3 Center = glm::vec3(0.0f);
@@ -40,6 +40,7 @@ namespace TNgine::Physics
 		glm::vec3 HalfExtents = glm::vec3(0.5f); // box
 		float Radius = 0.5f;                     // sphere, capsule
 		float HalfSegment = 0.5f;                // capsule: half the distance between its end centres, along Axes[1]
+		const FoliageColliders* Foliage = nullptr;   // foliage: its solid plants (Center, Axes: the terrain's; HalfExtents: a box around them)
 		const TerrainComponent* Terrain = nullptr;   // terrain: its heights (Center, Axes, HalfExtents: its box)
 
 		glm::vec3 SegmentA() const { return Center - Axes[1] * HalfSegment; }
@@ -244,12 +245,12 @@ namespace TNgine::Physics
 		void Simulate(Scene& scene, float dt, PairMap<Touch>& touching);
 
 		float m_Accumulator = 0.0f;
-		// A contact's points (at most 4), kept inline.
+		// A pair's contact points, kept inline.
 		struct CachedPoints
 		{
-			CachedPoint Items[4];
+			CachedPoint Items[8];   // two shapes of a body may touch the other at once (the ground and a trunk)
 			int Count = 0;
-			void push_back(const CachedPoint& p) { if (Count < 4) Items[Count++] = p; }
+			void push_back(const CachedPoint& p) { if (Count < 8) Items[Count++] = p; }
 			const CachedPoint* begin() const { return Items; }
 			const CachedPoint* end() const { return Items + Count; }
 		};
@@ -257,7 +258,8 @@ namespace TNgine::Physics
 		// next-step copies (a step allocates next to nothing once they have grown).
 		PairMap<bool> m_Touching;                 // pairs in contact at the end of the last Step
 		PairMap<CachedPoints> m_Cache;            // warm starting
-		PairMap<glm::vec3> m_FrictionCache;       // each pair's friction impulses (T1, T2, twist)
+		struct CachedFriction { glm::vec3 Impulses = glm::vec3(0.0f); glm::vec3 Normal = glm::vec3(0.0f); float Pushed = 0.0f; };
+		PairMap<CachedFriction> m_FrictionCache;  // each pair's friction impulses (T1, T2, twist) and the side they were for
 		FlatMap<uint64, float> m_RestTime;        // how long each body has been almost still (resting: no creep)
 		std::unordered_set<uint64> m_ConfiguredJoints;  // joints whose AutoConfigure ran this session
 		struct SleepState
@@ -270,7 +272,7 @@ namespace TNgine::Physics
 		// Scratch, reused every step.
 		PairMap<Touch> m_StepTouching, m_StepContacts;
 		PairMap<CachedPoints> m_NextCache, m_KeptCache;
-		PairMap<glm::vec3> m_NextFriction;
+		PairMap<CachedFriction> m_NextFriction;
 		FlatMap<uint64, float> m_NextRest;
 		FlatMap<uint64, int> m_IndexOf;
 		FlatMap<entt::entity, int> m_BodyOf;

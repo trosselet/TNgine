@@ -1,6 +1,7 @@
 #ifndef SCENE_COMPONENTS_H__INCLUDED
 #define SCENE_COMPONENTS_H__INCLUDED
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -132,8 +133,9 @@ namespace TNgine
 	};
 
 	// Plants, rocks... spread over the entity's Terrain (Scene/Foliage.h): each type is a mesh stood
-	// on the ground thousands of times. They are only drawn (nothing collides with them), in tiles
-	// skipped when out of view or past their distance, at no CPU cost per plant.
+	// on the ground thousands of times, drawn in tiles skipped when out of view or past their
+	// distance, at no CPU cost per plant. Types with a CollisionRadius are solid (tree trunks).
+	struct FoliageColliders;   // Scene/Foliage.h
 	struct FoliageComponent
 	{
 		static constexpr int AnyGround = -2, BaseGround = -1;   // Type::Ground, else the painted layer 0..3
@@ -154,6 +156,9 @@ namespace TNgine
 			bool AlignToGround = false;     // stands along the ground's normal, not upright
 			bool CastShadows = false;       // sun only
 			uint32 Seed = 1;                // another seed: other spots
+			// Solid: an upright capsule from the foot, in metres at scale 1 (radius 0: walked through).
+			float CollisionRadius = 0.0f;
+			float CollisionHeight = 1.0f;
 
 			// Runtime (the renderer's).
 			struct Tile { uint32 First, Count; glm::vec3 Center; float Radius; };
@@ -164,6 +169,10 @@ namespace TNgine
 			double PendingSince = 0.0;
 		};
 		std::vector<Type> Types;
+
+		// Runtime: the solid ones, for physics (Foliage::GetColliders).
+		std::shared_ptr<const FoliageColliders> Colliders;
+		uint64 CollidersKey = 0;
 	};
 
 	// Shines along the entity's forward axis (-Z rotated by its transform).

@@ -4,6 +4,7 @@
 
 #include <Scene/Spline.h>
 #include <Scene/Terrain.h>
+#include <Scene/Foliage.h>
 
 #include <Engine/InputActions.h>
 
@@ -976,6 +977,22 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		{
 			const glm::vec4 color = shape.IsTrigger ? glm::vec4(0.35f, 0.75f, 1.0f, 0.9f) : glm::vec4(0.35f, 1.0f, 0.45f, 0.9f);
 			if (shape.Type == Physics::Shape::Kind::Terrain) continue;   // its mesh is its shape
+			if (shape.Type == Physics::Shape::Kind::Foliage)
+			{
+				// The solid plants near the camera: a ring at each end and a line.
+				const glm::mat4 world = m_Scene.GetWorldMatrix(entity);
+				glm::mat3 axes;
+				for (int i = 0; i < 3; ++i) axes[i] = glm::normalize(glm::vec3(world[i]));
+				for (const FoliageColliders::Capsule& capsule : shape.Foliage->Capsules)
+				{
+					const glm::vec3 a = glm::vec3(world[3]) + axes * capsule.A, b = glm::vec3(world[3]) + axes * capsule.B;
+					if (glm::length(a - m_EditorCamera.GetPosition()) > 60.0f) continue;
+					m_Renderer->DrawCircle(a, axes[0], axes[2], capsule.Radius, color);
+					m_Renderer->DrawCircle(b, axes[0], axes[2], capsule.Radius, color);
+					m_Renderer->DrawLine(a, b, color);
+				}
+				continue;
+			}
 			if (shape.Type == Physics::Shape::Kind::Box)
 			{
 				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), shape.Center) * glm::mat4(shape.Axes);

@@ -105,6 +105,58 @@ namespace TNgine::Foliage
 		return result;
 	}
 
+	const FoliageColliders* GetColliders(const TerrainComponent& terrain, FoliageComponent& foliage)
+	{
+		uint64 key = 1;
+		for (const FoliageComponent::Type& type : foliage.Types)
+		{
+			if (type.CollisionRadius > 0.0f) key = (key ^ Key(terrain, type)) * 1099511628211ull;
+		}
+		if (key == 1) { foliage.Colliders.reset(); foliage.CollidersKey = 0; return nullptr; }
+		if (key == foliage.CollidersKey) return foliage.Colliders.get();
+
+		auto colliders = std::make_shared<FoliageColliders>();
+		for (const FoliageComponent::Type& type : foliage.Types)
+		{
+			if (type.CollisionRadius <= 0.0f) continue;
+			for (const Instance& instance : Generate(terrain, type).Instances)
+			{
+				const float scale = glm::length(glm::vec3(instance.Model[1]));
+				const glm::vec3 foot(instance.Model[3]), up = glm::vec3(instance.Model[1]) / scale;
+				const float radius = type.CollisionRadius * scale, height = type.CollisionHeight * scale;
+				const float top = height - radius;   // the upper ball's centre
+				colliders->Capsules.push_back({ foot + up * std::min(radius, top), foot + up * top, radius });
+			}
+		}
+		// The grid: each capsule in all the cells it reaches.
+		FoliageColliders& c = *colliders;
+		c.Half = terrain.Size * 0.5f;
+		c.Cells = std::clamp(static_cast<int>(std::ceil(terrain.Size / c.Cell)), 1, 512);
+		c.Cell = terrain.Size / static_cast<float>(c.Cells);
+		c.Start.assign(static_cast<size_t>(c.Cells) * static_cast<size_t>(c.Cells) + 1, 0);
+		auto eachCell = [&](const FoliageColliders::Capsule& capsule, auto&& fn)
+		{
+			const glm::vec3 lo = glm::min(capsule.A, capsule.B) - capsule.Radius, hi = glm::max(capsule.A, capsule.B) + capsule.Radius;
+			for (int z = c.CellOf(lo.z); z <= c.CellOf(hi.z); ++z)
+				for (int x = c.CellOf(lo.x); x <= c.CellOf(hi.x); ++x) fn(static_cast<size_t>(z) * static_cast<size_t>(c.Cells) + static_cast<size_t>(x));
+		};
+		for (size_t i = 0; i < c.Capsules.size(); ++i)
+		{
+			const glm::vec3 lo = glm::min(c.Capsules[i].A, c.Capsules[i].B) - c.Capsules[i].Radius, hi = glm::max(c.Capsules[i].A, c.Capsules[i].B) + c.Capsules[i].Radius;
+			c.Min = i == 0 ? lo : glm::min(c.Min, lo);
+			c.Max = i == 0 ? hi : glm::max(c.Max, hi);
+			eachCell(c.Capsules[i], [&](size_t cell) { ++c.Start[cell + 1]; });
+		}
+		for (size_t i = 1; i < c.Start.size(); ++i) c.Start[i] += c.Start[i - 1];
+		c.Items.resize(c.Start.back());
+		std::vector<uint32> next(c.Start.begin(), c.Start.end() - 1);
+		for (size_t i = 0; i < c.Capsules.size(); ++i) eachCell(c.Capsules[i], [&](size_t cell) { c.Items[next[cell]++] = static_cast<uint32>(i); });
+
+		foliage.Colliders = std::move(colliders);
+		foliage.CollidersKey = key;
+		return foliage.Colliders.get();
+	}
+
 	uint64 Key(const TerrainComponent& terrain, const FoliageComponent::Type& type)
 	{
 		uint64 hash = 14695981039346656037ull;
@@ -117,6 +169,7 @@ namespace TNgine::Foliage
 		add(terrain.Version); add(terrain.PaintVersion); add(terrain.Size); add(terrain.Height); add(terrain.Resolution);
 		add(type.Density); add(type.MinScale); add(type.MaxScale); add(type.MaxSlope); add(type.Ground); add(type.Seed); add(type.AlignToGround);
 		add(type.Color); add(type.Roughness); add(type.Sway); add(type.ViewDistance); add(type.AlphaCutoff);
+		add(type.CollisionRadius); add(type.CollisionHeight);
 		add(type.MeshAsset.get()); add(type.Texture.get());
 		return hash;
 	}

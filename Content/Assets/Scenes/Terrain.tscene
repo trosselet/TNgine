@@ -207,7 +207,9 @@
               "alignToGround": false,
               "castShadows": true,
               "seed": 3,
-              "mesh": "pine"
+              "mesh": "pine",
+              "collisionRadius": 0.22,
+              "collisionHeight": 3.6
             },
             {
               "name": "Snowy pines",
@@ -228,7 +230,9 @@
               "alignToGround": false,
               "castShadows": true,
               "seed": 4,
-              "mesh": "pine"
+              "mesh": "pine",
+              "collisionRadius": 0.22,
+              "collisionHeight": 3.6
             },
             {
               "name": "Rocks",
@@ -249,7 +253,9 @@
               "alignToGround": true,
               "castShadows": true,
               "seed": 5,
-              "mesh": "cube"
+              "mesh": "cube",
+              "collisionRadius": 0.5,
+              "collisionHeight": 0.5
             }
           ]
         }

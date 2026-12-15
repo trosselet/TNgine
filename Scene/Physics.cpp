@@ -1,5 +1,6 @@
 #include "Physics.h"
 #include "Terrain.h"
+#include "Foliage.h"
 
 #include <algorithm>
 #include <chrono>
@@ -685,6 +686,21 @@ namespace TNgine::Physics
 			shape.Center = glm::vec3(world[3]) + axes[1] * (height * 0.5f);
 			shape.Terrain = terrain;
 			out[count++] = shape;
+
+			// Its solid plants, all in one shape.
+			auto* foliage = entity.TryGetComponent<FoliageComponent>();
+			const FoliageColliders* plants = foliage ? Foliage::GetColliders(*terrain, *foliage) : nullptr;
+			if (plants && !plants->Capsules.empty() && count < 4)
+			{
+				Shape trees;
+				trees.Type = Shape::Kind::Foliage;
+				trees.Owner = entity;
+				trees.Axes = axes;
+				trees.HalfExtents = (plants->Max - plants->Min) * 0.5f;
+				trees.Center = glm::vec3(world[3]) + axes * ((plants->Min + plants->Max) * 0.5f);
+				trees.Foliage = plants;
+				out[count++] = trees;
+			}
 		}
 		return count;
 	}
@@ -698,7 +714,7 @@ namespace TNgine::Physics
 		// terrain to the shape.
 		bool CollideTerrain(const Shape& ground, const Shape& other, Contact& contact)
 		{
-			if (!ground.Terrain || other.Type == Shape::Kind::Terrain) return false;
+			if (!ground.Terrain || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage) return false;
 			const TerrainComponent& terrain = *ground.Terrain;
 			const glm::vec3 origin = ground.Center - ground.Axes[1] * (ground.HalfExtents.y - 0.01f);
 			const glm::mat3 toLocal = glm::transpose(ground.Axes);
@@ -784,11 +800,109 @@ namespace TNgine::Physics
 		}
 	}
 
+	namespace
+	{
+		glm::vec3 FoliageOrigin(const Shape& trees)
+		{
+			return trees.Center - trees.Axes * ((trees.Foliage->Min + trees.Foliage->Max) * 0.5f);
+		}
+
+		// A plant's capsule as a shape in the world.
+		Shape PlantShape(const Shape& trees, const glm::vec3& origin, const FoliageColliders::Capsule& capsule)
+		{
+			Shape shape;
+			shape.Owner = trees.Owner;
+			shape.Radius = capsule.Radius;
+			const glm::vec3 a = origin + trees.Axes * capsule.A, b = origin + trees.Axes * capsule.B;
+			shape.Center = (a + b) * 0.5f;
+			const float length = glm::length(b - a);
+			if (length < 1e-4f) { shape.Type = Shape::Kind::Sphere; return shape; }
+			shape.Type = Shape::Kind::Capsule;
+			shape.HalfSegment = length * 0.5f;
+			const glm::vec3 up = (b - a) / length;
+			const glm::vec3 side = glm::normalize(glm::cross(up, std::abs(up.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 0, 1)));
+			shape.Axes = glm::mat3(side, up, glm::cross(side, up));
+			return shape;
+		}
+
+		// The plant pushed into the deepest.
+		bool CollideFoliage(const Shape& trees, const Shape& other, Contact& contact)
+		{
+			if (!trees.Foliage || other.Type == Shape::Kind::Terrain || other.Type == Shape::Kind::Foliage) return false;
+			const glm::vec3 origin = FoliageOrigin(trees);
+			// The other's box in terrain space.
+			const glm::vec3 lo = other.BoundsMin(), hi = other.BoundsMax();
+			const glm::vec3 center = glm::transpose(trees.Axes) * ((lo + hi) * 0.5f - origin);
+			const glm::vec3 half = Abs(glm::transpose(trees.Axes)) * ((hi - lo) * 0.5f);
+			bool hit = false;
+			trees.Foliage->Near(center - half, center + half, [&](const FoliageColliders::Capsule& capsule)
+			{
+				Contact one;
+				if (!Collide(PlantShape(trees, origin, capsule), other, one) || (hit && one.Depth <= contact.Depth)) return;
+				contact = one;
+				hit = true;
+			});
+			return hit;
+		}
+
+		bool RaycastFoliage(const Shape& trees, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
+		{
+			const FoliageColliders& plants = *trees.Foliage;
+			const glm::vec3 base = FoliageOrigin(trees);
+			const glm::mat3 toLocal = glm::transpose(trees.Axes);
+			const glm::vec3 o = toLocal * (origin - base), d = toLocal * direction;
+			float enter = 0.0f, leave = maxDistance;
+			for (int a = 0; a < 3; ++a)
+			{
+				if (std::abs(d[a]) < 1e-9f)
+				{
+					if (o[a] < plants.Min[a] || o[a] > plants.Max[a]) return false;
+					continue;
+				}
+				float t0 = (plants.Min[a] - o[a]) / d[a], t1 = (plants.Max[a] - o[a]) / d[a];
+				if (t0 > t1) std::swap(t0, t1);
+				enter = std::max(enter, t0);
+				leave = std::min(leave, t1);
+			}
+			if (enter > leave) return false;
+
+			// From cell to cell along the ray, stopping at the first one a hit is closer than its far side.
+			const glm::vec3 start = o + d * enter;
+			int x = plants.CellOf(start.x), z = plants.CellOf(start.z);
+			const int stepX = d.x > 0.0f ? 1 : -1, stepZ = d.z > 0.0f ? 1 : -1;
+			auto border = [&](int cell, int step, float from, float along)
+			{
+				if (std::abs(along) < 1e-9f) return FLT_MAX;
+				return (-plants.Half + static_cast<float>(cell + (step > 0 ? 1 : 0)) * plants.Cell - from) / along;
+			};
+			bool hit = false;
+			float best = maxDistance;
+			for (int guard = 0; guard < plants.Cells * 2 + 2; ++guard)
+			{
+				plants.InCell(x, z, [&](const FoliageColliders::Capsule& capsule)
+				{
+					float t;
+					glm::vec3 n;
+					if (RaycastShape(PlantShape(trees, base, capsule), origin, direction, best, t, n) && t < best) { best = t; normal = n; hit = true; }
+				});
+				const float outX = border(x, stepX, o.x, d.x), outZ = border(z, stepZ, o.z, d.z);
+				const float out = std::min(outX, outZ);
+				if ((hit && best <= out) || out > leave) break;
+				if (outX < outZ) x += stepX; else z += stepZ;
+				if (x < 0 || z < 0 || x >= plants.Cells || z >= plants.Cells) break;
+			}
+			distance = best;
+			return hit;
+		}
+	}
+
 	bool Collide(const Shape& a, const Shape& b, Contact& contact)
 	{
 		using Kind = Shape::Kind;
 		// Each pair has one routine; the other order flips the normal.
 		auto flipped = [&](bool hit) { if (hit) contact.Normal = -contact.Normal; return hit; };
+		if (a.Type == Kind::Foliage) return CollideFoliage(a, b, contact);
+		if (b.Type == Kind::Foliage) return flipped(CollideFoliage(b, a, contact));
 		if (a.Type == Kind::Terrain) return CollideTerrain(a, b, contact);
 		if (b.Type == Kind::Terrain) return flipped(CollideTerrain(b, a, contact));
 		if (a.Type == Kind::Box && b.Type == Kind::Box) return BoxBox(a, b, contact);
@@ -804,6 +918,7 @@ namespace TNgine::Physics
 
 	bool RaycastShape(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
 	{
+		if (shape.Type == Shape::Kind::Foliage) return shape.Foliage && RaycastFoliage(shape, origin, direction, maxDistance, distance, normal);
 		if (shape.Type == Shape::Kind::Terrain)
 		{
 			if (!shape.Terrain) return false;
@@ -939,6 +1054,13 @@ namespace TNgine::Physics
 		if (const auto* c = registry.try_get<CapsuleColliderComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); put(c->IsTrigger ? 1.0f : 0.0f); } else n += 7;
 		if (const auto* c = registry.try_get<CharacterControllerComponent>(handle)) { put(1.0f); put(c->Radius); put(c->Height); put3(c->Offset); } else n += 6;
 		if (const auto* c = registry.try_get<TerrainComponent>(handle)) { put(c->Collides ? 1.0f : 0.5f); put(c->Size); put(c->Height); put(static_cast<float>(c->Version)); } else n += 4;
+		if (auto* c = registry.try_get<FoliageComponent>(handle))
+		{
+			const auto* ground = registry.try_get<TerrainComponent>(handle);
+			if (ground) Foliage::GetColliders(*ground, *c);   // its key says when they change
+			put(static_cast<float>(c->CollidersKey & 0xFFFFFFu));
+		}
+		else n += 1;
 		Entity entity = scene.Wrap(handle);
 		const glm::mat4 world = scene.GetWorldMatrix(entity);
 		if (world == entry.World && params == entry.Params) return;   // unchanged: nothing to do
@@ -1013,6 +1135,8 @@ namespace TNgine::Physics
 			registry.on_destroy<CharacterControllerComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_construct<TerrainComponent>().connect<&MarkColliderIndexStale>();
 			registry.on_destroy<TerrainComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_construct<FoliageComponent>().connect<&MarkColliderIndexStale>();
+			registry.on_destroy<FoliageComponent>().connect<&MarkColliderIndexStale>();
 		}
 		ColliderIndex& index = context.get<ColliderIndex>();
 		if (index.IsStale()) index.Sync(scene);
@@ -1847,11 +1971,11 @@ namespace TNgine::Physics
 			c.MassT2 = EffectiveMass(a, b, c.CentreA, c.CentreB, c.T2);
 			c.MassTwist = AngularMass(a, b, c.Normal);
 			for (const PointConstraint& p : c.Points) c.TwistRadius = std::max(c.TwistRadius, glm::length(p.Point - centre));
-			if (auto friction = m_FrictionCache.find(PairKey{ c.KeyA, c.KeyB }); friction != m_FrictionCache.end())
+			if (auto friction = m_FrictionCache.find(PairKey{ c.KeyA, c.KeyB }); friction != m_FrictionCache.end() && glm::dot(friction->second.Normal, c.Normal) > 0.9f)
 			{
-				c.FrictionT1 = friction->second.x * kWarmStart;
-				c.FrictionT2 = friction->second.y * kWarmStart;
-				c.FrictionTwist = friction->second.z * kWarmStart;
+				c.FrictionT1 = friction->second.Impulses.x * kWarmStart;
+				c.FrictionT2 = friction->second.Impulses.y * kWarmStart;
+				c.FrictionTwist = friction->second.Impulses.z * kWarmStart;
 				const glm::vec3 impulse = c.T1 * c.FrictionT1 + c.T2 * c.FrictionT2;
 				ApplyImpulse(a, c.CentreA, -impulse);
 				ApplyImpulse(b, c.CentreB, impulse);
@@ -2137,9 +2261,16 @@ namespace TNgine::Physics
 		}
 		for (auto& [key, points] : keptCache) cache.try_emplace(key, std::move(points));
 		std::swap(m_Cache, m_NextCache);
-		PairMap<glm::vec3>& frictionCache = m_NextFriction;
+		PairMap<CachedFriction>& frictionCache = m_NextFriction;
 		frictionCache.clear();
-		for (const ContactConstraint& c : contacts) frictionCache[PairKey{ c.KeyA, c.KeyB }] = { c.FrictionT1, c.FrictionT2, c.FrictionTwist };
+		for (const ContactConstraint& c : contacts)
+		{
+			// Two contacts of one pair (the ground and a trunk): the one that carries the most.
+			float pushed = 0.0f;
+			for (const PointConstraint& p : c.Points) pushed += p.Normal;
+			CachedFriction& kept = frictionCache[PairKey{ c.KeyA, c.KeyB }];
+			if (pushed >= kept.Pushed) kept = { { c.FrictionT1, c.FrictionT2, c.FrictionTwist }, c.Normal, pushed };
+		}
 		for (const auto& [key, friction] : m_FrictionCache)
 		{
 			if (keptCache.count(key) || m_LastContacts.count(key)) frictionCache.try_emplace(key, friction);   // sleeping pairs keep theirs

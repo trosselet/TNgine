@@ -922,7 +922,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					types.push_back({ { "name", t.Name }, { "color", Vec(t.Color) }, { "roughness", Num(t.Roughness) }, { "alphaCutoff", Num(t.AlphaCutoff) },
 						{ "density", Num(t.Density) }, { "minScale", Num(t.MinScale) }, { "maxScale", Num(t.MaxScale) }, { "maxSlope", Num(t.MaxSlope) },
 						{ "ground", t.Ground }, { "sway", Num(t.Sway) }, { "viewDistance", Num(t.ViewDistance) }, { "alignToGround", t.AlignToGround },
-						{ "castShadows", t.CastShadows }, { "seed", t.Seed } });
+						{ "castShadows", t.CastShadows }, { "seed", t.Seed },
+						{ "collisionRadius", Num(t.CollisionRadius) }, { "collisionHeight", Num(t.CollisionHeight) } });
 				}
 				j["types"] = std::move(types);
 			},
@@ -947,6 +948,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					t.AlignToGround = data.value("alignToGround", t.AlignToGround);
 					t.CastShadows = data.value("castShadows", t.CastShadows);
 					t.Seed = data.value("seed", t.Seed);
+					t.CollisionRadius = data.value("collisionRadius", t.CollisionRadius);
+					t.CollisionHeight = data.value("collisionHeight", t.CollisionHeight);
 					const std::string mesh = data.value("mesh", std::string()), texture = data.value("texture", std::string());
 					if (!mesh.empty() && context.Meshes) t.MeshAsset = context.Meshes->Get(mesh);
 					if (!mesh.empty() && !t.MeshAsset) CLOG_WARN("[Scene] '{}': unknown mesh '{}'", e.GetName(), mesh);

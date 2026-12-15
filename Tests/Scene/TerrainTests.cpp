@@ -341,4 +341,100 @@ TEST_SUITE("Terrain")
 		CHECK(copy.Types[0].Seed == 2u);
 		CHECK(copy.Types[0].CastShadows);
 	}
+
+	TEST_CASE("Solid foliage: raycasts, characters and bodies stop at trunks")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene);
+		e.GetTransform().Position = { 200, 3, -50 };      // not at the origin, and turned
+		e.GetTransform().Rotation = { 0, 0.7f, 0 };
+		auto& t = e.GetComponent<TerrainComponent>();
+		FoliageComponent::Type trunk;
+		trunk.Density = 8.0f;
+		trunk.MinScale = trunk.MaxScale = 1.0f;
+		trunk.CollisionRadius = 0.3f;
+		trunk.CollisionHeight = 3.0f;
+		e.AddComponent<FoliageComponent>().Types.push_back(trunk);
+		const FoliageColliders* plants = Foliage::GetColliders(t, e.GetComponent<FoliageComponent>());
+		REQUIRE(plants);
+		REQUIRE(plants->Capsules.size() > 80);
+		CHECK(Foliage::GetColliders(t, e.GetComponent<FoliageComponent>()) == plants);   // kept
+
+		// Rays across the field: the grid walk finds what testing every trunk finds.
+		const glm::mat4 world = scene.GetWorldMatrix(e);
+		const glm::mat3 axes(world);
+		int hits = 0;
+		for (int i = 0; i < 300; ++i)
+		{
+			const float a = static_cast<float>(i) * 2.4f;
+			const glm::vec3 from = glm::vec3(world * glm::vec4(std::cos(a) * 30.0f, 1.5f, std::sin(a) * 30.0f, 1.0f));
+			const glm::vec3 to = glm::vec3(world * glm::vec4(std::cos(a * 1.7f) * 12.0f - 8.0f, 1.2f, std::sin(a * 1.7f) * 12.0f, 1.0f));
+			const glm::vec3 direction = glm::normalize(to - from);
+			float best = 70.0f;
+			glm::vec3 normal;
+			bool expected = false;
+			for (const FoliageColliders::Capsule& c : plants->Capsules)
+			{
+				Physics::Shape s;
+				s.Type = Physics::Shape::Kind::Capsule;
+				s.Radius = c.Radius;
+				s.Axes = axes;
+				s.Center = glm::vec3(world * glm::vec4((c.A + c.B) * 0.5f, 1.0f));
+				s.HalfSegment = glm::length(c.B - c.A) * 0.5f;
+				float d;
+				if (Physics::RaycastShape(s, from, direction, best, d, normal)) { best = d; expected = true; }
+			}
+			for (const Physics::Shape& shape : Physics::GetShapes(scene, e))
+			{
+				if (shape.Type != Physics::Shape::Kind::Foliage) continue;
+				float d = 0.0f;
+				const bool hit = Physics::RaycastShape(shape, from, direction, 70.0f, d, normal);
+				REQUIRE(hit == expected);
+				if (hit) { ++hits; REQUIRE(d == doctest::Approx(best).epsilon(0.001)); }
+			}
+		}
+		CHECK(hits > 100);
+
+		// A trunk on the flat part with room around it.
+		const FoliageColliders::Capsule* tree = nullptr;
+		for (const auto& c : plants->Capsules)
+		{
+			if (c.A.x > -3.0f || c.A.x < -15.0f || std::abs(c.A.z) > 14.0f) continue;
+			bool alone = true;
+			for (const auto& o : plants->Capsules) if (&o != &c && glm::length(o.A - c.A) < 2.2f) alone = false;
+			if (alone) { tree = &c; break; }
+		}
+		REQUIRE(tree);
+		const glm::vec3 foot = glm::vec3(world * glm::vec4(tree->A.x, 0.0f, tree->A.z, 1.0f));
+		// A ball rolled straight at it bounces back, a character walking into it stops.
+		Entity ball = scene.CreateEntity("Ball");
+		ball.GetTransform().Position = foot + glm::vec3(1.9f, 0.25f, 0.0f);
+		ball.GetTransform().Scale = glm::vec3(0.5f);
+		ball.AddComponent<SphereColliderComponent>();
+		ball.AddComponent<RigidbodyComponent>().Velocity = { -6, 0, 0 };
+		Entity crate = scene.CreateEntity("Crate");   // resting on the ground against the trunk
+		crate.GetTransform().Position = foot + glm::vec3(0.0f, 0.25f, 0.56f);
+		crate.GetTransform().Scale = glm::vec3(0.5f);
+		crate.AddComponent<BoxColliderComponent>();
+		crate.AddComponent<RigidbodyComponent>();
+		Physics::PhysicsWorld physics;
+		float closest = 1e9f;
+		for (int i = 0; i < 180; ++i)
+		{
+			physics.StepOnce(scene);
+			const glm::vec3 d = ball.GetTransform().Position - foot;
+			closest = std::min(closest, glm::length(glm::vec2(d.x, d.z)));
+		}
+		CHECK(closest > 0.45f);                                       // trunk 0.3 + ball 0.25, less a step of its travel (0.1) at most
+		CHECK(closest < 0.62f);                                       // and it did get there
+		const glm::vec3 rest = crate.GetTransform().Position - foot;
+		CHECK(glm::length(rest - glm::vec3(0.0f, 0.25f, 0.56f)) < 0.05f);   // not dragged around by the two contacts
+
+		Entity hero = scene.CreateEntity("Hero");
+		hero.AddComponent<CharacterControllerComponent>();
+		hero.GetTransform().Position = foot + glm::vec3(0.0f, 0.05f, -1.8f);
+		for (int i = 0; i < 90; ++i) Physics::MoveCharacter(scene, hero, glm::vec3(0.0f, -0.02f, 3.0f / 60.0f));
+		const glm::vec3 d = hero.GetTransform().Position - foot;
+		CHECK(glm::length(glm::vec2(d.x, d.z)) > 0.68f);              // 0.3 + 0.4
+	}
 }
