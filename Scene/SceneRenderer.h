@@ -11,6 +11,7 @@
 
 #include "Scene.h"
 #include "ShadowCascades.h"
+#include "SkyLighting.h"
 
 namespace TNgine
 {
@@ -143,6 +144,8 @@ namespace TNgine
 			glm::vec4 Fog;              // rgb sRGB, a: density (0: no fog)
 			glm::vec4 FogParams;        // x: start distance, y: sun intensity, z: seconds (wind)
 			glm::uvec4 LocalShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
+			glm::uvec4 Sky;             // x: sky light buffer, y: sky image (0 = gradient), z: its blurred levels, w: sampler
+			glm::vec4 SkyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -200,6 +203,9 @@ namespace TNgine
 			float Saturation;
 			float Vignette;
 			uint32 Occlusion;           // ambient occlusion texture (tone map pass), 0 = none
+			uint32 AutoExposure;        // 1 x 1 exposure texture (tone map pass), 0 = none
+			uint32 Lut;                 // colour table (tone map pass), 0 = none
+			float LutStrength;
 			float Padding[2];
 		};
 
@@ -225,6 +231,8 @@ namespace TNgine
 			uint32 LightCapacity = 0;
 			Ref<RHIBuffer> TerrainLayers;
 			Ref<RHIBuffer> Water;
+			Ref<RHIBuffer> Sky;         // SkyLighting table and harmonics
+			uint32 SkyVersion = 0;      // of what it holds (m_SkyVersion)
 			uint32 WaterCapacity = 0;
 			uint32 TerrainLayerCapacity = 0;
 			Ref<RHIBuffer> Lines;
@@ -266,6 +274,8 @@ namespace TNgine
 
 		void EnsureDepth(Extent2D size);
 		void EnsureHdr(Extent2D size);
+		void UpdateSky(const SceneEnvironment& environment, FrameResources& frame, FrameData& frameData);
+		uint32 UpdateExposure(RHICommandList& cmd, const SceneEnvironment& environment);   // -> its texture (0: off)
 		void RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment);
 		void EnsureShadowMap(uint32 resolution);
 		void EnsureObjectCapacity(FrameResources& frame, uint32 count);
@@ -298,6 +308,21 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_LinePipeline;
 		Ref<ReloadablePipeline> m_ParticlePipeline;
 		Ref<ReloadablePipeline> m_SkyPipeline;
+		// The sky's light: made again when the environment changes.
+		std::vector<glm::vec4> m_SkyData;
+		std::vector<float> m_SkyKey;                  // the settings the table was made for
+		uint32 m_SkyVersion = 0;
+		std::string m_SkyImagePath;
+		SkyLighting::EnvironmentMap m_SkyImage;
+		Ref<RHISampler> m_SkySampler;                 // around the horizon, clamped at the poles
+		std::string m_LutPath;
+		Ref<RHITexture> m_Lut;
+		// Automatic exposure: last frame's value and this one's, in turn.
+		Ref<ReloadablePipeline> m_ExposurePipeline;
+		Ref<RHITexture> m_Exposure[2];
+		uint32 m_ExposureIndex = 0;
+		bool m_ExposureValid = false;
+		float m_ExposureTime = 0.0f;
 		std::vector<ParticleData> m_Particles;
 		std::vector<TrailVertex> m_TrailVertices;
 		Ref<ReloadablePipeline> m_TrailPipeline;

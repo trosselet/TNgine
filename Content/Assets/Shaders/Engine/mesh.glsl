@@ -24,6 +24,8 @@ struct FrameData
     vec4 fog;              // rgb sRGB, a: density (0: none)
     vec4 fogParams;        // x: start distance, y: sun intensity, z: seconds (wind)
     uvec4 localShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
+    uvec4 sky;             // x: sky light buffer (SkyLighting), y: sky image (0 = gradient), z: its blurred levels, w: sampler
+    vec4 skyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
 };
 
 struct ShadowTile
@@ -78,6 +80,20 @@ TNG_BUFFER_ARRAY(TerrainLayer, tngTerrainLayers);
 TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
 TNG_BUFFER_ARRAY(SkinVertex, tngSkin);
 TNG_BUFFER_ARRAY(JointMatrix, tngJoints);
+TNG_BUFFER_ARRAY(vec4, tngSky);
+
+// A world direction in the sky image's own frame (it can be turned around Y).
+vec3 SkyImageDirection(FrameData frame, vec3 d)
+{
+    return vec3(frame.skyParams.y * d.x + frame.skyParams.z * d.z, d.y, -frame.skyParams.z * d.x + frame.skyParams.y * d.z);
+}
+
+// Where a direction falls in the sky image (SkyLighting::PanoramaUV).
+vec2 SkyImageUV(FrameData frame, vec3 direction)
+{
+    vec3 d = SkyImageDirection(frame, direction);
+    return vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+}
 
 // A skinned vertex's deformation (mesh space -> posed mesh space): its joints' matrices blended
 // by its weights. Identity for meshes without a skin.

@@ -26,6 +26,12 @@ vec4 SampleTexture(uint textureIndex, uint samplerIndex, vec2 uv)
     return texture(sampler2D(tngTextures[nonuniformEXT(textureIndex)], tngSamplers[nonuniformEXT(samplerIndex)]), uv);
 }
 
+// An explicit mip level.
+vec4 SampleTextureLod(uint textureIndex, uint samplerIndex, vec2 uv, float lod)
+{
+    return textureLod(sampler2D(tngTextures[nonuniformEXT(textureIndex)], tngSamplers[nonuniformEXT(samplerIndex)]), uv, lod);
+}
+
 // Depth comparison through a compare sampler (SamplerDesc::CompareEnable): uvz.z is the reference.
 float SampleShadow(uint textureIndex, uint samplerIndex, vec3 uvz)
 {

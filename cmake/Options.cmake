@@ -119,6 +119,18 @@ endif()
 # Optimized engine modules in Debug
 # =========================================================
 
+if(MSVC)
+    # Incremental linking fails at random with big static libraries ("LNK1235: corrupt or invalid
+    # COFF symbol table", on a library that is fine) with the 14.5x linker. A full link takes about
+    # a second here.
+    foreach(_kind EXE SHARED MODULE)
+        foreach(_config DEBUG RELWITHDEBINFO)
+            string(REGEX REPLACE "/INCREMENTAL(:[A-Z]+)?" "" CMAKE_${_kind}_LINKER_FLAGS_${_config} "${CMAKE_${_kind}_LINKER_FLAGS_${_config}}")
+            string(APPEND CMAKE_${_kind}_LINKER_FLAGS_${_config} " /INCREMENTAL:NO")
+        endforeach()
+    endforeach()
+endif()
+
 if(ENGINE_OPTIMIZE_DEBUG AND MSVC)
     # The global Debug flags lose /Od /Ob0 /RTC1 (cl does not optimize without /O anyway, and the
     # run-time checks cannot be mixed with /O2); tngine_add_module puts back /Od on the other modules.

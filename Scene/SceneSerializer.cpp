@@ -1205,6 +1205,10 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 	const SceneEnvironment& environment = scene.GetEnvironment();
 	root["environment"] = {
 		{ "exposure", Num(environment.Exposure) },
+		{ "autoExposure", environment.AutoExposure },
+		{ "autoExposureMin", Num(environment.AutoExposureMin) },
+		{ "autoExposureMax", Num(environment.AutoExposureMax) },
+		{ "autoExposureSpeed", Num(environment.AutoExposureSpeed) },
 		{ "toneMapping", ToString(environment.Tonemapper) },
 		{ "bloom", environment.Bloom },
 		{ "bloomIntensity", Num(environment.BloomIntensity) },
@@ -1217,6 +1221,9 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "skyHorizon", Vec(environment.SkyHorizon) },
 		{ "skyGround", Vec(environment.SkyGround) },
 		{ "skyIntensity", Num(environment.SkyIntensity) },
+		{ "skyImage", environment.SkyImage },
+		{ "skyRotation", Num(environment.SkyRotation) },
+		{ "reflectionIntensity", Num(environment.ReflectionIntensity) },
 		{ "sun", environment.Sun },
 		{ "sunSize", Num(environment.SunSize) },
 		{ "sunIntensity", Num(environment.SunIntensity) },
@@ -1229,6 +1236,8 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "contrast", Num(environment.Contrast) },
 		{ "saturation", Num(environment.Saturation) },
 		{ "vignette", Num(environment.Vignette) },
+		{ "lut", environment.Lut },
+		{ "lutStrength", Num(environment.LutStrength) },
 		{ "reverbRoom", Num(environment.ReverbRoom) },
 		{ "reverbDamping", Num(environment.ReverbDamping) },
 	};
@@ -1540,6 +1549,15 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.SkyHorizon = ReadVec3(environmentData, "skyHorizon", environment.SkyHorizon);
 		environment.SkyGround = ReadVec3(environmentData, "skyGround", environment.SkyGround);
 		environment.SkyIntensity = environmentData.value("skyIntensity", environment.SkyIntensity);
+		environment.AutoExposure = environmentData.value("autoExposure", environment.AutoExposure);
+		environment.AutoExposureMin = environmentData.value("autoExposureMin", environment.AutoExposureMin);
+		environment.AutoExposureMax = environmentData.value("autoExposureMax", environment.AutoExposureMax);
+		environment.AutoExposureSpeed = environmentData.value("autoExposureSpeed", environment.AutoExposureSpeed);
+		environment.SkyImage = environmentData.value("skyImage", environment.SkyImage);
+		environment.SkyRotation = environmentData.value("skyRotation", environment.SkyRotation);
+		environment.ReflectionIntensity = environmentData.value("reflectionIntensity", environment.ReflectionIntensity);
+		environment.Lut = environmentData.value("lut", environment.Lut);
+		environment.LutStrength = environmentData.value("lutStrength", environment.LutStrength);
 		environment.Sun = environmentData.value("sun", environment.Sun);
 		environment.SunSize = environmentData.value("sunSize", environment.SunSize);
 		environment.SunIntensity = environmentData.value("sunIntensity", environment.SunIntensity);

@@ -549,6 +549,37 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		ui.PushID("environment");
 		SceneEnvironment& environment = m_Scene.GetEnvironment();
 		ui.DragFloat("Exposure", environment.Exposure, 0.01f, 0.0f, 16.0f);
+		ui.Checkbox("Automatic exposure", environment.AutoExposure);
+		ui.SetTooltip("Adapts to the picture's brightness, as an eye does; Exposure then corrects it");
+		if (environment.AutoExposure)
+		{
+			ui.SliderFloat("Darkest", environment.AutoExposureMin, 0.05f, 1.0f);
+			ui.SetTooltip("How far it may darken a bright picture (times)");
+			ui.SliderFloat("Brightest", environment.AutoExposureMax, 1.0f, 16.0f);
+			ui.SetTooltip("How far it may brighten a dark one (times)");
+			ui.SliderFloat("Adaptation speed", environment.AutoExposureSpeed, 0.1f, 10.0f);
+		}
+		// A file of the content browser dropped on a box, with a button to take it out.
+		auto fileSlot = [&](const char* id, const char* hint, std::string& path, bool (*accepts)(std::string_view))
+		{
+			auto fileOf = [](const std::string& data) { return data.substr(0, data.find('\n')); };
+			const bool hover = ui.IsDropHovered(id, "asset") && accepts(fileOf(ui.GetDragPayload()->Data));
+			UI::BoxStyle drop;
+			drop.Dir = UI::Direction::Row;
+			drop.Width = UI::Size::Grow();
+			drop.CrossAlign = UI::Align::Center;
+			drop.Pad = UI::Padding::XY(8.0f, 4.0f);
+			drop.Radius = ui.GetTheme().WidgetRadius;
+			drop.BorderWidth = 1.0f;
+			drop.BorderColor = hover ? ui.GetTheme().Accent : ui.GetTheme().WidgetBorder;
+			ui.BeginBox(id, drop);
+			ui.LabelDim(path.empty() ? std::string(hint) : path.substr(path.find_last_of('/') + 1));
+			ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+			if (!path.empty() && ui.Button(std::string("###clear") + id, { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::Close })) path.clear();
+			ui.EndBox();
+			UI::DragPayload dropped;
+			if (ui.AcceptDrop(id, "asset", &dropped) && accepts(fileOf(dropped.Data))) path = fileOf(dropped.Data);
+		};
 		ui.BeginRow();
 		for (ToneMapping mode : { ToneMapping::None, ToneMapping::Neutral, ToneMapping::ACES })
 		{
@@ -575,12 +606,23 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		ui.SetTooltip("A sky gradient behind everything, and the sun where the directional light comes from");
 		if (environment.Sky)
 		{
-			ColorEdit(ui, "Sky top", &environment.SkyTop.r);
-			ColorEdit(ui, "Horizon", &environment.SkyHorizon.r);
-			ColorEdit(ui, "Ground", &environment.SkyGround.r);
+			fileSlot("##sky_image", "Drop a sky image here (.hdr, 2:1)", environment.SkyImage, &AssetManager::IsImageFile);
+			const bool gradient = environment.SkyImage.empty();
+			if (gradient)
+			{
+				ColorEdit(ui, "Sky top", &environment.SkyTop.r);
+				ColorEdit(ui, "Horizon", &environment.SkyHorizon.r);
+				ColorEdit(ui, "Ground", &environment.SkyGround.r);
+			}
+			else
+			{
+				ui.SliderFloat("Sky rotation", environment.SkyRotation, -180.0f, 180.0f, "%.0f deg");
+			}
 			ui.SliderFloat("Sky intensity", environment.SkyIntensity, 0.0f, 4.0f);
-			ui.Checkbox("Sun", environment.Sun);
-			if (environment.Sun)
+			ui.SliderFloat("Reflections", environment.ReflectionIntensity, 0.0f, 2.0f);
+			ui.SetTooltip("How much of the sky every surface reflects. The directional light's Ambient sets the diffuse part (and dims the reflections under 0.2)");
+			if (gradient) ui.Checkbox("Sun", environment.Sun);
+			if (gradient && environment.Sun)
 			{
 				ui.SliderFloat("Sun size", environment.SunSize, 0.1f, 10.0f, "%.1f deg");
 				ui.DragFloat("Sun intensity", environment.SunIntensity, 0.5f, 0.0f, 500.0f);
@@ -608,6 +650,8 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 			environment.Contrast = defaults.Contrast;
 			environment.Saturation = defaults.Saturation;
 			environment.Vignette = defaults.Vignette;
+			environment.Lut.clear();
+			environment.LutStrength = defaults.LutStrength;
 		}
 		ui.EndRow();
 		ui.SliderFloat("Temperature", environment.Temperature, -1.0f, 1.0f);
@@ -619,6 +663,9 @@ void EditorLayer::DrawSceneContents(UI::Context& ui, bool docked)
 		ui.SetTooltip("0: black and white");
 		ui.SliderFloat("Vignette", environment.Vignette, 0.0f, 1.0f);
 		ui.SetTooltip("Darker corners");
+		fileSlot("##lut", "Drop a colour table here (.cube, or 1024 x 32 image)", environment.Lut,
+			[](std::string_view path) { return ColorLut::IsLutFile(path) || AssetManager::IsImageFile(path); });
+		if (!environment.Lut.empty()) ui.SliderFloat("Table strength", environment.LutStrength, 0.0f, 1.0f);
 		// The room the audio sources' reverb echoes in.
 		ui.Separator();
 		ui.LabelDim("Audio");

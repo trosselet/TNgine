@@ -98,6 +98,10 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	post.DebugName = "Scene Bloom Upsample";
 	post.Blend = BlendMode::Additive;   // each level adds the blurred level below
 	m_BloomUpPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_up.frag");
+	post.DebugName = "Scene Auto Exposure";
+	post.Blend = BlendMode::Opaque;
+	post.ColorFormats = { RHIFormat::R16_FLOAT };
+	m_ExposurePipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/auto_exposure.frag");
 	post.DebugName = "Scene Ambient Occlusion";
 	post.Blend = BlendMode::Opaque;   // (the bloom upsample above adds)
 	post.ColorFormats = { RHIFormat::R8_UNORM };
@@ -126,6 +130,12 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	postSampler.MinFilter = postSampler.MagFilter = Filter::Nearest;
 	postSampler.DebugName = "Scene Point Sampler";
 	m_PointSampler = device.CreateSampler(postSampler);
+
+	SamplerDesc skySampler;
+	skySampler.AddressU = AddressMode::Repeat;
+	skySampler.AddressV = skySampler.AddressW = AddressMode::ClampToEdge;
+	skySampler.DebugName = "Scene Sky Sampler";
+	m_SkySampler = device.CreateSampler(skySampler);
 
 	// Hardware PCF: each tap returns the bilinear-filtered result of 4 depth comparisons.
 	SamplerDesc shadowSampler;
@@ -254,6 +264,100 @@ void SceneRenderer::EnsureHdr(Extent2D size)
 		width /= 2;
 		height /= 2;
 	}
+}
+
+void SceneRenderer::UpdateSky(const SceneEnvironment& env, FrameResources& frame, FrameData& frameData)
+{
+	if (env.SkyImage != m_SkyImagePath)
+	{
+		m_SkyImagePath = env.SkyImage;   // (a file that fails is not tried again every frame)
+		m_SkyImage = env.SkyImage.empty() ? SkyLighting::EnvironmentMap{} : SkyLighting::LoadEnvironmentMap(m_Device, env.SkyImage);
+		m_SkyKey.clear();
+	}
+	const std::vector<float> key = { env.SkyTop.r, env.SkyTop.g, env.SkyTop.b, env.SkyHorizon.r, env.SkyHorizon.g, env.SkyHorizon.b,
+		env.SkyGround.r, env.SkyGround.g, env.SkyGround.b, env.SkyIntensity, env.Fog ? env.FogDensity : 0.0f, env.FogColor.r, env.FogColor.g, env.FogColor.b };
+	if (key != m_SkyKey)
+	{
+		m_SkyKey = key;
+		const SkyLighting::Table table = SkyLighting::MakeTable(env);
+		m_SkyData.assign(table.begin(), table.end());
+		m_SkyData.insert(m_SkyData.end(), m_SkyImage.Harmonics.begin(), m_SkyImage.Harmonics.end());
+		++m_SkyVersion;
+	}
+	if (!frame.Sky)
+	{
+		BufferDesc desc;
+		desc.Size = static_cast<DeviceSize>(m_SkyData.size()) * sizeof(glm::vec4);
+		desc.Usage = BufferUsage::Storage;
+		desc.Memory = MemoryUsage::CPUToGPU;
+		desc.DebugName = "Scene Sky Light";
+		frame.Sky = m_Device.CreateBuffer(desc);
+		frame.SkyVersion = 0;
+	}
+	if (!frame.Sky) return;
+	if (frame.SkyVersion != m_SkyVersion)
+	{
+		frame.Sky->Upload(m_SkyData.data(), m_SkyData.size() * sizeof(glm::vec4));
+		frame.SkyVersion = m_SkyVersion;
+	}
+	frameData.Sky = glm::uvec4(frame.Sky->GetBindlessIndex(), 0u, 0u, m_SkySampler ? m_SkySampler->GetBindlessIndex() : 0u);
+	// A dim Ambient (night, indoors) dims the reflections with it.
+	const float reflections = std::max(env.ReflectionIntensity, 0.0f) * std::clamp(frameData.LightColor.a / 0.2f, 0.0f, 1.0f);
+	const float turn = glm::radians(env.SkyRotation);
+	frameData.SkyParams = glm::vec4(reflections, std::cos(turn), std::sin(turn), 0.0f);
+	if (m_SkyImage.IsValid())
+	{
+		frameData.Sky.y = m_SkyImage.Background->GetBindlessIndex();
+		frameData.Sky.z = m_SkyImage.Reflections->GetBindlessIndex();
+		frameData.SkyParams.w = static_cast<float>(m_SkyImage.Reflections->GetDesc().MipLevels - 1);
+		frameData.SkyHorizon.a = 0.0f;   // the image has its own sun
+	}
+	if (!env.Sky) frameData.SkyHorizon.a = 0.0f;
+}
+
+uint32 SceneRenderer::UpdateExposure(RHICommandList& cmd, const SceneEnvironment& env)
+{
+	if (!env.AutoExposure || !m_PostSampler || !m_ExposurePipeline || !m_ExposurePipeline->IsValid())
+	{
+		m_ExposureValid = false;
+		return 0;
+	}
+	for (Ref<RHITexture>& texture : m_Exposure)
+	{
+		if (texture) continue;
+		TextureDesc desc;
+		desc.Format = RHIFormat::R16_FLOAT;
+		desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+		desc.DebugName = "Scene Exposure";
+		texture = m_Device.CreateTexture(desc);
+		if (!texture) return 0;
+	}
+	TNGINE_GPU_SCOPE(cmd, "Auto exposure");
+	const float now = static_cast<float>(std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(), 3600.0));
+	const float dt = std::clamp(now - m_ExposureTime, 0.0f, 0.25f);
+	m_ExposureTime = now;
+	const uint32 previous = m_ExposureIndex;
+	m_ExposureIndex ^= 1u;
+
+	PostConstants constants{};
+	constants.Source = m_HdrColor->GetBindlessIndex();
+	constants.Sampler = m_PostSampler->GetBindlessIndex();
+	constants.Bloom = m_Exposure[previous]->GetBindlessIndex();
+	constants.Mode = m_ExposureValid ? 0u : 1u;
+	constants.Exposure = 1.0f - std::exp(-dt * std::max(env.AutoExposureSpeed, 0.0f));
+	constants.Threshold = std::max(env.AutoExposureMin, 0.001f);
+	constants.BloomIntensity = std::max(env.AutoExposureMax, 0.001f);
+	RenderingInfo pass;
+	pass.Colors[0].Texture = m_Exposure[m_ExposureIndex].get();
+	pass.Colors[0].Load = LoadOp::DontCare;
+	cmd.BeginRendering(pass);
+	cmd.BindPipeline(m_ExposurePipeline->Get());
+	cmd.PushConstants(constants);
+	cmd.Draw(3);
+	cmd.EndRendering();
+	++m_Stats.PostPasses;
+	m_ExposureValid = true;
+	return m_Exposure[m_ExposureIndex]->GetBindlessIndex();
 }
 
 void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment)
@@ -876,6 +980,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 				std::max(settings.LocalShadowResolution, 64u));
 		}
 	}
+	UpdateSky(scene.GetEnvironment(), frame, frameData);
 	if (frame.Frame)
 	{
 		frame.Frame->Upload(&frameData, sizeof(frameData));
@@ -1429,6 +1534,13 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		RenderBloom(cmd, environment);
 	}
 
+	const uint32 autoExposure = UpdateExposure(cmd, environment);
+	if (environment.Lut != m_LutPath)
+	{
+		m_LutPath = environment.Lut;
+		m_Lut = m_LutPath.empty() ? nullptr : ColorLut::Load(m_Device, m_LutPath);
+	}
+
 	cmd.BeginDebugLabel("Post process");   // tone mapping, FXAA, debug lines
 	// ---- Tone mapping (+ FXAA) into the target, then the debug lines over it ----
 	PostConstants tonemap{};
@@ -1443,6 +1555,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.Contrast = environment.Contrast;
 	tonemap.Saturation = environment.Saturation;
 	tonemap.Vignette = environment.Vignette;
+	tonemap.AutoExposure = autoExposure;
+	tonemap.Lut = m_Lut && environment.LutStrength > 0.0f ? m_Lut->GetBindlessIndex() : 0u;
+	tonemap.LutStrength = std::min(environment.LutStrength, 1.0f);
 	tonemap.Occlusion = occlusion ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
 
 	const bool fxaa = settings.AntiAliasing && m_LdrColor && m_PostSampler &&

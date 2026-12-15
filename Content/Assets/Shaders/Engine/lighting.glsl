@@ -7,8 +7,6 @@
 #include "mesh.glsl"
 
 const float PI = 3.14159265359;
-const vec3 SKY_COLOR = vec3(0.55, 0.65, 0.80);
-const vec3 GROUND_COLOR = vec3(0.35, 0.32, 0.30);
 
 // Tangent frame from screen-space derivatives: normal maps work without vertex tangents.
 // The bitangent points "up" in the image (decreasing V), the glTF / OpenGL convention.
@@ -200,14 +198,58 @@ float Fbm(vec2 p)
     return 0.55 * ValueNoise(p) + 0.3 * ValueNoise(p * 2.13 + 17.0) + 0.15 * ValueNoise(p * 4.31 + 41.0);
 }
 
-// The sky's gradient in a direction (as sky.frag, without the sun).
-vec3 SkyColor(FrameData frame, vec3 direction)
+// ---- Image-based lighting: the sky, blurred beforehand (must match SkyLighting.h) ----
+
+const uint SKY_ELEVATIONS = 64u;
+const uint SKY_ROUGHNESS_LEVELS = 8u;
+
+// The gradient sky's table: a row per roughness, then one of diffuse light.
+vec3 SkyRow(FrameData frame, uint row, float y)
 {
-    vec3 top = SrgbToLinear(frame.skyTop.rgb);
-    vec3 horizon = SrgbToLinear(frame.skyHorizon.rgb);
-    vec3 ground = SrgbToLinear(frame.skyGround.rgb);
-    float y = direction.y;
-    return (y >= 0.0 ? mix(horizon, top, pow(y, 0.45)) : mix(horizon, ground, pow(min(-y * 3.0, 1.0), 0.6))) * frame.skyTop.a;
+    float x = (sign(y) * sqrt(min(abs(y), 1.0)) * 0.5 + 0.5) * float(SKY_ELEVATIONS - 1u);
+    uint i = min(uint(x), SKY_ELEVATIONS - 2u);
+    uint first = row * SKY_ELEVATIONS + i;
+    return mix(tngSky[frame.sky.x].items[first].rgb, tngSky[frame.sky.x].items[first + 1u].rgb, x - float(i));
+}
+
+// Diffuse light of the whole sky on a surface facing N.
+vec3 SkyIrradiance(FrameData frame, vec3 N)
+{
+    if (frame.sky.x == 0u)
+        return vec3(0.0);
+    if (frame.sky.y == 0u)
+        return SkyRow(frame, SKY_ROUGHNESS_LEVELS, N.y);
+    vec3 d = SkyImageDirection(frame, N);
+    float basis[9] = float[9](0.282095, 0.488603 * d.y, 0.488603 * d.z, 0.488603 * d.x, 1.092548 * d.x * d.y, 1.092548 * d.y * d.z,
+        0.315392 * (3.0 * d.z * d.z - 1.0), 1.092548 * d.x * d.z, 0.546274 * (d.x * d.x - d.y * d.y));
+    vec3 sum = vec3(0.0);
+    for (uint i = 0u; i < 9u; ++i)
+        sum += tngSky[frame.sky.x].items[(SKY_ROUGHNESS_LEVELS + 1u) * SKY_ELEVATIONS + i].rgb * basis[i];
+    return max(sum, vec3(0.0)) * frame.skyTop.a;
+}
+
+// What a surface of this roughness reflects of the sky along R. shadow: of the sun, whose glow
+// is part of the gradient sky (its disc is the directional light's own highlight).
+vec3 SkyReflection(FrameData frame, vec3 R, float roughness, float shadow)
+{
+    if (frame.sky.x == 0u)
+        return vec3(0.0);
+    if (frame.sky.y != 0u)
+        return SampleTextureLod(frame.sky.z, frame.sky.w, SkyImageUV(frame, R), roughness * frame.skyParams.w).rgb * frame.skyTop.a;
+    float level = roughness * float(SKY_ROUGHNESS_LEVELS - 1u);
+    uint row = min(uint(level), SKY_ROUGHNESS_LEVELS - 2u);
+    vec3 color = mix(SkyRow(frame, row, R.y), SkyRow(frame, row + 1u, R.y), level - float(row));
+    if (frame.skyHorizon.a > 0.5)
+    {
+        // The halo of sky.frag, wider and fainter on rough surfaces.
+        float a = max(roughness * roughness, 0.02);
+        float lobe = max(2.0 / (a * a) - 2.0, 0.01);
+        float cosAngle = max(dot(R, normalize(-frame.lightDirection.xyz)), 1e-4);
+        vec2 n = vec2(300.0, 12.0) * lobe / (vec2(300.0, 12.0) + lobe);
+        vec2 halo = vec2(0.08, 0.06) * (n + 1.0) / vec2(301.0, 13.0) * vec2(pow(cosAngle, n.x), pow(cosAngle, n.y));
+        color += frame.lightColor.rgb * frame.fogParams.y * (halo.x + halo.y) * shadow;
+    }
+    return color;
 }
 
 #endif

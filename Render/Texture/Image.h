@@ -21,6 +21,16 @@ namespace TNgine
 		static Image Solid(uint32 width, uint32 height, uint8 r, uint8 g, uint8 b, uint8 a = 255);
 	};
 
+	// Linear RGBA floats (HDR pictures, colour tables), rows top to bottom.
+	struct FloatImage
+	{
+		uint32 Width = 0;
+		uint32 Height = 0;
+		std::vector<float> Pixels;   // Width * Height * 4
+
+		bool IsValid() const { return Width > 0 && Height > 0 && Pixels.size() == size_t(Width) * Height * 4; }
+	};
+
 	struct TextureLoadOptions
 	{
 		bool SRGB = true;        // colour data (albedo); false for data maps (normals, roughness...)
@@ -34,6 +44,10 @@ namespace TNgine
 		static bool Decode(const void* data, size_t size, Image& out, std::string* error = nullptr);
 		// Virtual ("Textures://bricks.png") or disk path.
 		static bool Load(const std::string& path, Image& out, std::string* error = nullptr);
+
+		// Linear values: .hdr files as they are, 8-bit images decoded from sRGB.
+		static bool DecodeFloat(const void* data, size_t size, FloatImage& out, std::string* error = nullptr);
+		static bool LoadFloat(const std::string& path, FloatImage& out, std::string* error = nullptr);
 
 		static uint32 MipCount(uint32 width, uint32 height);
 		// Next mip level: 2x2 box filter (handles odd sizes); averaged in linear space when srgb.

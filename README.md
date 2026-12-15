@@ -211,7 +211,7 @@ ball.NormalMap = assets.LoadTexture(AssetManager::LinearName("Textures://bricks_
 ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 ```
 
-* **Shading** (`Shaders/Engine/mesh.frag`, hot reloadable): GGX specular with a height-correlated Smith term and Lambert diffuse for the directional light; a sky / ground hemisphere and an analytic split-sum fit (Karis) for ambient light and reflections, so metals reflect something even without an environment map.
+* **Shading** (`Shaders/Engine/mesh.frag`, hot reloadable): GGX specular with a height-correlated Smith term and Lambert diffuse for the directional light; image-based light from the sky (below) with an analytic split-sum fit (Karis) and multiple-scattering compensation, so rough metals keep their brightness.
 * **Normal maps without tangents.** The tangent frame is rebuilt per pixel from screen-space derivatives, so meshes need no tangent attribute (glTF / OpenGL convention, +Y up).
 * **Every map is optional.** A missing map leaves its factor alone. All parameters and map names are saved in scene files; older scenes load with the defaults.
 * **Inspector.** Metallic, roughness and emissive sliders, and one texture picker per slot (base colour, normal, metal / rough, occlusion, emissive) that lists the loaded textures of the right kind or loads a file.
@@ -443,7 +443,11 @@ The scene's environment (saved with it, edited in the hierarchy panel's **Enviro
 
 * **Sky:** a gradient from the ground colour through the horizon to the top, drawn behind everything in the HDR pass. A sun disc with a soft halo sits where the directional light comes from; its size and intensity can be set, and above 1 it glows through the bloom. With the sky off, the clear colour shows.
 * **Fog:** far surfaces fade into the fog colour, exponentially from a start distance. The horizon of the sky thickens with it so they meet, and **Fog = horizon** matches the colours.
-* **Ambient light** takes its tint from the sky and ground colours (at the usual brightness, times the sky intensity), so shadows lean blue under a blue sky and warm over a warm ground.
+* **Light from the sky** (`Scene/SkyLighting.h`): every surface is lit by the whole sky and reflects it, blurred by how rough it is. The gradient is the same all around the vertical axis, so a small table (64 elevations x 8 roughness levels, plus a row of diffuse light) holds it all; it is made again on the CPU when a colour changes. The directional light's **Ambient** scales the diffuse part, **Reflections** the other; an Ambient under 0.2 dims the reflections too, for nights and interiors. A dark sky lights less.
+* **Sky image:** drop a panorama (equirectangular, 2:1, `.hdr` best) on the slot under **Sky** to replace the gradient, and turn it with **Sky rotation**. It is blurred once when loaded (GGX, 7 mip levels, all CPU cores; 66 ms for the 1024 x 512 sample) and its diffuse light kept as spherical harmonics. Its sun does not cast shadows: turn the directional light to match. Reflections show the sky only, not the other objects.
+* **Automatic exposure:** follows the average (logarithmic, centre-weighted) brightness of the picture, between **Darkest** and **Brightest**, at the **Adaptation speed**. **Exposure** then corrects it.
+* **Colour table (LUT):** a 3D `.cube` file, or an image of N slices side by side (1024 x 32), dropped under **Colour grading** and mixed in by **Table strength**. Applied after tone mapping, in display values. Sample: `Textures/Sky/teal_orange.cube`.
+* The **Materials** scene shows paint, steel and gold from smooth to rough under the sample sky.
 * **Colour grading** (in the tone mapping pass, after the lighting): **Temperature** (cold to warm), **Tint** (green to magenta), **Contrast** around middle grey, **Saturation** (0: black and white) and a **Vignette** (darker corners). The defaults change nothing; **Reset** brings them back.
 * The Physics demo uses the sky and the fog.
 
@@ -766,8 +770,8 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * D3D12 and OpenGL backends
 * glTF: animation layers and blend trees, morph targets, more than 4 joints per vertex
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
-* Image-based lighting (environment maps), auto exposure, LUT colour grading, temporal anti-aliasing (TAA)
+* Temporal anti-aliasing (TAA); reflections of the scene itself (screen-space, probes)
 * Light culling (clustered) for scenes with many lights; more spot / point shadow maps (a bigger atlas, cached static maps)
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
-* Physics: mesh colliders, a broad phase for very large scenes (grid or tree), islands
+* Physics: mesh colliders, islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

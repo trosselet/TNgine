@@ -101,6 +101,54 @@ bool ImageLoader::Load(const std::string& path, Image& out, std::string* error)
 	return true;
 }
 
+bool ImageLoader::DecodeFloat(const void* data, size_t size, FloatImage& out, std::string* error)
+{
+	out = {};
+	if (!data || size == 0 || size > size_t(INT32_MAX))
+	{
+		if (error) *error = "empty image data";
+		return false;
+	}
+	if (!stbi_is_hdr_from_memory(static_cast<const stbi_uc*>(data), static_cast<int>(size)))
+	{
+		Image image;
+		if (!Decode(data, size, image, error)) return false;
+		out.Width = image.Width;
+		out.Height = image.Height;
+		out.Pixels.resize(image.Pixels.size());
+		for (size_t i = 0; i < image.Pixels.size(); ++i) out.Pixels[i] = i % 4 == 3 ? image.Pixels[i] / 255.0f : SrgbTable()[image.Pixels[i]];
+		return true;
+	}
+	int width = 0, height = 0, channels = 0;
+	float* pixels = stbi_loadf_from_memory(static_cast<const stbi_uc*>(data), static_cast<int>(size), &width, &height, &channels, 4);
+	if (!pixels)
+	{
+		if (error) *error = stbi_failure_reason() ? stbi_failure_reason() : "unknown image format";
+		return false;
+	}
+	out.Width = static_cast<uint32>(width);
+	out.Height = static_cast<uint32>(height);
+	out.Pixels.assign(pixels, pixels + size_t(width) * height * 4);
+	stbi_image_free(pixels);
+	return true;
+}
+
+bool ImageLoader::LoadFloat(const std::string& path, FloatImage& out, std::string* error)
+{
+	std::vector<byte> bytes;
+	if (!ReadAssetFile(path, bytes))
+	{
+		if (error) *error = "cannot read '" + path + "'";
+		return false;
+	}
+	if (!DecodeFloat(bytes.data(), bytes.size(), out, error))
+	{
+		if (error) *error = "'" + path + "': " + *error;
+		return false;
+	}
+	return true;
+}
+
 uint32 ImageLoader::MipCount(uint32 width, uint32 height)
 {
 	uint32 count = 1;

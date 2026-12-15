@@ -1,0 +1,834 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Materials",
+  "environment": {
+    "exposure": 1.0,
+    "toneMapping": "Neutral",
+    "bloom": true,
+    "bloomIntensity": 0.04,
+    "sky": true,
+    "skyRotation": 120.0,
+    "skyImage": "Textures://Sky/sunset.hdr"
+  },
+  "entities": [
+    {
+      "id": "7100000000000000001",
+      "name": "Sun",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            -7.5,
+            29.5,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "DirectionalLight": {
+          "color": [
+            1.0,
+            0.72,
+            0.45
+          ],
+          "intensity": 1.1,
+          "ambient": 0.35,
+          "castShadows": true,
+          "shadowDistance": 40.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000008",
+      "name": "Camera",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3.1,
+            9.6
+          ],
+          "rotation": [
+            -9,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "Camera": {
+          "fovY": 50.0,
+          "near": 0.1,
+          "far": 300.0,
+          "primary": true
+        }
+      }
+    },
+    {
+      "id": "7100000000000000015",
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            16,
+            1,
+            9
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "cube",
+          "color": [
+            0.42,
+            0.4,
+            0.39,
+            1
+          ],
+          "roughness": 0.35,
+          "metallic": 0.0
+        },
+        "BoxCollider": {
+          "size": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "7100000000000000022",
+      "name": "Paint 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -4.5,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.0,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000029",
+      "name": "Paint 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.0,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.167,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000036",
+      "name": "Paint 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.5,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.333,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000043",
+      "name": "Paint 4",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.5,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000050",
+      "name": "Paint 5",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.667,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000057",
+      "name": "Paint 6",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 0.833,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000064",
+      "name": "Paint 7",
+      "components": {
+        "Transform": {
+          "position": [
+            4.5,
+            0.6,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.75,
+            0.08,
+            0.06,
+            1
+          ],
+          "roughness": 1.0,
+          "metallic": 0.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000071",
+      "name": "Steel 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -4.5,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.0,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000078",
+      "name": "Steel 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.0,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.167,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000085",
+      "name": "Steel 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.5,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.333,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000092",
+      "name": "Steel 4",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.5,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000099",
+      "name": "Steel 5",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.667,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000106",
+      "name": "Steel 6",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 0.833,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000113",
+      "name": "Steel 7",
+      "components": {
+        "Transform": {
+          "position": [
+            4.5,
+            1.9500000000000002,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            0.8,
+            0.81,
+            0.83,
+            1
+          ],
+          "roughness": 1.0,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000120",
+      "name": "Gold 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -4.5,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.0,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000127",
+      "name": "Gold 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.0,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.167,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000134",
+      "name": "Gold 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -1.5,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.333,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000141",
+      "name": "Gold 4",
+      "components": {
+        "Transform": {
+          "position": [
+            0.0,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.5,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000148",
+      "name": "Gold 5",
+      "components": {
+        "Transform": {
+          "position": [
+            1.5,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.667,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000155",
+      "name": "Gold 6",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 0.833,
+          "metallic": 1.0
+        }
+      }
+    },
+    {
+      "id": "7100000000000000162",
+      "name": "Gold 7",
+      "components": {
+        "Transform": {
+          "position": [
+            4.5,
+            3.3000000000000003,
+            -0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "MeshRenderer": {
+          "mesh": "sphere",
+          "color": [
+            1.0,
+            0.78,
+            0.34,
+            1
+          ],
+          "roughness": 1.0,
+          "metallic": 1.0
+        }
+      }
+    }
+  ]
+}

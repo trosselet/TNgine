@@ -49,6 +49,7 @@ namespace
 		if (extension == ".tprefab") return { "Prefab", UI::Color::Hex(0x5CD6A9) };
 		if (AssetManager::IsModelFile(path)) return { "Model", UI::Color::Hex(0xFFB35C) };
 		if (AssetManager::IsImageFile(path)) return { "Texture", UI::Color::Hex(0xD58CFF) };
+		if (extension == ".cube") return { "Colour table", UI::Color::Hex(0x9FE0E8) };
 		if (extension == ".wav") return { "Audio", UI::Color::Hex(0xFFD45C) };
 		if (extension == ".tmat") return { "Material", UI::Color::Hex(0xFF7FB0) };
 		return { "File", UI::Color::Hex(0x8B93A5) };

@@ -3,6 +3,8 @@
 
 #include <Core/PrimitivesTypes.h>
 
+#include <string>
+
 #include <glm/glm.hpp>
 
 namespace TNgine
@@ -19,6 +21,11 @@ namespace TNgine
 	struct SceneEnvironment
 	{
 		float Exposure = 1.0f;                         // linear multiplier before tone mapping
+		// Exposure that follows the picture's brightness, as an eye does (Exposure then corrects it).
+		bool AutoExposure = false;
+		float AutoExposureMin = 0.4f;                  // how far it may darken
+		float AutoExposureMax = 4.0f;                  // and brighten
+		float AutoExposureSpeed = 1.5f;                // higher: quicker to adapt
 		ToneMapping Tonemapper = ToneMapping::Neutral;
 
 		bool Bloom = true;                             // glow around bright pixels (emissive, highlights)
@@ -36,6 +43,12 @@ namespace TNgine
 		glm::vec3 SkyHorizon = { 0.74f, 0.83f, 0.94f };
 		glm::vec3 SkyGround = { 0.36f, 0.35f, 0.33f };
 		float SkyIntensity = 1.0f;
+		// A panorama in place of the gradient (equirectangular, 2:1; .hdr best). It lights the scene too.
+		std::string SkyImage;
+		float SkyRotation = 0.0f;                      // degrees around Y, of the image
+		// Reflections of the sky on every surface, by how rough it is. They fade with the light's
+		// Ambient under 0.2 (night, indoor scenes).
+		float ReflectionIntensity = 1.0f;
 		bool Sun = true;                               // a disc where the directional light comes from
 		float SunSize = 1.2f;                          // degrees (the real sun: about 0.5)
 		float SunIntensity = 25.0f;                    // HDR: it glows through the bloom
@@ -52,6 +65,8 @@ namespace TNgine
 		float Contrast = 1.0f;                         // around middle grey
 		float Saturation = 1.0f;                       // 0 black and white
 		float Vignette = 0.0f;                         // darker corners, 0..1
+		std::string Lut;                               // colour table: a .cube file, or an image of N slices (N*N x N)
+		float LutStrength = 1.0f;                      // 0 off .. 1 full
 
 		// The room that Audio Sources' reverb sends echo in.
 		float ReverbRoom = 0.6f;                       // 0 a small room .. 1 a cave

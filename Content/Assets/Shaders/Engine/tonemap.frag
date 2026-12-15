@@ -37,6 +37,20 @@ vec3 ToneMapACES(vec3 x)
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// Colour table in display (sRGB) values: red across a slice, green down, blue from slice to slice.
+vec3 ApplyLut(vec3 color)
+{
+    vec3 low = color * 12.92, high = 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055;
+    vec3 c = mix(high, low, lessThanEqual(color, vec3(0.0031308)));
+    float size = float(textureSize(sampler2D(tngTextures[pc.lut], tngSamplers[pc.samplerIndex]), 0).y);
+    float blue = c.b * (size - 1.0);
+    float slice = min(floor(blue), size - 2.0);
+    vec2 uv = vec2((c.r * (size - 1.0) + 0.5) / (size * size), (c.g * (size - 1.0) + 0.5) / size);
+    vec3 a = SampleTexture(pc.lut, pc.samplerIndex, uv + vec2(slice / size, 0.0)).rgb;
+    vec3 b = SampleTexture(pc.lut, pc.samplerIndex, uv + vec2((slice + 1.0) / size, 0.0)).rgb;
+    return SrgbToLinear(mix(a, b, blue - slice));
+}
+
 void main()
 {
     vec3 hdr = SampleTexture(pc.source, pc.samplerIndex, inUV).rgb;
@@ -44,7 +58,10 @@ void main()
         hdr *= SampleTexture(pc.occlusion, pc.samplerIndex, inUV).r;   // the lit scene, not its bloom
     if (pc.bloom != 0u)
         hdr += SampleTexture(pc.bloom, pc.samplerIndex, inUV).rgb * pc.bloomIntensity;
-    hdr = max(hdr * pc.exposure, vec3(0.0));
+    float exposure = pc.exposure;
+    if (pc.autoExposure != 0u)
+        exposure *= SampleTexture(pc.autoExposure, pc.samplerIndex, vec2(0.5)).r;
+    hdr = max(hdr * exposure, vec3(0.0));
 
     // White balance: warm/cold along orange-blue, tint along magenta-green; brightness kept.
     vec3 balance = vec3(1.0 + 0.2 * pc.temperature, 1.0 - 0.2 * pc.tint, 1.0 - 0.2 * pc.temperature);
@@ -60,6 +77,8 @@ void main()
     else                    color = hdr;
     // Saturation (0: black and white), then darker corners.
     color = max(mix(vec3(Luminance(color)), color, pc.saturation), vec3(0.0));
+    if (pc.lut != 0u)
+        color = mix(color, ApplyLut(clamp(color, 0.0, 1.0)), pc.lutStrength);
     if (pc.vignette > 0.0)
     {
         float d = length((inUV - 0.5) * vec2(1.0, 0.8)) * 1.6;

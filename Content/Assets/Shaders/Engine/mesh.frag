@@ -3,7 +3,7 @@
 // Scene shading: metallic-roughness PBR (glTF 2.0 model).
 //   direct:  one directional light (cascaded shadows) + point and spot lights,
 //            GGX specular + Lambert diffuse
-//   ambient: sky / ground hemisphere, with an analytic split-sum approximation for reflections
+//   ambient: the sky (gradient or image) blurred by roughness, with an analytic split-sum fit
 // Hot reloadable: tweak the lighting while the game runs.
 
 #include "mesh.glsl"
@@ -102,19 +102,13 @@ void main()
         }
     }
 
-    // ---- Ambient: sky above, ground bounce below (tinted by the scene's sky colours, at the
-    // usual brightness, times the sky intensity) ----
-    float ambientIntensity = frame.lightColor.a;
-    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
-    vec3 skyTint = SrgbToLinear(mix(frame.skyHorizon.rgb, frame.skyTop.rgb, 0.4));
-    vec3 groundTint = SrgbToLinear(frame.skyGround.rgb);
-    vec3 skyAmbient = skyTint / max(dot(skyTint, luma), 1e-3) * dot(SKY_COLOR, luma) * frame.skyTop.a;
-    vec3 groundAmbient = groundTint / max(dot(groundTint, luma), 1e-3) * dot(GROUND_COLOR, luma) * frame.skyTop.a;
-    vec3 irradiance = mix(groundAmbient, skyAmbient, N.y * 0.5 + 0.5) * ambientIntensity;
-    vec3 R = reflect(-V, N);
-    vec3 sharpReflection = mix(groundAmbient, skyAmbient, smoothstep(-0.2, 0.2, R.y)) * ambientIntensity;
-    vec3 reflection = mix(sharpReflection, irradiance, roughness);   // rough surfaces see a blurred sky
-    vec3 ambient = (diffuseColor * irradiance + reflection * EnvBRDFApprox(F0, roughness, NoV)) * occlusion;
+    // ---- The sky's light (SkyLighting): diffuse from all of it, and its reflection ----
+    vec3 irradiance = SkyIrradiance(frame, N) * frame.lightColor.a;
+    vec3 reflection = SkyReflection(frame, reflect(-V, N), roughness, shadow) * frame.skyParams.x;
+    // Light bouncing several times between the bumps of a rough surface: metals keep their brightness.
+    float single = EnvBRDFApprox(vec3(1.0), roughness, NoV).x;
+    vec3 specular = EnvBRDFApprox(F0, roughness, NoV) * (1.0 + F0 * (1.0 / clamp(single, 0.1, 1.0) - 1.0));
+    vec3 ambient = (diffuseColor * irradiance + reflection * specular) * occlusion;
 
     vec3 color = direct + ambient + emissive;
 

@@ -62,7 +62,7 @@ void main()
     float fresnel = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
     vec3 R = reflect(-V, N);
     R.y = abs(R.y);
-    vec3 reflection = SkyColor(frame, R);
+    vec3 reflection = SkyReflection(frame, R, 0.08, shadow);
     float a = 0.018 + 0.0008 * min(distanceToEye, 60.0);   // the glint spreads with distance
     vec3 H = normalize(V + L);
     float NoL = max(dot(N, L), 0.0);

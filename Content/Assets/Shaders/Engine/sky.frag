@@ -2,6 +2,7 @@
 
 // Procedural sky (SceneEnvironment): a gradient from the ground colour through the horizon to the
 // top, a sun disc with a soft halo where the directional light comes from, fog at the horizon.
+// Or an image all around (SkyImage).
 // Drawn first in the HDR pass, behind everything (no depth).
 
 #include "mesh.glsl"
@@ -23,6 +24,8 @@ void main()
     vec3 ground = SrgbToLinear(frame.skyGround.rgb);
     float y = direction.y;
     vec3 color = y >= 0.0 ? mix(horizon, top, pow(y, 0.45)) : mix(horizon, ground, pow(min(-y * 3.0, 1.0), 0.6));
+    if (frame.sky.y != 0u)
+        color = SampleTextureLod(frame.sky.y, frame.sky.w, SkyImageUV(frame, direction), 0.0).rgb;
     color *= frame.skyTop.a;
 
     // The sun: a sharp disc and a wide glow around it.

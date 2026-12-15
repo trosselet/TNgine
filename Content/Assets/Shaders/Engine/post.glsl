@@ -22,6 +22,9 @@ layout(push_constant) uniform PostConstants
     float saturation;
     float vignette;
     uint occlusion;        // tone map: ambient occlusion texture (0 = none)
+    uint autoExposure;     // tone map: 1 x 1 texture that multiplies the exposure (0 = none)
+    uint lut;              // tone map: colour table, N slices side by side (0 = none)
+    float lutStrength;
 } pc;
 
 float Luminance(vec3 c)
