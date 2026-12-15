@@ -169,8 +169,9 @@ namespace TNgine
 			glm::uvec4 Textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
 			glm::uvec4 Textures1;       // x: occlusion, y: emissive, z: alpha mode | double-sided, w: cutoff bits
 			glm::uvec4 Skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
+			glm::uvec4 Terrain;   // painted ground: x: paint map, y: layer buffer, z: first layer, w: layers (0: none)
 		};
-		static_assert(sizeof(ObjectData) == 224, "ObjectData must match mesh.glsl (std430)");
+		static_assert(sizeof(ObjectData) == 240, "ObjectData must match mesh.glsl (std430)");
 
 		struct PushConstants
 		{
@@ -221,6 +222,8 @@ namespace TNgine
 			uint32 ObjectCapacity = 0;
 			Ref<RHIBuffer> Lights;
 			uint32 LightCapacity = 0;
+			Ref<RHIBuffer> TerrainLayers;
+			uint32 TerrainLayerCapacity = 0;
 			Ref<RHIBuffer> Lines;
 			uint32 LineCapacity = 0;   // in vertices
 			Ref<RHIBuffer> Particles;
@@ -307,6 +310,12 @@ namespace TNgine
 		Ref<RHITexture> m_Depth;
 		std::vector<FrameResources> m_Frames;
 		std::vector<ObjectData> m_Objects;
+		struct TerrainLayerData
+		{
+			glm::vec4 Color;    // rgb: sRGB, a: roughness
+			glm::vec4 Params;   // x: texture index (uint bits), y: layer UV per mesh UV, z: paint map UV per mesh UV, w: metres per mesh UV
+		};
+		std::vector<TerrainLayerData> m_TerrainLayers;
 		std::vector<LightData> m_LightData;
 		SceneRenderStats m_Stats;
 	};

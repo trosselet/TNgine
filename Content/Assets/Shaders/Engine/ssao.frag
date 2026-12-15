@@ -42,8 +42,11 @@ void main()
     float radiusPixels = abs(c1.x / c1.w - c0.x / c0.w) * 0.5 / pc.depthTexel.x;
     radiusPixels = clamp(radiusPixels, 2.0, 120.0);   // far: at least a few pixels; near: bounded (cache)
 
-    // A different turn per pixel (interleaved gradient noise): the blur evens it out.
-    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // A different turn for each pixel of a 4 x 4 block: the 4 x 4 blur averages exactly one of
+    // each, so no grain is left on flat ground.
+    const int kOrder[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    ivec2 cell = ivec2(gl_FragCoord.xy) & 3;
+    float noise = float(kOrder[cell.y * 4 + cell.x]) / 16.0;
     float radius2 = pc.radius * pc.radius;
     float occlusion = 0.0;
     for (int i = 0; i < kSamples; ++i)

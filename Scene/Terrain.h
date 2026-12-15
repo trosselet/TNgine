@@ -39,6 +39,16 @@ namespace TNgine
 		// when a device is given, CPU-only otherwise: bounds, picking, tests).
 		void UpdateMeshes(Scene& scene, RHIDevice* device);
 
+		// Painted layers (TerrainComponent::Layers): a soft round brush adds `layer` (0..3) and takes
+		// the others away in proportion; -1 erases back to the base. strength: share per second.
+		void Paint(TerrainComponent& terrain, const glm::vec2& center, float radius, float strength, int layer, float dt);
+		// Paints `layer` wherever the ground is steeper than `fromDegrees` (fully from a few degrees more).
+		void PaintSlopes(TerrainComponent& terrain, int layer, float fromDegrees, float blendDegrees = 10.0f);
+		// Takes a layer and its paint out (the next ones move down).
+		void RemoveLayer(TerrainComponent& terrain, size_t layer);
+		// The layer that covers most of the ground at a point (terrain space), -1: the base. Footstep sounds, tyre grip...
+		int LayerAt(const TerrainComponent& terrain, float x, float z);
+
 		enum class Brush : uint8 { Raise, Lower, Smooth, Flatten };
 		// Sculpts around a point (terrain space X, Z): a soft round brush of `radius` metres.
 		// strength: metres per second at the centre (Raise / Lower), how fast it evens out (Smooth,

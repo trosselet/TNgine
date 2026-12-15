@@ -107,11 +107,26 @@ namespace TNgine
 		float TextureTiling = 4.0f;         // metres per repeat of the material's textures
 		bool Collides = true;
 		std::vector<float> Heights;         // Resolution x Resolution, 0..1, row by row along +Z (empty: flat)
+
+		// Painted ground: up to 4 layers over the Mesh Renderer's material (the base).
+		struct Layer
+		{
+			std::string Name = "Layer";
+			glm::vec3 Color = { 0.5f, 0.5f, 0.5f };   // sRGB, times the texture
+			float Roughness = 0.9f;
+			float Tiling = 4.0f;                      // metres per repeat of the texture
+			Ref<RHITexture> Texture;                  // optional
+		};
+		static constexpr size_t MaxLayers = 4;
+		std::vector<Layer> Layers;
+		std::vector<glm::vec4> Paint;       // per vertex, how much of each layer (sum <= 1, the rest is the base); empty: none
 		uint64 Version = 1;                 // bump after changing the values above: mesh and colliders follow
 
 		// Runtime (not saved).
 		uint64 BuiltVersion = 0;            // the version the mesh was built from
 		int DirtyRow0 = -1, DirtyRow1 = -1; // rows of vertices sculpted since then (-1: none): only they are rebuilt
+		Ref<RHITexture> PaintMap;           // Paint for the shader
+		int PaintRow0 = 0, PaintRow1 = 1 << 30;   // rows of Paint to send (none: PaintRow0 > PaintRow1)
 		glm::vec4 BuiltShape = glm::vec4(0.0f);   // Size, Resolution, Height, TextureTiling the mesh was built with
 	};
 

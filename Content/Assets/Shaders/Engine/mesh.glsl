@@ -50,6 +50,13 @@ struct ObjectData
     uvec4 textures0;       // x: base colour, y: sampler, z: normal (0 = none), w: metallic-roughness
     uvec4 textures1;       // x: occlusion, y: emissive, z: alpha mode (0 opaque, 1 mask, 2 blend) | 0x100 double-sided, w: cutoff (float bits)
     uvec4 skin;            // x: skin vertex buffer, y: joint matrix buffer, z: first joint matrix, w: 1 = skinned
+    uvec4 terrain;         // painted ground: x: paint map, y: layer buffer, z: first layer, w: layers (0: none)
+};
+
+struct TerrainLayer
+{
+    vec4 color;            // rgb: sRGB, a: roughness
+    vec4 params;           // x: texture (uint bits), y: layer UV per mesh UV, z: paint map UV per mesh UV, w: metres per mesh UV
 };
 
 struct SkinVertex
@@ -66,6 +73,7 @@ struct JointMatrix
 TNG_BUFFER_ARRAY(FrameData, tngFrame);
 TNG_BUFFER_ARRAY(ObjectData, tngObjects);
 TNG_BUFFER_ARRAY(LightData, tngLights);
+TNG_BUFFER_ARRAY(TerrainLayer, tngTerrainLayers);
 TNG_BUFFER_ARRAY(ShadowTile, tngShadowTiles);
 TNG_BUFFER_ARRAY(SkinVertex, tngSkin);
 TNG_BUFFER_ARRAY(JointMatrix, tngJoints);

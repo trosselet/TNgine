@@ -521,6 +521,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	// ---- Objects ----
 	m_Objects.clear();
 	m_Joints.clear();
+	m_TerrainLayers.clear();
 	std::vector<glm::mat4> jointScratch;
 	struct Draw
 	{
@@ -577,6 +578,22 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		object.Textures0 = glm::uvec4(BindlessIndex(renderer.Texture), defaultSampler, BindlessIndex(renderer.NormalMap), BindlessIndex(renderer.MetallicRoughnessMap));
 		object.Textures1 = glm::uvec4(BindlessIndex(renderer.OcclusionMap), BindlessIndex(renderer.EmissiveMap),
 			static_cast<uint32>(renderer.Alpha) | (renderer.DoubleSided ? 0x100u : 0u), glm::floatBitsToUint(renderer.AlphaCutoff));
+
+		// A painted terrain: its layers go in this frame's layer buffer.
+		if (const auto* terrain = scene.GetRegistry().try_get<TerrainComponent>(handle); terrain && terrain->PaintMap && !terrain->Layers.empty())
+		{
+			const size_t layers = std::min(terrain->Layers.size(), TerrainComponent::MaxLayers);
+			object.Terrain = glm::uvec4(terrain->PaintMap->GetBindlessIndex(), 0u, static_cast<uint32>(m_TerrainLayers.size()), static_cast<uint32>(layers));
+			const float metresPerUV = std::max(terrain->TextureTiling, 0.01f);
+			const float texels = static_cast<float>(std::max(terrain->Resolution, 2u));
+			for (size_t i = 0; i < layers; ++i)
+			{
+				const TerrainComponent::Layer& layer = terrain->Layers[i];
+				m_TerrainLayers.push_back({ glm::vec4(layer.Color, layer.Roughness),
+					glm::vec4(glm::uintBitsToFloat(BindlessIndex(layer.Texture)), metresPerUV / std::max(layer.Tiling, 0.01f),
+						metresPerUV / std::max(terrain->Size, 0.01f) * (texels - 1.0f) / texels, metresPerUV) });
+			}
+		}
 
 		// Skinned: its joint matrices go in this frame's joint buffer (the shaders deform it).
 		if (renderer.MeshAsset->GetSkinBuffer() && scene.GetRegistry().all_of<SkinnedMeshComponent>(handle))
@@ -672,6 +689,29 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		{
 			frame.Lights->Upload(m_LightData.data(), m_LightData.size() * sizeof(LightData));
 			frameData.Lights = glm::uvec4(frame.Lights->GetBindlessIndex(), count, 0u, 0u);
+		}
+	}
+
+	// Painted terrains' layers.
+	if (!m_TerrainLayers.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_TerrainLayers.size());
+		if (!frame.TerrainLayers || frame.TerrainLayerCapacity < count)
+		{
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(std::max(16u, count * 2)) * sizeof(TerrainLayerData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Terrain Layers";
+			frame.TerrainLayers = m_Device.CreateBuffer(desc);
+			frame.TerrainLayerCapacity = frame.TerrainLayers ? std::max(16u, count * 2) : 0;
+		}
+		if (frame.TerrainLayers) frame.TerrainLayers->Upload(m_TerrainLayers.data(), m_TerrainLayers.size() * sizeof(TerrainLayerData));
+		for (ObjectData& object : m_Objects)
+		{
+			if (object.Terrain.w == 0u) continue;
+			if (frame.TerrainLayers) object.Terrain.y = frame.TerrainLayers->GetBindlessIndex();
+			else object.Terrain.w = 0u;
 		}
 	}
 

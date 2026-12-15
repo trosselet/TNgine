@@ -1652,9 +1652,88 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		{
 			ui.SliderFloat("Brush radius", m_BrushRadius, 0.5f, std::max(4.0f, terrain.Size * 0.25f), "%.1f m");
 			ui.SliderFloat("Brush strength", m_BrushStrength, 0.1f, 20.0f, "%.1f");
-			ui.LabelDim(m_TerrainTool == TerrainTool::Flatten ? "Paint: pulls towards the height where the stroke starts" :
+			ui.LabelDim(m_TerrainTool == TerrainTool::Paint ? "Paint the chosen layer below; Shift: erase to the base. Esc: stop" :
+				m_TerrainTool == TerrainTool::Flatten ? "Paint: pulls towards the height where the stroke starts" :
 				m_TerrainTool == TerrainTool::Smooth ? "Paint: evens out bumps" : "Paint with the left mouse; Shift: the other way. Esc: stop");
 		}
+
+		// Painted layers: click one to paint with it.
+		ui.Separator();
+		ui.BeginRow();
+		ui.Text("Layers", 13.0f, ui.GetTheme().TextDim);
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (terrain.Layers.size() < TerrainComponent::MaxLayers && ui.Button("Add layer", { .Height = 22.0f, .Icon = UI::Icon::Plus }))
+		{
+			// A ground that is not there yet, in this order.
+			const TerrainComponent::Layer grounds[] = { { "Rock", { 0.45f, 0.43f, 0.41f }, 0.85f }, { "Dirt", { 0.42f, 0.31f, 0.21f }, 0.95f }, { "Sand", { 0.80f, 0.71f, 0.50f }, 0.95f }, { "Snow", { 0.93f, 0.95f, 0.98f }, 0.6f } };
+			TerrainComponent::Layer added = grounds[0];
+			for (const auto& ground : grounds)
+			{
+				if (std::none_of(terrain.Layers.begin(), terrain.Layers.end(), [&](const auto& l) { return l.Name == ground.Name; })) { added = ground; break; }
+			}
+			terrain.Layers.push_back(added);
+			m_PaintLayer = static_cast<int>(terrain.Layers.size()) - 1;
+			m_TerrainTool = TerrainTool::Paint;
+		}
+		ui.EndRow();
+		if (terrain.Layers.empty()) ui.LabelDim("The ground is the Mesh Renderer's material; add layers to paint over it");
+		m_PaintLayer = std::clamp(m_PaintLayer, 0, std::max(static_cast<int>(terrain.Layers.size()) - 1, 0));
+		int removeLayer = -1;
+		for (size_t i = 0; i < terrain.Layers.size(); ++i)
+		{
+			TerrainComponent::Layer& layer = terrain.Layers[i];
+			ui.PushID(static_cast<int32>(i));
+			const bool chosen = m_TerrainTool == TerrainTool::Paint && m_PaintLayer == static_cast<int>(i);
+			ui.BeginRow();
+			UI::BoxStyle swatch;
+			swatch.Width = swatch.Height = UI::Size::Fixed(18.0f);
+			swatch.Radius = 4.0f;
+			swatch.Background = UI::Color(layer.Color.r, layer.Color.g, layer.Color.b, 1.0f);
+			ui.BeginBox("##swatch", swatch);
+			ui.EndBox();
+			if (ui.Button(layer.Name + "###layer", { .Width = UI::Size::Grow(), .Primary = chosen, .Height = 24.0f, .AlignLeft = true }))
+			{
+				m_PaintLayer = static_cast<int>(i);
+				m_TerrainTool = TerrainTool::Paint;
+			}
+			if (ui.Button("###remove_layer", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeLayer = static_cast<int>(i);
+			ui.SetTooltip("Remove this layer and its paint");
+			ui.EndRow();
+			if (m_PaintLayer == static_cast<int>(i))
+			{
+				ui.InputText("###layer_name", layer.Name, { .Placeholder = "Name", .MaxLength = 40 });
+				ColorEdit(ui, "Colour", &layer.Color.r);
+				ui.SliderFloat("Roughness", layer.Roughness, 0.0f, 1.0f);
+				const bool hover = ui.IsDropHovered("##layer_texture", "asset");
+				UI::BoxStyle drop;
+				drop.Dir = UI::Direction::Row;
+				drop.Width = UI::Size::Grow();
+				drop.CrossAlign = UI::Align::Center;
+				drop.Pad = UI::Padding::XY(8.0f, 4.0f);
+				drop.Radius = ui.GetTheme().WidgetRadius;
+				drop.BorderWidth = 1.0f;
+				drop.BorderColor = hover ? ui.GetTheme().Accent : ui.GetTheme().WidgetBorder;
+				ui.BeginBox("##layer_texture", drop);
+				ui.LabelDim(layer.Texture ? m_Assets->GetTextures().FindName(layer.Texture) : std::string("Drop a texture here (optional)"));
+				ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+				if (layer.Texture && ui.Button("###no_texture", { .Width = UI::Size::Fixed(22.0f), .Height = 20.0f, .Icon = UI::Icon::Close })) layer.Texture.reset();
+				ui.EndBox();
+				UI::DragPayload dropped;
+				if (ui.AcceptDrop("##layer_texture", "asset", &dropped))
+				{
+					const std::string file = dropped.Data.substr(0, dropped.Data.find('\n'));
+					if (AssetManager::IsImageFile(file)) if (Ref<RHITexture> texture = m_Assets->LoadTexture(file)) { layer.Texture = texture; layer.Color = glm::vec3(1.0f); }
+				}
+				if (layer.Texture) ui.DragFloat("Tiling (m)", layer.Tiling, 0.05f, 0.05f, 500.0f);
+				ui.BeginRow();
+				if (ui.Button("Paint slopes over", { .Width = UI::Size::Grow(), .Height = 24.0f })) Terrain::PaintSlopes(terrain, static_cast<int>(i), m_PaintSlope);
+				ui.SetTooltip("This layer everywhere the ground is steeper than this");
+				ui.EndRow();
+				ui.SliderFloat("Steepness", m_PaintSlope, 1.0f, 80.0f, "%.0f deg");
+			}
+			ui.PopID();
+		}
+		if (removeLayer >= 0) Terrain::RemoveLayer(terrain, static_cast<size_t>(removeLayer));
 
 		ui.Separator();
 		float size = terrain.Size;

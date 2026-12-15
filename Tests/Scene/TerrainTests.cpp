@@ -208,4 +208,61 @@ TEST_SUITE("Terrain")
 		for (size_t i = 0; i < c.Heights.size(); ++i) worst = std::max(worst, std::abs(c.Heights[i] - t.Heights[i]));
 		CHECK(worst * t.Height < 0.001f);   // under a millimetre
 	}
+
+	TEST_CASE("Painted layers: brush, erasing, slopes, what is underfoot, resizing, removing, saving")
+	{
+		Scene scene;
+		Entity e = MakeRamp(scene, 41);
+		auto& t = e.GetComponent<TerrainComponent>();
+		t.Layers.resize(2);
+		t.Layers[0].Name = "Rock";
+		t.Layers[0].Color = { 0.4f, 0.3f, 0.2f };
+		t.Layers[1].Name = "Sand";
+		t.Layers[1].Tiling = 2.5f;
+
+		CHECK(Terrain::LayerAt(t, -10, 0) == -1);          // the base
+		for (int i = 0; i < 60; ++i) Terrain::Paint(t, { -10, 0 }, 4.0f, 5.0f, 1, 1.0f / 60.0f);
+		CHECK(Terrain::LayerAt(t, -10, 0) == 1);
+		CHECK(Terrain::LayerAt(t, -10, 8) == -1);          // outside the brush
+		for (int i = 0; i < 60; ++i) Terrain::Paint(t, { -10, 0 }, 4.0f, 5.0f, 0, 1.0f / 60.0f);
+		CHECK(Terrain::LayerAt(t, -10, 0) == 0);           // painted over
+		for (const glm::vec4& w : t.Paint)
+		{
+			REQUIRE(glm::all(glm::greaterThanEqual(w, glm::vec4(0.0f))));
+			REQUIRE(w.x + w.y + w.z + w.w < 1.001f);
+		}
+		for (int i = 0; i < 120; ++i) Terrain::Paint(t, { -10, 0 }, 4.0f, 5.0f, -1, 1.0f / 60.0f);
+		CHECK(Terrain::LayerAt(t, -10, 0) == -1);          // erased
+		Terrain::Paint(t, { 0, 0 }, 4.0f, 5.0f, 3, 0.1f);  // no such layer: nothing
+		CHECK(Terrain::LayerAt(t, 0, 0) == -1);
+
+		// The ramp is 26.6 degrees: rock on it, the flat half stays.
+		Terrain::PaintSlopes(t, 0, 15.0f);
+		CHECK(Terrain::LayerAt(t, 10, 3) == 0);
+		CHECK(Terrain::LayerAt(t, 19.9f, 3) == 0);         // up to the border
+		CHECK(Terrain::LayerAt(t, -10, 3) == -1);
+
+		for (int i = 0; i < 60; ++i) Terrain::Paint(t, { -10, 0 }, 4.0f, 5.0f, 1, 1.0f / 60.0f);
+		Terrain::Resize(t, 81);
+		CHECK(Terrain::LayerAt(t, 10, 3) == 0);            // resampled with the heights
+		CHECK(Terrain::LayerAt(t, -10, 0) == 1);
+
+		const SceneSerializer::Json data = SceneSerializer::Save(scene, {});
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, data, {}));
+		const auto& c = loaded.FindEntityByName("Terrain").GetComponent<TerrainComponent>();
+		REQUIRE(c.Layers.size() == 2);
+		CHECK(c.Layers[0].Name == "Rock");
+		CHECK(Near(c.Layers[0].Color, { 0.4f, 0.3f, 0.2f }));
+		CHECK(c.Layers[1].Tiling == doctest::Approx(2.5f));
+		REQUIRE(c.Paint.size() == t.Paint.size());
+		float worst = 0.0f;
+		for (size_t i = 0; i < c.Paint.size(); ++i) worst = std::max(worst, glm::length(c.Paint[i] - t.Paint[i]));
+		CHECK(worst < 0.01f);
+
+		Terrain::RemoveLayer(t, 0);                        // the sand becomes the first
+		CHECK(t.Layers.size() == 1);
+		CHECK(Terrain::LayerAt(t, 10, 3) == -1);
+		CHECK(Terrain::LayerAt(t, -10, 0) == 0);
+	}
 }

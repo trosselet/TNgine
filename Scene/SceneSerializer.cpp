@@ -841,8 +841,27 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					}
 					j["heights"] = EncodeBase64(bytes);
 				}
+				// Painted layers (their textures are written with the context, WriteComponent).
+				if (!c.Layers.empty())
+				{
+					Json layers = Json::array();
+					for (const TerrainComponent::Layer& layer : c.Layers)
+					{
+						layers.push_back({ { "name", layer.Name }, { "color", Vec(layer.Color) }, { "roughness", Num(layer.Roughness) }, { "tiling", Num(layer.Tiling) } });
+					}
+					j["layers"] = std::move(layers);
+					if (c.Paint.size() == count)
+					{
+						std::string bytes(count * 4, char(0));   // 8 bits per layer
+						for (size_t i = 0; i < count; ++i)
+						{
+							for (int k = 0; k < 4; ++k) bytes[i * 4 + size_t(k)] = static_cast<char>(static_cast<uint8>(std::lround(std::clamp(c.Paint[i][k], 0.0f, 1.0f) * 255.0f)));
+						}
+						j["paint"] = EncodeBase64(bytes);
+					}
+				}
 			},
-			[](Entity e, const Json& j, const SceneSerializerContext&)
+			[](Entity e, const Json& j, const SceneSerializerContext& context)
 			{
 				const TerrainComponent d;
 				auto& c = e.SetComponent<TerrainComponent>();
@@ -860,6 +879,34 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					{
 						const uint16 v = static_cast<uint16>(static_cast<uint8>(bytes[i * 2]) | (static_cast<uint8>(bytes[i * 2 + 1]) << 8));
 						c.Heights[i] = static_cast<float>(v) / 65535.0f;
+					}
+				}
+				if (j.contains("layers"))
+				{
+					for (const Json& data : j["layers"])
+					{
+						if (c.Layers.size() == TerrainComponent::MaxLayers) break;
+						TerrainComponent::Layer layer;
+						layer.Name = data.value("name", layer.Name);
+						layer.Color = ReadVec3(data, "color", layer.Color);
+						layer.Roughness = data.value("roughness", layer.Roughness);
+						layer.Tiling = data.value("tiling", layer.Tiling);
+						const std::string texture = data.value("texture", std::string());
+						if (!texture.empty())
+						{
+							layer.Texture = context.Textures ? context.Textures->Get(texture) : nullptr;
+							if (!layer.Texture) CLOG_WARN("[Scene] '{}': unknown texture '{}'", e.GetName(), texture);
+						}
+						c.Layers.push_back(std::move(layer));
+					}
+					const std::string paint = DecodeBase64(j.value("paint", std::string()));
+					if (paint.size() == count * 4)
+					{
+						c.Paint.resize(count);
+						for (size_t i = 0; i < count; ++i)
+						{
+							for (int k = 0; k < 4; ++k) c.Paint[i][k] = static_cast<float>(static_cast<uint8>(paint[i * 4 + size_t(k)])) / 255.0f;
+						}
 					}
 				}
 				++c.Version;
@@ -1120,6 +1167,15 @@ void SceneSerializer::WriteComponent(const ComponentHandler& handler, Entity ent
 	handler.Save(entity, data);
 
 	// Asset references need the context (mesh library).
+	if (handler.Name == "Terrain" && data.contains("layers"))
+	{
+		const auto& layers = entity.GetComponent<TerrainComponent>().Layers;
+		for (size_t i = 0; i < layers.size(); ++i)
+		{
+			const std::string name = (layers[i].Texture && context.Textures) ? context.Textures->FindName(layers[i].Texture) : std::string();
+			if (!name.empty()) data["layers"][i]["texture"] = name;
+		}
+	}
 	if (handler.Name == "MeshRenderer")
 	{
 		const auto& mesh = entity.GetComponent<MeshRendererComponent>().MeshAsset;

@@ -189,6 +189,52 @@ float LocalShadowFactor(FrameData frame, LightData light, vec3 position, vec3 ge
     return lit * 0.25;
 }
 
+// Smooth noise in 0..1, a few octaves (breaks up painted ground).
+float Hash(vec2 cell)
+{
+    // Integer hash: the same value from every neighbouring cell (a sin() one differs by rounding).
+    uvec2 q = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
+    uint n = (q.x ^ q.y) * 1597334673u;
+    n ^= n >> 15;
+    return float(n & 0xFFFFFFu) / 16777215.0;
+}
+float ValueNoise(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(Hash(i), Hash(i + vec2(1, 0)), f.x), mix(Hash(i + vec2(0, 1)), Hash(i + vec2(1, 1)), f.x), f.y);
+}
+float Fbm(vec2 p)
+{
+    return 0.55 * ValueNoise(p) + 0.3 * ValueNoise(p * 2.13 + 17.0) + 0.15 * ValueNoise(p * 4.31 + 41.0);
+}
+
+// Painted terrain: the layers over the base, by the paint map's weights. Noise makes their
+// borders ragged (not a smooth airbrush) and varies the ground a little over large distances.
+void PaintTerrain(ObjectData object, vec2 uv, inout vec3 color, inout float roughness)
+{
+    uint samplerIndex = object.textures0.y;
+    vec4 params = tngTerrainLayers[object.terrain.y].items[object.terrain.z].params;
+    vec2 metres = uv * params.w;
+    vec4 weights = SampleTexture(object.terrain.x, samplerIndex, uv * params.z + 0.5);
+    float ragged = Fbm(metres * 1.3) * 2.0 - 1.0;
+    weights = clamp(weights + ragged * 2.5 * weights * (1.0 - weights), 0.0, 1.0);
+    weights /= max(dot(weights, vec4(1.0)), 1.0);
+
+    float base = 1.0 - dot(weights, vec4(1.0));
+    vec3 mixed = color * base;
+    float mixedRoughness = roughness * base;
+    for (uint i = 0u; i < min(object.terrain.w, 4u); ++i)
+    {
+        TerrainLayer layer = tngTerrainLayers[object.terrain.y].items[object.terrain.z + i];
+        vec3 texel = SampleTexture(floatBitsToUint(layer.params.x), samplerIndex, uv * layer.params.y).rgb;
+        mixed += SrgbToLinear(layer.color.rgb) * texel * weights[i];
+        mixedRoughness += layer.color.a * weights[i];
+    }
+    color = mixed * mix(0.8, 1.15, Fbm(metres * 0.12)) * mix(0.92, 1.08, ValueNoise(metres * 3.7));
+    roughness = clamp(mixedRoughness, 0.045, 1.0);
+}
+
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];
@@ -207,6 +253,9 @@ void main()
     float roughness = clamp(object.surface.y * metalRough.g, 0.045, 1.0);
     float occlusion = mix(1.0, SampleTexture(object.textures1.x, samplerIndex, inUV).r, object.surface.w);
     vec3 emissive = SrgbToLinear(object.emissive.rgb) * object.emissive.a * SampleTexture(object.textures1.y, samplerIndex, inUV).rgb;
+
+    if (object.terrain.w != 0u)
+        PaintTerrain(object, inUV, baseColor.rgb, roughness);
 
     vec3 N = normalize(inNormal);
     if ((object.textures1.z & 0x100u) != 0u && !gl_FrontFacing)

@@ -285,7 +285,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 
 	// Terrain brush (a sculpting tool picked on the selected terrain): the mouse paints, no gizmo.
 	bool gizmoUsed = UpdateTerrainBrush(dt);
-	if (!gizmoUsed && m_TerrainTool == TerrainTool::None && ShowsSceneView() && !gameKeys)
+	if (!gizmoUsed && !UsesTerrainTool() && ShowsSceneView() && !gameKeys)
 	{
 		// W / E / R pick the tool, except while flying (right mouse + W A S D Q E).
 		if (!typing && !ctrl && !Input::IsMouseButtonPressed(MouseButton::Right))
@@ -897,6 +897,11 @@ bool EditorLayer::UpdateTerrainBrush(float dt)
 		m_Sculpting = true;
 		// Shift inverts Raise / Lower (like Unity's terrain tools).
 		const bool shift = Input::IsKeyPressed(Key::LeftShift) || Input::IsKeyPressed(Key::RightShift);
+		if (m_TerrainTool == TerrainTool::Paint)
+		{
+			Terrain::Paint(*terrain, { local.x, local.z }, m_BrushRadius, m_BrushStrength, shift ? -1 : m_PaintLayer, std::min(dt, 0.05f));
+			return true;
+		}
 		Terrain::Brush brush = Terrain::Brush::Raise;
 		switch (m_TerrainTool)
 		{
@@ -1231,7 +1236,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 	{
 		m_Renderer->DrawEntityShape(m_Scene, m_Selected, { 1.0f, 0.62f, 0.15f, 1.0f }, aspect);
 
-		if (!IsPlaying())
+		if (!IsPlaying() && !UsesTerrainTool())
 		{
 			if (UsesCenterGizmo())
 			{

@@ -347,14 +347,18 @@ namespace TNgine
 		bool m_ShowInput = false;                 // the game's controls
 		bool m_ShowProfiler = false;              // Ctrl+7, like Unity
 		// Terrain sculpting (the selected terrain's inspector picks the tool; left mouse paints).
-		enum class TerrainTool : uint8 { None, Raise, Lower, Smooth, Flatten };
+		enum class TerrainTool : uint8 { None, Raise, Lower, Smooth, Flatten, Paint };
 		TerrainTool m_TerrainTool = TerrainTool::None;
 		float m_BrushRadius = 4.0f;               // metres
 		float m_BrushStrength = 3.0f;             // metres per second (raise / lower), speed (smooth / flatten)
+		int m_PaintLayer = 0;                     // Paint: the layer painted (-1: erase to the base)
+		float m_PaintSlope = 30.0f;               // "Paint slopes": from this steepness (degrees)
 		bool m_Sculpting = false;                 // a stroke in progress
 		float m_FlattenTo = 0.0f;                 // Flatten: the height where the stroke started
 		bool m_BrushVisible = false;              // the brush circle (under the cursor, on the terrain)
 		glm::vec3 m_BrushPoint = glm::vec3(0.0f); // world
+		// A terrain tool is picked and its terrain selected: no gizmo, the mouse sculpts.
+		bool UsesTerrainTool() const { return m_TerrainTool != TerrainTool::None && m_Selected && m_SelectionSet.size() <= 1 && m_Selected.HasComponent<TerrainComponent>(); }
 		bool UpdateTerrainBrush(float dt);        // true: the mouse is the brush's this frame
 		struct GpuSectionTime { std::string Name; uint32 Depth = 0; float Average = 0.0f; float Last = 0.0f; uint32 Seen = 0; };
 		std::vector<GpuSectionTime> m_GpuTimes;   // smoothed GPU scope times for the Profiler
