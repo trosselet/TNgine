@@ -2315,7 +2315,11 @@ void Context::ResolveHover()
 				{
 					m_ScrollTarget = n.Id;
 				}
-				if (n.Interactive || (n.Style.Background.IsVisible() && index != m_ScreenRoot))
+				if (n.Style.MouseHole)
+				{
+					m_MouseOverUI = false;
+				}
+				else if (n.Interactive || (n.Style.Background.IsVisible() && index != m_ScreenRoot))
 				{
 					m_MouseOverUI = true;
 				}

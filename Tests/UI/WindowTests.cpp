@@ -39,6 +39,36 @@ namespace
 
 TEST_SUITE("UI windows")
 {
+	TEST_CASE("A view of the scene gets the mouse, even inside a panel with a background")
+	{
+		Harness h;
+		auto frame = [&](UI::Vec2 mouse)
+		{
+			h.input.MousePosition = mouse;
+			h.ui.BeginFrame(h.input);
+			UI::BoxStyle panel;
+			panel.Width = UI::Size::Fixed(800.0f);
+			panel.Height = UI::Size::Fixed(400.0f);
+			panel.Pad = UI::Padding::All(50.0f);
+			panel.Background = UI::Color(0.1f, 0.1f, 0.1f, 1.0f);
+			h.ui.BeginBox("##panel", panel);
+			UI::BoxStyle view;
+			view.Width = UI::Size::Grow();
+			view.Height = UI::Size::Grow();
+			view.MouseHole = true;
+			h.ui.BeginBox("##view", view);
+			h.ui.Button("Tool", { .Width = UI::Size::Fixed(100.0f), .Height = 24.0f });
+			h.ui.EndBox();
+			h.ui.EndBox();
+			h.ui.EndFrame();
+			return h.ui.WantsMouse();
+		};
+		CHECK(frame({ 20.0f, 20.0f }));          // the panel around it
+		CHECK_FALSE(frame({ 400.0f, 250.0f }));  // the view
+		CHECK(frame({ 60.0f, 60.0f }));          // a button over the view
+		CHECK_FALSE(frame({ 900.0f, 600.0f }));  // nothing there
+	}
+
 	TEST_CASE("Windows resize from the corner grip and keep a minimum size")
 	{
 		Harness h;

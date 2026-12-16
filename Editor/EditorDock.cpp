@@ -165,6 +165,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	view.Width = UI::Size::Fixed(viewportWidth);
 	view.Height = UI::Size::Fixed(std::max(middleHeight - kTabsHeight, 20.0f));
 	view.ClipChildren = true;
+	view.MouseHole = true;   // the scene gets the mouse (camera, selection, gizmos)
 	const bool dropHover = ui.IsDropHovered("##viewport", "asset");
 	// Playing: an accent outline, bright while the game has the input.
 	view.BorderColor = dropHover ? t.Accent : IsPlaying() ? t.Accent.WithAlpha(m_GameFocus && !ShowsSceneView() ? 1.0f : 0.35f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);

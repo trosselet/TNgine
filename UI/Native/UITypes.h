@@ -175,6 +175,7 @@ namespace TNgine::UI
 
 		bool ClipChildren = false;   // overflow hidden
 		bool ScrollY = false;        // vertical scrolling (implies clipping)
+		bool MouseHole = false;      // a view of the 3D scene: the mouse over it is not the UI's, whatever is behind (but what is inside is)
 
 		// Floating boxes leave the parent's flow and are placed relative to it:
 		// position = parent content origin + Anchor * parent content size - Pivot * own size + Offset.
