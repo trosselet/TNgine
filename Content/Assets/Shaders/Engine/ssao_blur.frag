@@ -1,7 +1,7 @@
 #version 450
 
 // Blurs the raw ambient occlusion (4 x 4 texels) without bleeding over depth edges: a texel counts
-// less the further its depth is from the centre's.
+// less the further its depth is from the centre's. Read at their centres: each of the block once.
 
 #include "ssao.glsl"
 
@@ -24,7 +24,7 @@ void main()
     {
         for (int x = -2; x < 2; ++x)
         {
-            vec2 uv = inUV + (vec2(x, y) + 0.5) * pc.targetTexel;
+            vec2 uv = inUV + vec2(x, y) * pc.targetTexel;
             float d = ViewDistance(frame, uv);
             float w = 1.0 / (1e-3 + abs(d - center) / max(center * 0.02, 1e-3));
             w = min(w, 1.0);
