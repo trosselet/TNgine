@@ -6,6 +6,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "Components.h"
+#include "Physics.h"
 
 namespace TNgine::ModelAnimator
 {
@@ -36,9 +37,60 @@ namespace TNgine::ModelAnimator
 			t = span > 1e-8f ? (time - times[previous]) / span : 0.0f;
 		}
 
+		// Between two keys of a curve: their values and the slopes there (Hermite).
+		template<typename T> T Curve(const T& from, const T& leaving, const T& to, const T& coming, float t, float span)
+		{
+			const float t2 = t * t, t3 = t2 * t;
+			return from * (2.0f * t3 - 3.0f * t2 + 1.0f) + leaving * (span * (t3 - 2.0f * t2 + t)) + to * (3.0f * t2 - 2.0f * t3) + coming * (span * (t3 - t2));
+		}
+
+		// A channel's value (not a linear rotation's: those go around, by slerp).
+		glm::vec4 ValueAt(const ModelAnimationChannel& channel, size_t a, size_t b, float t)
+		{
+			const glm::vec4 &va = channel.Values[a], &vb = channel.Values[b];
+			if (a == b) return va;
+			if (channel.Mode == ModelAnimationChannel::Interpolation::Cubic && channel.TangentsIn.size() > b && channel.TangentsOut.size() > a)
+			{
+				return Curve(va, channel.TangentsOut[a], vb, channel.TangentsIn[b], t, channel.Times[b] - channel.Times[a]);
+			}
+			return va + (vb - va) * t;
+		}
+
 		glm::quat ToQuat(const glm::vec4& v) { return glm::quat(v.w, v.x, v.y, v.z); }
 
-		void AddClip(Pose& pose, const ModelAnimation& clip, float time, float weight)
+		// Root motion: the bone whose travel is the entity's, and the way from its space to the entity's.
+		struct RootBone
+		{
+			int Node = -1;
+			glm::mat3 ToEntity = glm::mat3(1.0f), FromEntity = glm::mat3(1.0f);
+		};
+
+		glm::vec3 PositionAt(const ModelAnimationChannel& channel, float time)
+		{
+			size_t a, b;
+			float t;
+			KeysAt(channel, time, a, b, t);
+			return glm::vec3(ValueAt(channel, a, b, t));
+		}
+
+		const ModelAnimationChannel* RootChannel(const ModelAnimation& clip, int node)
+		{
+			for (const ModelAnimationChannel& channel : clip.Channels)
+			{
+				if (channel.Node == node && channel.Target == Property::Translation && !channel.Times.empty() && channel.Values.size() >= channel.Times.size()) return &channel;
+			}
+			return nullptr;
+		}
+
+		// How far along the ground a clip has taken its root bone since its start, in the entity's space.
+		glm::vec3 Travel(const ModelAnimationChannel& channel, float time, const RootBone& root)
+		{
+			glm::vec3 travel = root.ToEntity * (PositionAt(channel, time) - PositionAt(channel, 0.0f));
+			travel.y = 0.0f;
+			return travel;
+		}
+
+		void AddClip(Pose& pose, const ModelAnimation& clip, float time, float weight, const RootBone* root = nullptr)
 		{
 			if (weight <= 0.0f) return;
 			for (const ModelAnimationChannel& channel : clip.Channels)
@@ -54,20 +106,29 @@ namespace TNgine::ModelAnimator
 					if (count == 0) continue;
 					if (node.Morph.size() < count) node.Morph.resize(count, 0.0f);
 					const float share = Share(node.MorphWeight, weight);
+					const bool curved = a != b && channel.WeightTangentsOut.size() == channel.Weights.size() && channel.WeightTangentsIn.size() == channel.Weights.size();
 					for (size_t i = 0; i < count; ++i)
 					{
-						const float value = channel.Weights[a * count + i] * (1.0f - t) + channel.Weights[b * count + i] * t;
+						const float from = channel.Weights[a * count + i], to = channel.Weights[b * count + i];
+						const float value = curved ? Curve(from, channel.WeightTangentsOut[a * count + i], to, channel.WeightTangentsIn[b * count + i], t, channel.Times[b] - channel.Times[a]) : from + (to - from) * t;
 						node.Morph[i] += (value - node.Morph[i]) * share;
 					}
 					continue;
 				}
 				if (channel.Values.size() < channel.Times.size()) continue;
-				const glm::vec4 &va = channel.Values[a], &vb = channel.Values[b];
+				const glm::vec4 value = ValueAt(channel, a, b, t);
+				const bool curved = channel.Mode == ModelAnimationChannel::Interpolation::Cubic;
 				switch (channel.Target)
 				{
-				case Property::Translation: node.Position = glm::mix(node.Position, glm::vec3(va + (vb - va) * t), Share(node.PositionWeight, weight)); break;
-				case Property::Scale: node.Scale = glm::mix(node.Scale, glm::vec3(va + (vb - va) * t), Share(node.ScaleWeight, weight)); break;
-				case Property::Rotation: node.Rotation = glm::slerp(node.Rotation, glm::slerp(ToQuat(va), ToQuat(vb), t), Share(node.RotationWeight, weight)); break;
+				case Property::Translation:
+				{
+					glm::vec3 position(value);
+					if (root && root->Node == channel.Node) position -= root->FromEntity * Travel(channel, time, *root);   // the entity goes there instead
+					node.Position = glm::mix(node.Position, position, Share(node.PositionWeight, weight));
+					break;
+				}
+				case Property::Scale: node.Scale = glm::mix(node.Scale, glm::vec3(value), Share(node.ScaleWeight, weight)); break;
+				case Property::Rotation: node.Rotation = glm::slerp(node.Rotation, curved ? glm::normalize(ToQuat(value)) : glm::slerp(ToQuat(channel.Values[a]), ToQuat(channel.Values[b]), t), Share(node.RotationWeight, weight)); break;
 				default: break;
 				}
 			}
@@ -156,7 +217,7 @@ namespace TNgine::ModelAnimator
 
 		// A motion's pose at `time` of its `length`: its clips are all at the same point of their cycle
 		// (a walk and a run of different lengths keep their feet together).
-		void AddMotion(const AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float time, float length, Pose& pose)
+		void AddMotion(const AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float time, float length, Pose& pose, const RootBone* root = nullptr)
 		{
 			if (const AnimatorBlendTree* tree = FindTree(animator, name))
 			{
@@ -164,13 +225,122 @@ namespace TNgine::ModelAnimator
 				for (size_t i = 0; i < weights.size(); ++i)
 				{
 					if (weights[i] <= 0.001f) continue;
-					if (const ModelAnimation* clip = FindClip(animator, tree->Clips[i].Clip)) AddClip(pose, *clip, time / std::max(length, 1e-4f) * clip->Duration, weights[i]);
+					if (const ModelAnimation* clip = FindClip(animator, tree->Clips[i].Clip)) AddClip(pose, *clip, time / std::max(length, 1e-4f) * clip->Duration, weights[i], root);
 				}
 				return;
 			}
 			const ModelAnimation* clip = FindClip(animator, name);
 			if (!clip) clip = fallback;
-			if (clip) AddClip(pose, *clip, time, 1.0f);
+			if (clip) AddClip(pose, *clip, time, 1.0f, root);
+		}
+
+		// What a motion moved the entity by between two points of its cycle (1: once around), in its space.
+		glm::vec3 MotionTravel(const AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float from, float to, const RootBone& root)
+		{
+			auto travel = [&](const ModelAnimation& clip)
+			{
+				const ModelAnimationChannel* channel = RootChannel(clip, root.Node);
+				if (!channel) return glm::vec3(0.0f);
+				const glm::vec3 round = Travel(*channel, clip.Duration, root);
+				auto at = [&](float cycle)
+				{
+					const float turns = std::floor(cycle);
+					return Travel(*channel, (cycle - turns) * clip.Duration, root) + round * turns;
+				};
+				return at(to) - at(from);
+			};
+			if (const AnimatorBlendTree* tree = FindTree(animator, name))
+			{
+				const std::vector<float> weights = WeightsNow(animator, *tree);
+				glm::vec3 sum(0.0f);
+				float total = 0.0f;
+				for (size_t i = 0; i < weights.size(); ++i)
+				{
+					const ModelAnimation* clip = weights[i] > 0.001f ? FindClip(animator, tree->Clips[i].Clip) : nullptr;
+					if (!clip) continue;
+					sum += travel(*clip) * weights[i];
+					total += weights[i];
+				}
+				return total > 0.0f ? sum / total : sum;
+			}
+			const ModelAnimation* clip = FindClip(animator, name);
+			if (!clip) clip = fallback;
+			return clip ? travel(*clip) : glm::vec3(0.0f);
+		}
+
+		// The events a motion goes by between two points of its cycle. In a blend tree, those of the
+		// clip with the largest share only (a walk and a run would step twice).
+		void Fire(AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float from, float to, bool loop)
+		{
+			if (animator.Events.empty() || from == to) return;
+			const ModelAnimation* clip = FindClip(animator, name);
+			if (const AnimatorBlendTree* tree = FindTree(animator, name))
+			{
+				const std::vector<float> weights = WeightsNow(animator, *tree);
+				const auto most = std::max_element(weights.begin(), weights.end());
+				clip = most != weights.end() ? FindClip(animator, tree->Clips[static_cast<size_t>(most - weights.begin())].Clip) : nullptr;
+			}
+			if (!clip) clip = fallback;
+			if (!clip) return;
+			// A hair early, so that an event right where a frame ends is in the next one only (rounding).
+			constexpr float kHair = 1e-4f;
+			const bool ahead = to > from;
+			const float low = ahead ? from - kHair : to + kHair, high = ahead ? to - kHair : from + kHair;
+			for (const AnimatorEvent& event : animator.Events)
+			{
+				if (event.Clip != clip->Name || event.Name.empty()) continue;
+				const float at = std::clamp(event.Time, 0.0f, 1.0f);
+				const float turn = !loop ? 0.0f : ahead ? std::ceil(low - at) : std::floor(high - at);
+				const float point = at + turn;
+				bool passed = ahead ? point >= low && point < high : point <= high && point > low;
+				if (!loop && ((ahead && to >= 1.0f && at >= high) || (!ahead && to <= 0.0f && at <= low))) passed = true;   // where it stops
+				if (passed) animator.Fired.push_back(event.Name);
+			}
+		}
+
+		// The bone that carries the body: the closest to the model's root among those the clips move.
+		RootBone FindRoot(Scene& scene, Entity self, AnimatorComponent& animator)
+		{
+			RootBone root;
+			if (!animator.RootMotion || !animator.Clips) return root;
+			if (animator.RootNode == -2)
+			{
+				animator.RootNode = -1;
+				int best = 1 << 30;
+				for (const ModelAnimation& clip : *animator.Clips)
+				{
+					for (const ModelAnimationChannel& channel : clip.Channels)
+					{
+						if (channel.Target != Property::Translation || channel.Node < 0 || static_cast<size_t>(channel.Node) >= animator.Nodes.size()) continue;
+						int depth = 0;
+						for (Entity e = NodeEntity(scene, animator, static_cast<size_t>(channel.Node)); e && e != self; e = e.GetParent()) ++depth;
+						if (depth > 0 && depth < best) { best = depth; animator.RootNode = channel.Node; }
+					}
+				}
+			}
+			if (animator.RootNode < 0 || static_cast<size_t>(animator.RootNode) >= animator.Nodes.size()) return root;
+			Entity bone = NodeEntity(scene, animator, static_cast<size_t>(animator.RootNode));
+			const Entity parent = bone ? bone.GetParent() : Entity();
+			if (!parent) return root;
+			root.Node = animator.RootNode;
+			root.ToEntity = glm::mat3(glm::inverse(scene.GetWorldMatrix(self)) * scene.GetWorldMatrix(parent));
+			root.FromEntity = glm::inverse(root.ToEntity);
+			return root;
+		}
+
+		// Root motion moves the entity, or the character (or body) it is the model of.
+		void MoveRoot(Scene& scene, Entity self, AnimatorComponent& animator, const glm::vec3& travel)
+		{
+			animator.RootDelta = glm::vec3(scene.GetWorldMatrix(self) * glm::vec4(travel, 0.0f));
+			if (glm::dot(travel, travel) < 1e-14f) return;
+			Entity moved = self;
+			for (Entity e = self; e; e = e.GetParent())
+			{
+				if (e.HasComponent<CharacterControllerComponent>()) { Physics::MoveCharacter(scene, e, animator.RootDelta); return; }
+				if (e.HasComponent<RigidbodyComponent>()) { moved = e; break; }
+			}
+			const Entity parent = moved.GetParent();
+			moved.GetTransform().Position += parent ? glm::vec3(glm::inverse(scene.GetWorldMatrix(parent)) * glm::vec4(animator.RootDelta, 0.0f)) : animator.RootDelta;
 		}
 
 		// The length of a motion now. A blend tree's changes with its parameters: the time follows, so
@@ -347,6 +517,16 @@ namespace TNgine::ModelAnimator
 		for (auto [handle, animator] : scene.View<AnimatorComponent>().each())
 		{
 			animator.Rest.clear();
+			animator.BeforeIK.clear();
+			animator.Fired.clear();
+			animator.RootNode = -2;
+			for (AnimatorIK& ik : animator.IK)
+			{
+				ik.Offset = ik.Level = 0.0f;
+				ik.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+				ik.Turned = false;
+				ik.BoneEntity = 0;
+			}
 			RememberRest(scene, animator);
 			animator.Time = 0.0f;
 			animator.Length = 0.0f;
@@ -370,6 +550,18 @@ namespace TNgine::ModelAnimator
 	{
 		for (auto [handle, animator] : scene.View<AnimatorComponent>().each())
 		{
+			// The bones as the animation had left them: what the IK did to them is not a pose to start from.
+			for (const AnimatorComponent::KeptBone& kept : animator.BeforeIK)
+			{
+				Entity bone = scene.FindEntityByUUID(kept.Bone);
+				if (!bone) continue;
+				bone.GetTransform().Position = kept.Position;
+				bone.GetTransform().Rotation = kept.Rotation;
+			}
+			animator.BeforeIK.clear();
+			animator.Fired.clear();
+			animator.RootDelta = glm::vec3(0.0f);
+
 			bool layers = false;
 			for (const AnimatorLayer& layer : animator.Layers) layers = layers || layer.Playing || layer.Level > 0.0f || layer.Applied;
 			// (a state whose motion ended still waits for its transitions)
@@ -379,6 +571,9 @@ namespace TNgine::ModelAnimator
 			if (machine) FollowTransitions(animator);
 
 			// ---- The motion under everything ----
+			const RootBone root = FindRoot(scene, scene.Wrap(handle), animator);
+			const RootBone* rooted = root.Node >= 0 ? &root : nullptr;
+			glm::vec3 travel(0.0f);
 			Pose pose(animator.Nodes.size());
 			const ModelAnimation* clip = machine ? FindClip(animator, animator.Clip) : FindClip(animator);   // (an empty name: the first one; a state's: none)
 			const float speed = animator.Speed * animator.StateSpeed;
@@ -391,7 +586,12 @@ namespace TNgine::ModelAnimator
 				const float length = Follow(animator, animator.Clip, clip, animator.Time, animator.Length);
 				if (animator.Playing)
 				{
+					const float from = animator.Time / length;
+					float to = from + dt * speed / length;
+					if (!animator.Loops()) to = std::clamp(to, 0.0f, 1.0f);
 					animator.Time = Advance(animator.Time, dt, speed, length, animator.Loops(), animator.Playing);
+					Fire(animator, animator.Clip, clip, from, to, animator.Loops());
+					if (rooted) travel = MotionTravel(animator, animator.Clip, clip, from, to, root);
 					animator.Progress += std::abs(dt * speed) / length;
 					if (!animator.Playing) animator.Progress = std::max(animator.Progress, 1.0f);
 				}
@@ -402,20 +602,26 @@ namespace TNgine::ModelAnimator
 				if (fading)
 				{
 					bool fromPlaying = true;
+					glm::vec3 fadedTravel(0.0f);
 					float fromLength = 1.0f;
 					if (!frozen)
 					{
 						fromLength = Follow(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, animator.FadeFromLength);
+						const float from = animator.FadeFromTime / fromLength;
+						float to = from + dt * animator.Speed * animator.FadeFromSpeed / fromLength;
+						if (!animator.FadeFromLoop) to = std::clamp(to, 0.0f, 1.0f);
+						if (rooted) fadedTravel = MotionTravel(animator, animator.FadeFrom, nullptr, from, to, root);
 						animator.FadeFromTime = Advance(animator.FadeFromTime, dt, animator.Speed * animator.FadeFromSpeed, fromLength, animator.FadeFromLoop, fromPlaying);
 					}
 					animator.Fade = std::min(animator.Fade + dt / animator.FadeDuration, 1.0f);
 					fading = animator.Fade < 1.0f;
+					travel = glm::mix(fadedTravel, travel, animator.Fade);
 					if (fading)
 					{
 						if (frozen) pose = animator.FadePose;
-						else AddMotion(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, fromLength, pose);
+						else AddMotion(animator, animator.FadeFrom, nullptr, animator.FadeFromTime, fromLength, pose, rooted);
 						Pose to(animator.Nodes.size());
-						AddMotion(animator, animator.Clip, clip, animator.Time, length, to);
+						AddMotion(animator, animator.Clip, clip, animator.Time, length, to, rooted);
 						Mix(pose, to, animator.Fade);
 						animator.BasePose = pose;
 					}
@@ -423,7 +629,7 @@ namespace TNgine::ModelAnimator
 				if (!fading)
 				{
 					animator.EndFade();
-					AddMotion(animator, animator.Clip, clip, animator.Time, length, pose);
+					AddMotion(animator, animator.Clip, clip, animator.Time, length, pose, rooted);
 				}
 			}
 
@@ -433,23 +639,31 @@ namespace TNgine::ModelAnimator
 				if (!layer.Playing && layer.Level <= 0.0f && !layer.Applied) continue;
 				if (!HasMotion(animator, layer.Motion)) { layer.Playing = layer.Applied = false; layer.Level = 0.0f; continue; }
 				const float length = Follow(animator, layer.Motion, nullptr, layer.Time, layer.Length);
-				if (layer.Playing) layer.Time = Advance(layer.Time, dt, layer.Speed, length, layer.Loop, layer.Playing);
+				if (layer.Playing)
+				{
+					const float from = layer.Time / length;
+					float to = from + dt * layer.Speed / length;
+					if (!layer.Loop) to = std::clamp(to, 0.0f, 1.0f);
+					layer.Time = Advance(layer.Time, dt, layer.Speed, length, layer.Loop, layer.Playing);
+					Fire(animator, layer.Motion, nullptr, from, to, layer.Loop);
+				}
 				const float step = layer.Fade > 0.0f ? dt / layer.Fade : 1.0f;
 				layer.Level = std::clamp(layer.Level + (layer.Playing ? step : -step), 0.0f, 1.0f);
 				const float weight = std::clamp(layer.Weight, 0.0f, 1.0f) * layer.Level;
 
 				Pose motion(animator.Nodes.size());
-				AddMotion(animator, layer.Motion, nullptr, layer.Time, length, motion);
+				AddMotion(animator, layer.Motion, nullptr, layer.Time, length, motion, rooted);
 				Pose first;
 				if (layer.Additive)
 				{
 					first.resize(animator.Nodes.size());
-					AddMotion(animator, layer.Motion, nullptr, 0.0f, length, first);
+					AddMotion(animator, layer.Motion, nullptr, 0.0f, length, first, rooted);
 				}
 				AddLayer(scene, animator, layer, motion, layer.Additive ? &first : nullptr, weight, pose);
 				layer.Applied = weight > 0.0f;   // (once more at 0 when it ends: its bones go back to rest)
 			}
 			Apply(scene, animator, pose);
+			if (rooted) MoveRoot(scene, scene.Wrap(handle), animator, travel);
 		}
 	}
 

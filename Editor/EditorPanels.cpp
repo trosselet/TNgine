@@ -1340,6 +1340,81 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.PopID();
 		}
 		if (removeLayer >= 0) animator.Layers.erase(animator.Layers.begin() + removeLayer);
+
+		// ---- Root motion, and IK: the animation and the world ----
+		ui.Separator();
+		ui.Checkbox("Root motion", animator.RootMotion);
+		ui.SetTooltip("The clips' own walk moves the entity (its Character Controller, if it has one): for clips that travel, not for those that walk on the spot");
+		ui.BeginRow();
+		ui.LabelDim("Inverse kinematics");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("Add###add_ik", { .Height = 22.0f, .Icon = UI::Icon::Plus })) animator.IK.push_back({});
+		ui.SetTooltip("Feet on uneven ground, a hand on something, a head that follows someone");
+		ui.EndRow();
+		int removeIK = -1;
+		for (size_t k = 0; k < animator.IK.size(); ++k)
+		{
+			AnimatorIK& ik = animator.IK[k];
+			ui.PushID("ik" + std::to_string(k));
+			const std::vector<std::string> kinds = { "Foot on the ground", "Hand to a target", "Look at a target" };
+			if (const int chosen = Combo(ui, "Does", kinds[static_cast<size_t>(ik.Does)], kinds); chosen >= 0) ik.Does = static_cast<AnimatorIK::Kind>(chosen);
+			std::vector<std::string> names;
+			for (uint64 id : animator.Nodes) if (Entity node = m_Scene.FindEntityByUUID(id)) names.push_back(node.GetName());
+			if (const int chosen = Combo(ui, "Bone", ik.Bone.empty() ? "Choose..." : ik.Bone, names, "The foot, the hand or the head itself: the two bones above a foot or a hand bend"); chosen >= 0) ik.Bone = names[static_cast<size_t>(chosen)];
+			if (ik.Does != AnimatorIK::Kind::Ground)
+			{
+				const Entity target = ik.Target ? m_Scene.FindEntityByUUID(ik.Target) : Entity();
+				UI::BoxStyle slot;
+				slot.Dir = UI::Direction::Column;
+				slot.Width = UI::Size::Grow();
+				slot.Radius = ui.GetTheme().WidgetRadius;
+				slot.BorderWidth = 1.0f;
+				slot.BorderColor = ui.IsDropHovered("##ik_target", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
+				ui.BeginBox("##ik_target", slot);
+				ui.BeginProperty("Target");
+				ui.Button((target ? target.GetName() : ik.Target ? std::string("Missing entity") : std::string("None (drop an entity)")) + "###ik_target_name", { .Width = UI::Size::Grow(), .Height = 24.0f, .AlignLeft = true, .Dim = !target });
+				if (ik.Target && ui.Button("###ik_target_clear", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) ik.Target = 0;
+				ui.EndProperty();
+				ui.EndBox();
+				UI::DragPayload dropped;
+				if (ui.AcceptDrop("##ik_target", "entity", &dropped)) ik.Target = std::strtoull(dropped.Data.c_str(), nullptr, 10);
+				ui.SetTooltip("Scripts: Get<AnimatorComponent>().FindIK(\"Head\")->Target = entity.GetUUID()");
+			}
+			ui.SliderFloat("Weight", ik.Weight, 0.0f, 1.0f);
+			if (ik.Does == AnimatorIK::Kind::Ground)
+			{
+				ui.DragFloat("Reach", ik.Distance, 0.01f, 0.05f, 2.0f, "%.2f m");
+				ui.SetTooltip("How far above or below the feet the ground is looked for");
+			}
+			if (ik.Does == AnimatorIK::Kind::Look) ui.SliderFloat("Furthest", ik.Limit, 10.0f, 120.0f, "%.0f deg");
+			if (ui.Button("Remove", { .Width = UI::Size::Grow(), .Height = 22.0f })) removeIK = static_cast<int>(k);
+			ui.PopID();
+		}
+		if (removeIK >= 0) animator.IK.erase(animator.IK.begin() + removeIK);
+
+		// ---- Events: what the scripts hear at a point of a clip ----
+		ui.Separator();
+		ui.BeginRow();
+		ui.LabelDim("Events");
+		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
+		if (ui.Button("Add###add_event", { .Height = 22.0f, .Icon = UI::Icon::Plus })) animator.Events.push_back({ animator.Events.empty() ? (clip ? clip->Name : std::string()) : animator.Events.back().Clip, 0.0f, "Step" });
+		ui.SetTooltip("A footstep, the hit of a sword... Scripts: void OnAnimationEvent(const std::string& name) override");
+		ui.EndRow();
+		int removeEvent = -1;
+		for (size_t e = 0; e < animator.Events.size(); ++e)
+		{
+			AnimatorEvent& event = animator.Events[e];
+			ui.PushID("event" + std::to_string(e));
+			motionMenu("In", "event_clip", event.Clip, false, [&](const std::string& name) { event.Clip = name; });
+			ui.BeginProperty("Says");
+			ui.InputText("###event_name", event.Name, { .Placeholder = "Name", .MaxLength = 48 });
+			if (ui.Button("###remove_event", { .Width = UI::Size::Fixed(24.0f), .Height = 24.0f, .Icon = UI::Icon::Close })) removeEvent = static_cast<int>(e);
+			ui.EndProperty();
+			ui.SliderFloat("At", event.Time, 0.0f, 1.0f);
+			ui.SetTooltip("0: the clip's start, 1: its end");
+			ui.PopID();
+		}
+		if (removeEvent >= 0) animator.Events.erase(animator.Events.begin() + removeEvent);
 		ui.PopID();
 	}
 
@@ -1641,10 +1716,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		const Entity other = joint.Connected ? m_Scene.FindEntityByUUID(joint.Connected) : Entity();
 		const bool hover = ui.IsDropHovered("##joint_target", "entity");
 		UI::BoxStyle slot;
-		slot.Dir = UI::Direction::Row;
+		slot.Dir = UI::Direction::Column;
 		slot.Width = UI::Size::Grow();
 		slot.Gap = 4.0f;
-		slot.CrossAlign = UI::Align::Center;
+		slot.CrossAlign = UI::Align::Start;
 		slot.Radius = ui.GetTheme().WidgetRadius;
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = hover ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
@@ -1800,10 +1875,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		auto& follower = m_Selected.GetComponent<SplineFollowerComponent>();
 		const Entity target = follower.Spline ? m_Scene.FindEntityByUUID(follower.Spline) : Entity();
 		UI::BoxStyle slot;
-		slot.Dir = UI::Direction::Row;
+		slot.Dir = UI::Direction::Column;
 		slot.Width = UI::Size::Grow();
 		slot.Gap = 4.0f;
-		slot.CrossAlign = UI::Align::Center;
+		slot.CrossAlign = UI::Align::Start;
 		slot.Radius = ui.GetTheme().WidgetRadius;
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = ui.IsDropHovered("##follower_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
@@ -2261,10 +2336,10 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		// Follow: an entity dropped from the hierarchy.
 		const Entity target = agent.Follow ? m_Scene.FindEntityByUUID(agent.Follow) : Entity();
 		UI::BoxStyle slot;
-		slot.Dir = UI::Direction::Row;
+		slot.Dir = UI::Direction::Column;
 		slot.Width = UI::Size::Grow();
 		slot.Gap = 4.0f;
-		slot.CrossAlign = UI::Align::Center;
+		slot.CrossAlign = UI::Align::Start;
 		slot.Radius = ui.GetTheme().WidgetRadius;
 		slot.BorderWidth = 1.0f;
 		slot.BorderColor = ui.IsDropHovered("##nav_follow_slot", "entity") ? ui.GetTheme().Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);

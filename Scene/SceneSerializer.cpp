@@ -16,6 +16,7 @@ using Json = SceneSerializer::Json;
 namespace
 {
 	constexpr const char* kConditionNames[] = { "greater", "less", "on", "off", "trigger" };   // AnimatorCondition::Test
+	constexpr const char* kIKNames[] = { "ground", "reach", "look" };   // AnimatorIK::Kind
 
 	// Rounds away float noise so files stay readable and diff-friendly (0.3, not 0.30000001192).
 	double Num(float value)
@@ -530,6 +531,17 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					}
 					j["stateMachine"] = machine;
 				}
+				if (a.RootMotion) j["rootMotion"] = true;
+				for (const AnimatorEvent& event : a.Events) j["events"].push_back({ { "clip", event.Clip }, { "time", Num(event.Time) }, { "name", event.Name } });
+				for (const AnimatorIK& ik : a.IK)
+				{
+					const AnimatorIK d;
+					Json k = { { "bone", ik.Bone }, { "does", kIKNames[static_cast<size_t>(ik.Does)] }, { "weight", Num(ik.Weight) } };
+					if (ik.Target) k["target"] = std::to_string(ik.Target);
+					if (ik.Distance != d.Distance) k["distance"] = Num(ik.Distance);
+					if (ik.Limit != d.Limit) k["limit"] = Num(ik.Limit);
+					j["ik"].push_back(k);
+				}
 				for (const AnimatorLayer& layer : a.Layers)
 				{
 					Json l = { { "name", layer.Name }, { "motion", layer.Motion }, { "weight", Num(layer.Weight) }, { "loop", layer.Loop }, { "speed", Num(layer.Speed) } };
@@ -614,6 +626,26 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 							}
 							a.Transitions.push_back(std::move(transition));
 						}
+					}
+				}
+				a.RootMotion = j.value("rootMotion", false);
+				if (j.contains("events") && j["events"].is_array())
+				{
+					for (const Json& event : j["events"]) a.Events.push_back({ event.value("clip", std::string()), event.value("time", 0.0f), event.value("name", std::string()) });
+				}
+				if (j.contains("ik") && j["ik"].is_array())
+				{
+					for (const Json& k : j["ik"])
+					{
+						AnimatorIK ik;
+						ik.Bone = k.value("bone", std::string());
+						const std::string does = k.value("does", std::string());
+						for (size_t i = 0; i < std::size(kIKNames); ++i) if (does == kIKNames[i]) ik.Does = static_cast<AnimatorIK::Kind>(i);
+						ik.Weight = k.value("weight", ik.Weight);
+						if (k.contains("target")) ik.Target = ParseId(k["target"]);
+						ik.Distance = k.value("distance", ik.Distance);
+						ik.Limit = k.value("limit", ik.Limit);
+						a.IK.push_back(std::move(ik));
 					}
 				}
 				if (j.contains("layers") && j["layers"].is_array())
@@ -1575,7 +1607,11 @@ std::vector<Entity> SceneSerializer::CreateEntities(Scene& scene, const Json& en
 		for (Entity entity : created)
 		{
 			if (auto* joint = entity.TryGetComponent<JointComponent>(); joint && joint->Connected) remap(joint->Connected);
-			if (auto* animator = entity.TryGetComponent<AnimatorComponent>()) for (uint64& id : animator->Nodes) remap(id);
+			if (auto* animator = entity.TryGetComponent<AnimatorComponent>()) 
+			{
+				for (uint64& id : animator->Nodes) remap(id);
+				for (AnimatorIK& ik : animator->IK) if (ik.Target) remap(ik.Target);
+			}
 			if (auto* skin = entity.TryGetComponent<SkinnedMeshComponent>()) for (uint64& id : skin->Joints) remap(id);
 			if (auto* agent = entity.TryGetComponent<NavAgentComponent>(); agent && agent->Follow) remap(agent->Follow);
 			if (auto* follower = entity.TryGetComponent<SplineFollowerComponent>(); follower && follower->Spline) remap(follower->Spline);

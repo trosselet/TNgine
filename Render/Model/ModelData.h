@@ -72,13 +72,16 @@ namespace TNgine
 	struct ModelAnimationChannel
 	{
 		enum class Property : uint8_t { Translation, Rotation, Scale, Weights };
-		enum class Interpolation : uint8_t { Linear, Step };   // glTF CUBICSPLINE is read as linear through its values
+		enum class Interpolation : uint8_t { Linear, Step, Cubic };   // Cubic: curves with a tangent on each side of a key
 		int Node = -1;                           // index in ModelData::Nodes
 		Property Target = Property::Translation;
 		Interpolation Mode = Interpolation::Linear;
 		std::vector<float> Times;                // seconds, increasing
 		std::vector<glm::vec4> Values;           // one per time
 		std::vector<float> Weights;              // morph target weights: as many per time as the mesh has targets
+		// Cubic: how fast the value changes (per second) coming to each key and leaving it.
+		std::vector<glm::vec4> TangentsIn, TangentsOut;
+		std::vector<float> WeightTangentsIn, WeightTangentsOut;
 	};
 
 	// A clip (walk, run, open...): channels over its duration.

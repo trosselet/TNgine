@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 33u   // 33: temporal anti-aliasing
+#define TNGINE_SCRIPT_API_VERSION 34u   // 34: animation events, root motion, IK
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -239,6 +239,10 @@ namespace TNgine
 		virtual void OnCollisionExit(Entity /*other*/) {}
 		virtual void OnTriggerEnter(Entity /*other*/) {}
 		virtual void OnTriggerExit(Entity /*other*/) {}
+
+		// An event of a clip (AnimatorComponent::Events: a footstep...) played by this entity's animator,
+		// or by one of its children's.
+		virtual void OnAnimationEvent(const std::string& /*name*/) {}
 
 		// The game's interface (score, health, hints, menus), drawn over the game view each frame while
 		// playing, with the engine UI: ui.Text("Score: 3", 24.0f), ui.Button("Restart"), boxes...

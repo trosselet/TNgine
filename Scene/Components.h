@@ -323,6 +323,39 @@ namespace TNgine
 		std::string NodeMaskFor;
 	};
 
+	// Something that happens at a point of a clip (a footstep, the hit of a sword): told to the
+	// scripts of the animator's entity and of its parents (Script::OnAnimationEvent).
+	struct AnimatorEvent
+	{
+		std::string Clip;
+		float Time = 0.0f;               // 0 the clip's start .. 1 its end
+		std::string Name;
+	};
+
+	// A bone adjusted to the world after the animation (inverse kinematics, Scene/ModelIK.cpp).
+	struct AnimatorIK
+	{
+		enum class Kind : uint8
+		{
+			Ground,                      // a foot: on the ground under it (slopes, stairs); the hips follow
+			Reach,                       // a hand: on an entity, the two bones above it bend
+			Look                         // a head: turned to an entity
+		};
+		std::string Bone;
+		Kind Does = Kind::Ground;
+		uint64 Target = 0;               // Reach, Look: the entity
+		float Weight = 1.0f;             // 0 as animated .. 1 all the way
+		float Distance = 0.45f;          // Ground: how far above or below the feet the ground is looked for (metres)
+		float Limit = 70.0f;             // Look: degrees from straight ahead
+
+		// Runtime (not saved).
+		uint64 BoneEntity = 0;
+		std::string BoneFor;
+		float Offset = 0.0f, Level = 0.0f;
+		glm::vec3 Normal = glm::vec3(0.0f, 1.0f, 0.0f), Point = glm::vec3(0.0f), Looks = glm::vec3(0.0f);
+		bool Turned = false;
+	};
+
 	// On the root of an imported model with animations or a skin (Scene/ModelAnimator.h): plays
 	// the model's clips (walk, run, open...) on its node entities, like Unity's Animator.
 	struct AnimatorComponent
@@ -339,6 +372,12 @@ namespace TNgine
 		std::vector<AnimatorLayer> Layers;             // each over the ones before
 		std::map<std::string, float> Parameters;       // what the blend trees and the transitions follow
 
+		std::vector<AnimatorEvent> Events;
+		std::vector<AnimatorIK> IK;
+		// The clips' own walk moves the entity: what they move their root bone by, along the ground, is
+		// taken from the bone and given to the entity (its Character Controller, if it has one).
+		bool RootMotion = false;
+
 		// A state machine: with states, the animator plays theirs (Clip and Loop are not used) and goes
 		// from one to the next by itself.
 		std::vector<AnimatorState> States;
@@ -353,6 +392,19 @@ namespace TNgine
 		float FadeFromLength = 0.0f;
 		struct RestNode { glm::vec3 Position = glm::vec3(0.0f); glm::quat Rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f); glm::vec3 Scale = glm::vec3(1.0f); std::vector<float> Morph; };
 		std::vector<RestNode> Rest;      // the nodes before any animation
+
+		std::vector<std::string> Fired;  // the events of the last update, by name
+		glm::vec3 RootDelta = glm::vec3(0.0f);   // what root motion moved it by in the last update (world)
+		int RootNode = -2;               // the bone it is read from (-1: none, -2: not looked for yet)
+		struct KeptBone { uint64 Bone; glm::vec3 Position; glm::vec3 Rotation; };
+		std::vector<KeptBone> BeforeIK;  // the bones the IK moved, as the animation had left them
+
+		// A bone's IK, to change its Target or Weight (null: it has none).
+		AnimatorIK* FindIK(const std::string& bone)
+		{
+			for (AnimatorIK& ik : IK) if (ik.Bone == bone) return &ik;
+			return nullptr;
+		}
 
 		// The blend trees' parameters (walking speed, direction...).
 		void SetFloat(const std::string& name, float value) { Parameters[name] = value; }

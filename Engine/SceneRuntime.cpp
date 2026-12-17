@@ -61,6 +61,7 @@ namespace TNgine
 		{
 			TNGINE_PROFILE("Scripts");
 			scripts.DispatchCollisions(scene, m_Physics.GetEvents());
+			scripts.DispatchAnimationEvents(scene);
 			scripts.Update(scene, dt);
 			Physics::InvalidateColliders(scene);   // scripts move things: the next query sees them
 		}
@@ -73,6 +74,7 @@ namespace TNgine
 		{
 			TNGINE_PROFILE("Movement");
 			Movement::Update(scene, dt);               // rotating, projectiles, trails
+			ModelAnimator::ApplyIK(scene, dt);         // feet on the ground where the characters ended up
 			Movement::UpdateSpringArms(scene, dt);     // last: the cameras follow where things ended up
 		}
 	}

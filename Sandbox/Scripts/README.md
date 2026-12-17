@@ -83,6 +83,7 @@ By default `OnHotReload` calls `OnCreate`.
 | `OnGUI(UI::Context& ui)` | the game's interface (score, hints, menus) over the game view while playing, with the engine UI (`ui.Text`, `ui.Button`, boxes) |
 | `OnCollisionEnter / OnCollisionExit(Entity other)` | a contact with another collider began / ended (after the physics step) |
 | `OnTriggerEnter / OnTriggerExit(Entity other)` | an overlap with a trigger collider began / ended |
+| `OnAnimationEvent(const std::string& name)` | an event of a clip played by this entity's animator, or a child's (a footstep) |
 | `OnFields(ScriptFields&)` | extra inspector variables added by hand; public members and `TNGINE_FIELD` ones are found without it |
 
 | Helpers (protected members of `Script`) | |

@@ -15,6 +15,7 @@ public:
 	float JumpEvery = 5.0f;      // seconds (0: never)
 	float WaveEvery = 7.0f;      // seconds (0: never)
 	float WaveFor = 3.0f;
+	float StepVolume = 0.12f;
 
 	void OnUpdate(float dt) override
 	{
@@ -28,6 +29,12 @@ public:
 		if (wave == m_Waving) return;
 		m_Waving = wave;
 		if (wave) animator->PlayLayer("Arm"); else animator->StopLayer("Arm");
+	}
+
+	// The feet touch the ground in the walk and the run (the Animator's events).
+	void OnAnimationEvent(const std::string& name) override
+	{
+		if (name == "Step") PlaySoundAt("Audio://knock.wav", GetScene().GetWorldPosition(Self()), StepVolume);
 	}
 
 	void OnSaveState(ScriptState& state) override { state.SetFloat("time", m_Time); }

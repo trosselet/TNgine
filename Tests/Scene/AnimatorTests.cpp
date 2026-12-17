@@ -13,6 +13,7 @@
 #include <Scene/Components.h>
 #include <Scene/ModelAnimator.h>
 #include <Scene/ModelInstance.h>
+#include <Scene/Physics.h>
 #include <Scene/SceneSerializer.h>
 
 #include "TestHelpers.h"
@@ -460,6 +461,182 @@ TEST_SUITE("Scene")
 		CHECK_FALSE(scene.FindEntityByUUID(before));
 		scene.Clear();
 		CHECK_FALSE(scene.FindEntityByUUID(777));
+	}
+}
+
+TEST_SUITE("Animator in the world")
+{
+	TEST_CASE("Events: once each time around, at both ends, backwards, and from the main clip of a blend")
+	{
+		Puppet p({ Clip("Walk", 1.0f, { Turn(kLeg, { 0, 1 }, { 0, 20 }) }), Clip("Run", 0.5f, { Turn(kLeg, { 0, 0.5f }, { 0, 60 }) }) });
+		auto& animator = p.Animator();
+		animator.Events = { { "Walk", 0.0f, "left" }, { "Walk", 0.5f, "right" }, { "Walk", 1.0f, "end" }, { "Run", 0.5f, "run" } };
+		auto count = [&](float seconds, const char* name)
+		{
+			int n = 0;
+			for (int i = 0; i < static_cast<int>(std::lround(seconds * 100.0f)); ++i)
+			{
+				ModelAnimator::Update(p.World, 0.01f);
+				for (const std::string& fired : animator.Fired) n += fired == name;
+			}
+			return n;
+		};
+		animator.Clip = "Walk";
+		ModelAnimator::Begin(p.World);
+		CHECK(count(3.0f, "right") == 3);
+		ModelAnimator::Begin(p.World);
+		CHECK(count(3.0f, "left") == 3);      // 0, 1 and 2 seconds, not 3
+		animator.Loop = false;
+		ModelAnimator::Begin(p.World);
+		CHECK(count(2.0f, "end") == 1);       // where it stops
+		ModelAnimator::Begin(p.World);
+		CHECK(count(2.0f, "left") == 1);
+		animator.Loop = true;
+		animator.Speed = -1.0f;
+		ModelAnimator::Begin(p.World);
+		CHECK(count(2.5f, "right") >= 2);
+		animator.Speed = 1.0f;
+
+		AnimatorBlendTree tree;
+		tree.Name = "Move";
+		tree.Clips = { { "Walk", 1.0f }, { "Run", 2.0f } };
+		animator.BlendTrees.push_back(tree);
+		animator.Clip = "Move";
+		animator.SetFloat("Speed", 1.9f);
+		ModelAnimator::Begin(p.World);
+		CHECK(count(1.0f, "run") >= 1);
+		CHECK(count(1.0f, "right") == 0);
+	}
+
+	TEST_CASE("Curves: values and turns follow their tangents, not a straight line")
+	{
+		ModelAnimationChannel move = Move(kHips, { 0, 2 }, { 0, 1 });
+		move.Mode = ModelAnimationChannel::Interpolation::Cubic;
+		move.TangentsIn = { glm::vec4(0), glm::vec4(0) };          // slow at both ends
+		move.TangentsOut = { glm::vec4(0), glm::vec4(0) };
+		ModelAnimationChannel turn = Turn(kLeg, { 0, 1 }, { 0, 90 });
+		turn.Mode = ModelAnimationChannel::Interpolation::Cubic;
+		turn.TangentsIn = turn.TangentsOut = { glm::vec4(0), glm::vec4(0) };
+		Puppet p({ Clip("Ease", 2.0f, { move, turn }) });
+		auto& animator = p.Animator();
+		ModelAnimator::Sample(p.World, animator, (*animator.Clips)[0], 0.5f);
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(0.15625f));   // 3t^2 - 2t^3 at a quarter
+		CHECK(Puppet::Degrees(p.Leg) == doctest::Approx(45.0f).epsilon(0.01));
+		const_cast<ModelAnimationChannel&>((*animator.Clips)[0].Channels[0]).TangentsOut[0] = glm::vec4(1.0f);   // leaves at 1 m/s
+		ModelAnimator::Sample(p.World, animator, (*animator.Clips)[0], 0.5f);
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(0.15625f + 2.0f * 0.140625f));
+		ModelAnimator::Sample(p.World, animator, (*animator.Clips)[0], 2.0f);
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(1.0f));
+	}
+
+	TEST_CASE("Root motion: the entity goes where the clip walks, turned and around the loop")
+	{
+		// The hips go 2 metres along x in a second, sway up, and jump back when the clip starts again.
+		Puppet p({ Clip("Walk", 1.0f, { Move(kHips, { 0, 1 }, { 0.5f, 2.5f }) }), Clip("Stand", 1.0f, { Move(kHips, { 0 }, { 0.5f }) }) });
+		auto& animator = p.Animator();
+		animator.RootMotion = true;
+		animator.Clip = "Walk";
+		p.Root.GetTransform().Rotation.y = glm::radians(90.0f);   // its x is the world's -z
+		p.Root.GetTransform().Scale = glm::vec3(2.0f);
+		ModelAnimator::Begin(p.World);
+		p.Run(2.5f);
+		CHECK(Near(p.Root.GetTransform().Position, glm::vec3(0.0f, 0.0f, -10.0f), 0.05f));   // 5 m, at twice the size
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(0.5f).epsilon(0.01));      // the bone stays over it
+		// Fading to a stop: less and less.
+		animator.CrossFade("Stand", 0.5f);
+		const float before = p.Root.GetTransform().Position.z;
+		p.Run(1.0f);
+		CHECK(before - p.Root.GetTransform().Position.z == doctest::Approx(1.0f).epsilon(0.1));   // half of 0.5 s at 4 m/s
+		const float stopped = p.Root.GetTransform().Position.z;
+		p.Run(0.5f);
+		CHECK(p.Root.GetTransform().Position.z == doctest::Approx(stopped));
+		// Off: the bone moves, the entity does not.
+		animator.RootMotion = false;
+		animator.Play("Walk");
+		p.Run(0.5f);
+		CHECK(p.Root.GetTransform().Position.z == doctest::Approx(stopped));
+		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(1.5f).epsilon(0.05));
+	}
+
+	TEST_CASE("IK: feet on uneven ground, a hand on a target, a head that follows; nothing piles up")
+	{
+		Scene scene;
+		Entity root = scene.CreateEntity("Man");
+		Entity hips = scene.CreateEntity("Hips", root);
+		hips.GetTransform().Position = { 0.0f, 1.0f, 0.0f };
+		AnimatorComponent animator;
+		animator.Nodes.push_back(hips.GetUUID());
+		auto limb = [&](const char* name, float x, float y, Entity parent, const glm::vec3& first, const glm::vec3& second)
+		{
+			Entity a = scene.CreateEntity(std::string("Upper") + name, parent);
+			a.GetTransform().Position = { x, y, 0.0f };
+			Entity b = scene.CreateEntity(std::string("Lower") + name, a);
+			b.GetTransform().Position = first;
+			Entity c = scene.CreateEntity(name, b);
+			c.GetTransform().Position = second;
+			for (Entity e : { a, b, c }) animator.Nodes.push_back(e.GetUUID());
+			return c;
+		};
+		Entity left = limb("LeftFoot", 0.2f, 0.0f, hips, { 0, -0.45f, 0.02f }, { 0, -0.45f, -0.02f });
+		Entity right = limb("RightFoot", -0.2f, 0.0f, hips, { 0, -0.45f, 0.02f }, { 0, -0.45f, -0.02f });
+		Entity hand = limb("Hand", 0.2f, 0.5f, hips, { 0.3f, 0, 0 }, { 0.3f, 0, 0 });
+		Entity head = scene.CreateEntity("Head", hips);
+		head.GetTransform().Position = { 0.0f, 0.7f, 0.0f };
+		animator.Nodes.push_back(head.GetUUID());
+		// The left foot over a step 0.2 m high, the right one over a hole 0.1 m deep.
+		auto block = [&](float x, float top)
+		{
+			Entity e = scene.CreateEntity("Block");
+			e.GetTransform().Position = { x, top - 0.5f, 0.0f };
+			e.AddComponent<BoxColliderComponent>();
+			e.GetTransform().Scale = { 0.35f, 1.0f, 1.0f };
+		};
+		block(0.2f, 0.2f);
+		block(-0.2f, -0.1f);
+		Entity ball = scene.CreateEntity("Ball");
+		ball.GetTransform().Position = { 0.5f, 1.2f, 0.4f };
+		animator.IK = { { .Bone = "LeftFoot" }, { .Bone = "RightFoot" }, { .Bone = "Hand", .Does = AnimatorIK::Kind::Reach, .Target = ball.GetUUID() },
+			{ .Bone = "Head", .Does = AnimatorIK::Kind::Look, .Target = ball.GetUUID() } };
+		root.AddComponent<AnimatorComponent>(animator);
+		ModelAnimator::Begin(scene);
+		auto frames = [&](int n) { for (int i = 0; i < n; ++i) { ModelAnimator::Update(scene, 1.0f / 60.0f); ModelAnimator::ApplyIK(scene, 1.0f / 60.0f); } };
+		frames(120);
+		CHECK(scene.GetWorldPosition(left).y == doctest::Approx(0.1f + 0.2f).epsilon(0.02));   // as high over the step as over flat ground
+		CHECK(scene.GetWorldPosition(right).y == doctest::Approx(0.1f - 0.1f).scale(1.0).epsilon(0.01));
+		CHECK(scene.GetWorldPosition(hips).y == doctest::Approx(0.9f).epsilon(0.01));          // the body came down for the low foot
+		CHECK(Near(scene.GetWorldPosition(hand), glm::vec3(0.5f, 1.2f, 0.4f), 0.01f));
+		CHECK(glm::length(scene.GetWorldPosition(hand) - scene.GetWorldPosition(hand.GetParent())) == doctest::Approx(0.3f).epsilon(0.001));
+		auto looks = [&] { return glm::normalize(glm::vec3(scene.GetWorldMatrix(head)[2])); };
+		CHECK(glm::dot(looks(), glm::normalize(scene.GetWorldPosition(ball) - scene.GetWorldPosition(head))) > 0.999f);
+		const glm::vec3 leftBefore = scene.GetWorldPosition(left);
+		frames(600);
+		CHECK(Near(scene.GetWorldPosition(left), leftBefore, 0.001f));                          // the same after ten more seconds
+
+		// No further than a neck goes; without a target, back to the pose.
+		ball.GetTransform().Position = { 3.0f, 1.6f, -0.2f };
+		frames(300);
+		CHECK(glm::degrees(std::acos(looks().z)) == doctest::Approx(70.0f).epsilon(0.02));
+		auto& live = root.GetComponent<AnimatorComponent>();
+		for (AnimatorIK& ik : live.IK) ik.Target = 0;
+		frames(60);
+		CHECK(looks().z > 0.999f);
+		CHECK(scene.GetWorldPosition(hand).x == doctest::Approx(0.8f).epsilon(0.001));
+
+		// Saved and read back; a copy's own target follows it.
+		live.IK[3].Target = ball.GetUUID();
+		live.IK[3].Limit = 50.0f;
+		live.Events = { { "Walk", 0.25f, "step" } };
+		live.RootMotion = true;
+		Scene loaded;
+		REQUIRE(SceneSerializer::Load(loaded, SceneSerializer::Save(scene, {}), {}));
+		const auto& copy = loaded.FindEntityByUUID(root.GetUUID()).GetComponent<AnimatorComponent>();
+		REQUIRE(copy.IK.size() == 4);
+		CHECK(copy.IK[2].Does == AnimatorIK::Kind::Reach);
+		CHECK(copy.IK[3].Target == ball.GetUUID());
+		CHECK(copy.IK[3].Limit == doctest::Approx(50.0f));
+		REQUIRE(copy.Events.size() == 1);
+		CHECK(copy.Events[0].Name == "step");
+		CHECK(copy.RootMotion);
 	}
 }
 

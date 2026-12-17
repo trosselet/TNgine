@@ -544,30 +544,38 @@ bool GltfImporter::Import(const std::string& path, ModelData& out, std::string* 
 			if (!ReadFloats(model, sampler.input, 1, out_channel.Times) || out_channel.Times.empty()) continue;
 			if (!ReadFloats(model, sampler.output, components, values)) continue;
 			const size_t keys = out_channel.Times.size();
-			const bool cubic = sampler.interpolation == "CUBICSPLINE";
+			const bool cubic = sampler.interpolation == "CUBICSPLINE";   // its keys: in-tangents, values, out-tangents
+			const auto mode = cubic ? ModelAnimationChannel::Interpolation::Cubic :
+				sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
 			if (components == 1)
 			{
 				// Morph weights: one value per target for each key.
 				const size_t perKey = values.size() / keys;
 				const size_t targets = cubic ? perKey / 3 : perKey;
 				if (targets == 0 || values.size() != keys * perKey) continue;
-				out_channel.Mode = sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
+				out_channel.Mode = mode;
 				for (size_t k = 0; k < keys; ++k)
 				{
-					const float* v = &values[k * perKey + (cubic ? targets : 0)];   // (cubic: in-tangents, values, out-tangents)
+					const float* v = &values[k * perKey + (cubic ? targets : 0)];
 					out_channel.Weights.insert(out_channel.Weights.end(), v, v + targets);
+					if (!cubic) continue;
+					out_channel.WeightTangentsIn.insert(out_channel.WeightTangentsIn.end(), v - targets, v);
+					out_channel.WeightTangentsOut.insert(out_channel.WeightTangentsOut.end(), v + targets, v + 2 * targets);
 				}
 				clip.Duration = std::max(clip.Duration, out_channel.Times.back());
 				clip.Channels.push_back(std::move(out_channel));
 				continue;
 			}
 			if (values.size() != keys * size_t(components) * (cubic ? 3u : 1u)) continue;
-			out_channel.Mode = sampler.interpolation == "STEP" ? ModelAnimationChannel::Interpolation::Step : ModelAnimationChannel::Interpolation::Linear;
+			out_channel.Mode = mode;
 			for (size_t k = 0; k < keys; ++k)
 			{
-				// Cubic spline keys are (in-tangent, value, out-tangent): the value is the middle one.
 				const float* v = &values[(cubic ? k * 3 + 1 : k) * size_t(components)];
-				out_channel.Values.push_back(components == 4 ? glm::vec4(v[0], v[1], v[2], v[3]) : glm::vec4(v[0], v[1], v[2], 0.0f));
+				auto read = [&](const float* from) { return components == 4 ? glm::vec4(from[0], from[1], from[2], from[3]) : glm::vec4(from[0], from[1], from[2], 0.0f); };
+				out_channel.Values.push_back(read(v));
+				if (!cubic) continue;
+				out_channel.TangentsIn.push_back(read(v - components));
+				out_channel.TangentsOut.push_back(read(v + components));
 			}
 			clip.Duration = std::max(clip.Duration, out_channel.Times.back());
 			clip.Channels.push_back(std::move(out_channel));

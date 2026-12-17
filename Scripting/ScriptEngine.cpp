@@ -672,6 +672,47 @@ void ScriptEngine::DrawGUI(Scene& scene, UI::Context& ui)
 	}
 }
 
+void ScriptEngine::DispatchAnimationEvents(Scene& scene)
+{
+	auto& registry = scene.GetRegistry();
+	std::vector<std::pair<Entity, std::vector<std::string>>> fired;   // (a script may create or destroy entities)
+	for (auto [handle, animator] : scene.View<AnimatorComponent>().each())
+	{
+		if (!animator.Fired.empty()) fired.push_back({ scene.Wrap(handle), std::move(animator.Fired) });
+		animator.Fired.clear();
+	}
+	auto send = [&](Entity self, const std::string& name)
+	{
+		for (size_t slot = 0; self.IsValid(); ++slot)
+		{
+			ScriptInstanceComponent* instances = registry.try_get<ScriptInstanceComponent>(self.GetHandle());
+			if (!instances || slot >= instances->Items.size()) break;
+			auto& instance = instances->Items[slot];
+			if (!instance.Instance || instance.Failed) continue;
+			const std::string className = instance.ClassName;
+			try
+			{
+				instance.Instance->OnAnimationEvent(name);
+			}
+			catch (const std::exception& error)
+			{
+				ReportError(className, error.what());
+				ScriptInstanceComponent* current = self.IsValid() ? registry.try_get<ScriptInstanceComponent>(self.GetHandle()) : nullptr;
+				if (current && slot < current->Items.size()) current->Items[slot].Failed = true;
+			}
+		}
+	};
+	for (const auto& [source, names] : fired)
+	{
+		std::vector<Entity> heard;
+		for (Entity e = source; e; e = e.GetParent()) heard.push_back(e);
+		for (const std::string& name : names)
+		{
+			for (Entity self : heard) send(self, name);
+		}
+	}
+}
+
 void ScriptEngine::DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events)
 {
 	auto& registry = scene.GetRegistry();

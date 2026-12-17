@@ -23,6 +23,10 @@ namespace TNgine
 		// Advances the playing animators and poses their nodes.
 		void Update(Scene& scene, float dt);
 
+		// Feet on the ground, hands and heads to their targets (AnimatorComponent::IK), over the pose of
+		// Update. Once everything has moved for the frame.
+		void ApplyIK(Scene& scene, float dt);
+
 		// The clip an animator plays (its Clip by name, else the first); null when it has none.
 		const ModelAnimation* FindClip(const AnimatorComponent& animator);
 		const ModelAnimation* FindClip(const AnimatorComponent& animator, const std::string& name);   // by name only

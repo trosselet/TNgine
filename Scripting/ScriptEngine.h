@@ -81,6 +81,8 @@ namespace TNgine
 
 		// Physics events to the scripts of both entities (OnCollisionEnter / Exit, OnTriggerEnter / Exit).
 		void DispatchCollisions(Scene& scene, const std::vector<Physics::CollisionEvent>& events);
+		// The events animators went by (AnimatorComponent::Fired), to the scripts of their entity and of its parents.
+		void DispatchAnimationEvents(Scene& scene);
 
 		// Calls OnDestroy on every running script of the scene and deletes them.
 		void Stop(Scene& scene);
