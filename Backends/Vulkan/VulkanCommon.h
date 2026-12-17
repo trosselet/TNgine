@@ -51,6 +51,7 @@ namespace TNgine::Vulkan
 		case RHIFormat::BC3:               return vk::Format::eBc3UnormBlock;
 		case RHIFormat::BC5:               return vk::Format::eBc5UnormBlock;
 		case RHIFormat::BC7:               return vk::Format::eBc7UnormBlock;
+		case RHIFormat::BC7_SRGB:          return vk::Format::eBc7SrgbBlock;
 		default:                           return vk::Format::eUndefined;
 		}
 	}

@@ -1,6 +1,8 @@
 #include "Image.h"
+#include "TextureCompression.h"
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cmath>
 
@@ -198,47 +200,94 @@ Image ImageLoader::Downsample(const Image& image, bool srgb)
 	return result;
 }
 
+namespace
+{
+	Ref<RHITexture> Upload(RHIDevice& device, const TextureCompression::Baked& baked, bool srgb, const std::string& name)
+	{
+		TextureDesc desc;
+		desc.Width = baked.Width;
+		desc.Height = baked.Height;
+		desc.Format = baked.Compressed ? (srgb ? RHIFormat::BC7_SRGB : RHIFormat::BC7) : (srgb ? RHIFormat::RGBA8_SRGB : RHIFormat::RGBA8_UNORM);
+		desc.MipLevels = static_cast<uint32>(baked.Levels.size());
+		desc.Usage = TextureUsage::Sampled;
+		desc.InitialData = baked.Levels.front().data();
+		desc.DebugName = name;
+		Ref<RHITexture> texture = device.CreateTexture(desc);
+		for (uint32 mip = 1; texture && mip < desc.MipLevels; ++mip)
+		{
+			TextureRegion region;
+			region.MipLevel = mip;
+			device.UploadTexture(texture.get(), baked.Levels[mip].data(), region);
+		}
+		return texture;
+	}
+
+	// Small pictures are not worth it (icons, gradients where each step shows).
+	constexpr uint32 kSmallest = 128;
+
+	TextureCompression::Baked BakeAndKeep(uint64 key, const Image& image, bool srgb, const std::string& name)
+	{
+		const auto start = std::chrono::steady_clock::now();
+		TextureCompression::Baked baked = TextureCompression::Bake(image, srgb, true);
+		TextureCompression::SaveCached(key, baked);
+		CLOG_INFO("[Texture] '{}' {} x {}: {} in {:.0f} ms", name, image.Width, image.Height, baked.Compressed ? "compressed" : "kept as it is (it would show)",
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+		return baked;
+	}
+
+	uint64 CacheKey(const void* data, size_t size, bool srgb, bool compress)
+	{
+		return TextureCompression::Hash(data, size, 0x7E5C0000ull | (srgb ? 1u : 0u) | (compress ? 2u : 0u));
+	}
+}
+
 Ref<RHITexture> ImageLoader::CreateTexture(RHIDevice& device, const Image& image, const TextureLoadOptions& options, const std::string& name)
 {
 	if (!image.IsValid())
 	{
 		return nullptr;
 	}
-
-	TextureDesc desc;
-	desc.Width = image.Width;
-	desc.Height = image.Height;
-	desc.Format = options.SRGB ? RHIFormat::RGBA8_SRGB : RHIFormat::RGBA8_UNORM;
-	desc.MipLevels = options.Mipmaps ? MipCount(image.Width, image.Height) : 1;
-	desc.Usage = TextureUsage::Sampled;
-	desc.InitialData = image.Pixels.data();
-	desc.DebugName = name;
-
-	Ref<RHITexture> texture = device.CreateTexture(desc);
-	if (!texture)
+	if (!options.Mipmaps)
 	{
-		return nullptr;
+		TextureCompression::Baked baked;
+		baked.Width = image.Width;
+		baked.Height = image.Height;
+		baked.Levels.push_back(image.Pixels);
+		return Upload(device, baked, options.SRGB, name);
 	}
+	const bool compress = options.Compress && device.GetCapabilities().BlockCompression && std::min(image.Width, image.Height) >= kSmallest;
+	if (!compress) return Upload(device, TextureCompression::Bake(image, options.SRGB, false), options.SRGB, name);
 
-	Image level = image;
-	for (uint32 mip = 1; mip < desc.MipLevels; ++mip)
+	const uint64 key = CacheKey(image.Pixels.data(), image.Pixels.size(), options.SRGB, true) ^ image.Width;
+	TextureCompression::Baked baked;
+	if (!TextureCompression::LoadCached(key, baked))
 	{
-		level = Downsample(level, options.SRGB);
-		TextureRegion region;
-		region.MipLevel = mip;
-		device.UploadTexture(texture.get(), level.Pixels.data(), region);
+		baked = BakeAndKeep(key, image, options.SRGB, name);
 	}
-	return texture;
+	return Upload(device, baked, options.SRGB, name);
 }
 
 Ref<RHITexture> ImageLoader::LoadTexture(RHIDevice& device, const std::string& path, const TextureLoadOptions& options)
 {
-	Image image;
-	std::string error;
-	if (!Load(path, image, &error))
+	std::vector<byte> bytes;
+	if (!ReadAssetFile(path, bytes))
 	{
-		CLOG_ERROR("[Texture] {}", error);
+		CLOG_ERROR("[Texture] cannot read '{}'", path);
 		return nullptr;
 	}
-	return CreateTexture(device, image, options, path);
+	const bool cached = options.Mipmaps && options.Compress && device.GetCapabilities().BlockCompression;
+	const uint64 key = cached ? CacheKey(bytes.data(), bytes.size(), options.SRGB, true) : 0;
+	TextureCompression::Baked baked;
+	if (cached && TextureCompression::LoadCached(key, baked)) return Upload(device, baked, options.SRGB, path);
+
+	Image image;
+	std::string error;
+	if (!Decode(bytes.data(), bytes.size(), image, &error))
+	{
+		CLOG_ERROR("[Texture] '{}': {}", path, error);
+		return nullptr;
+	}
+	if (!cached || std::min(image.Width, image.Height) < kSmallest) return CreateTexture(device, image, options, path);
+	baked = BakeAndKeep(key, image, options.SRGB, path);
+	return Upload(device, baked, options.SRGB, path);
 }

@@ -35,6 +35,7 @@ namespace TNgine
 	{
 		bool SRGB = true;        // colour data (albedo); false for data maps (normals, roughness...)
 		bool Mipmaps = true;     // full mip chain, generated on the CPU
+		bool Compress = true;    // BC7, when it looks the same (TextureCompression); with mipmaps only
 	};
 
 	class ImageLoader
@@ -55,7 +56,7 @@ namespace TNgine
 
 		// GPU texture (sampled, bindless). Returns nullptr when the image is invalid.
 		static Ref<RHITexture> CreateTexture(RHIDevice& device, const Image& image, const TextureLoadOptions& options, const std::string& name);
-		// Load + CreateTexture.
+		// Load + CreateTexture. Read from the cache of compressed textures when the file is in it.
 		static Ref<RHITexture> LoadTexture(RHIDevice& device, const std::string& path, const TextureLoadOptions& options = {});
 	};
 }

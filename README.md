@@ -196,6 +196,7 @@ SceneSerializerContext context{ &assets.GetMeshes(), &assets.GetTextures() };
 
 * **Names, not pointers.** Assets are referred to by name in scene files: a texture by its path, a model mesh as `<model>#<mesh>.<primitive>`, an embedded image as `<model>#image<i>`. Asking a library for a name that is not loaded loads it, so a scene that uses a model loads the model by itself.
 * **Textures.** PNG, JPEG, TGA, BMP, PSD, GIF and HDR, decoded by stb_image (`ImageLoader`). Colour textures are sRGB, and the full mip chain is generated on the CPU, averaged in linear light. Data maps (normal, metallic-roughness, occlusion) are loaded linear under the name `<path>?linear` (`AssetManager::LinearName`), so one file can be used both ways.
+* **Compressed textures** (`Render/Texture/TextureCompression.h`): pictures of 128 pixels or more are turned into BC7 blocks on all cores, which the graphics card reads directly: a quarter of the memory. The result is compared with the original, and a picture that would visibly suffer (some normal maps) stays as it is. What was made is kept next to the executable (`Cache/Textures`), by the content of the file: the next start does not even decode it, and a changed file is made again.
 * **glTF 2.0** (`GltfImporter`, tinygltf): node hierarchy and transforms, triangle meshes (positions, normals, UVs, any index type; missing normals are computed) and metallic-roughness materials: base colour, metallic and roughness, normal, occlusion and emissive (with `KHR_materials_emissive_strength`). Buffers and images are read through the VFS, so `Models://` paths work for them too. Skins, morph targets, animations, alpha modes and other material extensions are not imported yet.
 * **Instances are plain entities.** One entity per node, with a `MeshRenderer` for its mesh (one child entity per primitive when a mesh has several materials). Edit, duplicate, save and undo them like any other entity.
 
@@ -783,7 +784,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
   * keyboard/gamepad navigation
   * docking (windows attached to each other: moving or resizing one moves its neighbours, tabs)
   * UI loaded from files and a visual editor
-* Compressed textures (BCn / KTX2) and GPU mip generation
+* Ready-made compressed textures (KTX2, DDS), HDR ones (BC6H)
 * D3D12 and OpenGL backends
 * Animation: turns in root motion, retargeting (a clip of one skeleton on another)
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)

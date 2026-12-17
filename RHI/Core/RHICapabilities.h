@@ -40,6 +40,9 @@ namespace TNgine
 
         bool SamplerAnisotropy = false;
 
+        // Textures in the BC formats (four times smaller).
+        bool BlockCompression = false;
+
         // GPU timestamps: debug label scopes are timed (RHIDevice::GetGpuTimings).
         bool Timestamps = false;
 

@@ -9,6 +9,7 @@
 #include <Render/Assets/AssetManager.h>
 #include <Render/Model/GltfImporter.h>
 #include <Render/Texture/Image.h>
+#include <Render/Texture/TextureCompression.h>
 #include <Scene/Components.h>
 #include <Scene/ModelInstance.h>
 #include <Scene/SceneSerializer.h>
@@ -224,6 +225,66 @@ TEST_SUITE("Assets")
 		CHECK(decoded.Width == 4);
 		CHECK_FALSE(ImageLoader::Load((dir.Path / "missing.png").generic_string(), decoded, &error));
 		CHECK(error.find("missing.png") != std::string::npos);
+	}
+
+	TEST_CASE("BC7: solid colours exact, pictures close, alpha kept, odd sizes; noise is refused")
+	{
+		using namespace TextureCompression;
+		const Image solid = Image::Solid(8, 8, 200, 31, 77);
+		CHECK(Psnr(solid, DecompressBC7(CompressBC7(solid), 8, 8)) > 45.0f);
+		for (uint8 alpha : { uint8(255), uint8(0) })
+		{
+			const Image flat = Image::Solid(4, 4, 255, 255, 255, alpha);
+			CHECK(std::abs(int(DecompressBC7(CompressBC7(flat), 4, 4).Pixels[3]) - int(alpha)) <= (alpha == 255 ? 0 : 1));   // (the last bit is shared with the colours)
+		}
+
+		// A smooth picture with an edge, of a size that is not a multiple of 4.
+		Image picture;
+		picture.Width = 250;
+		picture.Height = 131;
+		picture.Pixels.resize(size_t(picture.Width) * picture.Height * 4);
+		for (uint32 y = 0; y < picture.Height; ++y)
+		{
+			for (uint32 x = 0; x < picture.Width; ++x)
+			{
+				uint8* p = &picture.Pixels[(size_t(y) * picture.Width + x) * 4];
+				const bool right = x > 120;
+				p[0] = static_cast<uint8>(right ? 220 - y / 2 : 40 + x);
+				p[1] = static_cast<uint8>(right ? 180 : 90 + y);
+				p[2] = static_cast<uint8>(60 + (x + y) / 4);
+				p[3] = static_cast<uint8>(255 - y);
+			}
+		}
+		const std::vector<uint8> blocks = CompressBC7(picture);
+		CHECK(blocks.size() == size_t(63) * 33 * 16);
+		CHECK(Psnr(picture, DecompressBC7(blocks, picture.Width, picture.Height)) > 40.0f);
+		const Baked baked = Bake(picture, true);
+		CHECK(baked.Compressed);
+		CHECK(baked.Levels.size() == ImageLoader::MipCount(250, 131));
+		CHECK(baked.Levels.back().size() == 16);
+
+		// Every pixel another colour: four colours on one line cannot show it.
+		Image noise = picture;
+		uint32 seed = 1;
+		for (uint8& value : noise.Pixels) { seed = seed * 1664525u + 1013904223u; value = static_cast<uint8>(seed >> 24); }
+		const Baked kept = Bake(noise, true);
+		CHECK_FALSE(kept.Compressed);
+		CHECK(kept.Levels.front() == noise.Pixels);
+
+		// Kept on disk by content; a damaged file is not used.
+		TempDirectory directory;
+		SetCacheDirectory(directory.Path);
+		const uint64 key = Hash(picture.Pixels.data(), picture.Pixels.size());
+		Baked loaded;
+		CHECK_FALSE(LoadCached(key, loaded));
+		SaveCached(key, baked);
+		REQUIRE(LoadCached(key, loaded));
+		CHECK(loaded.Compressed);
+		CHECK(loaded.Width == 250);
+		CHECK(loaded.Levels == baked.Levels);
+		for (const auto& file : std::filesystem::directory_iterator(directory.Path)) std::filesystem::resize_file(file.path(), 1000);
+		CHECK_FALSE(LoadCached(key, loaded));
+		SetCacheDirectory({});
 	}
 
 	TEST_CASE("Mip chain: count and filtering")

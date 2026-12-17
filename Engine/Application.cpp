@@ -1,3 +1,4 @@
+#include <Render/Texture/TextureCompression.h>
 #include "Application.h"
 #include <Core/Utils/Profiler.h>
 #include "InputActions.h"
@@ -120,6 +121,7 @@ bool TNgine::Application::Init()
 
 	// ---- Shaders + hot reload ----
 	ShaderCompiler::SetCacheDirectory(exeDir / "Cache" / "Shaders");
+	TextureCompression::SetCacheDirectory(std::filesystem::path((exeDir / "Cache" / "Textures").String()));
 
 	m_ShaderLibrary = std::make_unique<ShaderLibrary>(*m_Device);
 	m_ShaderLibrary->SetHotReloadEnabled(m_Specification.EnableHotReload);

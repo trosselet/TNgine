@@ -391,6 +391,7 @@ bool VulkanDevice::PickPhysicalDevice()
 	m_Capabilities.MaxSamplerAnisotropy = props.limits.maxSamplerAnisotropy;
 	m_Capabilities.WireframeFill = features.fillModeNonSolid == VK_TRUE;
 	m_Capabilities.MultiDrawIndirect = features.multiDrawIndirect == VK_TRUE;
+	m_Capabilities.BlockCompression = features.textureCompressionBC == VK_TRUE;
 
 	return true;
 }
@@ -422,6 +423,7 @@ bool VulkanDevice::CreateLogicalDevice()
 				.multiDrawIndirect = supported.multiDrawIndirect,
 				.fillModeNonSolid = supported.fillModeNonSolid,
 				.samplerAnisotropy = supported.samplerAnisotropy,
+				.textureCompressionBC = supported.textureCompressionBC,
 			}
 		},
 		vk::PhysicalDeviceDynamicRenderingFeatures{ .dynamicRendering = vk::True },
@@ -974,7 +976,9 @@ void VulkanDevice::UploadTexture(RHITexture* texture, const void* data, const Te
 	const uint32 height = region.Height ? region.Height : mipHeight;
 	const uint32 texelSize = GetFormatSize(desc.Format);
 
-	if (texelSize == 0 || IsDepthFormat(desc.Format))
+	const uint32 blockSize = GetFormatBlockSize(desc.Format);   // (its regions: whole blocks, or up to the border)
+
+	if ((texelSize == 0 && blockSize == 0) || IsDepthFormat(desc.Format))
 	{
 		CLOG_ERROR("[Vulkan] UploadTexture: unsupported format for '{}'", desc.DebugName);
 		return;
@@ -985,7 +989,7 @@ void VulkanDevice::UploadTexture(RHITexture* texture, const void* data, const Te
 		return;
 	}
 
-	const DeviceSize size = static_cast<DeviceSize>(width) * height * texelSize;
+	const DeviceSize size = blockSize ? static_cast<DeviceSize>((width + 3) / 4) * ((height + 3) / 4) * blockSize : static_cast<DeviceSize>(width) * height * texelSize;
 
 	BufferDesc stagingDesc;
 	stagingDesc.Size = size;

@@ -42,6 +42,7 @@ namespace TNgine
         BC3,
         BC5,
         BC7,
+        BC7_SRGB,
 
         // Pipeline/attachment placeholder resolved to the device's swapchain format.
         Swapchain
@@ -55,6 +56,20 @@ namespace TNgine
     inline bool HasStencil(RHIFormat format)
     {
         return format == RHIFormat::D24_UNORM_S8_UINT;
+    }
+
+    // Block-compressed formats: bytes of a 4 x 4 block (0: not one of them).
+    inline uint32 GetFormatBlockSize(RHIFormat format)
+    {
+        switch (format)
+        {
+        case RHIFormat::BC1:            return 8;
+        case RHIFormat::BC3:
+        case RHIFormat::BC5:
+        case RHIFormat::BC7:
+        case RHIFormat::BC7_SRGB:       return 16;
+        default:                        return 0;
+        }
     }
 
     // Size in bytes of one element (vertex attribute / uncompressed texel).
