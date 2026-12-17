@@ -113,6 +113,8 @@ TEST_SUITE("SkyLighting")
 		environment.SkyImage = "Textures://Sky/a.hdr";
 		environment.SkyRotation = 45.0f;
 		environment.ReflectionIntensity = 0.5f;
+		environment.SceneReflections = false;
+		environment.SceneReflectionDistance = 12.0f;
 		environment.AutoExposure = true;
 		environment.Smoothing = AntiAliasing::FXAA;
 		environment.AutoExposureMax = 8.0f;
@@ -123,6 +125,8 @@ TEST_SUITE("SkyLighting")
 		CHECK(copy.SkyImage == "Textures://Sky/a.hdr");
 		CHECK(copy.SkyRotation == doctest::Approx(45.0f));
 		CHECK(copy.ReflectionIntensity == doctest::Approx(0.5f));
+		CHECK_FALSE(copy.SceneReflections);
+		CHECK(copy.SceneReflectionDistance == doctest::Approx(12.0f));
 		CHECK(copy.AutoExposure);
 		CHECK(copy.Smoothing == AntiAliasing::FXAA);
 		CHECK(copy.AutoExposureMax == doctest::Approx(8.0f));

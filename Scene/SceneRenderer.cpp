@@ -556,6 +556,12 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 
 	EnsureDepth(size);
+	if (m_LastDepth && m_LastDepth == m_Depth)
+	{
+		// The previous frame's depth is read while this one's is drawn.
+		std::swap(m_Depth, m_SpareDepth);
+		EnsureDepth(size);
+	}
 
 	// ---- Camera ----
 	glm::mat4 view(1.0f);
@@ -593,6 +599,40 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	const bool temporal = settings.AntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
 		m_TaaPipeline && m_TaaPipeline->IsValid() && m_VelocityPipeline && m_VelocityPipeline->IsValid() && m_PointSampler && m_PostSampler;
 	glm::vec2 jitter(0.0f);   // pixels, right and down
+	// Reflections of the scene: read from the previous frame's picture.
+	const bool reflecting = !settings.SingleFrame && scene.GetEnvironment().SceneReflections && scene.GetEnvironment().ReflectionIntensity > 0.0f &&
+		projection[2][3] != 0.0f && m_PointSampler && m_PostSampler;   // (an orthographic view has no distance to divide by)
+	if (temporal || reflecting)
+	{
+		// Another scene, or a cut to another view: nothing to take from the previous picture.
+		const glm::vec3 forward = -glm::normalize(glm::vec3(glm::inverse(view)[2]));
+		const bool cut = m_LastScene != &scene || glm::length(cameraPosition - m_LastCameraPosition) > 10.0f || glm::dot(forward, m_LastCameraForward) < 0.5f;
+		if (cut) m_HistoryValid = false;
+		const bool sameSize = m_LastColor && m_LastDepth && m_LastColor->GetWidth() == size.Width && m_LastColor->GetHeight() == size.Height &&
+			m_LastDepth->GetWidth() == size.Width && m_LastDepth->GetHeight() == size.Height;
+		if (reflecting && !cut && sameSize)
+		{
+			frameData.Reflections = glm::uvec4(m_LastColor->GetBindlessIndex(), m_LastDepth->GetBindlessIndex(), m_PointSampler->GetBindlessIndex(), m_PostSampler->GetBindlessIndex());
+			frameData.ReflectionParams = glm::vec4(-projection[2][2], projection[3][2], std::clamp(scene.GetEnvironment().SceneReflectionDistance, 0.1f, 1000.0f), 0.0f);
+		}
+		frameData.PreviousViewProjection = cut ? frameData.SteadyViewProjection : m_LastViewProjection;
+		m_LastScene = &scene;
+		m_LastCameraPosition = cameraPosition;
+		m_LastCameraForward = forward;
+		m_LastViewProjection = frameData.SteadyViewProjection;
+		m_NoiseIndex = (m_NoiseIndex + 1) % 64;
+	}
+	else
+	{
+		m_LastScene = nullptr;
+	}
+	if (!reflecting)
+	{
+		m_LastColor.reset();
+		m_LastDepth.reset();
+		m_SpareColor.reset();
+		m_SpareDepth.reset();
+	}
 	if (temporal)
 	{
 		m_JitterIndex = m_JitterIndex % kJitters + 1;
@@ -601,14 +641,6 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		aside[3] = glm::vec4(2.0f * jitter.x / static_cast<float>(size.Width), -2.0f * jitter.y / static_cast<float>(size.Height), 0.0f, 1.0f);
 		frameData.ViewProjection = aside * frameData.SteadyViewProjection;
 
-		// Another scene, or a cut to another view: nothing to take from the previous picture.
-		const glm::vec3 forward = -glm::normalize(glm::vec3(glm::inverse(view)[2]));
-		if (m_LastScene != &scene || glm::length(cameraPosition - m_LastCameraPosition) > 10.0f || glm::dot(forward, m_LastCameraForward) < 0.5f) m_HistoryValid = false;
-		m_LastScene = &scene;
-		m_LastCameraPosition = cameraPosition;
-		m_LastCameraForward = forward;
-		frameData.PreviousViewProjection = m_HistoryValid ? m_LastViewProjection : frameData.SteadyViewProjection;
-		m_LastViewProjection = frameData.SteadyViewProjection;
 	}
 	else
 	{
@@ -625,7 +657,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		frameData.SkyHorizon = glm::vec4(env.SkyHorizon, env.Sun ? 1.0f : 0.0f);
 		frameData.SkyGround = glm::vec4(env.SkyGround, std::cos(glm::radians(std::clamp(env.SunSize, 0.05f, 20.0f) * 0.5f)));
 		frameData.Fog = glm::vec4(env.FogColor, env.Fog ? std::max(env.FogDensity, 0.0f) : 0.0f);
-		frameData.FogParams = glm::vec4(std::max(env.FogStart, 0.0f), std::max(env.SunIntensity, 0.0f), seconds, 0.0f);
+		frameData.FogParams = glm::vec4(std::max(env.FogStart, 0.0f), std::max(env.SunIntensity, 0.0f), seconds, static_cast<float>(m_NoiseIndex));
 	}
 	frameData.CameraPosition = glm::vec4(cameraPosition, 1.0f);
 	frameData.LightDirection = glm::vec4(glm::normalize(glm::vec3(-0.4f, -1.0f, -0.3f)), 1.0f);
@@ -1609,6 +1641,15 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	// ---- Scene, lit in HDR ----
 	EnsureHdr(size);
 	const SceneEnvironment& environment = scene.GetEnvironment();
+	if (m_LastColor && m_LastColor == m_HdrColor)
+	{
+		// (without the temporal anti-aliasing, which has a picture of its own)
+		std::swap(m_HdrColor, m_SpareColor);
+		if (!m_HdrColor || m_HdrColor->GetWidth() != size.Width || m_HdrColor->GetHeight() != size.Height)
+		{
+			m_HdrColor = m_Device.CreateTexture(m_SpareColor->GetDesc());
+		}
+	}
 
 	RenderingInfo rendering;
 	rendering.Colors[0].Texture = m_HdrColor.get();
@@ -1978,6 +2019,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	cmd.EndRendering();
 	cmd.EndDebugLabel();
+	if (reflecting)
+	{
+		m_LastColor = resolved ? m_History[m_HistoryIndex] : m_HdrColor;
+		m_LastDepth = m_Depth;
+	}
 	m_Stats.Entities = static_cast<uint32>(scene.GetEntityCount());
 }
 

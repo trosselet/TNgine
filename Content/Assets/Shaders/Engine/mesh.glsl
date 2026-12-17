@@ -22,13 +22,15 @@ struct FrameData
     vec4 skyHorizon;       // rgb sRGB, a: sun on / off
     vec4 skyGround;        // rgb sRGB, a: cos(sun radius)
     vec4 fog;              // rgb sRGB, a: density (0: none)
-    vec4 fogParams;        // x: start distance, y: sun intensity, z: seconds (wind)
+    vec4 fogParams;        // x: start distance, y: sun intensity, z: seconds (wind), w: frame number (noise)
     uvec4 localShadows;    // x: spot / point shadow atlas (0 = none), y: tile buffer, z: tiles per row, w: texels per tile
     uvec4 sky;             // x: sky light buffer (SkyLighting), y: sky image (0 = gradient), z: its blurred levels, w: sampler
     vec4 skyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
     vec4 clusters;         // light grid: xy: columns and rows per pixel, z: slices per doubling of depth, w: first slice's end
     mat4 steadyViewProjection;     // viewProjection without the temporal anti-aliasing's jitter
     mat4 previousViewProjection;   // the previous frame's (without jitter)
+    uvec4 reflections;             // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
+    vec4 reflectionParams;         // x, y: distance = y / (depth - x), z: the rays' length in metres
 };
 
 struct ShadowTile

@@ -7,6 +7,7 @@
 
 #include "water.glsl"
 #include "lighting.glsl"
+#include "reflections.glsl"
 
 layout(location = 0) in vec3 inWorldPosition;
 layout(location = 1) in vec2 inPlane;
@@ -63,6 +64,13 @@ void main()
     vec3 R = reflect(-V, N);
     R.y = abs(R.y);
     vec3 reflection = SkyReflection(frame, R, 0.08, shadow);
+    if (!below)
+    {
+        // Small ripples bend the ray less than the light: the banks stay recognisable.
+        vec3 calm = reflect(-V, normalize(N * vec3(0.5, 1.0, 0.5)));
+        vec4 around = ScreenReflection(frame, inWorldPosition, vec3(0.0, 1.0, 0.0), normalize(vec3(calm.x, max(calm.y, 0.01), calm.z)), 0.05);
+        reflection = mix(reflection, around.rgb, around.a);
+    }
     float a = 0.018 + 0.0008 * min(distanceToEye, 60.0);   // the glint spreads with distance
     vec3 H = normalize(V + L);
     float NoL = max(dot(N, L), 0.0);

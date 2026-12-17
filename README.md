@@ -460,6 +460,7 @@ The scene's environment (saved with it, edited in the hierarchy panel's **Enviro
 * **Sky:** a gradient from the ground colour through the horizon to the top, drawn behind everything in the HDR pass. A sun disc with a soft halo sits where the directional light comes from; its size and intensity can be set, and above 1 it glows through the bloom. With the sky off, the clear colour shows.
 * **Fog:** far surfaces fade into the fog colour, exponentially from a start distance. The horizon of the sky thickens with it so they meet, and **Fog = horizon** matches the colours.
 * **Light from the sky** (`Scene/SkyLighting.h`): every surface is lit by the whole sky and reflects it, blurred by how rough it is. The gradient is the same all around the vertical axis, so a small table (64 elevations x 8 roughness levels, plus a row of diffuse light) holds it all; it is made again on the CPU when a colour changes. The directional light's **Ambient** scales the diffuse part, **Reflections** the other; an Ambient under 0.2 dims the reflections too, for nights and interiors. A dark sky lights less.
+* **Reflections of the scene** (`reflections.glsl`, World > Bloom, occlusion, reflections; `SceneEnvironment::SceneReflections`): smooth surfaces and water also reflect what is around them. While a surface is shaded, a ray follows its reflection across the previous frame's picture, against its depth: each has its own normal map and roughness, and the surfaces rougher than 0.5 cost nothing. Rough ones scatter the ray, another way each frame (the temporal anti-aliasing smooths it). What the picture does not show (off screen, hidden, behind the camera) is left to the sky, with a soft border. Perspective views only.
 * **Sky image:** drop a panorama (equirectangular, 2:1, `.hdr` best) on the slot under **Sky** to replace the gradient, and turn it with **Sky rotation**. It is blurred once when loaded (GGX, 7 mip levels, all CPU cores; 66 ms for the 1024 x 512 sample) and its diffuse light kept as spherical harmonics. Its sun does not cast shadows: turn the directional light to match. Reflections show the sky only, not the other objects.
 * **Automatic exposure:** follows the average (logarithmic, centre-weighted) brightness of the picture, between **Darkest** and **Brightest**, at the **Adaptation speed**. **Exposure** then corrects it.
 * **Colour table (LUT):** a 3D `.cube` file, or an image of N slices side by side (1024 x 32), dropped under **Colour grading** and mixed in by **Table strength**. Applied after tone mapping, in display values. Sample: `Textures/Sky/teal_orange.cube`.
@@ -786,7 +787,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * D3D12 and OpenGL backends
 * Animation: turns in root motion, retargeting (a clip of one skeleton on another)
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
-* Reflections of the scene itself (screen-space, probes)
+* Reflection probes (for what the picture does not show)
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: convex hulls for falling models, mesh against mesh, islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

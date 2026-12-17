@@ -8,6 +8,7 @@
 
 #include "mesh.glsl"
 #include "lighting.glsl"
+#include "reflections.glsl"
 
 layout(location = 0) in vec3 inWorldPosition;
 layout(location = 1) in vec3 inNormal;
@@ -105,7 +106,10 @@ void main()
 
     // ---- The sky's light (SkyLighting): diffuse from all of it, and its reflection ----
     vec3 irradiance = SkyIrradiance(frame, N) * frame.lightColor.a;
-    vec3 reflection = SkyReflection(frame, reflect(-V, N), roughness, shadow) * frame.skyParams.x;
+    vec3 R = reflect(-V, N);
+    vec3 reflection = SkyReflection(frame, R, roughness, shadow);
+    vec4 seen = dot(R, geometricNormal) > 0.0 ? ScreenReflection(frame, inWorldPosition, geometricNormal, R, roughness) : vec4(0.0);
+    reflection = mix(reflection, seen.rgb, seen.a) * frame.skyParams.x;
     // Light bouncing several times between the bumps of a rough surface: metals keep their brightness.
     float single = EnvBRDFApprox(vec3(1.0), roughness, NoV).x;
     vec3 specular = EnvBRDFApprox(F0, roughness, NoV) * (1.0 + F0 * (1.0 / clamp(single, 0.1, 1.0) - 1.0));

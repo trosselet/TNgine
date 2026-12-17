@@ -56,6 +56,9 @@ namespace TNgine
 		// Reflections of the sky on every surface, by how rough it is. They fade with the light's
 		// Ambient under 0.2 (night, indoor scenes).
 		float ReflectionIntensity = 1.0f;
+		// And of the scene itself on smooth ones, as far as the picture shows it (screen space).
+		bool SceneReflections = true;
+		float SceneReflectionDistance = 25.0f;         // metres: what is further is not reflected
 		bool Sun = true;                               // a disc where the directional light comes from
 		float SunSize = 1.2f;                          // degrees (the real sun: about 0.5)
 		float SunIntensity = 25.0f;                    // HDR: it glows through the bloom

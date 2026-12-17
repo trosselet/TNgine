@@ -155,6 +155,8 @@ namespace TNgine
 			glm::vec4 Clusters;         // the light grid (LightClusters::GetParams)
 			glm::mat4 SteadyViewProjection;     // ViewProjection without the temporal anti-aliasing's jitter
 			glm::mat4 PreviousViewProjection;   // the previous frame's (without jitter)
+			glm::uvec4 Reflections;     // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
+			glm::vec4 ReflectionParams; // x, y: distance = y / (depth - x), z: the rays' length in metres
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -350,6 +352,10 @@ namespace TNgine
 		std::unordered_map<uint32, LastPose> m_LastPoses, m_Poses;   // by entity handle
 		std::vector<glm::mat4> m_LastJoints;
 		std::vector<Motion> m_Motions;
+		// The previous frame, for the reflections: kept by drawing this one in other textures.
+		Ref<RHITexture> m_LastColor, m_LastDepth;
+		Ref<RHITexture> m_SpareColor, m_SpareDepth;
+		uint32 m_NoiseIndex = 0;
 		RHITexture* m_SceneColor = nullptr;           // what bloom, exposure and tone mapping read
 		Ref<RHISampler> m_PostSampler;
 		Ref<RHITexture> m_HdrColor;                  // the scene, lit, before tone mapping

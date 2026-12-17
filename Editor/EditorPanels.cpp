@@ -532,7 +532,7 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 		if (const int chosen = Combo(ui, "Anti-aliasing", ToString(environment.Smoothing), smoothings,
 			"Smooth edges. Temporal: from several frames, the smoothest. FXAA: from the picture alone, sharper in movement"); chosen >= 0) environment.Smoothing = static_cast<AntiAliasing>(chosen);
 	}
-	if (section("Bloom and occlusion", UI::Icon::Sparkles, UI::Color::Hex(0xD98CF0)))
+	if (section("Bloom, occlusion, reflections", UI::Icon::Sparkles, UI::Color::Hex(0xD98CF0)))
 	{
 		ui.Checkbox("Bloom", environment.Bloom);
 		if (environment.Bloom)
@@ -547,6 +547,9 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 			ui.SliderFloat("Occlusion radius", environment.OcclusionRadius, 0.05f, 3.0f, "%.2f m");
 			ui.SliderFloat("Occlusion intensity", environment.OcclusionIntensity, 0.0f, 3.0f);
 		}
+		ui.Checkbox("Scene reflections", environment.SceneReflections);
+		ui.SetTooltip("Smooth surfaces and water reflect what is in the picture (what is out of it or hidden is left to the sky)");
+		if (environment.SceneReflections) ui.DragFloat("Reflected up to", environment.SceneReflectionDistance, 0.5f, 1.0f, 200.0f, "%.0f m");
 	}
 	if (section("Sky", UI::Icon::Globe, UI::Color::Hex(0x4FA8E0)))
 	{

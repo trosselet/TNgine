@@ -1414,6 +1414,8 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "skyImage", environment.SkyImage },
 		{ "skyRotation", Num(environment.SkyRotation) },
 		{ "reflectionIntensity", Num(environment.ReflectionIntensity) },
+		{ "sceneReflections", environment.SceneReflections },
+		{ "sceneReflectionDistance", Num(environment.SceneReflectionDistance) },
 		{ "sun", environment.Sun },
 		{ "sunSize", Num(environment.SunSize) },
 		{ "sunIntensity", Num(environment.SunIntensity) },
@@ -1751,6 +1753,8 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.SkyImage = environmentData.value("skyImage", environment.SkyImage);
 		environment.SkyRotation = environmentData.value("skyRotation", environment.SkyRotation);
 		environment.ReflectionIntensity = environmentData.value("reflectionIntensity", environment.ReflectionIntensity);
+		environment.SceneReflections = environmentData.value("sceneReflections", environment.SceneReflections);
+		environment.SceneReflectionDistance = environmentData.value("sceneReflectionDistance", environment.SceneReflectionDistance);
 		environment.Lut = environmentData.value("lut", environment.Lut);
 		environment.LutStrength = environmentData.value("lutStrength", environment.LutStrength);
 		environment.Sun = environmentData.value("sun", environment.Sun);
