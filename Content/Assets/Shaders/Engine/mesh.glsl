@@ -27,6 +27,8 @@ struct FrameData
     uvec4 sky;             // x: sky light buffer (SkyLighting), y: sky image (0 = gradient), z: its blurred levels, w: sampler
     vec4 skyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
     vec4 clusters;         // light grid: xy: columns and rows per pixel, z: slices per doubling of depth, w: first slice's end
+    mat4 steadyViewProjection;     // viewProjection without the temporal anti-aliasing's jitter
+    mat4 previousViewProjection;   // the previous frame's (without jitter)
 };
 
 struct ShadowTile

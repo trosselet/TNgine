@@ -18,8 +18,15 @@ namespace TNgine
 	};
 
 	// Scene-wide rendering settings, saved with the scene.
+	// How jagged edges are smoothed.
+	//   Temporal: from several frames, each seen a fraction of a pixel aside (thin things, textures and
+	//             highlights stop shimmering too); FXAA: from the edges of the final picture, sharper
+	//             in movement but less smooth.
+	enum class AntiAliasing : uint32 { None, FXAA, Temporal };
+
 	struct SceneEnvironment
 	{
+		AntiAliasing Smoothing = AntiAliasing::Temporal;
 		float Exposure = 1.0f;                         // linear multiplier before tone mapping
 		// Exposure that follows the picture's brightness, as an eye does (Exposure then corrects it).
 		bool AutoExposure = false;
@@ -73,6 +80,8 @@ namespace TNgine
 		float ReverbDamping = 0.4f;                    // 0 hard, bright walls .. 1 soft, dull ones
 	};
 
+	const char* ToString(AntiAliasing mode);
+	AntiAliasing AntiAliasingFromString(const char* name, AntiAliasing fallback = AntiAliasing::Temporal);
 	const char* ToString(ToneMapping mode);
 	ToneMapping ToneMappingFromString(const char* name, ToneMapping fallback = ToneMapping::Neutral);
 }

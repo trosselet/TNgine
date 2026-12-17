@@ -350,6 +350,26 @@ void Entity::SetParent(Entity parent)
 	m_Scene->SetParent(*this, parent);
 }
 
+const char* TNgine::ToString(AntiAliasing mode)
+{
+	switch (mode)
+	{
+	case AntiAliasing::None: return "None";
+	case AntiAliasing::FXAA: return "FXAA";
+	case AntiAliasing::Temporal: return "Temporal";
+	}
+	return "Temporal";
+}
+
+AntiAliasing TNgine::AntiAliasingFromString(const char* name, AntiAliasing fallback)
+{
+	for (AntiAliasing mode : { AntiAliasing::None, AntiAliasing::FXAA, AntiAliasing::Temporal })
+	{
+		if (std::string_view(name ? name : "") == ToString(mode)) return mode;
+	}
+	return fallback;
+}
+
 const char* TNgine::ToString(ToneMapping mode)
 {
 	switch (mode)

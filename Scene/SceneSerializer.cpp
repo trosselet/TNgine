@@ -1367,6 +1367,7 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "autoExposureMax", Num(environment.AutoExposureMax) },
 		{ "autoExposureSpeed", Num(environment.AutoExposureSpeed) },
 		{ "toneMapping", ToString(environment.Tonemapper) },
+		{ "antiAliasing", ToString(environment.Smoothing) },
 		{ "bloom", environment.Bloom },
 		{ "bloomIntensity", Num(environment.BloomIntensity) },
 		{ "bloomThreshold", Num(environment.BloomThreshold) },
@@ -1695,6 +1696,7 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		SceneEnvironment& environment = scene.GetEnvironment();
 		environment.Exposure = environmentData.value("exposure", environment.Exposure);
 		environment.Tonemapper = ToneMappingFromString(environmentData.value("toneMapping", std::string()).c_str(), environment.Tonemapper);
+		environment.Smoothing = AntiAliasingFromString(environmentData.value("antiAliasing", std::string()).c_str(), environment.Smoothing);
 		environment.Bloom = environmentData.value("bloom", environment.Bloom);
 		environment.BloomIntensity = environmentData.value("bloomIntensity", environment.BloomIntensity);
 		environment.BloomThreshold = environmentData.value("bloomThreshold", environment.BloomThreshold);

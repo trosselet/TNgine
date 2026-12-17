@@ -25,6 +25,20 @@ namespace
 	constexpr uint32 kMostShadowMapsPerRow = 8;   // of the spot / point light atlas
 	constexpr RHIFormat kHdrFormat = RHIFormat::RGBA16_FLOAT;
 	constexpr uint32 kMaxBloomLevels = 6;
+	constexpr RHIFormat kVelocityFormat = RHIFormat::RG16_FLOAT;
+	constexpr uint32 kJitters = 16;           // places in the pixel before the same again
+
+	// Evenly spread numbers in 0..1 (van der Corput / Halton).
+	float Halton(uint32 index, uint32 base)
+	{
+		float result = 0.0f, part = 1.0f;
+		for (; index > 0; index /= base)
+		{
+			part /= static_cast<float>(base);
+			result += part * static_cast<float>(index % base);
+		}
+		return result;
+	}
 
 	// 0 is the white texture: a missing map leaves its factor alone (the normal map is tested).
 	uint32 BindlessIndex(const Ref<RHITexture>& texture) { return texture ? texture->GetBindlessIndex() : 0u; }
@@ -59,6 +73,20 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.DebugName = "Scene Mesh Blend";
 	desc.Rasterizer.Cull = CullMode::Back;
 	m_BlendPipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+
+	// Moving objects again, over their own depth: how far they moved (temporal anti-aliasing).
+	{
+		GraphicsPipelineDesc velocity;
+		velocity.DebugName = "Scene Velocity";
+		velocity.Vertex = Mesh::GetVertexLayout();
+		velocity.Rasterizer.Cull = CullMode::None;
+		velocity.Rasterizer.Front = FrontFace::CounterClockWise;
+		velocity.Depth = { true, false, CompareOp::Equal };
+		velocity.ColorFormats = { kVelocityFormat };
+		velocity.DepthFormat = kDepthFormat;
+		velocity.PushConstantSize = sizeof(VelocityConstants);
+		m_VelocityPipeline = shaders.CreatePipeline(velocity, "Shaders://Engine/velocity.vert", "Shaders://Engine/velocity.frag");
+	}
 
 	// Shadow casters: depth only, biased against self-shadowing acne.
 	GraphicsPipelineDesc shadow;
@@ -105,6 +133,10 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	post.DebugName = "Scene Bloom Downsample";
 	post.ColorFormats = { kHdrFormat };
 	m_BloomDownPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_down.frag");
+	post.DebugName = "Scene Temporal Anti-Aliasing";
+	post.PushConstantSize = sizeof(TaaConstants);
+	m_TaaPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/taa.frag");
+	post.PushConstantSize = sizeof(PostConstants);
 	post.DebugName = "Scene Bloom Upsample";
 	post.Blend = BlendMode::Additive;   // each level adds the blurred level below
 	m_BloomUpPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/bloom_up.frag");
@@ -350,7 +382,7 @@ uint32 SceneRenderer::UpdateExposure(RHICommandList& cmd, const SceneEnvironment
 	m_ExposureIndex ^= 1u;
 
 	PostConstants constants{};
-	constants.Source = m_HdrColor->GetBindlessIndex();
+	constants.Source = m_SceneColor->GetBindlessIndex();
 	constants.Sampler = m_PostSampler->GetBindlessIndex();
 	constants.Bloom = m_Exposure[previous]->GetBindlessIndex();
 	constants.Mode = m_ExposureValid ? 0u : 1u;
@@ -379,7 +411,7 @@ void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& env
 	constants.Threshold = environment.BloomThreshold;
 
 	// Down: HDR -> level 0 (soft threshold, anti-firefly average) -> level 1 -> ...
-	RHITexture* source = m_HdrColor.get();
+	RHITexture* source = m_SceneColor;
 	for (size_t i = 0; i < m_BloomChain.size(); ++i)
 	{
 		RenderingInfo pass;
@@ -554,7 +586,38 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	// ---- Light (first directional light) ----
 	FrameData frameData{};
-	frameData.ViewProjection = projection * view;
+	frameData.SteadyViewProjection = projection * view;
+	frameData.ViewProjection = frameData.SteadyViewProjection;
+
+	// Temporal anti-aliasing: this frame a fraction of a pixel aside of the others.
+	const bool temporal = settings.AntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
+		m_TaaPipeline && m_TaaPipeline->IsValid() && m_VelocityPipeline && m_VelocityPipeline->IsValid() && m_PointSampler && m_PostSampler;
+	glm::vec2 jitter(0.0f);   // pixels, right and down
+	if (temporal)
+	{
+		m_JitterIndex = m_JitterIndex % kJitters + 1;
+		jitter = glm::vec2(Halton(m_JitterIndex, 2), Halton(m_JitterIndex, 3)) - 0.5f;
+		glm::mat4 aside(1.0f);
+		aside[3] = glm::vec4(2.0f * jitter.x / static_cast<float>(size.Width), -2.0f * jitter.y / static_cast<float>(size.Height), 0.0f, 1.0f);
+		frameData.ViewProjection = aside * frameData.SteadyViewProjection;
+
+		// Another scene, or a cut to another view: nothing to take from the previous picture.
+		const glm::vec3 forward = -glm::normalize(glm::vec3(glm::inverse(view)[2]));
+		if (m_LastScene != &scene || glm::length(cameraPosition - m_LastCameraPosition) > 10.0f || glm::dot(forward, m_LastCameraForward) < 0.5f) m_HistoryValid = false;
+		m_LastScene = &scene;
+		m_LastCameraPosition = cameraPosition;
+		m_LastCameraForward = forward;
+		frameData.PreviousViewProjection = m_HistoryValid ? m_LastViewProjection : frameData.SteadyViewProjection;
+		m_LastViewProjection = frameData.SteadyViewProjection;
+	}
+	else
+	{
+		m_HistoryValid = false;
+		m_History[0].reset();
+		m_History[1].reset();
+		m_Velocity.reset();
+		m_Poses.clear();
+	}
 	frameData.InverseViewProjection = glm::inverse(frameData.ViewProjection);
 	{
 		const SceneEnvironment& env = scene.GetEnvironment();
@@ -656,8 +719,13 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 
 	// ---- Objects ----
 	m_Objects.clear();
+	m_LastJoints.swap(m_Joints);      // (with the poses before them at the end: not looked at)
+	m_LastMorphs.swap(m_MorphWeights);
+	m_LastPoses.swap(m_Poses);
+	m_Poses.clear();
 	m_Joints.clear();
 	m_MorphWeights.clear();
+	m_Motions.clear();
 	m_TerrainLayers.clear();
 	UpdateFoliage(scene);
 	std::vector<glm::mat4> jointScratch;
@@ -671,6 +739,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		glm::vec3 Center = glm::vec3(0.0f);   // world bounding sphere (culling, spot / point shadows skip what they cannot reach)
 		float Radius = 0.0f;
 		bool InView = true;       // in the camera's frustum
+		uint32 Entity = 0;
+		uint32 Joints = 0;        // skinned: how many matrices
 	};
 	std::vector<Draw> draws;
 	std::vector<Draw> blended;
@@ -732,6 +802,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			}
 		}
 
+		const uint32 firstJoint = static_cast<uint32>(m_Joints.size());
 		// Skinned: its joint matrices go in this frame's joint buffer (the shaders deform it).
 		if (renderer.MeshAsset->GetSkinBuffer() && scene.GetRegistry().all_of<SkinnedMeshComponent>(handle))
 		{
@@ -759,6 +830,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 
 		Draw draw{ renderer.MeshAsset.get(), static_cast<uint32>(m_Objects.size()) };
+		draw.Entity = static_cast<uint32>(entt::to_integral(handle));
+		draw.Joints = static_cast<uint32>(m_Joints.size()) - firstJoint;
 		draw.Pass = renderer.DoubleSided ? 1u : 0u;
 		draw.Mask = renderer.Alpha == AlphaMode::Mask;
 		{
@@ -802,6 +875,37 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 		m_Objects.swap(ordered);
 	}
+	// What moved since the previous frame, with where it was. Its old pose goes after this frame's.
+	struct Moving { uint32 Object, Motion; Mesh* MeshAsset; };
+	std::vector<Moving> moving;
+	if (temporal)
+	{
+		for (const Draw& draw : draws)
+		{
+			const ObjectData& object = m_Objects[draw.Object];
+			const uint32 joints = object.Skin.w == 1u || object.Skin.w == 3u ? draw.Joints : 0u;
+			m_Poses[draw.Entity] = { object.Model, draw.MeshAsset, object.Skin.z, joints, object.Morph.z, object.Morph.w };
+		}
+		for (const Draw& draw : draws)
+		{
+			if (!draw.InView) continue;
+			const auto found = m_LastPoses.find(draw.Entity);
+			if (found == m_LastPoses.end() || found->second.MeshAsset != draw.MeshAsset) continue;   // just appeared
+			const LastPose& last = found->second;
+			const LastPose now = m_Poses[draw.Entity];
+			if (last.Joints != now.Joints) continue;
+			const bool moved = last.Model != now.Model || last.Morphs != now.Morphs ||
+				(now.Joints > 0 && std::memcmp(&m_LastJoints[last.FirstJoint], &m_Joints[now.FirstJoint], now.Joints * sizeof(glm::mat4)) != 0) ||
+				(now.Morphs > 0 && std::memcmp(&m_LastMorphs[last.FirstMorph], &m_MorphWeights[now.FirstMorph], now.Morphs * sizeof(MorphWeight)) != 0);
+			if (!moved) continue;
+			Motion motion{ last.Model, glm::uvec4(static_cast<uint32>(m_Joints.size()), static_cast<uint32>(m_MorphWeights.size()), last.Morphs, 0u) };
+			m_Joints.insert(m_Joints.end(), m_LastJoints.begin() + last.FirstJoint, m_LastJoints.begin() + last.FirstJoint + last.Joints);
+			m_MorphWeights.insert(m_MorphWeights.end(), m_LastMorphs.begin() + last.FirstMorph, m_LastMorphs.begin() + last.FirstMorph + last.Morphs);
+			moving.push_back({ draw.Object, static_cast<uint32>(m_Motions.size()), draw.MeshAsset });
+			m_Motions.push_back(motion);
+		}
+	}
+
 	// Calls draw(first, instances) for each instanced draw of the kept objects: a run of the same mesh,
 	// pass (and shadow kind) next to each other, all kept by `keep` (in view, in reach).
 	auto forEachBatch = [](const std::vector<Draw>& list, bool shadowKind, auto&& keep, auto&& draw)
@@ -1130,6 +1234,23 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	if (frame.Objects && !m_Objects.empty())
 	{
 		frame.Objects->Upload(m_Objects.data(), m_Objects.size() * sizeof(ObjectData));
+	}
+
+	if (!m_Motions.empty())
+	{
+		const uint32 count = static_cast<uint32>(m_Motions.size());
+		if (!frame.Motions || frame.MotionCapacity < count)
+		{
+			const uint32 capacity = std::max(64u, count + count / 2);
+			BufferDesc desc;
+			desc.Size = static_cast<DeviceSize>(capacity) * sizeof(Motion);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Motions";
+			frame.Motions = m_Device.CreateBuffer(desc);
+			frame.MotionCapacity = frame.Motions ? capacity : 0;
+		}
+		if (frame.Motions) frame.Motions->Upload(m_Motions.data(), m_Motions.size() * sizeof(Motion));
 	}
 
 	// One buffer: depth-tested lines first, then the overlay lines (gizmos) drawn on top.
@@ -1673,6 +1794,88 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		m_Stats.PostPasses += 2;
 	}
 
+	// ---- Temporal anti-aliasing: what moved, then this frame blended into the previous ones ----
+	m_SceneColor = m_HdrColor.get();
+	bool resolved = false;
+	if (temporal && frame.Frame)
+	{
+		TNGINE_GPU_SCOPE(cmd, "Anti-aliasing");
+		if (!m_History[0] || m_History[0]->GetWidth() != size.Width || m_History[0]->GetHeight() != size.Height)
+		{
+			TextureDesc desc;
+			desc.Width = size.Width;
+			desc.Height = size.Height;
+			desc.Format = kHdrFormat;
+			desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+			desc.DebugName = "Scene History A";
+			m_History[0] = m_Device.CreateTexture(desc);
+			desc.DebugName = "Scene History B";
+			m_History[1] = m_Device.CreateTexture(desc);
+			desc.Format = kVelocityFormat;
+			desc.DebugName = "Scene Velocity";
+			m_Velocity = m_Device.CreateTexture(desc);
+			m_HistoryValid = false;
+		}
+		if (m_History[0] && m_History[1] && m_Velocity)
+		{
+			RenderingInfo motion;
+			motion.Colors[0].Texture = m_Velocity.get();
+			motion.Colors[0].Clear = { 10.0f, 10.0f, 0.0f, 0.0f };   // "not moving by itself" (taa.frag)
+			motion.Depth.Texture = m_Depth.get();
+			motion.Depth.Load = LoadOp::Load;
+			motion.Depth.Store = StoreOp::Store;
+			cmd.BeginRendering(motion);
+			if (!moving.empty() && frame.Motions && frame.Objects)
+			{
+				cmd.BindPipeline(m_VelocityPipeline->Get());
+				VelocityConstants constants{ frame.Frame->GetBindlessIndex(), frame.Objects->GetBindlessIndex(), 0u, frame.Motions->GetBindlessIndex(), 0u };
+				const Mesh* boundMesh = nullptr;
+				for (const Moving& object : moving)
+				{
+					if (object.MeshAsset != boundMesh)
+					{
+						cmd.BindVertexBuffer(object.MeshAsset->GetVertexBuffer());
+						cmd.BindIndexBuffer(object.MeshAsset->GetIndexBuffer(), IndexType::UInt32);
+						boundMesh = object.MeshAsset;
+					}
+					constants.ObjectIndex = object.Object;
+					constants.MotionIndex = object.Motion;
+					cmd.PushConstants(constants);
+					cmd.DrawIndexed(object.MeshAsset->GetIndexCount(), 1);
+					++m_Stats.DrawCalls;
+				}
+			}
+			cmd.EndRendering();
+
+			const uint32 previous = m_HistoryIndex;
+			m_HistoryIndex ^= 1u;
+			TaaConstants constants{};
+			constants.FrameBuffer = frame.Frame->GetBindlessIndex();
+			constants.Color = m_HdrColor->GetBindlessIndex();
+			constants.Depth = m_Depth->GetBindlessIndex();
+			constants.Velocity = m_Velocity->GetBindlessIndex();
+			constants.History = m_HistoryValid ? m_History[previous]->GetBindlessIndex() : 0u;
+			constants.Occlusion = occlusion ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
+			constants.PointSampler = m_PointSampler->GetBindlessIndex();
+			constants.LinearSampler = m_PostSampler->GetBindlessIndex();
+			constants.Texel = { 1.0f / static_cast<float>(size.Width), 1.0f / static_cast<float>(size.Height) };
+			constants.Jitter = jitter;
+			constants.Blend = 0.1f;
+			RenderingInfo pass;
+			pass.Colors[0].Texture = m_History[m_HistoryIndex].get();
+			pass.Colors[0].Load = LoadOp::DontCare;
+			cmd.BeginRendering(pass);
+			cmd.BindPipeline(m_TaaPipeline->Get());
+			cmd.PushConstants(constants);
+			cmd.Draw(3);
+			cmd.EndRendering();
+			++m_Stats.PostPasses;
+			m_SceneColor = m_History[m_HistoryIndex].get();
+			m_HistoryValid = true;
+			resolved = true;
+		}
+	}
+
 	// ---- Bloom ----
 	const bool bloom = environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
 		m_BloomDownPipeline && m_BloomDownPipeline->IsValid() && m_BloomUpPipeline && m_BloomUpPipeline->IsValid();
@@ -1691,7 +1894,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	cmd.BeginDebugLabel("Post process");   // tone mapping, FXAA, debug lines
 	// ---- Tone mapping (+ FXAA) into the target, then the debug lines over it ----
 	PostConstants tonemap{};
-	tonemap.Source = m_HdrColor->GetBindlessIndex();
+	tonemap.Source = m_SceneColor->GetBindlessIndex();
+	tonemap.TexelSize = { 1.0f / static_cast<float>(size.Width), 1.0f / static_cast<float>(size.Height) };
+	tonemap.Sharpen = resolved ? 0.35f : 0.0f;
 	tonemap.Sampler = m_PostSampler ? m_PostSampler->GetBindlessIndex() : 0u;
 	tonemap.Bloom = bloom ? m_BloomChain[0]->GetBindlessIndex() : 0u;
 	tonemap.Mode = static_cast<uint32>(environment.Tonemapper);
@@ -1705,9 +1910,9 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.AutoExposure = autoExposure;
 	tonemap.Lut = m_Lut && environment.LutStrength > 0.0f ? m_Lut->GetBindlessIndex() : 0u;
 	tonemap.LutStrength = std::min(environment.LutStrength, 1.0f);
-	tonemap.Occlusion = occlusion ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
+	tonemap.Occlusion = occlusion && !resolved ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
 
-	const bool fxaa = settings.AntiAliasing && m_LdrColor && m_PostSampler &&
+	const bool fxaa = settings.AntiAliasing && !resolved && environment.Smoothing != AntiAliasing::None && m_LdrColor && m_PostSampler &&
 		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();
 	if (fxaa)
 	{

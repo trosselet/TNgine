@@ -528,6 +528,9 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 			}
 		}
 		ui.EndProperty();
+		const std::vector<std::string> smoothings = { ToString(AntiAliasing::None), ToString(AntiAliasing::FXAA), ToString(AntiAliasing::Temporal) };
+		if (const int chosen = Combo(ui, "Anti-aliasing", ToString(environment.Smoothing), smoothings,
+			"Smooth edges. Temporal: from several frames, the smoothest. FXAA: from the picture alone, sharper in movement"); chosen >= 0) environment.Smoothing = static_cast<AntiAliasing>(chosen);
 	}
 	if (section("Bloom and occlusion", UI::Icon::Sparkles, UI::Color::Hex(0xD98CF0)))
 	{
@@ -2428,7 +2431,7 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		bool vsync = device.IsVSync();
 		if (ui.Checkbox("VSync", vsync)) device.SetVSync(vsync);
 		ui.Checkbox("Anti-aliasing", m_AntiAliasing);
-		ui.SetTooltip("FXAA: smooths the edges of the final picture");
+		ui.SetTooltip("Off: jagged edges in every scene. On: as each scene says (World tab)");
 		if (UI::UIRenderer* uiRenderer = Application::Get().GetUIRenderer())
 		{
 			bool cached = uiRenderer->GetStats().Cached;

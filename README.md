@@ -231,7 +231,9 @@ ball.Emissive = { 1.0f, 0.4f, 0.1f };         // glows without light
 * **Ambient occlusion** (Environment > Ambient occlusion, on by default): creases, corners and the ground under objects get darker. At half resolution, each point is put back in the world from the depth, its normal taken from its neighbours; 12 points around it on screen (a spiral turned per pixel) that stand in front of its surface within the **radius** darken it. A 4 x 4 blur that stops at depth edges smooths it, and the tone mapping pass multiplies the lit scene by it (not the bloom or the sky). **Radius** (metres) and **intensity** are saved with the scene. About 0.05 ms on the GPU in the sandbox.
 * **Tone mapping** (`Shaders/Engine/tonemap.frag`, hot reloadable): exposure, then *Neutral* (Khronos PBR Neutral, the default: colours stay as authored up to ~0.8 and only highlights roll off), *ACES* (filmic) or *None*.
 * **Per scene:** `Scene::GetEnvironment()` holds exposure, tone mapper and bloom settings; they are saved in the scene file (`"environment"`) and edited in the Scene window (Environment toggle). Debug lines and gizmos are drawn after tone mapping, so their colours stay exact.
-* **Anti-aliasing:** FXAA (`Shaders/Engine/fxaa.frag`, after FXAA 3.11 quality) on the tone-mapped image: edge search along the luma gradient plus sub-pixel blending. On by default (`SceneRenderSettings::AntiAliasing`, a checkbox in the Sandbox settings, F2).
+* **Anti-aliasing** (World > Exposure, saved with the scene: `SceneEnvironment::Smoothing`):
+  * **Temporal** (the default, `taa.frag`): the camera looks a fraction of a pixel aside each frame (16 places), and the frames add up to a smooth picture: edges, fences, grass, textures and highlights stop shimmering. The picture so far is read where each surface was in the previous frame: from the depth for what stands still, and from a pass that draws again what moved (`velocity.vert`: entities, skinned meshes, morph targets) over its own depth. What does not match is clipped to the colours around the pixel (no trails). It also smooths the ambient occlusion. A little sharpening gives back what the averaging softens.
+  * **FXAA** (`fxaa.frag`, after FXAA 3.11 quality): edge search along the luma gradient of the tone-mapped picture plus sub-pixel blending. Used by thumbnails too (`SceneRenderSettings::SingleFrame`).
 
 **Prefabs.** An entity with its children, saved as a reusable `.tprefab` file (`Scene/Prefab.h`) and placed as many times as needed, each copy with new UUIDs. The format is the scene format; the root's position is left out (a prefab goes where it is placed), its rotation and scale are kept.
 
@@ -678,7 +680,7 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Shortcuts** follow the letters printed on the keyboard (AZERTY, QWERTZ...; flying uses key positions, so W A S D = Z Q S D on AZERTY): Ctrl+S / Ctrl+L save / load, Ctrl+P play, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Ctrl+C / Ctrl+V copy / paste entities, Del delete, F focus, Shift+F frame all, End drop to floor, numpad 7 / 1 / 3 / 5 views, F2 rename, W / E / R tools, X local / world, Esc releases the game's input.
 * **Edit mode:** click to select (shape outline), gizmos, grid and symbols for cameras and lights, glTF import, undo / redo, unsaved-changes marker.
 * **Play mode:** scripts run from the scene's primary camera; Stop restores the edited scene (same UUIDs, the selection survives); saving is only allowed in edit mode.
-* **Panels:** Hierarchy (entity commands, Environment: exposure, tone mapping, bloom), Inspector, Content browser (new scene / save as), Settings (F2: VSync, FXAA, theme, script rebuild, shader reload, plus the game's own section), and from Settings the **Engine stats** and **Shader hot reload** windows.
+* **Panels:** Hierarchy (entity commands, Environment: exposure, tone mapping, bloom), Inspector, Content browser (new scene / save as), Settings (F2: VSync, anti-aliasing, theme, script rebuild, shader reload, plus the game's own section), and from Settings the **Engine stats** and **Shader hot reload** windows.
 * **Assets window (floating layout):** lists `Scenes://`, `Prefabs://`, `Models://` and `Textures://` (refreshed on demand). Click a scene to open it, a prefab or a model to place it at the camera target ("Save as prefab" turns the selection into one), a texture to apply it to the selected mesh's current texture slot; New / Save as take a name ("Level 2") or a path. Opening, loading or resetting over unsaved changes asks for a second click.
 * `GetScene()`, `GetAssets()`, `GetRenderer()`, `GetScripts()`, `Select()`, `Play()` / `Stop()`, `OpenScene()` / `NewScene()` / `SaveSceneAs()` give games and tools access to everything the editor holds.
 
@@ -778,7 +780,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * D3D12 and OpenGL backends
 * Animation: events on clips, root motion, inverse kinematics, cubic spline keys
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
-* Temporal anti-aliasing (TAA); reflections of the scene itself (screen-space, probes)
+* Reflections of the scene itself (screen-space, probes)
 * Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
 * Physics: convex hulls for falling models, mesh against mesh, islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

@@ -2,6 +2,7 @@
 #define SCENE_RENDERER_H__INCLUDED
 
 #include <functional>
+#include <unordered_map>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -37,8 +38,8 @@ namespace TNgine
 		bool LocalShadows = true;
 		uint32 LocalShadowResolution = 512;
 
-		// FXAA on the tone-mapped image (edges of geometry and specular aliasing).
-		bool AntiAliasing = true;
+		bool AntiAliasing = true;         // as the scene says (SceneEnvironment::Smoothing); false: none
+		bool SingleFrame = false;         // a picture on its own (thumbnails): FXAA in place of the temporal one
 	};
 
 	// The font world text is drawn with (TextRenderComponent): an SDF atlas and its glyphs, given
@@ -152,6 +153,8 @@ namespace TNgine
 			glm::uvec4 Sky;             // x: sky light buffer, y: sky image (0 = gradient), z: its blurred levels, w: sampler
 			glm::vec4 SkyParams;        // x: reflection intensity, y: cos, z: sin of the image's turn, w: last blurred level
 			glm::vec4 Clusters;         // the light grid (LightClusters::GetParams)
+			glm::mat4 SteadyViewProjection;     // ViewProjection without the temporal anti-aliasing's jitter
+			glm::mat4 PreviousViewProjection;   // the previous frame's (without jitter)
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -213,7 +216,8 @@ namespace TNgine
 			uint32 AutoExposure;        // 1 x 1 exposure texture (tone map pass), 0 = none
 			uint32 Lut;                 // colour table (tone map pass), 0 = none
 			float LutStrength;
-			float Padding[2];
+			float Sharpen;
+			float Padding;
 		};
 
 		// Mirror of ssao.glsl (ambient occlusion passes).
@@ -229,8 +233,29 @@ namespace TNgine
 			float Intensity;
 		};
 
+		// Mirror of taa.frag.
+		struct TaaConstants
+		{
+			uint32 FrameBuffer, Color, Depth, Velocity, History, Occlusion, PointSampler, LinearSampler;
+			glm::vec2 Texel, Jitter;
+			float Blend;
+		};
+
+		// Mirrors of velocity.glsl.
+		struct alignas(16) Motion
+		{
+			glm::mat4 Model;
+			glm::uvec4 Pose;            // x: first joint matrix, y: first morph weight, z: morph weights
+		};
+		struct VelocityConstants
+		{
+			uint32 FrameBuffer, ObjectBuffer, ObjectIndex, MotionBuffer, MotionIndex;
+		};
+
 		struct FrameResources
 		{
+			Ref<RHIBuffer> Motions;     // objects that moved since the previous frame
+			uint32 MotionCapacity = 0;
 			Ref<RHIBuffer> Frame;
 			Ref<RHIBuffer> Objects;
 			uint32 ObjectCapacity = 0;
@@ -304,6 +329,28 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_TonemapPipeline;      // into the target (shares the debug lines pass)
 		Ref<ReloadablePipeline> m_TonemapLdrPipeline;   // into m_LdrColor, before FXAA
 		Ref<ReloadablePipeline> m_FxaaPipeline;
+		// Temporal anti-aliasing: the picture of the previous frames and this one's, in turn.
+		Ref<ReloadablePipeline> m_VelocityPipeline;
+		Ref<ReloadablePipeline> m_TaaPipeline;
+		Ref<RHITexture> m_Velocity;
+		Ref<RHITexture> m_History[2];
+		uint32 m_HistoryIndex = 0;
+		bool m_HistoryValid = false;
+		uint32 m_JitterIndex = 0;
+		const Scene* m_LastScene = nullptr;
+		glm::mat4 m_LastViewProjection = glm::mat4(1.0f);
+		glm::vec3 m_LastCameraPosition = glm::vec3(0.0f);
+		glm::vec3 m_LastCameraForward = glm::vec3(0.0f);
+		struct LastPose                               // of an object drawn in the previous frame
+		{
+			glm::mat4 Model;
+			const Mesh* MeshAsset;
+			uint32 FirstJoint, Joints, FirstMorph, Morphs;   // in m_LastJoints, m_LastMorphs
+		};
+		std::unordered_map<uint32, LastPose> m_LastPoses, m_Poses;   // by entity handle
+		std::vector<glm::mat4> m_LastJoints;
+		std::vector<Motion> m_Motions;
+		RHITexture* m_SceneColor = nullptr;           // what bloom, exposure and tone mapping read
 		Ref<RHISampler> m_PostSampler;
 		Ref<RHITexture> m_HdrColor;                  // the scene, lit, before tone mapping
 		Ref<RHITexture> m_LdrColor;                  // tone-mapped, before FXAA (target format)
@@ -347,6 +394,7 @@ namespace TNgine
 		WorldTextFont m_TextFont;
 		struct MorphWeight { uint32 Offset; float Weight; };   // mirror of mesh.glsl
 		std::vector<MorphWeight> m_MorphWeights;      // this frame's, all morphed meshes
+		std::vector<MorphWeight> m_LastMorphs;
 		std::vector<glm::mat4> m_Joints;              // this frame's skinning matrices, all skinned meshes
 		Ref<ReloadablePipeline> m_OverlayLinePipeline;
 		std::vector<LineVertex> m_Lines;

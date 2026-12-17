@@ -54,6 +54,16 @@ vec3 ApplyLut(vec3 color)
 void main()
 {
     vec3 hdr = SampleTexture(pc.source, pc.samplerIndex, inUV).rgb;
+    if (pc.sharpen > 0.0)
+    {
+        // Away from the neighbours' average, but never past them (no halos).
+        vec3 a = SampleTexture(pc.source, pc.samplerIndex, inUV + vec2(pc.texelSize.x, 0.0)).rgb;
+        vec3 b = SampleTexture(pc.source, pc.samplerIndex, inUV - vec2(pc.texelSize.x, 0.0)).rgb;
+        vec3 c = SampleTexture(pc.source, pc.samplerIndex, inUV + vec2(0.0, pc.texelSize.y)).rgb;
+        vec3 d = SampleTexture(pc.source, pc.samplerIndex, inUV - vec2(0.0, pc.texelSize.y)).rgb;
+        vec3 low = min(hdr, min(min(a, b), min(c, d))), high = max(hdr, max(max(a, b), max(c, d)));
+        hdr = clamp(hdr + (hdr - (a + b + c + d) * 0.25) * pc.sharpen, low, high);
+    }
     if (pc.occlusion != 0u)
         hdr *= SampleTexture(pc.occlusion, pc.samplerIndex, inUV).r;   // the lit scene, not its bloom
     if (pc.bloom != 0u)

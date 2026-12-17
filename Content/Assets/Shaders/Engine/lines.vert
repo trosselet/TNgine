@@ -21,5 +21,10 @@ void main()
     LineVertex v = tngLines[pc.objectBuffer].items[gl_VertexIndex];   // objectBuffer = line buffer here
 
     outColor = vec4(SrgbToLinear(v.color.rgb), v.color.a);
-    gl_Position = frame.viewProjection * vec4(v.position.xyz, 1.0);
+    // Drawn after the temporal anti-aliasing, so without its jitter; a little nearer in depth only, as
+    // the surfaces they lie on moved by a fraction of a pixel.
+    gl_Position = frame.steadyViewProjection * vec4(v.position.xyz, 1.0);
+    vec4 nearer = frame.steadyViewProjection * vec4(mix(v.position.xyz, frame.cameraPosition.xyz, 0.002), 1.0);
+    if (nearer.w > 1e-4)
+        gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }

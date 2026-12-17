@@ -25,6 +25,7 @@ layout(push_constant) uniform PostConstants
     uint autoExposure;     // tone map: 1 x 1 texture that multiplies the exposure (0 = none)
     uint lut;              // tone map: colour table, N slices side by side (0 = none)
     float lutStrength;
+    float sharpen;         // tone map: 0 none (gives back what the temporal anti-aliasing softens)
 } pc;
 
 float Luminance(vec3 c)

@@ -114,6 +114,7 @@ TEST_SUITE("SkyLighting")
 		environment.SkyRotation = 45.0f;
 		environment.ReflectionIntensity = 0.5f;
 		environment.AutoExposure = true;
+		environment.Smoothing = AntiAliasing::FXAA;
 		environment.AutoExposureMax = 8.0f;
 		environment.Lut = "Textures://b.cube";
 		environment.LutStrength = 0.25f;
@@ -123,6 +124,7 @@ TEST_SUITE("SkyLighting")
 		CHECK(copy.SkyRotation == doctest::Approx(45.0f));
 		CHECK(copy.ReflectionIntensity == doctest::Approx(0.5f));
 		CHECK(copy.AutoExposure);
+		CHECK(copy.Smoothing == AntiAliasing::FXAA);
 		CHECK(copy.AutoExposureMax == doctest::Approx(8.0f));
 		CHECK(copy.Lut == "Textures://b.cube");
 		CHECK(copy.LutStrength == doctest::Approx(0.25f));

@@ -11,6 +11,8 @@ layout(location = 1) out vec3 outNormal;
 layout(location = 2) out vec2 outUV;
 layout(location = 3) flat out uint outObject;   // instancing: this copy's object
 
+invariant gl_Position;   // velocity.vert computes the very same
+
 void main()
 {
     FrameData frame = tngFrame[pc.frameBuffer].items[0];

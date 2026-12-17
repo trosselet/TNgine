@@ -205,6 +205,7 @@ void ThumbnailCache::Render(RHICommandList& cmd)
 	settings.View = glm::lookAt(settings.CameraPosition, center, glm::vec3(0.0f, 1.0f, 0.0f));
 	settings.Projection = glm::perspective(fov, 1.0f, std::max(distance - radius * 2.0f, 0.01f), distance + radius * 2.0f);
 	settings.ShadowResolution = 512;
+	settings.SingleFrame = true;
 
 	m_Renderer->Render(scene, cmd, target.get(), { kSize, kSize }, settings);
 	m_Thumbnails[path] = target;
