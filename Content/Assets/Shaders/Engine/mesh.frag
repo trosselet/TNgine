@@ -65,7 +65,34 @@ void main()
     if (object.terrain.w != 0u)
         PaintTerrain(object, inUV, baseColor.rgb, roughness);
 
+    uint view = frame.debug.x;
+    if (view == VIEW_OVERDRAW)
+    {
+        outColor = vec4(1.0, 0.0, 0.0, 1.0);   // one more layer here (added up, then shown as heat)
+        return;
+    }
+    if (view == VIEW_WIREFRAME)
+    {
+        // A colour per object, bright on the dark.
+        uint h = inObject * 2654435761u;
+        vec3 hue = vec3(float(h & 255u), float((h >> 8) & 255u), float((h >> 16) & 255u)) / 255.0;
+        outColor = vec4(Shown(mix(vec3(0.55), hue, 0.6) + 0.25), 1.0);
+        return;
+    }
+    if (view == VIEW_BASE_COLOR) { outColor = vec4(baseColor.rgb, 1.0); return; }
+    if (view == VIEW_ROUGHNESS) { outColor = vec4(Shown(vec3(roughness)), 1.0); return; }
+    if (view == VIEW_METALLIC) { outColor = vec4(Shown(vec3(metallic)), 1.0); return; }
+    if (view == VIEW_OCCLUSION) { outColor = vec4(Shown(vec3(occlusion)), 1.0); return; }   // (the ambient occlusion of the picture is put on after)
+    if (view == VIEW_UNLIT) { outColor = vec4(baseColor.rgb + emissive, alphaMode == 2u ? clamp(baseColor.a, 0.0, 1.0) : 1.0); return; }
+    if (view == VIEW_LIGHTING_ONLY)
+    {
+        baseColor.rgb = vec3(1.0);   // every surface white: only the light shows
+        metallic = 0.0;
+        emissive = vec3(0.0);
+    }
+
     vec3 N = normalize(inNormal);
+    bool showNormals = view == VIEW_NORMALS;
     if ((object.textures1.z & 0x100u) != 0u && !gl_FrontFacing)
         N = -N;   // a double-sided surface seen from behind: lit on that side
     vec3 geometricNormal = N;
@@ -75,6 +102,12 @@ void main()
         vec3 t = SampleTexture(object.textures0.z, samplerIndex, inUV).xyz * 2.0 - 1.0;
         t.xy *= object.surface.z;
         N = normalize(TBN * t);
+    }
+
+    if (showNormals)
+    {
+        outColor = vec4(Shown(N * 0.5 + 0.5), 1.0);   // world normals: x red, y green, z blue
+        return;
     }
 
     vec3 V = normalize(frame.cameraPosition.xyz - inWorldPosition);
@@ -92,6 +125,13 @@ void main()
 
     // ---- Point and spot lights: those that reach this part of the view ----
     uint cell = frame.lights.y > 0u ? LightCell(frame, inWorldPosition) : 0u;
+    if (view == VIEW_LIGHT_COMPLEXITY)
+    {
+        // What it costs: every light of its cell is looked at, the sun too (more with its shadow).
+        float lights = float(cell & 0xFFFu) + (frame.lightDirection.w > 0.0 ? (frame.shadow.x != 0u ? 2.0 : 1.0) : 0.0);
+        outColor = vec4(Shown(Heat(lights / 16.0)), 1.0);
+        return;
+    }
     for (uint i = 0u; i < (cell & 0xFFFu); ++i)
     {
         LightData light = tngLights[frame.lights.x].items[tngLightGrid[frame.lights.z].items[(cell >> 12) + i]];
@@ -116,6 +156,15 @@ void main()
     vec3 ambient = (diffuseColor * irradiance + reflection * specular) * occlusion;
 
     vec3 color = direct + ambient + emissive;
+
+    if (view == VIEW_CASCADES)
+    {
+        // The sun's shadow cascades over the lit scene: red, green, blue, yellow; past them grey.
+        const vec3 tints[5] = vec3[5](vec3(1.0, 0.25, 0.25), vec3(0.3, 1.0, 0.3), vec3(0.35, 0.5, 1.0), vec3(1.0, 0.9, 0.2), vec3(0.5));
+        uint cascade = min(ShadowCascade(frame, inWorldPosition), 4u);
+        outColor = vec4(Shown(tints[cascade] * (0.35 + 0.65 * clamp(dot(color, vec3(0.2126, 0.7152, 0.0722)) * 2.0, 0.0, 1.0))), 1.0);
+        return;
+    }
 
     // Distance fog: far surfaces fade into the fog colour.
     if (frame.fog.a > 0.0)

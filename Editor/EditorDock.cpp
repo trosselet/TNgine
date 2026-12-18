@@ -184,6 +184,7 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 	}
 	if (IsPlaying() && !ShowsSceneView()) DrawGameGUI(ui, m_ViewportRect);   // the scripts' interface over the game
 	DrawViewportOverlay(ui);
+	DrawViewModeLegend(ui);
 	DrawHud(ui, true);
 	DrawToasts(ui);
 	if (m_MarqueeActive)
@@ -1106,6 +1107,37 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 		if (ui.MenuItem("Right", "along -X")) { m_EditorCamera.SetView(1.5707963f, 0.0f); m_EditorCamera.Orthographic = true; }
 		ui.EndPopup();
 	}
+	{
+		// What the view shows: lit, or what the renderer works from, or what it costs.
+		const bool lit = m_SceneViewMode == SceneViewMode::Lit;
+		if (ui.Button(std::string(ToString(m_SceneViewMode)) + "###view_mode", { .Height = 24.0f, .Icon = UI::Icon::Sun, .TrailIcon = UI::Icon::ChevronDown, .Flat = true,
+			.IconColor = lit ? UI::Color(0.0f, 0.0f, 0.0f, 0.0f) : t.Accent, .Padding = 8.0f })) ui.OpenPopup("##view_mode_menu");
+		ui.SetTooltip("View mode (Alt+2 wireframe, 3 unlit, 4 lit, 5 lighting only, 6 light complexity, 7 overdraw)");
+		if (ui.BeginPopup("##view_mode_menu"))
+		{
+			auto item = [&](SceneViewMode mode, std::string_view keys)
+			{
+				if (ui.MenuItem(ToString(mode), keys, true, m_SceneViewMode == mode ? UI::Icon::Check : UI::Icon::None)) m_SceneViewMode = mode;
+			};
+			item(SceneViewMode::Lit, "Alt+4");
+			item(SceneViewMode::Unlit, "Alt+3");
+			item(SceneViewMode::Wireframe, "Alt+2");
+			item(SceneViewMode::LightingOnly, "Alt+5");
+			ui.MenuSeparator();
+			ui.LabelDim("  What it is made of");
+			item(SceneViewMode::BaseColor, {});
+			item(SceneViewMode::Normals, {});
+			item(SceneViewMode::Roughness, {});
+			item(SceneViewMode::Metallic, {});
+			item(SceneViewMode::AmbientOcclusion, {});
+			ui.MenuSeparator();
+			ui.LabelDim("  What it costs");
+			item(SceneViewMode::LightComplexity, "Alt+6");
+			item(SceneViewMode::Overdraw, "Alt+7");
+			item(SceneViewMode::ShadowCascades, {});
+			ui.EndPopup();
+		}
+	}
 	if (ui.Button("Show###view_show", { .Height = 24.0f, .Icon = UI::Icon::Eye, .TrailIcon = UI::Icon::ChevronDown, .Flat = true, .Padding = 8.0f })) ui.OpenPopup("##show_menu");
 	ui.SetTooltip("What is drawn over the scene");
 	if (ui.BeginPopup("##show_menu"))
@@ -1143,6 +1175,80 @@ void EditorLayer::DrawViewportOverlay(UI::Context& ui)
 		ui.Symbol(UI::Icon::Camera, 13.0f, t.TextDim);
 		ui.Text(speed, 12.0f, t.TextDim);
 	}
+	ui.EndBox();
+}
+
+void EditorLayer::DrawViewModeLegend(UI::Context& ui)
+{
+	const bool lights = m_SceneViewMode == SceneViewMode::LightComplexity, layers = m_SceneViewMode == SceneViewMode::Overdraw;
+	const bool cascades = m_SceneViewMode == SceneViewMode::ShadowCascades;
+	if (!ShowsSceneView() || (!lights && !layers && !cascades)) return;
+	const UI::Theme& t = ui.GetTheme();
+	UI::BoxStyle bar;
+	bar.Floating = true;
+	bar.Anchor = { 0.5f, 1.0f };
+	bar.Pivot = { 0.5f, 1.0f };
+	bar.Offset = { 0.0f, -14.0f };
+	bar.Dir = UI::Direction::Column;
+	bar.Gap = 4.0f;
+	bar.Pad = UI::Padding::XY(10.0f, 8.0f);
+	bar.Radius = 6.0f;
+	bar.Background = t.Backdrop.WithAlpha(0.92f);
+	ui.BeginBox("##view_legend", bar);
+	if (cascades)
+	{
+		ui.BeginRow(10.0f);
+		const UI::Color tints[] = { UI::Color(1.0f, 0.25f, 0.25f, 1.0f), UI::Color(0.3f, 1.0f, 0.3f, 1.0f), UI::Color(0.35f, 0.5f, 1.0f, 1.0f), UI::Color(1.0f, 0.9f, 0.2f, 1.0f), UI::Color(0.5f, 0.5f, 0.5f, 1.0f) };
+		const char* names[] = { "1 (nearest)", "2", "3", "4", "no shadow" };
+		for (int i = 0; i < 5; ++i)
+		{
+			UI::BoxStyle swatch;
+			swatch.Width = swatch.Height = UI::Size::Fixed(12.0f);
+			swatch.Radius = 2.0f;
+			swatch.Background = tints[i];
+			ui.BeginBox({}, swatch);
+			ui.EndBox();
+			ui.Text(names[i], 12.0f, t.Text);
+		}
+		ui.EndRow();
+		ui.EndBox();
+		return;
+	}
+	// The ramp of mesh.glsl's Heat(), in 24 steps.
+	auto heat = [](float x)
+	{
+		const glm::vec3 ramp[7] = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.1f, 0.6f }, { 0.0f, 0.6f, 0.8f }, { 0.1f, 0.8f, 0.1f }, { 0.95f, 0.85f, 0.0f }, { 0.95f, 0.1f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
+		const float v = std::clamp(x, 0.0f, 1.0f) * 6.0f;
+		const int i = std::min(static_cast<int>(v), 5);
+		const glm::vec3 c = glm::mix(ramp[i], ramp[i + 1], v - static_cast<float>(i));
+		return UI::Color(c.r, c.g, c.b, 1.0f);
+	};
+	ui.BeginRow(0.0f);
+	for (int i = 0; i < 24; ++i)
+	{
+		UI::BoxStyle step;
+		step.Width = UI::Size::Fixed(12.0f);
+		step.Height = UI::Size::Fixed(10.0f);
+		step.Background = heat((static_cast<float>(i) + 0.5f) / 24.0f);
+		ui.BeginBox({}, step);
+		ui.EndBox();
+	}
+	ui.EndRow();
+	ui.BeginRow(0.0f);
+	const float most = lights ? 16.0f : 10.0f;
+	for (int i = 0; i <= 4; ++i)
+	{
+		UI::BoxStyle label;
+		label.Width = UI::Size::Fixed(i == 0 || i == 4 ? 36.0f : 72.0f);
+		label.MainJustify = i == 0 ? UI::Justify::Start : i == 4 ? UI::Justify::End : UI::Justify::Center;
+		label.Dir = UI::Direction::Row;
+		ui.BeginBox({}, label);
+		ui.Text(std::to_string(static_cast<int>(most * static_cast<float>(i) / 4.0f)) + (i == 4 ? "+" : ""), 11.0f, t.TextDim);
+		ui.EndBox();
+	}
+	ui.EndRow();
+	ui.Text(lights ? std::format("lights looked at by each pixel (the sun counts 1, 2 with its shadow)  -  most in one place: {}", m_Renderer->GetStats().MostLightsPerCell)
+		: std::string("surfaces drawn on each pixel (hidden ones included)"), 12.0f, t.Text);
 	ui.EndBox();
 }
 

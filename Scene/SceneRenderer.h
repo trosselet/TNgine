@@ -18,8 +18,19 @@
 
 namespace TNgine
 {
+	// What the view shows (the editor's view modes, as Unreal's): the lit scene, or what the
+	// renderer works from, or what it costs.
+	enum class SceneViewMode : uint32
+	{
+		Lit, Unlit, Wireframe, LightingOnly,
+		BaseColor, Normals, Roughness, Metallic, AmbientOcclusion,
+		LightComplexity, Overdraw, ShadowCascades
+	};
+	const char* ToString(SceneViewMode mode);
+
 	struct SceneRenderSettings
 	{
+		SceneViewMode ViewMode = SceneViewMode::Lit;
 		glm::vec4 ClearColor = { 0.05f, 0.06f, 0.09f, 1.0f };   // linear
 
 		// Editor / debug cameras can bypass the scene's primary camera.
@@ -157,6 +168,7 @@ namespace TNgine
 			glm::mat4 PreviousViewProjection;   // the previous frame's (without jitter)
 			glm::uvec4 Reflections;     // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
 			glm::vec4 ReflectionParams; // x, y: distance = y / (depth - x), z: the rays' length in metres
+			glm::uvec4 Debug;           // x: view mode
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -322,6 +334,8 @@ namespace TNgine
 		RHIDevice& m_Device;
 		Ref<ReloadablePipeline> m_Pipeline;
 		Ref<ReloadablePipeline> m_PipelineTwoSided;       // double-sided materials (no culling)
+		Ref<ReloadablePipeline> m_WireframePipeline;      // view modes: the edges of the triangles
+		Ref<ReloadablePipeline> m_OverdrawPipeline;       // every layer added up, nothing hidden
 		Ref<ReloadablePipeline> m_BlendPipeline;          // see-through materials (blended, no depth writes)
 		Ref<ReloadablePipeline> m_BlendPipelineTwoSided;
 		Ref<ReloadablePipeline> m_ShadowPipeline;

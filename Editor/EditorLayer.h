@@ -272,6 +272,7 @@ namespace TNgine
 		std::string SaveDocking() const;
 		void LoadDocking(const std::string& line);
 		void DrawViewportOverlay(UI::Context& ui);
+		void DrawViewModeLegend(UI::Context& ui);   // the colours of a heat view, and what they count
 		void DrawViewTabs(UI::Context& ui);
 		void DrawPlayMenu(UI::Context& ui);
 		void DrawGameWindow(UI::Context& ui);
@@ -318,6 +319,7 @@ namespace TNgine
 		ScriptEngine m_Scripts;
 		SceneRuntime m_Runtime;                   // the game while playing: animation, physics, scripts, sounds
 		bool m_ShowFps = true;
+		SceneViewMode m_SceneViewMode = SceneViewMode::Lit;   // what the scene view shows (Alt+2..7)
 		bool m_ShowColliders = false;             // every collider, not only the selection's
 		bool m_ShowNavigation = false;            // the walkable grid (and agents' paths while playing)
 		Navigation::NavGrid m_NavPreview;         // baked in edit mode for the display

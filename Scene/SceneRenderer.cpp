@@ -44,6 +44,26 @@ namespace
 	uint32 BindlessIndex(const Ref<RHITexture>& texture) { return texture ? texture->GetBindlessIndex() : 0u; }
 }
 
+const char* TNgine::ToString(SceneViewMode mode)
+{
+	switch (mode)
+	{
+	case SceneViewMode::Lit: return "Lit";
+	case SceneViewMode::Unlit: return "Unlit";
+	case SceneViewMode::Wireframe: return "Wireframe";
+	case SceneViewMode::LightingOnly: return "Lighting only";
+	case SceneViewMode::BaseColor: return "Base colour";
+	case SceneViewMode::Normals: return "Normals";
+	case SceneViewMode::Roughness: return "Roughness";
+	case SceneViewMode::Metallic: return "Metallic";
+	case SceneViewMode::AmbientOcclusion: return "Ambient occlusion";
+	case SceneViewMode::LightComplexity: return "Light complexity";
+	case SceneViewMode::Overdraw: return "Overdraw";
+	case SceneViewMode::ShadowCascades: return "Shadow cascades";
+	}
+	return "Lit";
+}
+
 SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Device(device)
 {
 	SamplerDesc samplerDesc;
@@ -73,6 +93,21 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	desc.DebugName = "Scene Mesh Blend";
 	desc.Rasterizer.Cull = CullMode::Back;
 	m_BlendPipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+	// View modes: the edges of every triangle; every layer of every surface added up.
+	desc.Blend = BlendMode::Opaque;
+	desc.Depth = { true, true, CompareOp::LessEqual };
+	desc.Rasterizer.Cull = CullMode::None;
+	if (device.GetCapabilities().WireframeFill)
+	{
+		desc.DebugName = "Scene Wireframe";
+		desc.Rasterizer.Polygon = PolygonMode::Line;
+		m_WireframePipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
+		desc.Rasterizer.Polygon = PolygonMode::Fill;
+	}
+	desc.DebugName = "Scene Overdraw";
+	desc.Blend = BlendMode::Additive;
+	desc.Depth = { false, false, CompareOp::Always };
+	m_OverdrawPipeline = shaders.CreatePipeline(desc, "Shaders://Engine/mesh.vert", "Shaders://Engine/mesh.frag");
 
 	// Moving objects again, over their own depth: how far they moved (temporal anti-aliasing).
 	{
@@ -595,12 +630,20 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	frameData.SteadyViewProjection = projection * view;
 	frameData.ViewProjection = frameData.SteadyViewProjection;
 
+	// View modes: the lit scene (with the lights shown alone or without them), or what the renderer
+	// works from / what it costs, as it is (no picture effects in the way).
+	const SceneViewMode viewMode = settings.ViewMode;
+	const bool pictured = viewMode == SceneViewMode::Lit || viewMode == SceneViewMode::Unlit || viewMode == SceneViewMode::LightingOnly;
+	const bool wireframe = viewMode == SceneViewMode::Wireframe && m_WireframePipeline && m_WireframePipeline->IsValid();
+	const bool overdraw = viewMode == SceneViewMode::Overdraw && m_OverdrawPipeline && m_OverdrawPipeline->IsValid();
+	frameData.Debug = glm::uvec4(static_cast<uint32>(viewMode), 0u, 0u, 0u);
+
 	// Temporal anti-aliasing: this frame a fraction of a pixel aside of the others.
-	const bool temporal = settings.AntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
+	const bool temporal = pictured && settings.AntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
 		m_TaaPipeline && m_TaaPipeline->IsValid() && m_VelocityPipeline && m_VelocityPipeline->IsValid() && m_PointSampler && m_PostSampler;
 	glm::vec2 jitter(0.0f);   // pixels, right and down
 	// Reflections of the scene: read from the previous frame's picture.
-	const bool reflecting = !settings.SingleFrame && scene.GetEnvironment().SceneReflections && scene.GetEnvironment().ReflectionIntensity > 0.0f &&
+	const bool reflecting = pictured && !settings.SingleFrame && scene.GetEnvironment().SceneReflections && scene.GetEnvironment().ReflectionIntensity > 0.0f &&
 		projection[2][3] != 0.0f && m_PointSampler && m_PostSampler;   // (an orthographic view has no distance to divide by)
 	if (temporal || reflecting)
 	{
@@ -1654,6 +1697,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	RenderingInfo rendering;
 	rendering.Colors[0].Texture = m_HdrColor.get();
 	rendering.Colors[0].Clear = { settings.ClearColor.r, settings.ClearColor.g, settings.ClearColor.b, settings.ClearColor.a };
+	if (!pictured) rendering.Colors[0].Clear = { 0.012f, 0.014f, 0.02f, 1.0f };   // (the views of data: on black)
+	if (overdraw || viewMode == SceneViewMode::LightComplexity) rendering.Colors[0].Clear = { 0.0f, 0.0f, 0.0f, 1.0f };
 	rendering.Depth.Texture = m_Depth.get();
 	rendering.Depth.Store = StoreOp::Store;   // reused by the debug lines after tone mapping
 	rendering.Depth.Clear.Depth = 1.0f;
@@ -1661,7 +1706,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	cmd.BeginDebugLabel("Scene");   // opaque, see-through, text, trails, particles
 	cmd.BeginRendering(rendering);
 
-	if (environment.Sky && m_SkyPipeline && m_SkyPipeline->IsValid() && frame.Frame)
+	if (pictured && environment.Sky && m_SkyPipeline && m_SkyPipeline->IsValid() && frame.Frame)
 	{
 		cmd.BindPipeline(m_SkyPipeline->Get());
 		PushConstants constants{};
@@ -1686,7 +1731,10 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			forEachBatch(list, false, [](const Draw& d) { return d.InView; }, [&](const Draw& draw, uint32 instances)
 			{
 				ReloadablePipeline* wanted = draw.Pass == 1u && twoSided && twoSided->IsValid() ? twoSided : culled;
-				const int id = wanted == m_Pipeline.get() ? 0 : wanted == m_PipelineTwoSided.get() ? 1 : wanted == m_BlendPipeline.get() ? 2 : 3;
+				if (wireframe) wanted = m_WireframePipeline.get();
+				else if (overdraw) wanted = m_OverdrawPipeline.get();
+				const int id = wanted == m_Pipeline.get() ? 0 : wanted == m_PipelineTwoSided.get() ? 1 : wanted == m_BlendPipeline.get() ? 2 :
+					wanted == m_BlendPipelineTwoSided.get() ? 3 : wanted == m_WireframePipeline.get() ? 4 : 5;
 				if (id != bound)
 				{
 					cmd.BindPipeline(wanted->Get());
@@ -1710,8 +1758,8 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		// Plants: the tiles in view and close enough, each one instanced draw from its type's own buffer.
 		if (!m_Foliage.empty() && m_PipelineTwoSided && m_PipelineTwoSided->IsValid())
 		{
-			cmd.BindPipeline(m_PipelineTwoSided->Get());
-			bound = 1;
+			cmd.BindPipeline(wireframe ? m_WireframePipeline->Get() : overdraw ? m_OverdrawPipeline->Get() : m_PipelineTwoSided->Get());
+			bound = wireframe ? 4 : overdraw ? 5 : 1;
 			for (const FoliageDraw& foliage : m_Foliage)
 			{
 				const FoliageComponent::Type& type = *foliage.Type;
@@ -1733,7 +1781,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			constants.ObjectBuffer = frame.Objects->GetBindlessIndex();
 		}
 		// Water, over the solid scene and under what is see-through. It reads the depth: a pass of its own.
-		if (!m_Water.empty() && frame.Water && m_WaterPipeline && m_WaterPipeline->IsValid())
+		if (pictured && !m_Water.empty() && frame.Water && m_WaterPipeline && m_WaterPipeline->IsValid())
 		{
 			cmd.EndRendering();
 			RenderingInfo waterPass;
@@ -1766,7 +1814,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 			drawAll(blended, m_BlendPipeline.get(), m_BlendPipelineTwoSided.get());
 		}
 	}
-	if (textVertices > 0 && frame.Texts && frame.Frame && m_TextPipeline && m_TextPipeline->IsValid() && m_PostSampler)
+	if (pictured && textVertices > 0 && frame.Texts && frame.Frame && m_TextPipeline && m_TextPipeline->IsValid() && m_PostSampler)
 	{
 		cmd.BindPipeline(m_TextPipeline->Get());
 		PushConstants constants{};
@@ -1778,7 +1826,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		cmd.Draw(textVertices);
 		++m_Stats.DrawCalls;
 	}
-	if (trailVertices > 0 && frame.Trails && frame.Frame && m_TrailPipeline && m_TrailPipeline->IsValid())
+	if (pictured && trailVertices > 0 && frame.Trails && frame.Frame && m_TrailPipeline && m_TrailPipeline->IsValid())
 	{
 		cmd.BindPipeline(m_TrailPipeline->Get());
 		PushConstants constants{};
@@ -1788,7 +1836,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		cmd.Draw(trailVertices);
 		++m_Stats.DrawCalls;
 	}
-	if (particleCount > 0 && frame.Particles && frame.Frame && m_ParticlePipeline && m_ParticlePipeline->IsValid())
+	if (pictured && particleCount > 0 && frame.Particles && frame.Frame && m_ParticlePipeline && m_ParticlePipeline->IsValid())
 	{
 		cmd.BindPipeline(m_ParticlePipeline->Get());
 		PushConstants constants{};
@@ -1802,7 +1850,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	cmd.EndDebugLabel();
 
 	// ---- Ambient occlusion: from the depth, at half resolution, then blurred ----
-	const bool occlusion = environment.AmbientOcclusion && environment.OcclusionIntensity > 0.0f && m_Occlusion && m_OcclusionBlurred &&
+	const bool occlusion = (pictured || viewMode == SceneViewMode::AmbientOcclusion) && environment.AmbientOcclusion && environment.OcclusionIntensity > 0.0f && m_Occlusion && m_OcclusionBlurred &&
 		m_PointSampler && frame.Frame && m_OcclusionPipeline && m_OcclusionPipeline->IsValid() && m_OcclusionBlurPipeline && m_OcclusionBlurPipeline->IsValid();
 	if (occlusion)
 	{
@@ -1918,14 +1966,14 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 
 	// ---- Bloom ----
-	const bool bloom = environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
+	const bool bloom = pictured && environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
 		m_BloomDownPipeline && m_BloomDownPipeline->IsValid() && m_BloomUpPipeline && m_BloomUpPipeline->IsValid();
 	if (bloom)
 	{
 		RenderBloom(cmd, environment);
 	}
 
-	const uint32 autoExposure = UpdateExposure(cmd, environment);
+	const uint32 autoExposure = pictured ? UpdateExposure(cmd, environment) : 0u;
 	if (environment.Lut != m_LutPath)
 	{
 		m_LutPath = environment.Lut;
@@ -1951,9 +1999,19 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.AutoExposure = autoExposure;
 	tonemap.Lut = m_Lut && environment.LutStrength > 0.0f ? m_Lut->GetBindlessIndex() : 0u;
 	tonemap.LutStrength = std::min(environment.LutStrength, 1.0f);
+	if (!pictured)
+	{
+		// As the shaders wrote it: no exposure, curve, grading or table.
+		tonemap.Mode = overdraw ? 3u : 4u;
+		tonemap.Exposure = 1.0f;
+		tonemap.Contrast = tonemap.Saturation = 1.0f;
+		tonemap.Temperature = tonemap.Tint = tonemap.Vignette = 0.0f;
+		tonemap.Lut = 0u;
+		tonemap.AutoExposure = 0u;
+	}
 	tonemap.Occlusion = occlusion && !resolved ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
 
-	const bool fxaa = settings.AntiAliasing && !resolved && environment.Smoothing != AntiAliasing::None && m_LdrColor && m_PostSampler &&
+	const bool fxaa = pictured && settings.AntiAliasing && !resolved && environment.Smoothing != AntiAliasing::None && m_LdrColor && m_PostSampler &&
 		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();
 	if (fxaa)
 	{

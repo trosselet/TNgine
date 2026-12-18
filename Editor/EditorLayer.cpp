@@ -251,6 +251,11 @@ void EditorLayer::OnUpdate(Timestep dt)
 		if (Input::IsKeyDown(Key::KP1)) { m_EditorCamera.SetView(0.0f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
 		if (Input::IsKeyDown(Key::KP3)) { m_EditorCamera.SetView(1.5707963f + flip, 0.0f); m_EditorCamera.Orthographic = true; }
 		if (Input::IsKeyDown(Key::KP5)) m_EditorCamera.Orthographic = !m_EditorCamera.Orthographic;
+		// View modes, Unreal's keys: Alt+2 wireframe, 3 unlit, 4 lit, 5 lighting only, 6 light complexity, 7 overdraw.
+		const bool alt = Input::IsKeyPressed(Key::LeftAlt) || Input::IsKeyPressed(Key::RightAlt);
+		const std::pair<Key, SceneViewMode> keys[] = { { Key::D2, SceneViewMode::Wireframe }, { Key::D3, SceneViewMode::Unlit }, { Key::D4, SceneViewMode::Lit },
+			{ Key::D5, SceneViewMode::LightingOnly }, { Key::D6, SceneViewMode::LightComplexity }, { Key::D7, SceneViewMode::Overdraw } };
+		for (const auto& [key, mode] : keys) if (alt && Input::IsKeyDown(key)) m_SceneViewMode = mode;
 	}
 
 	// A level change asked by a script last frame, before anything runs this frame.
@@ -401,6 +406,7 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 	if (ShowsSceneView() && size.Width > 0 && size.Height > 0)
 	{
 		settings.OverrideCamera = true;
+		settings.ViewMode = m_SceneViewMode;   // (the scene view only: the game is seen lit)
 		settings.View = m_EditorCamera.GetView();
 		settings.Projection = m_EditorCamera.GetProjection(static_cast<float>(size.Width) / static_cast<float>(size.Height));
 		settings.CameraPosition = m_EditorCamera.GetPosition();

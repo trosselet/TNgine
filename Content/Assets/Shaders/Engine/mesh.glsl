@@ -31,6 +31,7 @@ struct FrameData
     mat4 previousViewProjection;   // the previous frame's (without jitter)
     uvec4 reflections;             // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
     vec4 reflectionParams;         // x, y: distance = y / (depth - x), z: the rays' length in metres
+    uvec4 debug;                   // x: view mode (SceneViewMode; 0: lit)
 };
 
 struct ShadowTile
@@ -169,6 +170,26 @@ mat4 ShadowPassMatrix(FrameData frame, uint pass)
     if (pass < 4u)
         return frame.shadowMatrices[pass];
     return tngShadowTiles[frame.localShadows.y].items[pass - 4u].viewProjection;
+}
+
+// View modes (SceneViewMode): what the editor's view shows instead of the lit scene.
+const uint VIEW_LIT = 0u, VIEW_UNLIT = 1u, VIEW_WIREFRAME = 2u, VIEW_LIGHTING_ONLY = 3u, VIEW_BASE_COLOR = 4u, VIEW_NORMALS = 5u,
+    VIEW_ROUGHNESS = 6u, VIEW_METALLIC = 7u, VIEW_OCCLUSION = 8u, VIEW_LIGHT_COMPLEXITY = 9u, VIEW_OVERDRAW = 10u, VIEW_CASCADES = 11u;
+
+// A count as a colour, cold to hot: black, blue, cyan, green, yellow, red, white (0..1).
+vec3 Heat(float t)
+{
+    const vec3 ramp[7] = vec3[7](vec3(0.0, 0.0, 0.0), vec3(0.0, 0.1, 0.6), vec3(0.0, 0.6, 0.8), vec3(0.1, 0.8, 0.1),
+        vec3(0.95, 0.85, 0.0), vec3(0.95, 0.1, 0.0), vec3(1.0, 1.0, 1.0));
+    float x = clamp(t, 0.0, 1.0) * 6.0;
+    int i = min(int(x), 5);
+    return mix(ramp[i], ramp[i + 1], x - float(i));
+}
+
+// A colour as it should be seen on screen (the target re-encodes to sRGB).
+vec3 Shown(vec3 display)
+{
+    return SrgbToLinear(clamp(display, 0.0, 1.0));
 }
 
 #ifndef TNGINE_OWN_PUSH_CONSTANTS   // passes with their own (ambient occlusion) define it first

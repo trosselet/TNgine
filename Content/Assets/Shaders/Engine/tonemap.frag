@@ -51,9 +51,28 @@ vec3 ApplyLut(vec3 color)
     return SrgbToLinear(mix(a, b, blue - slice));
 }
 
+// Mirror of mesh.glsl's: a count as heat.
+vec3 HeatOf(float t)
+{
+    const vec3 ramp[7] = vec3[7](vec3(0.0, 0.0, 0.0), vec3(0.0, 0.1, 0.6), vec3(0.0, 0.6, 0.8), vec3(0.1, 0.8, 0.1),
+        vec3(0.95, 0.85, 0.0), vec3(0.95, 0.1, 0.0), vec3(1.0, 1.0, 1.0));
+    float x = clamp(t, 0.0, 1.0) * 6.0;
+    int i = min(int(x), 5);
+    return mix(ramp[i], ramp[i + 1], x - float(i));
+}
+
 void main()
 {
     vec3 hdr = SampleTexture(pc.source, pc.samplerIndex, inUV).rgb;
+    if (pc.mode >= 3u)
+    {
+        // View modes: what the shaders wrote, as it is (ambient occlusion: its own view only).
+        vec3 shown = pc.mode == 3u ? SrgbToLinear(HeatOf(hdr.r / 10.0)) : hdr;
+        if (pc.occlusion != 0u)
+            shown *= SampleTexture(pc.occlusion, pc.samplerIndex, inUV).r;
+        outColor = vec4(clamp(shown, 0.0, 1.0), 1.0);
+        return;
+    }
     if (pc.sharpen > 0.0)
     {
         // Away from the neighbours' average, but never past them (no halos).

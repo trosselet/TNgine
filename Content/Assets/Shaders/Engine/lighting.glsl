@@ -103,6 +103,16 @@ uint LightCell(FrameData frame, vec3 position)
 }
 
 // Cascaded shadow lookup: 1 = lit, 0 = in shadow. The cascades sit in a 2x2 atlas.
+// The cascade of the sun's shadow a point falls in (its number: 0 the nearest; cascades: none).
+uint ShadowCascade(FrameData frame, vec3 position)
+{
+    float depth = dot(position - frame.cameraPosition.xyz, frame.cameraForward.xyz);
+    for (uint i = 0u; i < frame.shadow.z; ++i)
+        if (depth <= frame.cascadeSplits[i])
+            return i;
+    return frame.shadow.z;
+}
+
 float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
 {
     uint cascades = frame.shadow.z;
