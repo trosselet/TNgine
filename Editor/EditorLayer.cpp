@@ -1010,6 +1010,14 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 				if (const auto* renderer = entity.TryGetComponent<MeshRendererComponent>(); renderer && renderer->MeshAsset) m_Renderer->DrawMeshOutline(m_Scene.GetWorldMatrix(entity), *renderer->MeshAsset, color);
 				continue;
 			}
+			if (shape.Type == Physics::Shape::Kind::Convex && shape.Hull)
+			{
+				for (const ConvexHull::Edge& edge : shape.Hull->Edges)
+				{
+					m_Renderer->DrawLine(shape.Center + shape.Axes * (shape.Hull->Points[edge.A] * shape.Scale), shape.Center + shape.Axes * (shape.Hull->Points[edge.B] * shape.Scale), color);
+				}
+				continue;
+			}
 			if (shape.Type == Physics::Shape::Kind::Foliage)
 			{
 				// The solid plants near the camera: a ring at each end and a line.

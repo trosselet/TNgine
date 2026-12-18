@@ -1839,7 +1839,16 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.LabelDim(triangles ? std::to_string(triangles->GetTriangles().size()) + " triangles" : std::string("No mesh: it needs a Mesh Renderer"));
 		ui.Checkbox("Double sided", collider.DoubleSided);
 		ui.SetTooltip("Also solid from behind: for open meshes (sheets, walls without thickness)");
-		if (const auto* body = m_Selected.TryGetComponent<RigidbodyComponent>(); body && body->Type == BodyType::Dynamic) ui.TextWrapped("Dynamic bodies use the mesh's box. Its triangles are for what does not fall (Static, Kinematic, or no Rigidbody).");
+		const auto* body = m_Selected.TryGetComponent<RigidbodyComponent>();
+		const bool dynamic = body && body->Type == BodyType::Dynamic;
+		if (dynamic) ui.LabelDim("Dynamic: its convex hull");
+		else ui.Checkbox("Convex", collider.Convex);
+		ui.SetTooltip("Its convex hull (the smallest solid without hollows around it) instead of its triangles: what falls and rolls uses it, and it is faster");
+		if (triangles && (dynamic || collider.Convex))
+		{
+			if (const ConvexHull* hull = ConvexHull::Of(*triangles)) ui.LabelDim(std::to_string(hull->Points.size()) + " corners, " + std::to_string(hull->Faces.size()) + " faces");
+			else ui.LabelDim("Flat: no hull (its box)");
+		}
 		ui.PopID();
 	}
 
@@ -2917,7 +2926,7 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 				if (!e.HasComponent<RigidbodyComponent>()) e.AddComponent<RigidbodyComponent>();   // a joint moves a body
 			} },
 		{ "Box Collider", "physics collision box cube trigger", [](Entity e) { return e.HasComponent<BoxColliderComponent>(); }, [](Entity e) { AddFittedCollider(e, false); } },
-		{ "Mesh Collider", "physics collision mesh triangles concave level model exact", [](Entity e) { return e.HasComponent<MeshColliderComponent>(); },
+		{ "Mesh Collider", "physics collision mesh triangles concave convex hull level model exact", [](Entity e) { return e.HasComponent<MeshColliderComponent>(); },
 			[](Entity e)
 			{
 				// A model's root has no mesh of its own: its parts get one each.

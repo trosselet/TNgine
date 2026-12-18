@@ -784,10 +784,12 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 			{
 				j = Json::object();
 				if (e.GetComponent<MeshColliderComponent>().DoubleSided) j["doubleSided"] = true;
+				if (e.GetComponent<MeshColliderComponent>().Convex) j["convex"] = true;
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
 				e.SetComponent<MeshColliderComponent>().DoubleSided = j.value("doubleSided", false);
+				e.GetComponent<MeshColliderComponent>().Convex = j.value("convex", false);
 			} });
 
 		add({ "CapsuleCollider",

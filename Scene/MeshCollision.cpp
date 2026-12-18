@@ -163,6 +163,22 @@ namespace TNgine::Physics
 			return kept;
 		}
 
+		// A convex hull's corners (in the mesh's space) that are under the face, above it: like a box's.
+		void PointsHit(const Face& f, const glm::vec3& center, const glm::vec3* points, int count, float thickness, float margin, HitList& hits)
+		{
+			if (glm::dot(center - f.V[0], f.N) < 0.0f) return;   // its middle behind the face
+			for (int i = 0; i < count; ++i)
+			{
+				const float front = glm::dot(points[i] - f.V[0], f.N);
+				if (front > margin || front < -thickness) continue;
+				int feature = 0;
+				const glm::vec3 foot = points[i] - f.N * front;
+				ClosestOnTriangle(f, foot, feature);
+				if (feature != -1) continue;   // beside the face
+				hits.Add(points[i] - f.N * (front * 0.5f), f.N, -front);
+			}
+		}
+
 		void BoxHit(const Face& f, const glm::vec3& center, const glm::mat3& axes, const glm::vec3& half, float margin, HitList& hits)
 		{
 			const float front = glm::dot(center - f.V[0], f.N);
@@ -329,8 +345,20 @@ namespace TNgine::Physics
 		const glm::mat3 axes = toLocal * other.Axes;
 		const glm::vec3 up = axes[1] * other.HalfSegment;
 		glm::vec3 reach(other.Radius);
-		if (other.Type == Shape::Kind::Box) reach = glm::abs(axes[0]) * other.HalfExtents.x + glm::abs(axes[1]) * other.HalfExtents.y + glm::abs(axes[2]) * other.HalfExtents.z + glm::vec3(margin);
+		if (other.Type == Shape::Kind::Box || other.Type == Shape::Kind::Convex) reach = glm::abs(axes[0]) * other.HalfExtents.x + glm::abs(axes[1]) * other.HalfExtents.y + glm::abs(axes[2]) * other.HalfExtents.z + glm::vec3(margin);
 		else if (other.Type == Shape::Kind::Capsule) reach += glm::abs(up);
+		// A hull: its corners, in the mesh's space (its scale on them).
+		glm::vec3 corners[64];
+		int cornerCount = 0;
+		if (other.Type == Shape::Kind::Convex && other.Hull)
+		{
+			for (const glm::vec3& point : other.Hull->Points)
+			{
+				if (cornerCount == 64) break;
+				corners[cornerCount++] = toLocal * (other.Center + other.Axes * (point * other.Scale) - origin);
+			}
+		}
+		const float thickness = std::min({ other.HalfExtents.x, other.HalfExtents.y, other.HalfExtents.z }) * 2.0f;
 
 		HitList hits;
 		Face face;
@@ -350,6 +378,7 @@ namespace TNgine::Physics
 			}
 			if (other.Type == Shape::Kind::Sphere) SphereHit(face, center, other.Radius, false, hits);
 			else if (other.Type == Shape::Kind::Capsule) CapsuleHit(face, center - up, center + up, other.Radius, hits);
+			else if (other.Type == Shape::Kind::Convex) PointsHit(face, center, corners, cornerCount, thickness, margin, hits);
 			else BoxHit(face, center, axes, other.HalfExtents, margin, hits);
 		});
 		if (hits.Count == 0) return 0;

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cfloat>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,9 @@ namespace TNgine
 		const glm::vec3& GetPosition(uint32 vertex) const { return m_Positions[vertex]; }
 		const glm::vec3& GetMin() const { return m_Min; }
 		const glm::vec3& GetMax() const { return m_Max; }
+		// What other modules make from these triangles and keep with them (the physics' convex hull):
+		// it goes with the mesh.
+		std::shared_ptr<void>& GetDerived() const { return m_Derived; }
 
 		// fn(triangle index) for each triangle whose box overlaps [min, max].
 		template<typename Fn>
@@ -77,6 +81,7 @@ namespace TNgine
 		std::vector<Box> m_Boxes;
 		std::vector<Node> m_Nodes;
 		glm::vec3 m_Min = glm::vec3(0.0f), m_Max = glm::vec3(0.0f);
+		mutable std::shared_ptr<void> m_Derived;
 	};
 }
 

@@ -2,6 +2,7 @@
 #include "Terrain.h"
 #include "Foliage.h"
 #include "MeshCollision.h"
+#include "ConvexHull.h"
 #include "Water.h"
 
 #include <algorithm>
@@ -685,7 +686,21 @@ namespace TNgine::Physics
 		{
 			Shape shape;
 			const auto* body = entity.TryGetComponent<RigidbodyComponent>();
-			shape.Type = body && body->Type == BodyType::Dynamic ? Shape::Kind::Box : Shape::Kind::Mesh;
+			const bool moving = body && body->Type == BodyType::Dynamic;
+			const ConvexHull* hull = moving || meshCollider->Convex ? ConvexHull::Of(*triangles) : nullptr;
+			if (hull)
+			{
+				shape.Type = Shape::Kind::Convex;
+				shape.Owner = entity;
+				shape.Hull = hull;
+				shape.Center = glm::vec3(world * glm::vec4(hull->Offset, 1.0f));
+				shape.Axes = axes;
+				shape.Scale = scale;
+				shape.HalfExtents = glm::max(hull->HalfExtents * scale, glm::vec3(0.005f));
+				out[count++] = shape;
+				return count;   // (hull: no other shape after it, as the mesh's box before)
+			}
+			shape.Type = moving ? Shape::Kind::Box : Shape::Kind::Mesh;
 			shape.Owner = entity;
 			shape.Center = glm::vec3(world * glm::vec4((triangles->GetMin() + triangles->GetMax()) * 0.5f, 1.0f));
 			shape.Axes = axes;
@@ -728,6 +743,266 @@ namespace TNgine::Physics
 		return count;
 	}
 
+	// ---- Convex hulls ----
+	namespace
+	{
+		// A polytope in the world: a convex hull (or a box, as the unit cube) placed and scaled.
+		struct Polytope
+		{
+			static constexpr size_t kMost = 72;
+			const ConvexHull* Hull = nullptr;
+			glm::vec3 Center = glm::vec3(0.0f);
+			glm::vec3 Points[kMost];
+			glm::vec3 Normals[2 * kMost];
+			float Distances[2 * kMost];
+			size_t PointCount = 0, FaceCount = 0;
+
+			explicit Polytope(const Shape& shape)
+			{
+				const bool box = shape.Type == Shape::Kind::Box;
+				Hull = box ? &ConvexHull::Cube() : shape.Hull;
+				Center = shape.Center;
+				const glm::vec3 scale = box ? shape.HalfExtents * 2.0f : shape.Scale;
+				PointCount = std::min(Hull->Points.size(), kMost);
+				for (size_t i = 0; i < PointCount; ++i) Points[i] = shape.Center + shape.Axes * (Hull->Points[i] * scale);
+				// Normals of a scaled solid: through the inverse scale.
+				FaceCount = std::min(Hull->Faces.size(), 2 * kMost);
+				for (size_t f = 0; f < FaceCount; ++f)
+				{
+					const ConvexHull::Face& face = Hull->Faces[f];
+					Normals[f] = glm::normalize(shape.Axes * (face.Normal / glm::max(scale, glm::vec3(1e-6f))));
+					Distances[f] = glm::dot(Normals[f], Points[Hull->FaceIndices[face.First]]);
+				}
+			}
+			const glm::vec3& Corner(const ConvexHull::Face& face, uint32 k) const { return Points[Hull->FaceIndices[face.First + k % face.Count]]; }
+			glm::vec3 Support(const glm::vec3& direction) const
+			{
+				size_t best = 0;
+				float most = -FLT_MAX;
+				for (size_t i = 0; i < PointCount; ++i) if (const float d = glm::dot(Points[i], direction); d > most) { most = d; best = i; }
+				return Points[best];
+			}
+			// How far in front of its faces a point is (< 0: inside), and the face it is the most in front of.
+			float Outside(const glm::vec3& p, size_t& face) const
+			{
+				float most = -FLT_MAX;
+				for (size_t f = 0; f < FaceCount; ++f) if (const float d = glm::dot(Normals[f], p) - Distances[f]; d > most) { most = d; face = f; }
+				return most;
+			}
+			// The nearest point of the solid; returns the signed distance (< 0: inside, how deep) and the
+			// way out (outward).
+			float Nearest(const glm::vec3& p, glm::vec3& nearest, glm::vec3& outward) const
+			{
+				size_t face = 0;
+				const float outside = Outside(p, face);
+				if (outside <= 0.0f)
+				{
+					outward = Normals[face];
+					nearest = p - outward * outside;
+					return outside;
+				}
+				float best = FLT_MAX;
+				for (size_t f = 0; f < FaceCount; ++f)
+				{
+					if (glm::dot(Normals[f], p) - Distances[f] <= 0.0f) continue;   // behind it: not the nearest
+					const ConvexHull::Face& hf = Hull->Faces[f];
+					// On the face if its foot is inside every side, else on its sides.
+					const glm::vec3 foot = p - Normals[f] * (glm::dot(Normals[f], p) - Distances[f]);
+					bool inside = true;
+					for (uint32 k = 0; k < hf.Count && inside; ++k) inside = glm::dot(glm::cross(Corner(hf, k + 1) - Corner(hf, k), foot - Corner(hf, k)), Normals[f]) >= 0.0f;
+					if (inside)
+					{
+						const float d = glm::length(p - foot);
+						if (d < best) { best = d; nearest = foot; }
+						continue;
+					}
+					for (uint32 k = 0; k < hf.Count; ++k)
+					{
+						const glm::vec3 q = ClosestOnSegment(Corner(hf, k), Corner(hf, k + 1), p);
+						const float d = glm::length(p - q);
+						if (d < best) { best = d; nearest = q; }
+					}
+				}
+				outward = best > 1e-7f ? (p - nearest) / best : Normals[face];
+				return best;
+			}
+		};
+
+		// Two polytopes (convex hulls, boxes): the axis they overlap least along, among both's faces and
+		// the pairs of edges that make a face of their Minkowski difference (Gregorius). Face contacts are
+		// clipped (up to 4 points: they rest steadily), edge contacts are one point. Normal: from a to b.
+		bool PolytopePolytope(const Shape& sa, const Shape& sb, Contact& contact)
+		{
+			const Polytope a(sa), b(sb);
+			auto faceQuery = [](const Polytope& p, const Polytope& q, size_t& face)
+			{
+				float most = -FLT_MAX;
+				for (size_t f = 0; f < p.FaceCount; ++f)
+				{
+					const float separation = glm::dot(p.Normals[f], q.Support(-p.Normals[f])) - p.Distances[f];
+					if (separation > most) { most = separation; face = f; }
+				}
+				return most;
+			};
+			size_t faceA = 0, faceB = 0;
+			const float separationA = faceQuery(a, b, faceA);
+			if (separationA > 0.0f) return false;
+			const float separationB = faceQuery(b, a, faceB);
+			if (separationB > 0.0f) return false;
+
+			// Edge pairs.
+			float edgeSeparation = -FLT_MAX;
+			glm::vec3 edgeAxis(0.0f), edgeA0, edgeA1, edgeB0, edgeB1;
+			for (const ConvexHull::Edge& ea : a.Hull->Edges)
+			{
+				if (ea.Left >= a.FaceCount || ea.Right >= a.FaceCount) continue;
+				const glm::vec3 pa = a.Points[ea.A], qa = a.Points[ea.B];
+				const glm::vec3 na1 = a.Normals[ea.Left], na2 = a.Normals[ea.Right];
+				const glm::vec3 da = qa - pa;
+				for (const ConvexHull::Edge& eb : b.Hull->Edges)
+				{
+					if (eb.Left >= b.FaceCount || eb.Right >= b.FaceCount) continue;
+					const glm::vec3 nb1 = -b.Normals[eb.Left], nb2 = -b.Normals[eb.Right];
+					// Do the arcs (na1, na2) and (nb1, nb2) cross on the Gauss map?
+					const glm::vec3 bxa = glm::cross(na2, na1), dxc = glm::cross(nb2, nb1);
+					const float cba = glm::dot(nb1, bxa), dba = glm::dot(nb2, bxa), adc = glm::dot(na1, dxc), bdc = glm::dot(na2, dxc);
+					if (!(cba * dba < 0.0f && adc * bdc < 0.0f && cba * bdc > 0.0f)) continue;
+					const glm::vec3 pb = b.Points[eb.A], qb = b.Points[eb.B];
+					glm::vec3 axis = glm::cross(da, qb - pb);
+					const float length = glm::length(axis);
+					if (length < 1e-5f * glm::length(da) * glm::length(qb - pb)) continue;   // parallel
+					axis /= length;
+					if (glm::dot(axis, pa - a.Center) < 0.0f) axis = -axis;   // out of a
+					const float separation = glm::dot(axis, pb - pa);
+					if (separation > 0.0f) return false;
+					if (separation > edgeSeparation) { edgeSeparation = separation; edgeAxis = axis; edgeA0 = pa; edgeA1 = qa; edgeB0 = pb; edgeB1 = qb; }
+				}
+			}
+
+			contact = Contact{};
+			const float faceSeparation = std::max(separationA, separationB);
+			if (edgeSeparation > faceSeparation * 0.95f + 1e-3f)   // (faces win ties: steadier)
+			{
+				glm::vec3 ca, cb;
+				ClosestPoints(edgeA0, edgeA1, edgeB0, edgeB1, ca, cb);
+				contact.Normal = edgeAxis;
+				AddPoint(contact, (ca + cb) * 0.5f, -edgeSeparation);
+				Finish(contact);
+				return true;
+			}
+
+			// The face of one, and the face of the other most against it.
+			const bool onA = separationA >= separationB - 1e-4f;
+			const Polytope& reference = onA ? a : b;
+			const Polytope& incident = onA ? b : a;
+			const size_t refFace = onA ? faceA : faceB;
+			const glm::vec3 refNormal = reference.Normals[refFace];
+			size_t incFace = 0;
+			float least = FLT_MAX;
+			for (size_t f = 0; f < incident.FaceCount; ++f) if (const float d = glm::dot(incident.Normals[f], refNormal); d < least) { least = d; incFace = f; }
+
+			// The incident face, cut by the sides of the reference face.
+			glm::vec3 polygon[64], scratch[64];
+			int count = 0;
+			const ConvexHull::Face& inc = incident.Hull->Faces[incFace];
+			for (uint32 k = 0; k < inc.Count && count < 64; ++k) polygon[count++] = incident.Corner(inc, k);
+			const ConvexHull::Face& ref = reference.Hull->Faces[refFace];
+			for (uint32 k = 0; k < ref.Count && count > 0; ++k)
+			{
+				const glm::vec3 p0 = reference.Corner(ref, k), p1 = reference.Corner(ref, k + 1);
+				const glm::vec3 sideNormal = glm::normalize(glm::cross(p1 - p0, refNormal));   // out of the face, in its plane
+				int kept = 0;
+				for (int i = 0; i < count && kept < 63; ++i)
+				{
+					const glm::vec3& u = polygon[i];
+					const glm::vec3& v = polygon[(i + 1) % count];
+					const float du = glm::dot(u - p0, sideNormal), dv = glm::dot(v - p0, sideNormal);
+					if (du <= 0.0f) scratch[kept++] = u;
+					if ((du < 0.0f) != (dv < 0.0f) && kept < 63) scratch[kept++] = u + (v - u) * (du / (du - dv));
+				}
+				count = kept;
+				std::copy(scratch, scratch + count, polygon);
+			}
+			glm::vec3 points[64];
+			float depths[64];
+			int kept = 0;
+			const float refDistance = reference.Distances[refFace];
+			for (int i = 0; i < count; ++i)
+			{
+				const float separation = glm::dot(refNormal, polygon[i]) - refDistance;
+				if (separation > kSpeculative) continue;
+				points[kept] = polygon[i] - refNormal * (separation * 0.5f);
+				depths[kept++] = -separation;
+			}
+			contact.Normal = onA ? refNormal : -refNormal;
+			if (kept == 0) AddPoint(contact, incident.Support(-refNormal), -faceSeparation);
+			else ReduceTo4(points, depths, kept, contact);
+			Finish(contact);
+			return true;
+		}
+
+		// A sphere or a capsule (a ball swept along a segment) against a polytope: where the segment is
+		// nearest the solid (signed distances are convex along it), and its ends when they touch too (a
+		// capsule lying on it). Normal: from the polytope to the round shape.
+		bool PolytopeRound(const Shape& solid, const Shape& round, Contact& contact)
+		{
+			const Polytope p(solid);
+			const glm::vec3 a = round.Type == Shape::Kind::Capsule ? round.SegmentA() : round.Center;
+			const glm::vec3 b = round.Type == Shape::Kind::Capsule ? round.SegmentB() : round.Center;
+			auto distanceAt = [&](float t) { glm::vec3 q, n; return p.Nearest(glm::mix(a, b, t), q, n); };
+			float lo = 0.0f, hi = 1.0f;
+			if (glm::dot(b - a, b - a) > 1e-10f)
+			{
+				for (int i = 0; i < 28; ++i)
+				{
+					const float m1 = lo + (hi - lo) / 3.0f, m2 = hi - (hi - lo) / 3.0f;
+					if (distanceAt(m1) < distanceAt(m2)) hi = m2; else lo = m1;
+				}
+			}
+			const float t = (lo + hi) * 0.5f;
+			glm::vec3 nearest, outward;
+			const float distance = p.Nearest(glm::mix(a, b, t), nearest, outward);
+			if (distance >= round.Radius) return false;
+			contact = Contact{};
+			contact.Normal = outward;
+			AddPoint(contact, nearest, round.Radius - distance);
+			for (const float end : { 0.0f, 1.0f })
+			{
+				if (std::abs(end - t) < 0.05f || a == b) continue;
+				glm::vec3 q, n;
+				const float d = p.Nearest(end == 0.0f ? a : b, q, n);
+				if (d < round.Radius && glm::dot(n, outward) > 0.95f) AddPoint(contact, q, round.Radius - d);
+			}
+			Finish(contact);
+			return true;
+		}
+
+		bool RaycastPolytope(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
+		{
+			// The ray between the planes of every face: it enters at the last one it crosses into.
+			const Polytope p(shape);
+			float enter = 0.0f, leave = maxDistance;
+			size_t entered = SIZE_MAX;
+			for (size_t f = 0; f < p.FaceCount; ++f)
+			{
+				const float facing = glm::dot(p.Normals[f], direction), gap = p.Distances[f] - glm::dot(p.Normals[f], origin);
+				if (std::abs(facing) < 1e-9f)
+				{
+					if (gap < 0.0f) return false;   // outside this face, along it
+					continue;
+				}
+				const float t = gap / facing;
+				if (facing < 0.0f) { if (t > enter) { enter = t; entered = f; } }
+				else leave = std::min(leave, t);
+				if (enter > leave) return false;
+			}
+			if (entered == SIZE_MAX) return false;   // starts inside: no hit
+			distance = enter;
+			normal = p.Normals[entered];
+			return true;
+		}
+	}
+
 	// ---- Terrain contacts ----
 	namespace
 	{
@@ -742,10 +1017,15 @@ namespace TNgine::Physics
 			const glm::vec3 origin = ground.Center - ground.Axes[1] * (ground.HalfExtents.y - 0.01f);
 			const glm::mat3 toLocal = glm::transpose(ground.Axes);
 
-			glm::vec3 points[26];
+			glm::vec3 points[Polytope::kMost];
 			float radius = 0.0f;
 			int count = 0;
-			if (other.Type == Shape::Kind::Sphere)
+			if (other.Type == Shape::Kind::Convex && other.Hull)
+			{
+				const Polytope solid(other);
+				for (size_t i = 0; i < solid.PointCount; ++i) points[count++] = solid.Points[i];
+			}
+			else if (other.Type == Shape::Kind::Sphere)
 			{
 				points[count++] = other.Center;
 				radius = other.Radius;
@@ -774,7 +1054,7 @@ namespace TNgine::Physics
 			}
 
 			struct Hit { glm::vec3 Point; float Depth; glm::vec3 Normal; };
-			Hit hits[26];
+			Hit hits[Polytope::kMost];
 			int hitCount = 0;
 			for (int i = 0; i < count; ++i)
 			{
@@ -935,6 +1215,13 @@ namespace TNgine::Physics
 			contact = all[0];
 			return true;
 		}
+		if (a.Type == Kind::Convex || b.Type == Kind::Convex)
+		{
+			const bool polyA = a.Type == Kind::Convex || a.Type == Kind::Box, polyB = b.Type == Kind::Convex || b.Type == Kind::Box;
+			if (polyA && polyB) return PolytopePolytope(a, b, contact);
+			if (polyA) return PolytopeRound(a, b, contact);
+			return flipped(PolytopeRound(b, a, contact));
+		}
 		if (a.Type == Kind::Box && b.Type == Kind::Box) return BoxBox(a, b, contact);
 		if (a.Type == Kind::Sphere && b.Type == Kind::Sphere) return SphereSphere(a, b, contact);
 		if (a.Type == Kind::Capsule && b.Type == Kind::Capsule) return CapsuleCapsule(a, b, contact);
@@ -961,6 +1248,7 @@ namespace TNgine::Physics
 	bool RaycastShape(const Shape& shape, const glm::vec3& origin, const glm::vec3& direction, float maxDistance, float& distance, glm::vec3& normal)
 	{
 		if (shape.Type == Shape::Kind::Mesh) return RaycastMesh(shape, origin, direction, maxDistance, distance, normal);
+		if (shape.Type == Shape::Kind::Convex) return shape.Hull && RaycastPolytope(shape, origin, direction, maxDistance, distance, normal);
 		if (shape.Type == Shape::Kind::Foliage) return shape.Foliage && RaycastFoliage(shape, origin, direction, maxDistance, distance, normal);
 		if (shape.Type == Shape::Kind::Terrain)
 		{
@@ -1282,7 +1570,7 @@ namespace TNgine::Physics
 		if (GetShapes(scene, body.Owner, shapes) == 0) return delta;
 		const Shape& shape = shapes[0];
 		if (shape.IsTrigger) return delta;
-		const float thinnest = shape.Type == Shape::Kind::Box ? std::min({ shape.HalfExtents.x, shape.HalfExtents.y, shape.HalfExtents.z }) : shape.Radius;
+		const float thinnest = shape.Type == Shape::Kind::Box || shape.Type == Shape::Kind::Convex ? std::min({ shape.HalfExtents.x, shape.HalfExtents.y, shape.HalfExtents.z }) : shape.Radius;
 		if (length < (body.Rigidbody->Continuous ? 0.5f : 1.0f) * thinnest) return delta;   // short moves: the contacts catch them
 
 		const glm::vec3 direction = delta / length;
@@ -1618,7 +1906,13 @@ namespace TNgine::Physics
 						Shape shapeList[4];
 						const int shapeCount = GetShapes(scene, entity, shapeList);   // no allocation (every body, every step)
 						struct { const Shape* First; int Count; bool empty() const { return Count == 0; } const Shape& operator[](int i) const { return First[i]; } } shapes{ shapeList, shapeCount };
-						if (!shapes.empty() && shapes[0].Type == Shape::Kind::Box)
+						if (!shapes.empty() && shapes[0].Type == Shape::Kind::Convex)
+						{
+							// Its own solid's spread (scaled): a long rod turns easily around its length.
+							const glm::vec3 s2 = shapes[0].Scale * shapes[0].Scale, m = shapes[0].Hull->Spread * s2;
+							inertia = rb.Mass * glm::vec3(m.y + m.z, m.x + m.z, m.x + m.y);
+						}
+						else if (!shapes.empty() && shapes[0].Type == Shape::Kind::Box)
 						{
 							const glm::vec3 h = shapes[0].HalfExtents;
 							inertia = rb.Mass / 3.0f * glm::vec3(h.y * h.y + h.z * h.z, h.x * h.x + h.z * h.z, h.x * h.x + h.y * h.y);
@@ -1719,7 +2013,7 @@ namespace TNgine::Physics
 				glm::vec3 parts[8];
 				int count = 0;
 				float reach = shape.Radius;   // half the height of each part
-				if (shape.Type == Shape::Kind::Box)
+				if (shape.Type == Shape::Kind::Box || shape.Type == Shape::Kind::Convex)   // (a hull: as its box)
 				{
 					for (int i = 0; i < 8; ++i) parts[count++] = shape.Center + shape.Axes * (shape.HalfExtents * glm::vec3(i & 1 ? 0.5f : -0.5f, i & 2 ? 0.5f : -0.5f, i & 4 ? 0.5f : -0.5f));
 					reach = 0.5f * (std::abs(shape.Axes[0].y) * shape.HalfExtents.x + std::abs(shape.Axes[1].y) * shape.HalfExtents.y + std::abs(shape.Axes[2].y) * shape.HalfExtents.z);

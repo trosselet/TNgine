@@ -5,6 +5,7 @@
 #include <random>
 
 #include <Render/Mesh/Mesh.h>
+#include <Scene/ConvexHull.h>
 #include <Scene/Physics.h>
 #include <Scene/SceneSerializer.h>
 
@@ -24,6 +25,28 @@ namespace
 			const glm::vec3 n = glm::normalize(glm::cross(b - a, c - a));
 			for (const glm::vec3& p : { a, b, c, d }) Vertices.push_back({ p, n, {} });
 			for (uint32 i : { 0u, 1u, 2u, 0u, 2u, 3u }) Indices.push_back(first + i);
+		}
+		void Triangle(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
+		{
+			const uint32 first = static_cast<uint32>(Vertices.size());
+			const glm::vec3 n = glm::normalize(glm::cross(b - a, c - a));
+			for (const glm::vec3& p : { a, b, c }) Vertices.push_back({ p, n, {} });
+			for (uint32 i : { 0u, 1u, 2u }) Indices.push_back(first + i);
+		}
+		// A cylinder (or a cone: top radius 0) standing along Y, its middle at the origin.
+		void Round(float bottom, float top, float half, int sides)
+		{
+			for (int i = 0; i < sides; ++i)
+			{
+				const float a0 = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides), a1 = 6.2831853f * static_cast<float>(i + 1) / static_cast<float>(sides);
+				const glm::vec3 d0(std::cos(a0), 0.0f, std::sin(a0)), d1(std::cos(a1), 0.0f, std::sin(a1));
+				const glm::vec3 b0 = d0 * bottom - glm::vec3(0, half, 0), b1 = d1 * bottom - glm::vec3(0, half, 0);
+				const glm::vec3 t0 = d0 * top + glm::vec3(0, half, 0), t1 = d1 * top + glm::vec3(0, half, 0);
+				Triangle(b0, t1, b1);
+				if (top > 0.0f) Triangle(b0, t0, t1);
+				Triangle(glm::vec3(0, -half, 0), b0, b1);
+				if (top > 0.0f) Triangle(glm::vec3(0, half, 0), t1, t0);
+			}
 		}
 		// Ground made of cells, heights from a function.
 		template<typename Height>
@@ -200,7 +223,7 @@ TEST_SUITE("MeshCollider")
 		CHECK(ball.GetTransform().Position.y > 0.3f);
 	}
 
-	TEST_CASE("A hollow holds balls, crates stack in it; a dynamic mesh falls as its box")
+	TEST_CASE("A hollow holds balls, crates stack in it; a dynamic mesh falls as its convex hull")
 	{
 		Builder bowl;
 		bowl.Ground(6.0f, 30, [](float x, float z) { return 0.08f * (x * x + z * z); });
@@ -210,7 +233,7 @@ TEST_SUITE("MeshCollider")
 		for (int i = 0; i < 12; ++i) bodies.push_back(AddBody(scene, { std::cos(i * 2.1f) * 2.5f, 3.0f + 0.7f * static_cast<float>(i), std::sin(i * 2.1f) * 2.5f }, i % 3, glm::vec3(0.7f)));
 		Entity falling = AddMesh(scene, Cube(), { 0, 14, 0 });
 		falling.AddComponent<RigidbodyComponent>();
-		CHECK(Physics::GetShapes(scene, falling).at(0).Type == Physics::Shape::Kind::Box);
+		CHECK(Physics::GetShapes(scene, falling).at(0).Type == Physics::Shape::Kind::Convex);
 		bodies.push_back(falling);
 		Physics::PhysicsWorld world;
 		for (int i = 0; i < 60 * 12; ++i) world.StepOnce(scene);
@@ -305,5 +328,92 @@ TEST_SUITE("MeshCollider")
 			CHECK(character.GetTransform().Position.y < 0.35f);
 			scene.DestroyEntity(character);
 		}
+	}
+
+	TEST_CASE("Convex hulls: a cube's, a cylinder's from many points, every point inside; flat sets have none")
+	{
+		const Ref<Mesh> cubeMesh = Cube().Make();   // (its hull goes with it)
+		const ConvexHull* cube = ConvexHull::Of(*cubeMesh->GetTriangles());
+		REQUIRE(cube);
+		CHECK(cube->Points.size() == 8);
+		CHECK(cube->Faces.size() == 6);
+		CHECK(cube->Edges.size() == 12);
+		CHECK(cube->Volume == doctest::Approx(1.0f));
+		CHECK(cube->Spread.x == doctest::Approx(1.0f / 12.0f));
+
+		Builder cylinder;
+		cylinder.Round(0.5f, 0.5f, 1.0f, 48);   // 96 corners: fewer kept
+		const Ref<Mesh> roundMesh = cylinder.Make();
+		const ConvexHull* round = ConvexHull::Of(*roundMesh->GetTriangles());
+		REQUIRE(round);
+		CHECK(round->Points.size() <= ConvexHull::kMostPoints);
+		CHECK(round->Volume == doctest::Approx(3.14159f * 0.25f * 2.0f).epsilon(0.06));
+		CHECK(round->HalfExtents.y == doctest::Approx(1.0f));
+
+		// A cloud: every point in or on its hull.
+		std::vector<glm::vec3> cloud;
+		uint32 seed = 7;
+		auto random = [&] { seed = seed * 1664525u + 1013904223u; return static_cast<float>(seed >> 8) / 16777216.0f * 2.0f - 1.0f; };
+		for (int i = 0; i < 400; ++i) cloud.push_back(glm::vec3(random(), random() * 0.5f, random()));
+		const ConvexHull hull = ConvexHull::Build(cloud);
+		REQUIRE(hull.IsValid());
+		float outside = 0.0f;
+		for (const glm::vec3& point : cloud)
+			for (const ConvexHull::Face& face : hull.Faces) outside = std::max(outside, glm::dot(face.Normal, point - hull.Offset) - face.Distance);
+		CHECK(outside < 0.16f);   // (a random cloud reduced to 64 points: within 8 % of its size)
+		CHECK_FALSE(ConvexHull::Build({ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 0, 1 }, { 1, 0, 1 } }).IsValid());
+	}
+
+	TEST_CASE("Convex bodies: a cone stands on its base, a cylinder rolls down a slope, hulls stack; rays and characters meet them")
+	{
+		Scene scene;
+		Entity ground = scene.CreateEntity("Ground");
+		ground.GetTransform().Position = { 0, -0.5f, 0 };
+		ground.GetTransform().Scale = { 40, 1, 40 };
+		ground.AddComponent<BoxColliderComponent>();
+		Entity slope = scene.CreateEntity("Slope");
+		slope.GetTransform().Position = { 30, 2.0f, 0 };
+		slope.GetTransform().Rotation = { 0, 0, glm::radians(-12.0f) };   // going down towards +x
+		slope.GetTransform().Scale = { 20, 1, 6 };
+		slope.AddComponent<BoxColliderComponent>();
+
+		Builder coneShape, cylinderShape;
+		coneShape.Round(0.6f, 0.0f, 0.5f, 24);
+		cylinderShape.Round(0.4f, 0.4f, 0.6f, 24);
+		auto body = [&](const Builder& shape, const glm::vec3& at, const glm::vec3& degrees = glm::vec3(0.0f))
+		{
+			Entity e = AddMesh(scene, shape, at);
+			e.GetTransform().Rotation = glm::radians(degrees);
+			e.AddComponent<RigidbodyComponent>();
+			return e;
+		};
+		Entity cone = body(coneShape, { 0, 2, 0 });
+		Entity cylinder = body(cylinderShape, { 24, 4.0f, 0 }, { 90, 0, 0 });   // lying, its axis across the slope
+		std::vector<Entity> stack;
+		for (int i = 0; i < 3; ++i) stack.push_back(body(Cube(), { -5, 0.5f + 1.02f * static_cast<float>(i), 0 }));
+		Physics::PhysicsWorld world;
+		for (int i = 0; i < 60 * 4; ++i) world.StepOnce(scene);
+
+		CHECK(cone.GetTransform().Position.y == doctest::Approx(0.5f).epsilon(0.05));   // on its base
+		CHECK(glm::dot(cone.GetTransform().GetRotationQuat() * glm::vec3(0, 1, 0), glm::vec3(0, 1, 0)) > 0.99f);
+		CHECK(glm::length(cone.GetComponent<RigidbodyComponent>().Velocity) < 0.05f);
+		CHECK(cylinder.GetTransform().Position.x > 30.0f);                                // it rolled down
+		for (int i = 0; i < 3; ++i)
+		{
+			CHECK(stack[static_cast<size_t>(i)].GetTransform().Position.y == doctest::Approx(0.5f + static_cast<float>(i)).epsilon(0.03));
+			CHECK(std::abs(stack[static_cast<size_t>(i)].GetTransform().Position.x + 5.0f) < 0.05f);
+		}
+
+		Physics::SyncColliders(scene);
+		Physics::RaycastHit hit;
+		REQUIRE(Physics::Raycast(scene, { 0.0f, 0.75f, -5.0f }, { 0, 0, 1 }, 10.0f, hit));
+		CHECK(hit.Hit == cone);
+		CHECK(hit.Distance == doctest::Approx(5.0f - 0.15f).epsilon(0.03));   // the cone is narrower up there
+
+		Entity walker = scene.CreateEntity("Walker");
+		walker.GetTransform().Position = { -8, 0, 0 };
+		walker.AddComponent<CharacterControllerComponent>();
+		for (int i = 0; i < 60; ++i) Physics::MoveCharacter(scene, walker, { 0.1f, -0.05f, 0.0f });
+		CHECK(walker.GetTransform().Position.x == doctest::Approx(-5.5f - 0.4f).epsilon(0.02));   // stopped by the crates
 	}
 }

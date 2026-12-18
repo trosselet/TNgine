@@ -144,6 +144,79 @@ TEST_SUITE("Stress" * doctest::skip())
 		CHECK(sleepingMs < awakeMs * 0.5);   // sleeping makes the settled pile much cheaper
 	}
 
+	TEST_CASE("Stress: 200 convex hulls (cylinders, cones, rocks) poured into a pit")
+	{
+		Scene scene;
+		MakePit(scene);
+		// Three meshes: a cylinder and a cone of 24 sides, a rock of 40 random points' triangles.
+		auto round = [](float bottom, float top, int sides)
+		{
+			std::vector<MeshVertex> vertices;
+			std::vector<uint32> indices;
+			auto triangle = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c)
+			{
+				for (const glm::vec3& p : { a, b, c }) { indices.push_back(static_cast<uint32>(vertices.size())); vertices.push_back({ p, glm::vec3(0, 1, 0), {} }); }
+			};
+			for (int i = 0; i < sides; ++i)
+			{
+				const float a0 = 6.2831853f * static_cast<float>(i) / static_cast<float>(sides), a1 = 6.2831853f * static_cast<float>(i + 1) / static_cast<float>(sides);
+				const glm::vec3 d0(std::cos(a0), 0.0f, std::sin(a0)), d1(std::cos(a1), 0.0f, std::sin(a1));
+				triangle(d0 * bottom - glm::vec3(0, 0.5f, 0), d1 * top + glm::vec3(0, 0.5f, 0), d1 * bottom - glm::vec3(0, 0.5f, 0));
+				triangle(d0 * bottom - glm::vec3(0, 0.5f, 0), d0 * top + glm::vec3(0, 0.5f, 0), d1 * top + glm::vec3(0, 0.5f, 0));
+			}
+			return std::make_shared<Mesh>(vertices, indices, "Round");
+		};
+		std::vector<Ref<Mesh>> meshes = { round(0.5f, 0.5f, 24), round(0.5f, 0.05f, 24) };
+		{
+			std::mt19937 rock(9);
+			std::normal_distribution<float> n(0.0f, 1.0f);
+			std::vector<MeshVertex> vertices;
+			std::vector<uint32> indices;
+			for (int i = 0; i < 120; ++i)
+			{
+				const glm::vec3 p = glm::normalize(glm::vec3(n(rock), n(rock) * 0.7f, n(rock))) * 0.5f;
+				indices.push_back(static_cast<uint32>(vertices.size()));
+				vertices.push_back({ p, glm::vec3(0, 1, 0), {} });
+			}
+			meshes.push_back(std::make_shared<Mesh>(vertices, indices, "Rock"));
+		}
+		std::mt19937 random(77);
+		std::uniform_real_distribution<float> spread(-4.0f, 4.0f), angle(0.0f, 360.0f);
+		std::vector<Entity> bodies;
+		for (int i = 0; i < 200; ++i)
+		{
+			Entity e = scene.CreateEntity("Hull");
+			e.GetTransform().Position = { spread(random), 1.0f + static_cast<float>(i) * 0.08f, spread(random) };
+			e.GetTransform().Rotation = glm::radians(glm::vec3(angle(random), angle(random), angle(random)));
+			e.GetTransform().Scale = glm::vec3(0.7f);
+			e.AddComponent<MeshRendererComponent>().MeshAsset = meshes[static_cast<size_t>(i) % meshes.size()];
+			e.AddComponent<MeshColliderComponent>();
+			e.AddComponent<RigidbodyComponent>().Restitution = 0.1f;
+			bodies.push_back(e);
+		}
+		PhysicsWorld world;
+		const auto start = Clock::now();
+		double worstMs = 0.0, firstMs = 0.0;
+		for (int step = 0; step < 60 * 10; ++step)
+		{
+			const auto t = Clock::now();
+			world.StepOnce(scene);
+			const double ms = Milliseconds(t);
+			worstMs = std::max(worstMs, ms);
+			if (step < 120) firstMs += ms / 120.0;
+		}
+		int outside = 0, broken = 0;
+		for (Entity e : bodies)
+		{
+			const glm::vec3 p = e.GetTransform().Position;
+			if (!Finite(p)) ++broken;
+			else if (p.y < -0.1f || std::abs(p.x) > 6.0f || std::abs(p.z) > 6.0f) ++outside;
+		}
+		MESSAGE("200 convex hulls: 10 s in ", Milliseconds(start), " ms; pouring ", firstMs, " ms/step, worst ", worstMs, " ms; ", world.GetSleepingCount(), " asleep, ", outside, " outside");
+		CHECK(broken == 0);
+		CHECK(outside <= 4);
+	}
+
 	TEST_CASE("Stress: 300 balls fall through a wall of 1200 pegs (every shape in the same slice along X)")
 	{
 		// A pachinko board standing in the Y-Z plane: every peg, ball and wall shares the same X range,

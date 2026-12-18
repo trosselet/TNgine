@@ -669,6 +669,9 @@ namespace TNgine
 	struct MeshColliderComponent
 	{
 		bool DoubleSided = false;           // also solid from behind (open meshes: sheets, walls without thickness)
+		// Its convex hull instead of its triangles (always for dynamic bodies: a model that falls,
+		// rolls and tumbles). Faster, and what moves needs it.
+		bool Convex = false;
 	};
 
 	// A capsule standing along the entity's Y axis (characters): a cylinder with round ends.

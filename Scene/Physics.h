@@ -8,7 +8,8 @@
 //                             Static (or no rigidbody: a collider alone never moves)
 //   BoxColliderComponent      oriented box (the entity's rotation and scale apply)
 //   SphereColliderComponent   sphere
-//   MeshColliderComponent     the entity's mesh, triangle by triangle (what does not fall)
+//   MeshColliderComponent     the entity's mesh, triangle by triangle (what does not fall), or its
+//                             convex hull (what falls: dynamic bodies, or Convex)
 //   CapsuleColliderComponent  capsule along the entity's Y axis (characters)
 //
 // Bodies move and turn: boxes tip over edges and tumble, balls roll (FreezeRotation keeps a body
@@ -27,13 +28,14 @@
 #include "Scene.h"
 #include "AabbTree.h"
 #include "FlatMap.h"
+#include "ConvexHull.h"
 
 namespace TNgine::Physics
 {
 	// A collider in world space.
 	struct Shape
 	{
-		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain, Foliage, Mesh };
+		enum class Kind : uint8 { Box, Sphere, Capsule, Terrain, Foliage, Mesh, Convex };
 		Kind Type = Kind::Box;
 		Entity Owner;
 		glm::vec3 Center = glm::vec3(0.0f);
@@ -45,6 +47,7 @@ namespace TNgine::Physics
 		const TerrainComponent* Terrain = nullptr;   // terrain: its heights (Center, Axes, HalfExtents: its box)
 
 		const TriangleMesh* Triangles = nullptr;     // mesh: its triangles (Center, Axes, HalfExtents: its box), scaled by Scale
+		const ConvexHull* Hull = nullptr;            // convex: its hull, scaled by Scale, around Center (HalfExtents: its box)
 		glm::vec3 Scale = glm::vec3(1.0f);
 		bool DoubleSided = false;
 
