@@ -644,6 +644,7 @@ PushLayer<EditorLayer>(std::move(settings));
 * **Keyboard layouts in the engine:** `Input::LetterKey` / `IsLetterDown` give the key that types a letter on the current layout (shortcuts), while `Key::W` & co. stay physical positions (movement).
 * **Engine UI pieces** used for it, available to games too: `UI::Context::BeginDragSource` / `AcceptDrop` / `IsDropHovered` (typed payloads with a label next to the cursor), `Splitter`, `BeginButtonBox` (clickable boxes with any content), `GetBoxRect`, popups and context menus (`OpenPopup` / `BeginPopup` / `MenuItem` / `MenuSeparator`), `IsLastItemRightClicked` / `IsLastItemDoubleClicked`, `SetTooltip`, `PeekInteraction` (hover / press state before building a widget, to style it), `AnimateTowards` (eased values by key) and `GetCursor` (the application shows the requested cursor).
 
+* **Docking:** the Profiler, Animator, Input, Settings, Engine stats and Shader hot reload windows go into the panels as tabs, like Unity's. Drag a window by its title bar over the left, right or bottom panel: they light up, and the one under the mouse takes it. Drag its tab out of the panel to float it again (where it is let go of), or onto another panel; its cross closes it. Where each one is stays from one run to the next (with the window layout). `Editor/EditorDocking.cpp`; windows join with `BeginPanel` / `EndPanel` in place of `BeginWindow` / `EndWindow`.
 * **Viewport camera (Unity / Unreal controls):** right mouse to look around, with W A S D / Q E to fly (Shift: faster, wheel while flying: speed); middle mouse to pan; wheel to zoom; Alt + left mouse to orbit; **F** frames the selection (animated). Over the view, on the left: the point of view and what is shown (grid, colliders, frame rate); on the right: Move / Rotate / Scale, world or local axes, pivot or centre, Snap (Ctrl inverts it), Focus, Maximize, fly speed.
 * **Hierarchy:** foldable tree with each entity's icon and type (or script), an eye to hide it with its children, search field (flat list of matches), drag an entity onto another to parent it (onto the empty part to un-parent; it keeps its place in the world), double-click to rename, right-click menus (rename, duplicate, copy / paste, delete, focus, unparent, save as prefab, add child; on the empty part: create empty / cube / sphere / plane / lights / camera).
 * **Inspector:** each property on a line, its name then its value, in foldable component sections (the fold state is per component type) with a menu behind the dots (copy, paste, reset, remove), colour fields as swatches with a picker (hue / saturation / value, RGB, hex, presets), texture slots that take a texture dropped from the content browser, every built-in component, Add Component.
@@ -782,13 +783,13 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Engine UI:
   * multi-line text editing, IME (Asian input methods)
   * keyboard/gamepad navigation
-  * docking (windows attached to each other: moving or resizing one moves its neighbours, tabs)
+  * docking for games (the editor's windows dock into its panels), splitting a panel in two
   * UI loaded from files and a visual editor
 * Ready-made compressed textures (KTX2, DDS), HDR ones (BC6H)
 * D3D12 and OpenGL backends
 * Animation: turns in root motion, retargeting (a clip of one skeleton on another)
 * Order-independent transparency (overlapping see-through surfaces of one object can sort wrongly)
 * Reflection probes (for what the picture does not show)
-* Editor: docking panels, resizable windows, several open scenes, live coding of game scripts from the standalone editor
+* Editor: several open scenes, live coding of game scripts from the standalone editor
 * Physics: convex hulls for falling models, mesh against mesh, islands
 * Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry

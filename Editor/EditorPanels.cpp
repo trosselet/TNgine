@@ -2473,7 +2473,7 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 	options.Width = 360.0f;
 	options.MaxHeight = 640.0f;
 
-	if (!ui.BeginWindow("Settings", &m_ShowSettings, options))
+	if (!BeginPanel(ui, "Settings", &m_ShowSettings, options))
 	{
 		return;
 	}
@@ -2536,7 +2536,7 @@ void EditorLayer::DrawSettingsWindow(UI::Context& ui)
 		m_Settings.DrawSettings(*this, ui);
 	}
 
-	ui.EndWindow();
+	EndPanel(ui);
 }
 
 
@@ -2547,7 +2547,7 @@ void EditorLayer::DrawStatsWindow(UI::Context& ui)
 	UI::WindowOptions options;
 	options.Position = { 320.0f, 90.0f };
 	options.Width = 400.0f;
-	if (!ui.BeginWindow("Engine stats", &m_ShowStats, options)) return;
+	if (!BeginPanel(ui, "Engine stats", &m_ShowStats, options)) return;
 
 	Application& app = Application::Get();
 	RHIDevice& device = app.GetDevice();
@@ -2580,7 +2580,7 @@ void EditorLayer::DrawStatsWindow(UI::Context& ui)
 	line("Scripts running", std::to_string(m_Scripts.GetRunningScriptCount()));
 	ui.Separator();
 	ColorEdit(ui, "Clear colour", m_ClearColor);
-	ui.EndWindow();
+	EndPanel(ui);
 }
 
 // The last shader reloads, with the compiler's errors (Settings > Shader reload log).
@@ -2591,7 +2591,7 @@ void EditorLayer::DrawReloadWindow(UI::Context& ui)
 	options.Position = { 740.0f, 90.0f };
 	options.Width = 560.0f;
 	options.MaxHeight = 460.0f;
-	if (!ui.BeginWindow("Shader hot reload", &m_ShowReloads, options)) return;
+	if (!BeginPanel(ui, "Shader hot reload", &m_ShowReloads, options)) return;
 
 	ui.BeginRow();
 	ui.LabelDim("Edit any file in Content/Assets/Shaders and save.");
@@ -2609,7 +2609,7 @@ void EditorLayer::DrawReloadWindow(UI::Context& ui)
 		ui.EndRow();
 		if (!e.Success && !e.Log.empty()) ui.TextWrapped(e.Log);
 	}
-	ui.EndWindow();
+	EndPanel(ui);
 }
 
 // ------------------------------------------------------------------------------------------------

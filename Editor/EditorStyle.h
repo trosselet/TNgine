@@ -3,6 +3,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <vector>
 #include <string_view>
 
 #include <Scene/Scene.h>
@@ -29,9 +30,16 @@ namespace TNgine::EditorStyle
 	Kind KindOfComponent(std::string_view title);       // "Mesh Renderer", "Rigidbody"...
 	Kind KindOfAsset(const std::string& path);
 
-	struct Tab { const char* Title; UI::Icon Icon; std::string Badge; };
+	struct Tab
+	{
+		std::string Title;
+		UI::Icon Icon = UI::Icon::None;
+		std::string Badge;
+		bool* Open = nullptr;            // a close button sets it to false
+		std::string Drag;                // a "panel" drag of this (docking); empty: it stays
+	};
 	// A strip of tabs over a panel. Returns the one clicked, or -1.
-	int Tabs(UI::Context& ui, std::string_view id, std::initializer_list<Tab> tabs, int active);
+	int Tabs(UI::Context& ui, std::string_view id, const std::vector<Tab>& tabs, int active);
 
 	// An icon alone on a bar; lit when it is on.
 	bool ToolButton(UI::Context& ui, const std::string& id, UI::Icon icon, std::string_view tooltip, bool on = false, UI::Color color = { 0.0f, 0.0f, 0.0f, 0.0f });

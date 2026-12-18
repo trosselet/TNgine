@@ -166,12 +166,20 @@ namespace TNgine::UI
 		void BeginColumn(float32 gap = -1.0f);
 		void EndColumn() { EndBox(); }
 
+		// A box over everything (windows included), at its Offset on the screen: drop zones, guides.
+		void BeginOverlay(std::string_view id, const BoxStyle& style);
+		void EndOverlay();
 		// Draggable window. Call EndWindow() only when it returns true.
 		bool BeginWindow(std::string_view title, bool* open = nullptr, const WindowOptions& options = {});
 		void EndWindow();
 
 		// Window placement as laid out last frame (false: never shown).
 		bool GetWindowRect(std::string_view title, Rect& out) const;
+		void SetWindowPosition(std::string_view title, Vec2 position);
+		// Docking: the window whose title bar is being dragged now, and the one let go of this frame
+		// (empty: none).
+		const std::string& GetDraggedWindow() const { return m_WindowDragFrame == m_Frame ? m_DraggedWindow : m_NoWindow; }
+		const std::string& GetDroppedWindow() const { return m_WindowDropFrame == m_Frame ? m_DroppedWindow : m_NoWindow; }
 
 		// Positions and sizes of every window, as text (one line per window), to keep the layout
 		// between runs: SaveLayout() on exit, LoadLayout() before the first frame. Windows that are
@@ -230,6 +238,8 @@ namespace TNgine::UI
 		bool IsDropHovered(std::string_view boxId, std::string_view type) const;
 		// The mouse was released over the box `boxId` with a payload of `type` this frame.
 		bool AcceptDrop(std::string_view boxId, std::string_view type, DragPayload* out = nullptr);
+		// A drag of `type` let go of where no target took it, in the previous frame (once), and where.
+		bool TakeUnclaimedDrop(std::string_view type, DragPayload* out = nullptr, Vec2* where = nullptr);
 
 		// Where a BeginBox(id) box was laid out last frame (same ID scope). False: not seen yet.
 		bool GetBoxRect(std::string_view id, Rect& out) const;
@@ -404,6 +414,12 @@ namespace TNgine::UI
 			DragPayload Payload;
 		};
 		DragState m_Drag;
+		DragPayload m_Unclaimed;
+		uint64 m_UnclaimedFrame = 0;
+		Vec2 m_UnclaimedAt;
+		std::string m_DraggedWindow, m_DroppedWindow;
+		const std::string m_NoWindow;
+		uint64 m_WindowDragFrame = ~0ull, m_WindowDropFrame = ~0ull;
 		WidgetID m_LastItemId = 0;      // last widget that called Interact()
 		CursorKind m_Cursor = CursorKind::Arrow;
 		WidgetID m_HoverTrackId = 0;    // tooltip delay

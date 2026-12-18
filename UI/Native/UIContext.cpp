@@ -375,6 +375,12 @@ void Context::EndFrame()
 	// The drop happened this frame (targets saw it): the drag is over.
 	if (!m_Input.MouseDown[0])
 	{
+		if (m_Drag.Active)
+		{
+			m_Unclaimed = m_Drag.Payload;   // no target took it
+			m_UnclaimedFrame = m_Frame + 1;
+			m_UnclaimedAt = m_Input.MousePosition;
+		}
 		m_Drag = {};
 	}
 
@@ -583,6 +589,16 @@ bool Context::BeginWindow(std::string_view title, bool* open, const WindowOption
 	if (drag.Pressed)
 	{
 		state.DragRaw = state.WindowPosition;
+	}
+	if (m_ActiveId == barId && m_Input.MouseDown[0])
+	{
+		m_DraggedWindow.assign(title);
+		m_WindowDragFrame = m_Frame;
+	}
+	else if (m_ActiveId == barId && m_PrevMouseDown[0])
+	{
+		m_DroppedWindow.assign(title);
+		m_WindowDropFrame = m_Frame;
 	}
 	if (drag.Held && options.Movable)
 	{
@@ -870,6 +886,15 @@ bool Context::IsDropHovered(std::string_view boxId, std::string_view type) const
 	return IsDragging(type) && GetBoxRect(boxId, rect) && rect.Contains(m_Input.MousePosition);
 }
 
+bool Context::TakeUnclaimedDrop(std::string_view type, DragPayload* out, Vec2* where)
+{
+	if (m_UnclaimedFrame != m_Frame || m_Unclaimed.Type != type) return false;
+	if (out) *out = m_Unclaimed;
+	if (where) *where = m_UnclaimedAt;
+	m_UnclaimedFrame = 0;
+	return true;
+}
+
 bool Context::AcceptDrop(std::string_view boxId, std::string_view type, DragPayload* out)
 {
 	const bool released = !m_Input.MouseDown[0] && m_PrevMouseDown[0];
@@ -1009,6 +1034,31 @@ bool Context::GetWindowRect(std::string_view title, Rect& out) const
 	}
 	out = it->second.Bounds;
 	return true;
+}
+
+void Context::BeginOverlay(std::string_view id, const BoxStyle& style)
+{
+	m_Stack.push_back(m_ScreenRoot);   // (as windows: nesting checks see a parent)
+	OpenRoot(MakeID(id), style, std::numeric_limits<int32>::max() - 2);
+}
+
+void Context::EndOverlay()
+{
+	m_Stack.pop_back();   // the overlay
+	m_Stack.pop_back();   // the screen placeholder
+}
+
+void Context::SetWindowPosition(std::string_view title, Vec2 position)
+{
+	WidgetState& state = m_States[HashBytes(title.data(), title.size(), kFnvOffset)];
+	state.IsWindow = true;
+	state.WindowPosition = position;
+	if (!state.Initialized)
+	{
+		state.Initialized = true;
+		state.Z = m_NextZ;
+	}
+	state.Z = m_NextZ++;   // on top
 }
 
 std::string Context::SaveLayout() const

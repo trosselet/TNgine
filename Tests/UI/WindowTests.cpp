@@ -39,6 +39,61 @@ namespace
 
 TEST_SUITE("UI windows")
 {
+	TEST_CASE("Docking needs: which window is dragged and let go of, a tab let go of nowhere and where")
+	{
+		Harness h;
+		UI::WindowOptions options;
+		options.Position = { 100.0f, 80.0f };
+		h.Frame(options);
+		h.Frame(options);
+		CHECK(h.ui.GetDraggedWindow().empty());
+		h.input.MousePosition = { 150.0f, 90.0f };   // on its title bar
+		h.Frame(options);
+		h.input.MouseDown[0] = true;
+		h.Frame(options);
+		h.input.MousePosition = { 300.0f, 200.0f };
+		h.Frame(options);
+		CHECK(h.ui.GetDraggedWindow() == "Tools");
+		h.input.MouseDown[0] = false;
+		h.Frame(options);
+		CHECK(h.ui.GetDroppedWindow() == "Tools");
+		CHECK(h.ui.GetDraggedWindow().empty());
+		h.Frame(options);
+		CHECK(h.ui.GetDroppedWindow().empty());
+		h.ui.SetWindowPosition("Tools", { 500.0f, 400.0f });
+		h.Frame(options);
+		h.Frame(options);
+		CHECK(Near(h.Rect().X, 500.0f));
+
+		// A tab dragged and let go of where nothing takes it.
+		auto frame = [&]
+		{
+			h.ui.BeginFrame(h.input);
+			h.ui.BeginButtonBox("##tab", { .Width = UI::Size::Fixed(80.0f), .Height = UI::Size::Fixed(20.0f) });
+			h.ui.BeginDragSource("panel", "Profiler", "Profiler");
+			h.ui.EndBox();
+			h.ui.EndFrame();
+		};
+		h.input.MousePosition = { 10.0f, 10.0f };
+		frame();
+		h.input.MouseDown[0] = true;
+		frame();
+		h.input.MousePosition = { 400.0f, 300.0f };
+		frame();
+		frame();
+		h.input.MouseDown[0] = false;
+		frame();
+		h.input.MousePosition = { 0.0f, 0.0f };      // (the mouse went away since)
+		h.ui.BeginFrame(h.input);
+		UI::DragPayload payload;
+		UI::Vec2 where;
+		CHECK(h.ui.TakeUnclaimedDrop("panel", &payload, &where));
+		CHECK(payload.Data == "Profiler");
+		CHECK(Near(where.X, 400.0f));
+		CHECK_FALSE(h.ui.TakeUnclaimedDrop("panel"));
+		h.ui.EndFrame();
+	}
+
 	TEST_CASE("A view of the scene gets the mouse, even inside a panel with a background")
 	{
 		Harness h;

@@ -44,7 +44,7 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 	options.Position = { 560.0f, 90.0f };
 	options.Width = 560.0f;
 	options.MaxHeight = 640.0f;
-	if (!ui.BeginWindow("Profiler", &m_ShowProfiler, options)) return;
+	if (!BeginPanel(ui, "Profiler", &m_ShowProfiler, options)) return;
 
 	Profiler& profiler = Profiler::Get();
 	const std::vector<Profiler::Summary> summary = profiler.Summarize();
@@ -75,7 +75,9 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 	for (size_t i = first; i < profiler.GetFrameCount(); ++i) peak = std::max(peak, profiler.GetFrame(i).Total);
 	const float scale = std::ceil(peak / (1000.0f / 60.0f)) * (1000.0f / 60.0f);   // whole 60 FPS frames
 	const float graphHeight = 140.0f;
-	const float barWidth = 3.0f;
+	// As many bars as fit, 3 pixels wide or more: a wide panel shows the same frames, wider.
+	UI::Rect area;
+	const float barWidth = ui.GetBoxRect("##profiler_graph", area) ? std::max(3.0f, std::floor(area.W / 160.0f)) : 3.0f;
 
 	UI::BoxStyle graph;
 	graph.Dir = UI::Direction::Row;
@@ -245,5 +247,5 @@ void EditorLayer::DrawProfilerWindow(UI::Context& ui)
 			broad.Shapes, broad.TreeHeight, broad.Pairs, broad.NodesVisited, broad.Reinserted));
 	}
 	ui.LabelDim("CPU times in ms; game sections run while playing. Code adds its own with TNGINE_PROFILE(\"Name\") (CPU) and TNGINE_GPU_SCOPE(cmd, \"Name\") (GPU).");
-	ui.EndWindow();
+	EndPanel(ui);
 }

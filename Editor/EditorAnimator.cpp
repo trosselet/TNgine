@@ -42,14 +42,14 @@ void EditorLayer::DrawAnimatorWindow(UI::Context& ui)
 	options.Position = { 320.0f, 110.0f };
 	options.Width = 860.0f;
 	options.MaxHeight = 760.0f;
-	if (!ui.BeginWindow("Animator", &m_ShowAnimator, options)) return;
+	if (!BeginPanel(ui, "Animator", &m_ShowAnimator, options)) return;
 
 	Entity entity = m_Scene.FindEntityByUUID(m_AnimatorEntity);
 	auto* found = entity ? entity.TryGetComponent<AnimatorComponent>() : nullptr;
 	if (!found)
 	{
 		ui.LabelDim("Select an entity with an Animator (the root of an animated model)");
-		ui.EndWindow();
+		EndPanel(ui);
 		return;
 	}
 	AnimatorComponent& animator = *found;
@@ -477,5 +477,5 @@ void EditorLayer::DrawAnimatorWindow(UI::Context& ui)
 		}
 		ui.PopID();
 	}
-	ui.EndWindow();
+	EndPanel(ui);
 }

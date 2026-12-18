@@ -143,12 +143,13 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		left.Width = UI::Size::Fixed(m_LeftWidth);
 		left.Height = UI::Size::Fixed(middleHeight);
 		ui.BeginBox("##hierarchy", left);
-		Tabs(ui, "left_tabs", { { "Hierarchy", UI::Icon::Menu, {} } }, 0);
-		BeginPanelContent(ui, "##hierarchy_content", panelContent);
-		DrawSceneContents(ui, true);
+		DockTabs(ui, "left_tabs", DockArea::Left, { { "Hierarchy", UI::Icon::Menu } }, 0);
+		const bool other = !m_AreaPanel[static_cast<size_t>(DockArea::Left)].empty();
+		BeginPanelContent(ui, other ? "##left_docked" : "##hierarchy_content", panelContent);
+		if (!DrawAreaPanel(ui, DockArea::Left)) DrawSceneContents(ui, true);
 		ui.EndBox();
 		ui.EndBox();
-		HandleHierarchyBackground(ui, "##hierarchy_content");
+		if (!other) HandleHierarchyBackground(ui, "##hierarchy_content");
 		ui.Splitter("##split_left", true, m_LeftWidth, 180.0f, 600.0f);
 	}
 
@@ -231,13 +232,15 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		const uint64 chosen = m_Selected ? static_cast<uint64>(m_Selected.GetUUID()) : 0;
 		if (chosen != m_RightTabEntity || m_InspectAsset) m_RightTab = 0;   // something to look at
 		m_RightTabEntity = chosen;
-		if (const int tab = Tabs(ui, "right_tabs", { { "Inspector", UI::Icon::Filter, {} }, { "World", UI::Icon::Globe, {} } }, m_RightTab); tab >= 0)
+		if (const int tab = DockTabs(ui, "right_tabs", DockArea::Right, { { "Inspector", UI::Icon::Filter }, { "World", UI::Icon::Globe } }, m_RightTab); tab >= 0)
 		{
 			m_RightTab = tab;
 			if (tab == 1) m_InspectAsset = false;
 		}
-		BeginPanelContent(ui, m_RightTab == 1 ? "##world_content" : "##inspector_content", panelContent);
-		if (m_RightTab == 1) DrawEnvironment(ui);
+		const bool docked = !m_AreaPanel[static_cast<size_t>(DockArea::Right)].empty();
+		BeginPanelContent(ui, docked ? "##right_docked" : m_RightTab == 1 ? "##world_content" : "##inspector_content", panelContent);
+		if (docked && DrawAreaPanel(ui, DockArea::Right)) {}
+		else if (m_RightTab == 1) DrawEnvironment(ui);
 		else if (m_InspectAsset && !m_BrowserSelected.empty()) DrawAssetInspector(ui, m_BrowserSelected);
 		else DrawInspectorContents(ui);
 		ui.EndBox();
@@ -260,8 +263,22 @@ void EditorLayer::DrawDockedLayout(UI::Context& ui)
 		UI::BoxStyle bottomRow;
 		bottomRow.Width = UI::Size::Fixed(display.X);
 		bottomRow.Height = UI::Size::Fixed(m_BottomHeight);
-		ui.BeginBox({}, bottomRow);
-		if (m_BottomTab == 0) DrawContentBrowser(ui, m_BottomHeight);
+		ui.BeginBox("##bottom", bottomRow);
+		if (m_BottomTab != m_SeenBottomTab) m_AreaPanel[static_cast<size_t>(DockArea::Bottom)].clear();   // asked for by a menu
+		m_SeenBottomTab = m_BottomTab;
+		if (!m_AreaPanel[static_cast<size_t>(DockArea::Bottom)].empty() && FindPanel(m_AreaPanel[static_cast<size_t>(DockArea::Bottom)]))
+		{
+			UI::BoxStyle panel = PanelStyle(t);
+			panel.Width = UI::Size::Grow();
+			panel.Height = UI::Size::Fixed(m_BottomHeight);
+			ui.BeginBox("##bottom_docked_panel", panel);
+			DrawBottomTabs(ui);
+			BeginPanelContent(ui, "##bottom_docked", m_BottomHeight - kTabsHeight);
+			if (!DrawAreaPanel(ui, DockArea::Bottom)) ui.LabelDim("(closed)");
+			ui.EndBox();
+			ui.EndBox();
+		}
+		else if (m_BottomTab == 0) DrawContentBrowser(ui, m_BottomHeight);
 		else DrawConsole(ui, m_BottomHeight);
 		ui.EndBox();
 	}
@@ -971,8 +988,8 @@ void EditorLayer::DrawBottomTabs(UI::Context& ui)
 	const Core::LogHistory& log = Core::LogHistory::Instance();
 	const size_t errors = log.GetCount(Core::LogLevel::Error);
 
-	const int tab = Tabs(ui, "bottom_tabs", { { "Content browser", UI::Icon::Folder, {} }, { "Console", UI::Icon::Terminal, errors > 0 ? std::to_string(errors) : std::string() } }, m_BottomTab);
-	if (tab >= 0) m_BottomTab = tab;
+	const int tab = DockTabs(ui, "bottom_tabs", DockArea::Bottom, { { "Content browser", UI::Icon::Folder }, { "Console", UI::Icon::Terminal, errors > 0 ? std::to_string(errors) : std::string() } }, m_BottomTab);
+	if (tab >= 0) m_BottomTab = m_SeenBottomTab = tab;
 }
 
 void EditorLayer::DrawConsole(UI::Context& ui, float height)

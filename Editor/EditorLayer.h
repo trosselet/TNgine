@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <Audio/AudioEngine.h>
+#include "EditorStyle.h"
 #include <Core/Logging/LogHistory.h>
 #include <Engine/EditorCamera.h>
 #include <Engine/SceneRuntime.h>
@@ -246,6 +247,30 @@ namespace TNgine
 		void DrawSceneDialog(UI::Context& ui);
 		void InvalidateThumbnail(const std::string& path);
 		void DrawConsole(UI::Context& ui, float height);
+		// Docking (EditorDocking.cpp): the windows below as tabs of a panel, or floating.
+		enum class DockArea : uint8 { Floating, Left, Right, Bottom };
+		struct DockPanel
+		{
+			std::string Title;
+			UI::Icon Icon = UI::Icon::None;
+			bool* Shown = nullptr;
+			void (EditorLayer::*Draw)(UI::Context&) = nullptr;
+			DockArea Area = DockArea::Floating;
+			bool WasShown = false;
+		};
+		void RegisterPanels();
+		DockPanel* FindPanel(std::string_view title);
+		// In place of BeginWindow / EndWindow for those windows: in a panel when docked there.
+		bool BeginPanel(UI::Context& ui, const char* title, bool* open, const UI::WindowOptions& options);
+		void EndPanel(UI::Context& ui);
+		void AddPanelTabs(DockArea area, std::vector<EditorStyle::Tab>& tabs);
+		// A panel's tabs: its own, then the windows docked in it. Returns which own one was clicked.
+		int DockTabs(UI::Context& ui, std::string_view id, DockArea area, std::vector<EditorStyle::Tab> tabs, int active);
+		bool DrawAreaPanel(UI::Context& ui, DockArea area);   // false: the panel shows one of its own tabs
+		void DockPanelIn(DockPanel& panel, DockArea area);
+		void DrawDockTargets(UI::Context& ui);
+		std::string SaveDocking() const;
+		void LoadDocking(const std::string& line);
 		void DrawViewportOverlay(UI::Context& ui);
 		void DrawViewTabs(UI::Context& ui);
 		void DrawPlayMenu(UI::Context& ui);
@@ -493,6 +518,11 @@ namespace TNgine
 		float m_DefaultFlySpeed = 6.0f;           // fly speed at start
 		bool m_ShowGrid = true;
 		int m_BottomTab = 0;                      // content, console
+		int m_SeenBottomTab = 0;                  // (a menu that opens the console shows it over a docked window)
+		std::vector<DockPanel> m_Panels;
+		std::string m_AreaPanel[4];               // by DockArea: the docked window shown (empty: the panel's own tab)
+		const DockPanel* m_DrawingPanel = nullptr;
+		bool m_PanelInBox = false;
 		bool m_ConsoleShow[3] = { true, true, true };   // info, warnings, errors
 		std::string m_ConsoleSearch;
 		std::vector<Core::LogEntry> m_ConsoleLines;

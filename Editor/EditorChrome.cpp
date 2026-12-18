@@ -104,7 +104,7 @@ namespace TNgine::EditorStyle
 	// Bars
 	// --------------------------------------------------------------------------------------------
 
-	int Tabs(UI::Context& ui, std::string_view id, std::initializer_list<Tab> tabs, int active)
+	int Tabs(UI::Context& ui, std::string_view id, const std::vector<Tab>& tabs, int active)
 	{
 		const UI::Theme& t = ui.GetTheme();
 		UI::BoxStyle strip;
@@ -132,6 +132,7 @@ namespace TNgine::EditorStyle
 			const bool hovered = ui.PeekInteraction(key).Hovered;
 			box.Background = on ? t.WindowBg : hovered ? UI::Color::Lerp(t.Backdrop, t.WindowBg, 0.6f) : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 			if (ui.BeginButtonBox(key, box).Pressed) clicked = index;
+			if (!tab.Drag.empty()) ui.BeginDragSource("panel", tab.Drag, tab.Title);   // onto another panel, or out of them
 			if (on)
 			{
 				// The square foot that joins it to its panel, and the line that says it is the one.
@@ -161,6 +162,11 @@ namespace TNgine::EditorStyle
 				ui.BeginBox({}, badge);
 				ui.Text(tab.Badge, 11.0f, UI::Color::Hex(0xFFFFFF));
 				ui.EndBox();
+			}
+			if (tab.Open && (on || hovered))
+			{
+				if (ui.Button("###close" + key, { .Width = UI::Size::Fixed(16.0f), .Height = 16.0f, .Icon = UI::Icon::Close, .Flat = true, .IconSize = 9.0f, .Padding = 0.0f })) *tab.Open = false;
+				ui.SetTooltip("Close");
 			}
 			ui.EndBox();
 			++index;

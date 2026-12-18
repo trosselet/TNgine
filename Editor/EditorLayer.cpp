@@ -126,6 +126,7 @@ void EditorLayer::OnAttach()
 		Play();
 	}
 
+	RegisterPanels();
 	// Window positions and sizes from the last run.
 	if (UI::Context* ui = app.GetUI())
 	{
@@ -151,6 +152,7 @@ void EditorLayer::OnAttach()
 					m_DefaultFlySpeed = std::clamp(fly, 0.5f, 200.0f);
 					m_EditorCamera.FlySpeed = m_DefaultFlySpeed;
 				}
+				LoadDocking(line);
 				float l = 0.0f, r = 0.0f, b = 0.0f;
 				if (std::sscanf(line.c_str(), "#dock %f %f %f", &l, &r, &b) == 3)
 				{
@@ -176,7 +178,7 @@ void EditorLayer::OnDetach()
 		std::ofstream file(GetLayoutFile());
 		if (file)
 		{
-			file << ui->SaveLayout() << "#dock " << m_LeftWidth << ' ' << m_RightWidth << ' ' << m_BottomHeight << '\n';
+			file << ui->SaveLayout() << SaveDocking() << "#dock " << m_LeftWidth << ' ' << m_RightWidth << ' ' << m_BottomHeight << '\n';
 			file << "#prefs " << m_SnapMove << ' ' << m_SnapRotate << ' ' << m_GridStep << ' ' << m_GridExtent << ' ' << m_DefaultFlySpeed << '\n';
 		}
 	}
@@ -474,6 +476,7 @@ void EditorLayer::OnUI(UI::Context& ui)
 		DrawAnimatorWindow(ui);
 		DrawStatsWindow(ui);
 		DrawReloadWindow(ui);
+		DrawDockTargets(ui);
 		return;
 	}
 

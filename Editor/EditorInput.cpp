@@ -103,7 +103,7 @@ void EditorLayer::DrawInputWindow(UI::Context& ui)
 	options.Position = { 520.0f, 80.0f };
 	options.Width = 420.0f;
 	options.MaxHeight = 620.0f;
-	if (!ui.BeginWindow("Input", &m_ShowInput, options)) return;
+	if (!BeginPanel(ui, "Input", &m_ShowInput, options)) return;
 
 	// The pads plugged in now.
 	bool anyPad = false;
@@ -211,7 +211,7 @@ void EditorLayer::DrawInputWindow(UI::Context& ui)
 	}
 	ui.SetTooltip("Back to Horizontal, Vertical, LookX, LookY, Jump, Fire, Restart");
 	ui.EndRow();
-	ui.EndWindow();
+	EndPanel(ui);
 
 	if (changed)
 	{
