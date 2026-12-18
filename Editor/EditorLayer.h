@@ -346,6 +346,7 @@ namespace TNgine
 		bool m_Playing = false;
 		bool m_Paused = false;
 		bool m_StepFrame = false;                 // paused: run exactly one frame (Step button)
+		bool m_StopRequested = false;             // a script quit the game (play mode stops at the start of the next frame)
 		bool m_GameSceneRequested = false;        // a script asked for a scene (loaded at the start of the next frame)
 		std::string m_GameSceneRequest;           // empty: the running one again
 		std::string m_GameScenePath;              // the scene running in play mode

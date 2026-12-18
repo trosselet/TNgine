@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 36u   // 36: audio effects
+#define TNGINE_SCRIPT_API_VERSION 37u   // 37: pause, quit
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)
@@ -105,6 +105,11 @@ namespace TNgine
 
 		// An entity's Audio Source played once more, with all its settings (3D, pitch, effects).
 		virtual uint32_t PlayAudioSource(Entity entity, float volume) = 0;
+
+		// The game paused (physics, animation, scripts' OnUpdate, sounds; OnGUI goes on), and quitting it.
+		virtual void SetPaused(bool paused) = 0;
+		virtual bool IsPaused() = 0;
+		virtual void Quit() = 0;
 
 	protected:
 		~IScriptHost() = default;
@@ -325,6 +330,12 @@ namespace TNgine
 		void LoadScene(std::string_view path) const { m_Host->LoadScene(path); }
 		// The current level from its start (a restart after a game over).
 		void ReloadScene() const { m_Host->LoadScene({}); }
+		// The game stands still (a pause menu): physics, animation, sounds and every OnUpdate. OnGUI
+		// goes on, so a menu can resume it.
+		void SetPaused(bool paused) const { m_Host->SetPaused(paused); }
+		bool IsPaused() const { return m_Host->IsPaused(); }
+		// The game ends (in the editor: play mode stops).
+		void Quit() const { m_Host->Quit(); }
 
 		// ---- Physics ----
 		// The closest collider along a ray (this entity and its children are skipped).

@@ -52,6 +52,7 @@ namespace TNgine
 		std::string m_ScenePath;
 		bool m_SceneRequested = false;
 		std::string m_SceneRequest;
+		bool m_Paused = false;                   // by a script (a pause menu)
 	};
 }
 

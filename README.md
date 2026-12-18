@@ -556,11 +556,13 @@ void OnUI(UI::Context& ui) override
   * controls: `Button`, `Checkbox`, `Toggle`, `SliderFloat`, `DragFloat` / `DragFloat3` (editor number fields: drag to change), `ProgressBar`, `InputText`
   * other: `Image` (any bindless texture), `Separator`, `Spacer`
 * **Window layout.** `SaveLayout()` / `LoadLayout()` turn every window's position and size into text (one line per window) and back; windows are clamped back on screen when the display is smaller. `ResetLayout()` returns them to their `WindowOptions`. The editor keeps one layout per application next to the executable (`TNgine_Sandbox.layout`, `TNgine_Editor.layout`), with a Reset button in its settings.
-* **Text input.** `InputText` is a single-line field.
+* **Text input.** `InputText` is a field of one line, or of several (`.Lines = 4`: that many shown, it scrolls beyond; the Text Render inspector uses it).
   * **Editing:** UTF-8, blinking caret, horizontal scrolling, placeholder, password mode, maximum length.
   * **Mouse:** click to place the caret, drag to select, double-click to select all.
   * **Keyboard:** Shift+arrows / Home / End to select, Ctrl+arrows and Ctrl+Backspace/Delete to move or delete by word, Ctrl+A / C / X / V (Cmd on macOS).
+  * **Several lines:** Enter starts a line and Ctrl+Enter is done; Up / Down go to the line above or below at the same column, Home / End to the ends of the line (Ctrl: of the text); a selection is drawn on each line it covers; pasted line breaks are kept.
   * **Focus:** Tab moves to the next field. Enter submits (`IsLastItemSubmitted()`); Escape or a click elsewhere leaves the field. `SetKeyboardFocus()` focuses a field from code.
+* **Keyboard and gamepad navigation** (`SetNavigation(true)`: on in games, off in the editor, whose arrows do other things): Tab / Shift+Tab go through the buttons, checkboxes and fields in order; the arrows, the D-pad or the left stick (repeating while held) go to the nearest one that way; Enter, Space or A press the one with the frame around it; Escape or B puts the frame away, and moving the mouse too. `SetNavigationFocus("Resume")` puts it on a button (a menu that just opened). The keys it uses are not passed on.
 
   ```cpp
   ui.InputText("Chat", m_Message, { .Placeholder = "Say something" });
@@ -784,8 +786,7 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 ## Roadmap
 
 * Engine UI:
-  * multi-line text editing, IME (Asian input methods)
-  * keyboard/gamepad navigation
+  * IME (Asian input methods), word wrap in text fields
   * docking for games (the editor's windows dock into its panels), splitting a panel in two
   * UI loaded from files and a visual editor
 * Ready-made compressed textures (KTX2, DDS), HDR ones (BC6H)

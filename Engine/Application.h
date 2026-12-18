@@ -125,6 +125,7 @@ namespace TNgine
 		bool IsValid() const { return m_Device != nullptr; }
 
 	private:
+		float m_NavHeld[4] = { -1.0f, -1.0f, -1.0f, -1.0f };   // how long each menu direction is held (gamepad)
 		bool Init();
 		void Shutdown();
 		void MountContent();

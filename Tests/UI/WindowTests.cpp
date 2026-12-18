@@ -145,6 +145,63 @@ TEST_SUITE("UI windows")
 		CHECK(single == "abcd");
 	}
 
+	TEST_CASE("Navigation: Tab goes in order, arrows go the way they point, Enter or the pad presses, Escape leaves")
+	{
+		Harness h;
+		h.ui.SetNavigation(true);
+		std::string pressed;
+		auto frame = [&](std::vector<UI::KeyEvent> keys = {}, int pad = -1)
+		{
+			h.input.Keys = std::move(keys);
+			for (bool& b : h.input.Navigation) b = false;
+			if (pad >= 0) h.input.Navigation[pad] = true;
+			h.ui.BeginFrame(h.input);
+			// Two rows of two: Play Options / Credits Quit.
+			h.ui.BeginColumn();
+			const char* names[2][2] = { { "Play", "Options" }, { "Credits", "Quit" } };
+			for (const auto& row : names)
+			{
+				h.ui.BeginRow();
+				for (const char* name : row) if (h.ui.Button(name, { .Width = UI::Size::Fixed(100.0f) })) pressed = name;
+				h.ui.EndRow();
+			}
+			h.ui.EndColumn();
+			h.ui.EndFrame();
+		};
+		using K = UI::KeyCode;
+		frame();
+		frame();
+		CHECK_FALSE(h.ui.IsNavigationShown());
+		frame({ { K::Down } });                 // the first move shows the frame, on the first one
+		CHECK(h.ui.IsNavigationShown());
+		frame({ { K::Enter } });
+		CHECK(pressed == "Play");
+		frame({ { K::Right } });
+		frame({ { K::Down } });
+		frame({ { K::Space } });
+		CHECK(pressed == "Quit");
+		frame({}, UI::FrameInput::NavLeft);     // the D-pad
+		frame({}, UI::FrameInput::NavActivate);
+		CHECK(pressed == "Credits");
+		frame({ { K::Tab } });                  // the next in order (Quit), then around to the first
+		frame({ { K::Tab } });
+		frame({ { K::Enter } });
+		CHECK(pressed == "Play");
+		frame({ { K::Tab, true } });            // Shift+Tab: back
+		frame({ { K::Enter } });
+		CHECK(pressed == "Quit");
+		frame({ { K::Escape } });
+		CHECK_FALSE(h.ui.IsNavigationShown());
+		pressed.clear();
+		frame({ { K::Enter } });                // without the frame, Enter is the game's
+		CHECK(pressed.empty());
+		CHECK(h.input.Keys.size() == 1);
+
+		h.ui.SetNavigation(false);              // off (the editor): the arrows are left alone
+		frame({ { K::Down }, { K::Enter } });
+		CHECK(pressed.empty());
+	}
+
 	TEST_CASE("A view of the scene gets the mouse, even inside a panel with a background")
 	{
 		Harness h;

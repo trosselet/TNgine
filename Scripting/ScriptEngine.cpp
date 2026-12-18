@@ -245,6 +245,21 @@ public:
 		if (m_Engine.GetCallbacks().LoadScene) m_Engine.GetCallbacks().LoadScene(path);
 	}
 
+	void SetPaused(bool paused) override
+	{
+		if (m_Engine.GetCallbacks().SetPaused) m_Engine.GetCallbacks().SetPaused(paused);
+	}
+
+	bool IsPaused() override
+	{
+		return m_Engine.GetCallbacks().IsPaused && m_Engine.GetCallbacks().IsPaused();
+	}
+
+	void Quit() override
+	{
+		if (m_Engine.GetCallbacks().Quit) m_Engine.GetCallbacks().Quit();
+	}
+
 	// Controls follow the keyboard rule: none while a UI text field (or the editor) has the input.
 	bool ActionHeld(std::string_view action) override
 	{

@@ -1,6 +1,8 @@
 #include <UI/Native/Font.h>
 #include <UI/Native/UIContext.h>
 #include "GameLayer.h"
+
+#include <algorithm>
 #include "InputActions.h"
 
 #include <format>
@@ -89,6 +91,13 @@ namespace TNgine
 			m_SceneRequested = true;
 			m_SceneRequest = std::string(path);
 		};
+		host.SetPaused = [this](bool paused)
+		{
+			m_Paused = paused;
+			Application::Get().GetAudio().GetMixer().SetPaused(paused);
+		};
+		host.IsPaused = [this] { return m_Paused; };
+		host.Quit = [] { Application::Get().Close(); };
 		host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
 		{
 			return m_Prefabs.Instantiate(scene, std::string(path), position);
@@ -152,6 +161,7 @@ namespace TNgine
 			m_SceneRequested = false;
 			LoadScene(m_SceneRequest);
 		}
+		if (m_Paused) return;   // (the scripts' OnGUI goes on: a menu can resume it)
 		m_Runtime.Simulate(m_Scene, m_Scripts, dt);
 		m_Runtime.UpdateParticles(m_Scene, dt);
 		m_Runtime.UpdateAudio(m_Scene, Application::Get().GetAudio());
@@ -167,11 +177,13 @@ namespace TNgine
 	void GameLayer::OnUI(UI::Context& ui)
 	{
 		// The game's interface: every script's OnGUI over the whole window.
+		ui.SetNavigation(true);   // menus with the keyboard and a gamepad
 		IWindow& window = Application::Get().GetWindow();
+		const float scale = std::max(0.5f, window.GetContentScale());   // (the UI's units)
 		UI::BoxStyle layer;
 		layer.Floating = true;
-		layer.Width = UI::Size::Fixed(static_cast<float>(window.GetWidth()));
-		layer.Height = UI::Size::Fixed(static_cast<float>(window.GetHeight()));
+		layer.Width = UI::Size::Fixed(static_cast<float>(window.GetWidth()) / scale);
+		layer.Height = UI::Size::Fixed(static_cast<float>(window.GetHeight()) / scale);
 		layer.Dir = UI::Direction::Column;
 		layer.Pad = UI::Padding::All(16.0f);
 		layer.Gap = 6.0f;

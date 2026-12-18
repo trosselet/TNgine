@@ -447,6 +447,7 @@ void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
 		case Key::KPEnter:   code = UI::KeyCode::Enter; break;
 		case Key::Escape:    code = UI::KeyCode::Escape; break;
 		case Key::Tab:       code = UI::KeyCode::Tab; break;
+		case Key::Space:     code = UI::KeyCode::Space; break;
 		default:
 			// Letters as printed on the keyboard (Ctrl+A / C / V / X on any layout).
 			if (static_cast<Key>(event.Key) == Input::LetterKey('a')) code = UI::KeyCode::A;
@@ -462,6 +463,24 @@ void TNgine::Application::RenderEngineUI(RHICommandList& cmd, float32 dt)
 		}
 	}
 	input.Characters = m_PendingUIChars;
+
+	// The first gamepad moves through menus: the D-pad or its left stick pushed (repeating while
+	// held), A presses, B goes back.
+	if (const int32 pad = Input::FirstGamepad(); pad >= 0)
+	{
+		const float x = Input::GetGamepadAxis(GamepadAxis::LeftX, pad), y = Input::GetGamepadAxis(GamepadAxis::LeftY, pad);
+		const bool held[4] = { Input::IsGamepadButtonPressed(GamepadButton::DpadUp, pad) || y < -0.6f, Input::IsGamepadButtonPressed(GamepadButton::DpadDown, pad) || y > 0.6f,
+			Input::IsGamepadButtonPressed(GamepadButton::DpadLeft, pad) || x < -0.6f, Input::IsGamepadButtonPressed(GamepadButton::DpadRight, pad) || x > 0.6f };
+		for (int i = 0; i < 4; ++i)
+		{
+			if (!held[i]) { m_NavHeld[i] = -1.0f; continue; }
+			if (m_NavHeld[i] < 0.0f) { input.Navigation[i] = true; m_NavHeld[i] = 0.0f; continue; }
+			m_NavHeld[i] += dt;
+			if (m_NavHeld[i] > 0.45f) { input.Navigation[i] = true; m_NavHeld[i] = 0.45f - 0.12f; }   // repeats
+		}
+		input.Navigation[UI::FrameInput::NavActivate] = Input::IsGamepadButtonDown(GamepadButton::A, pad);
+		input.Navigation[UI::FrameInput::NavCancel] = Input::IsGamepadButtonDown(GamepadButton::B, pad);
+	}
 
 	m_UIContext->BeginFrame(input);
 	for (auto& layer : m_Layers)

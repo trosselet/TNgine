@@ -23,7 +23,7 @@ namespace TNgine::UI
 		Left, Right, Up, Down,
 		Home, End,
 		Backspace, Delete,
-		Enter, Escape, Tab,
+		Enter, Escape, Tab, Space,
 		A, C, V, X
 	};
 
@@ -50,6 +50,10 @@ namespace TNgine::UI
 		std::vector<KeyEvent> Keys;
 		std::vector<uint32> Characters;   // Unicode code points typed
 		bool KeyboardAvailable = true;    // false when another UI layer owns the keyboard
+
+		// A gamepad's moves this frame (pressed now): the D-pad or a stick pushed, A, B.
+		enum NavigationButton { NavUp, NavDown, NavLeft, NavRight, NavActivate, NavCancel, NavCount };
+		bool Navigation[NavCount] = {};
 	};
 
 	struct InputTextOptions
@@ -294,6 +298,12 @@ namespace TNgine::UI
 
 		// Gives keyboard focus to a text field by label (e.g. when a menu opens).
 		void SetKeyboardFocus(std::string_view label) { m_FocusId = MakeID(label); m_Edit = {}; }
+		// Keyboard and gamepad navigation (game menus): Tab / Shift+Tab or the arrows (the D-pad, a
+		// stick) go from widget to widget, Enter / Space (A) presses the one with the frame around it,
+		// Escape (B) puts the frame away. Off by default: the editor uses its arrows itself.
+		void SetNavigation(bool on) { m_Navigation = on; if (!on) m_NavShown = false; }
+		bool IsNavigationShown() const { return m_Navigation && m_NavShown; }
+		void SetNavigationFocus(std::string_view id) { m_NavId = MakeID(id); m_NavShown = true; m_NavMouse = m_Input.MousePosition; }
 
 	private:
 		enum class ContentType : uint8 { None, Text, Image, Icon, Line };
@@ -466,6 +476,14 @@ namespace TNgine::UI
 
 		WidgetID m_FocusId = 0;
 		EditState m_Edit;
+		// Navigation: the widgets that can be pressed, in order, where they were last frame.
+		struct NavItem { WidgetID Id; Rect Bounds; };
+		bool m_Navigation = false, m_NavShown = false;
+		WidgetID m_NavId = 0, m_NavPressed = 0;
+		std::vector<WidgetID> m_NavItems;
+		std::vector<NavItem> m_NavLast;
+		Vec2 m_NavMouse;
+		void Navigate();
 		WidgetID m_PreviousTextField = 0;   // for Tab navigation
 		WidgetID m_FocusNextAfter = 0;      // Tab pressed in this field: focus the next one
 		uint64 m_FocusNextFrame = 0;

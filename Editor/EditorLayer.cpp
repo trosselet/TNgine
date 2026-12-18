@@ -98,6 +98,9 @@ void EditorLayer::OnAttach()
 		m_GameSceneRequested = true;
 		m_GameSceneRequest = std::string(path);
 	};
+	host.SetPaused = [this](bool paused) { if (IsPlaying()) m_Paused = paused; };
+	host.IsPaused = [this] { return IsPlaying() && m_Paused; };
+	host.Quit = [this] { m_StopRequested = true; };   // (at the end of the frame: the script is running)
 	host.InstantiatePrefab = [this](Scene& scene, std::string_view path, const glm::vec3& position)
 	{
 		return m_Prefabs.Instantiate(scene, std::string(path), position);
@@ -251,6 +254,11 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 
 	// A level change asked by a script last frame, before anything runs this frame.
+	if (m_StopRequested)
+	{
+		m_StopRequested = false;
+		if (IsPlaying()) Stop();
+	}
 	if (m_GameSceneRequested)
 	{
 		m_GameSceneRequested = false;

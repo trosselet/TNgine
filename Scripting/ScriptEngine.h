@@ -46,6 +46,9 @@ namespace TNgine
 		std::function<bool(std::string_view)> ActionHeld;
 		std::function<bool(std::string_view)> ActionDown;
 		std::function<float(std::string_view)> Axis;
+		std::function<void(bool)> SetPaused;
+		std::function<bool()> IsPaused;
+		std::function<void()> Quit;
 	};
 
 	// Runs C++ scripts (TNgine::Script subclasses) from a hot-reloadable shared library.

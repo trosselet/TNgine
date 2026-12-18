@@ -178,6 +178,13 @@ Interaction Context::Interact(WidgetID id, int32 node)
 	result.Held = m_ActiveId == id && down;
 	result.Clicked = m_ActiveId == id && released && m_HotId == id;
 
+	if (m_Navigation)
+	{
+		m_NavItems.push_back(id);
+		if (m_NavShown && m_NavId == id) result.Hovered = true;   // (it looks as under the mouse)
+		if (m_NavPressed == id) result.Pressed = result.Clicked = true;
+	}
+
 	m_LastItemHovered = result.Hovered;
 	m_LastItemId = id;
 	if (result.Hovered || result.Held) m_Cursor = CursorKind::Hand;   // widgets refine it after Interact()
@@ -257,6 +264,8 @@ void Context::BeginFrame(const FrameInput& input)
 		}
 	}
 
+	Navigate();
+
 	if (m_Input.MouseWheel != 0.0f && m_ScrollTarget != 0)
 	{
 		WidgetState& state = State(m_ScrollTarget);
@@ -275,6 +284,82 @@ void Context::BeginFrame(const FrameInput& input)
 	screen.Height = Size::Fixed(m_Input.DisplaySize.Y);
 	screen.Dir = Direction::Column;
 	m_ScreenRoot = OpenRoot(MakeID("##screen"), screen, 0);
+}
+
+void Context::Navigate()
+{
+	m_NavPressed = 0;
+	if (!m_Navigation || m_FocusId != 0 || m_NavLast.empty()) return;   // (a text field has the keys)
+
+	// The mouse moved: the frame goes away (it comes back with a key).
+	if (m_NavShown && (std::abs(m_Input.MousePosition.X - m_NavMouse.X) > 2.0f || std::abs(m_Input.MousePosition.Y - m_NavMouse.Y) > 2.0f) && m_Input.MouseAvailable) m_NavShown = false;
+	m_NavMouse = m_Input.MousePosition;
+
+	enum Move { None, Next, Previous, Up, Down, Left, Right, Press, Leave };
+	std::vector<Move> moves;
+	std::vector<KeyEvent> kept;
+	for (const KeyEvent& key : m_Input.Keys)
+	{
+		Move move = None;
+		switch (key.Key)
+		{
+		case KeyCode::Tab: move = key.Shift ? Previous : Next; break;
+		case KeyCode::Up: move = Up; break;
+		case KeyCode::Down: move = Down; break;
+		case KeyCode::Left: move = Left; break;
+		case KeyCode::Right: move = Right; break;
+		case KeyCode::Enter:
+		case KeyCode::Space: move = m_NavShown ? Press : None; break;
+		case KeyCode::Escape: move = m_NavShown ? Leave : None; break;
+		default: break;
+		}
+		if (move == None) kept.push_back(key);
+		else moves.push_back(move);
+	}
+	const Move pad[] = { Up, Down, Left, Right, Press, Leave };
+	for (int b = 0; b < FrameInput::NavCount; ++b) if (m_Input.Navigation[b] && (m_NavShown || (pad[b] != Press && pad[b] != Leave))) moves.push_back(pad[b]);
+	if (moves.empty()) return;
+	m_Input.Keys = std::move(kept);   // (taken: the game does not get them too)
+
+	auto index = [&]() -> int
+	{
+		for (size_t i = 0; i < m_NavLast.size(); ++i) if (m_NavLast[i].Id == m_NavId) return static_cast<int>(i);
+		return -1;
+	};
+	for (Move move : moves)
+	{
+		const int at = index();
+		if (move == Leave) { m_NavShown = false; continue; }
+		if (move == Press) { if (at >= 0) m_NavPressed = m_NavId; continue; }
+		if (at < 0 || !m_NavShown)
+		{
+			// The first move shows the frame, on the first widget (or the one it was on).
+			m_NavId = m_NavLast[static_cast<size_t>(std::max(at, 0))].Id;
+			m_NavShown = true;
+			continue;
+		}
+		if (move == Next || move == Previous)
+		{
+			const int count = static_cast<int>(m_NavLast.size());
+			m_NavId = m_NavLast[static_cast<size_t>((at + (move == Next ? 1 : count - 1)) % count)].Id;
+			continue;
+		}
+		// The nearest widget that way: straight ahead counts more than aside.
+		const Rect& from = m_NavLast[static_cast<size_t>(at)].Bounds;
+		const Vec2 centre = { from.X + from.W * 0.5f, from.Y + from.H * 0.5f };
+		const Vec2 way = move == Up ? Vec2{ 0.0f, -1.0f } : move == Down ? Vec2{ 0.0f, 1.0f } : move == Left ? Vec2{ -1.0f, 0.0f } : Vec2{ 1.0f, 0.0f };
+		float32 best = 1e30f;
+		for (const NavItem& item : m_NavLast)
+		{
+			if (item.Id == m_NavId) continue;
+			const Vec2 to = { item.Bounds.X + item.Bounds.W * 0.5f - centre.X, item.Bounds.Y + item.Bounds.H * 0.5f - centre.Y };
+			const float32 ahead = to.X * way.X + to.Y * way.Y;
+			if (ahead <= 1.0f) continue;
+			const float32 aside = std::abs(to.X * way.Y - to.Y * way.X);
+			const float32 score = ahead + aside * 2.5f;
+			if (score < best) { best = score; m_NavId = item.Id; }
+		}
+	}
 }
 
 void Context::EndFrame()
@@ -334,10 +419,39 @@ void Context::EndFrame()
 		m_Stack.clear();
 	}
 
+	// The frame around the widget navigation is on (where it was last frame).
+	if (m_Navigation && m_NavShown)
+	{
+		for (const NavItem& item : m_NavLast)
+		{
+			if (item.Id != m_NavId) continue;
+			BoxStyle ring;
+			ring.Offset = { item.Bounds.X - 3.0f, item.Bounds.Y - 3.0f };
+			ring.Width = Size::Fixed(item.Bounds.W + 6.0f);
+			ring.Height = Size::Fixed(item.Bounds.H + 6.0f);
+			ring.Radius = m_Theme.WidgetRadius + 3.0f;
+			ring.BorderColor = m_Theme.Accent;
+			ring.BorderWidth = 2.0f;
+			OpenRoot(0, ring, std::numeric_limits<int32>::max() - 3);
+			m_Stack.clear();
+			break;
+		}
+	}
+
 	for (Root& root : m_Roots)
 	{
 		ResolveLayout(root.Node, m_Input.DisplaySize);
 	}
+
+	// Where the navigable widgets ended up, for the next frame's moves.
+	m_NavLast.clear();
+	for (WidgetID id : m_NavItems)
+	{
+		auto it = m_States.find(id);
+		if (it != m_States.end() && it->second.Bounds.W > 0.0f) m_NavLast.push_back({ id, it->second.VisibleBounds.W > 0.0f ? it->second.VisibleBounds : it->second.Bounds });
+	}
+	m_NavItems.clear();
+	m_NavPressed = 0;
 
 	std::stable_sort(m_Roots.begin(), m_Roots.end(), [](const Root& a, const Root& b) { return a.Z < b.Z; });
 

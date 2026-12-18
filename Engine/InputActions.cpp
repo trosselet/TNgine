@@ -43,6 +43,7 @@ namespace TNgine
 			{ "Jump", false, { KeyBinding(Key::Space), Button(GamepadButton::A) } },
 			{ "Fire", false, { { InputBinding::Kind::Mouse, static_cast<int>(MouseButton::Left), 1.0f }, Stick(GamepadAxis::RightTrigger, 1.0f) } },
 			{ "Restart", false, { KeyBinding(Key::R), Button(GamepadButton::Start) } },
+			{ "Pause", false, { KeyBinding(Key::P), Button(GamepadButton::Back) } },
 		};
 	}
 

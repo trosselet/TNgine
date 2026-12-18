@@ -2711,6 +2711,14 @@
           ]
         }
       }
+    },
+    {
+      "id": "7600000000000000001",
+      "name": "Pause menu",
+      "components": {
+        "Transform": { "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+        "Script": { "class": "PauseMenu", "fields": { "Title": "Paused" } }
+      }
     }
   ]
 }
