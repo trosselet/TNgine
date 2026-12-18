@@ -532,6 +532,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					j["stateMachine"] = machine;
 				}
 				if (a.RootMotion) j["rootMotion"] = true;
+				if (a.RootMotionTurns) j["rootMotionTurns"] = true;
 				for (const AnimatorEvent& event : a.Events) j["events"].push_back({ { "clip", event.Clip }, { "time", Num(event.Time) }, { "name", event.Name } });
 				for (const AnimatorIK& ik : a.IK)
 				{
@@ -629,6 +630,7 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 					}
 				}
 				a.RootMotion = j.value("rootMotion", false);
+				a.RootMotionTurns = j.value("rootMotionTurns", false);
 				if (j.contains("events") && j["events"].is_array())
 				{
 					for (const Json& event : j["events"]) a.Events.push_back({ event.value("clip", std::string()), event.value("time", 0.0f), event.value("name", std::string()) });

@@ -377,6 +377,7 @@ namespace TNgine
 		// The clips' own walk moves the entity: what they move their root bone by, along the ground, is
 		// taken from the bone and given to the entity (its Character Controller, if it has one).
 		bool RootMotion = false;
+		bool RootMotionTurns = false;    // and its turns around the up axis (off: they stay on the bone)
 
 		// A state machine: with states, the animator plays theirs (Clip and Loop are not used) and goes
 		// from one to the next by itself.
@@ -395,6 +396,7 @@ namespace TNgine
 
 		std::vector<std::string> Fired;  // the events of the last update, by name
 		glm::vec3 RootDelta = glm::vec3(0.0f);   // what root motion moved it by in the last update (world)
+		float RootTurn = 0.0f;           // and turned it by (radians)
 		int RootNode = -2;               // the bone it is read from (-1: none, -2: not looked for yet)
 		struct KeptBone { uint64 Bone; glm::vec3 Position; glm::vec3 Rotation; };
 		std::vector<KeptBone> BeforeIK;  // the bones the IK moved, as the animation had left them

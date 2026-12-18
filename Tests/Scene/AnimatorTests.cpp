@@ -558,6 +558,68 @@ TEST_SUITE("Animator in the world")
 		CHECK(p.Hips.GetTransform().Position.x == doctest::Approx(1.5f).epsilon(0.05));
 	}
 
+	TEST_CASE("Root motion with turns: a curved walk turns the entity, the bone keeps its lean")
+	{
+		// A quarter turn to the left in a second, walking 1 m forward (+z) all along; leaning 10 degrees.
+		ModelAnimationChannel turn;
+		turn.Node = kHips;
+		turn.Target = Property::Rotation;
+		turn.Times = { 0, 0.5f, 1 };
+		for (float degrees : { 0.0f, 45.0f, 90.0f })
+		{
+			const glm::quat q = glm::angleAxis(glm::radians(degrees), glm::vec3(0, 1, 0)) * glm::angleAxis(glm::radians(10.0f), glm::vec3(0, 0, 1));
+			turn.Values.push_back({ q.x, q.y, q.z, q.w });
+		}
+		ModelAnimationChannel move;
+		move.Node = kHips;
+		move.Target = Property::Translation;
+		move.Times = { 0, 1 };
+		move.Values = { { 0, 1, 0, 0 }, { 0, 1, 1, 0 } };
+		Puppet p({ Clip("Curve", 1.0f, { turn, move }) });
+		auto& animator = p.Animator();
+		animator.RootMotion = true;
+		animator.RootMotionTurns = true;
+		animator.Loop = false;
+		ModelAnimator::Begin(p.World);
+		p.Run(1.2f);
+		const glm::vec3 forward = p.Root.GetTransform().GetRotationQuat() * glm::vec3(0, 0, 1);
+		CHECK(glm::degrees(std::atan2(forward.x, forward.z)) == doctest::Approx(90.0f).epsilon(0.02));
+		// The bone: its lean only, back where it started along the ground.
+		const glm::vec3 side = p.Hips.GetTransform().GetRotationQuat() * glm::vec3(0, 0, 1);
+		CHECK(std::abs(std::atan2(side.x, side.z)) < 0.02f);
+		CHECK(Near(p.Hips.GetTransform().Position, glm::vec3(0.0f, 1.0f, 0.0f), 0.01f));
+		// The entity goes where the clip takes the bone (here straight on, while turning).
+		CHECK(Near(p.Root.GetTransform().Position, glm::vec3(0.0f, 0.0f, 1.0f), 0.01f));
+		CHECK(animator.RootTurn == doctest::Approx(0.0f));               // stopped
+
+		// A path along an arc, keyed every tenth of it: the entity follows the arc.
+		ModelAnimationChannel arc;
+		arc.Node = kHips;
+		arc.Target = Property::Translation;
+		for (int i = 0; i <= 10; ++i)
+		{
+			const float a = 1.5707963f * static_cast<float>(i) / 10.0f;
+			arc.Times.push_back(static_cast<float>(i) / 10.0f);
+			arc.Values.push_back({ 1.0f - std::cos(a), 1.0f, std::sin(a), 0.0f });   // a 1 m radius, to the left
+		}
+		Puppet c({ Clip("Arc", 1.0f, { turn, arc }) });
+		c.Animator().RootMotion = c.Animator().RootMotionTurns = true;
+		c.Animator().Loop = false;
+		ModelAnimator::Begin(c.World);
+		c.Run(1.2f);
+		CHECK(Near(c.Root.GetTransform().Position, glm::vec3(1.0f, 0.0f, 1.0f), 0.03f));
+
+		// Without turns: the bone turns, the entity only moves straight.
+		Puppet q({ Clip("Curve", 1.0f, { turn, move }) });
+		q.Animator().RootMotion = true;
+		q.Animator().Loop = false;
+		ModelAnimator::Begin(q.World);
+		q.Run(1.2f);
+		CHECK(Near(q.Root.GetTransform().Position, glm::vec3(0.0f, 0.0f, 1.0f), 0.01f));
+		const glm::vec3 bone = q.Hips.GetTransform().GetRotationQuat() * glm::vec3(0, 0, 1);
+		CHECK(glm::degrees(std::atan2(bone.x, bone.z)) == doctest::Approx(90.0f).epsilon(0.02));
+	}
+
 	TEST_CASE("IK: feet on uneven ground, a hand on a target, a head that follows; nothing piles up")
 	{
 		Scene scene;

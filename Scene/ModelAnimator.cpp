@@ -63,6 +63,8 @@ namespace TNgine::ModelAnimator
 		{
 			int Node = -1;
 			glm::mat3 ToEntity = glm::mat3(1.0f), FromEntity = glm::mat3(1.0f);
+			glm::quat TurnToEntity = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);   // rotations only
+			bool Turns = false;              // its turns around the up axis are the entity's too
 		};
 
 		glm::vec3 PositionAt(const ModelAnimationChannel& channel, float time)
@@ -73,13 +75,37 @@ namespace TNgine::ModelAnimator
 			return glm::vec3(ValueAt(channel, a, b, t));
 		}
 
-		const ModelAnimationChannel* RootChannel(const ModelAnimation& clip, int node)
+		const ModelAnimationChannel* RootChannel(const ModelAnimation& clip, int node, Property property = Property::Translation)
 		{
 			for (const ModelAnimationChannel& channel : clip.Channels)
 			{
-				if (channel.Node == node && channel.Target == Property::Translation && !channel.Times.empty() && channel.Values.size() >= channel.Times.size()) return &channel;
+				if (channel.Node == node && channel.Target == property && !channel.Times.empty() && channel.Values.size() >= channel.Times.size()) return &channel;
 			}
 			return nullptr;
+		}
+
+		// Which way a clip's root bone faces at a time, around the entity's up axis (radians).
+		float FacingAt(const ModelAnimationChannel& channel, float time, const RootBone& root)
+		{
+			size_t a, b;
+			float t;
+			KeysAt(channel, time, a, b, t);
+			const glm::quat rotation = channel.Mode == ModelAnimationChannel::Interpolation::Cubic
+				? glm::normalize(glm::quat(ValueAt(channel, a, b, t).w, ValueAt(channel, a, b, t).x, ValueAt(channel, a, b, t).y, ValueAt(channel, a, b, t).z))
+				: glm::slerp(glm::quat(channel.Values[a].w, channel.Values[a].x, channel.Values[a].y, channel.Values[a].z), glm::quat(channel.Values[b].w, channel.Values[b].x, channel.Values[b].y, channel.Values[b].z), t);
+			const glm::vec3 forward = root.TurnToEntity * rotation * glm::vec3(0.0f, 0.0f, 1.0f);
+			return std::atan2(forward.x, forward.z);
+		}
+
+		float Wrapped(float angle)
+		{
+			return angle - 6.2831853f * std::floor((angle + 3.14159265f) / 6.2831853f);
+		}
+
+		// How far a clip has turned its root bone since its start (radians, -pi..pi).
+		float Turn(const ModelAnimationChannel& channel, float time, const RootBone& root)
+		{
+			return Wrapped(FacingAt(channel, time, root) - FacingAt(channel, 0.0f, root));
 		}
 
 		// How far along the ground a clip has taken its root bone since its start, in the entity's space.
@@ -128,7 +154,17 @@ namespace TNgine::ModelAnimator
 					break;
 				}
 				case Property::Scale: node.Scale = glm::mix(node.Scale, glm::vec3(value), Share(node.ScaleWeight, weight)); break;
-				case Property::Rotation: node.Rotation = glm::slerp(node.Rotation, curved ? glm::normalize(ToQuat(value)) : glm::slerp(ToQuat(channel.Values[a]), ToQuat(channel.Values[b]), t), Share(node.RotationWeight, weight)); break;
+				case Property::Rotation:
+					if (root && root->Turns && root->Node == channel.Node)
+					{
+						// The turn is the entity's: the bone keeps the rest (leaning, swaying).
+						const float turn = Turn(channel, time, *root);
+						const glm::quat full = curved ? glm::normalize(ToQuat(value)) : glm::slerp(ToQuat(channel.Values[a]), ToQuat(channel.Values[b]), t);
+						const glm::quat back = glm::inverse(root->TurnToEntity) * glm::angleAxis(-turn, glm::vec3(0.0f, 1.0f, 0.0f)) * root->TurnToEntity;
+						node.Rotation = glm::slerp(node.Rotation, glm::normalize(back * full), Share(node.RotationWeight, weight));
+						break;
+					}
+					node.Rotation = glm::slerp(node.Rotation, curved ? glm::normalize(ToQuat(value)) : glm::slerp(ToQuat(channel.Values[a]), ToQuat(channel.Values[b]), t), Share(node.RotationWeight, weight)); break;
 				default: break;
 				}
 			}
@@ -234,25 +270,34 @@ namespace TNgine::ModelAnimator
 			if (clip) AddClip(pose, *clip, time, 1.0f, root);
 		}
 
-		// What a motion moved the entity by between two points of its cycle (1: once around), in its space.
-		glm::vec3 MotionTravel(const AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float from, float to, const RootBone& root)
+		// What a motion moved the entity by between two points of its cycle (1: once around), in its
+		// space: xyz the way, w the turn (radians).
+		glm::vec4 MotionTravel(const AnimatorComponent& animator, const std::string& name, const ModelAnimation* fallback, float from, float to, const RootBone& root)
 		{
 			auto travel = [&](const ModelAnimation& clip)
 			{
-				const ModelAnimationChannel* channel = RootChannel(clip, root.Node);
-				if (!channel) return glm::vec3(0.0f);
-				const glm::vec3 round = Travel(*channel, clip.Duration, root);
-				auto at = [&](float cycle)
+				const ModelAnimationChannel* move = RootChannel(clip, root.Node);
+				const ModelAnimationChannel* turn = root.Turns ? RootChannel(clip, root.Node, Property::Rotation) : nullptr;
+				if (!move && !turn) return glm::vec4(0.0f);
+				// Within one cycle: the way it went, turned as it faced at the start of it.
+				auto piece = [&](float a, float b)
 				{
-					const float turns = std::floor(cycle);
-					return Travel(*channel, (cycle - turns) * clip.Duration, root) + round * turns;
+					const float facing = turn ? Turn(*turn, a * clip.Duration, root) : 0.0f;
+					glm::vec3 way = move ? Travel(*move, b * clip.Duration, root) - Travel(*move, a * clip.Duration, root) : glm::vec3(0.0f);
+					way = glm::angleAxis(-facing, glm::vec3(0.0f, 1.0f, 0.0f)) * way;
+					const float turned = turn ? Wrapped(Turn(*turn, b * clip.Duration, root) - facing) : 0.0f;
+					return glm::vec4(way, turned);
 				};
-				return at(to) - at(from);
+				// Across the ends of the cycle, piece by piece (one round at most: a frame is short).
+				const float start = std::floor(from), first = from - start, last = to - start;
+				if (last >= 0.0f && last <= 1.0f) return piece(first, last);
+				if (last > 1.0f) return piece(first, 1.0f) + piece(0.0f, std::min(last - 1.0f, 1.0f));
+				return piece(first, 0.0f) + piece(1.0f, std::max(last + 1.0f, 0.0f));   // backwards past the start
 			};
 			if (const AnimatorBlendTree* tree = FindTree(animator, name))
 			{
 				const std::vector<float> weights = WeightsNow(animator, *tree);
-				glm::vec3 sum(0.0f);
+				glm::vec4 sum(0.0f);
 				float total = 0.0f;
 				for (size_t i = 0; i < weights.size(); ++i)
 				{
@@ -265,7 +310,7 @@ namespace TNgine::ModelAnimator
 			}
 			const ModelAnimation* clip = FindClip(animator, name);
 			if (!clip) clip = fallback;
-			return clip ? travel(*clip) : glm::vec3(0.0f);
+			return clip ? travel(*clip) : glm::vec4(0.0f);
 		}
 
 		// The events a motion goes by between two points of its cycle. In a blend tree, those of the
@@ -325,22 +370,35 @@ namespace TNgine::ModelAnimator
 			root.Node = animator.RootNode;
 			root.ToEntity = glm::mat3(glm::inverse(scene.GetWorldMatrix(self)) * scene.GetWorldMatrix(parent));
 			root.FromEntity = glm::inverse(root.ToEntity);
+			const glm::mat4 toEntity = glm::inverse(scene.GetWorldMatrix(self)) * scene.GetWorldMatrix(parent);
+			root.TurnToEntity = glm::normalize(glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(toEntity[0])), glm::normalize(glm::vec3(toEntity[1])), glm::normalize(glm::vec3(toEntity[2])))));
+			root.Turns = animator.RootMotionTurns;
 			return root;
 		}
 
 		// Root motion moves the entity, or the character (or body) it is the model of.
-		void MoveRoot(Scene& scene, Entity self, AnimatorComponent& animator, const glm::vec3& travel)
+		void MoveRoot(Scene& scene, Entity self, AnimatorComponent& animator, const glm::vec4& travel)
 		{
-			animator.RootDelta = glm::vec3(scene.GetWorldMatrix(self) * glm::vec4(travel, 0.0f));
-			if (glm::dot(travel, travel) < 1e-14f) return;
+			const glm::vec3 way(travel);
+			animator.RootDelta = glm::vec3(scene.GetWorldMatrix(self) * glm::vec4(way, 0.0f));
+			animator.RootTurn = travel.w;
+			if (glm::dot(way, way) < 1e-14f && std::abs(travel.w) < 1e-7f) return;
 			Entity moved = self;
+			bool character = false;
 			for (Entity e = self; e; e = e.GetParent())
 			{
-				if (e.HasComponent<CharacterControllerComponent>()) { Physics::MoveCharacter(scene, e, animator.RootDelta); return; }
+				if (e.HasComponent<CharacterControllerComponent>()) { moved = e; character = true; break; }
 				if (e.HasComponent<RigidbodyComponent>()) { moved = e; break; }
 			}
 			const Entity parent = moved.GetParent();
-			moved.GetTransform().Position += parent ? glm::vec3(glm::inverse(scene.GetWorldMatrix(parent)) * glm::vec4(animator.RootDelta, 0.0f)) : animator.RootDelta;
+			if (character) Physics::MoveCharacter(scene, moved, animator.RootDelta);
+			else moved.GetTransform().Position += parent ? glm::vec3(glm::inverse(scene.GetWorldMatrix(parent)) * glm::vec4(animator.RootDelta, 0.0f)) : animator.RootDelta;
+			if (std::abs(travel.w) < 1e-7f) return;
+			// Turned around the up of the entity's own space, from where its parent is.
+			const glm::vec3 up = glm::normalize(glm::vec3(scene.GetWorldMatrix(self) * glm::vec4(0.0f, 1.0f, 0.0f, 0.0f)));
+			const glm::vec3 localUp = parent ? glm::normalize(glm::vec3(glm::inverse(scene.GetWorldMatrix(parent)) * glm::vec4(up, 0.0f))) : up;
+			TransformComponent& transform = moved.GetTransform();
+			transform.Rotation = glm::eulerAngles(glm::normalize(glm::angleAxis(travel.w, localUp) * transform.GetRotationQuat()));
 		}
 
 		// The length of a motion now. A blend tree's changes with its parameters: the time follows, so
@@ -573,7 +631,7 @@ namespace TNgine::ModelAnimator
 			// ---- The motion under everything ----
 			const RootBone root = FindRoot(scene, scene.Wrap(handle), animator);
 			const RootBone* rooted = root.Node >= 0 ? &root : nullptr;
-			glm::vec3 travel(0.0f);
+			glm::vec4 travel(0.0f);
 			Pose pose(animator.Nodes.size());
 			const ModelAnimation* clip = machine ? FindClip(animator, animator.Clip) : FindClip(animator);   // (an empty name: the first one; a state's: none)
 			const float speed = animator.Speed * animator.StateSpeed;
@@ -602,7 +660,7 @@ namespace TNgine::ModelAnimator
 				if (fading)
 				{
 					bool fromPlaying = true;
-					glm::vec3 fadedTravel(0.0f);
+					glm::vec4 fadedTravel(0.0f);
 					float fromLength = 1.0f;
 					if (!frozen)
 					{

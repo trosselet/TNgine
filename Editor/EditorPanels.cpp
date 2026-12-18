@@ -1348,6 +1348,11 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.Separator();
 		ui.Checkbox("Root motion", animator.RootMotion);
 		ui.SetTooltip("The clips' own walk moves the entity (its Character Controller, if it has one): for clips that travel, not for those that walk on the spot");
+		if (animator.RootMotion)
+		{
+			ui.Checkbox("Turns too", animator.RootMotionTurns);
+			ui.SetTooltip("The clips' turns around the up axis turn the entity (a turn on the spot, a curved walk). Off: they stay on the bone (a walk's sway)");
+		}
 		ui.BeginRow();
 		ui.LabelDim("Inverse kinematics");
 		ui.Spacer(UI::Size::Grow(), UI::Size::Fixed(1.0f));
