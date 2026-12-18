@@ -487,9 +487,10 @@ The scene's environment (saved with it, edited in the hierarchy panel's **Enviro
 
 ## Audio
 
-TNgine plays sound with its own mixer (`Audio/`, no external library). Output goes through WASAPI on Windows; on other platforms it is silent for now.
+TNgine plays sound with its own mixer (`Audio/`; stb_vorbis reads Ogg files). Output goes through WASAPI on Windows; on other platforms it is silent for now.
 
-* **Clips:** WAV files, PCM 8 / 16 / 24 / 32 bits or 32-bit float, any rate, mono, stereo or surround (mixed down). They live in `Audio://` and are loaded once, then shared.
+* **Clips:** WAV files (PCM 8 / 16 / 24 / 32 bits or 32-bit float) and **Ogg Vorbis** files, any rate, mono, stereo or surround (mixed down). They live in `Audio://` and are loaded once, then shared.
+* **Streaming:** an Ogg longer than 20 seconds (music, ambience) is not decoded at load: each voice decodes it as it plays, a few thousand frames ahead, looping included. Only the compressed file is in memory (`AudioClip::OpenStream`, `AudioDecoder`).
 * **Mixer:** any number of voices, with volume, pitch (playback speed) and looping. Voices are resampled to the device rate, gains glide (no clicks), and a soft limit replaces clipping.
 * **3D sounds:**
   * attenuation in 1 / distance between the min and max distances, faded to silence near the max;
@@ -497,6 +498,8 @@ TNgine plays sound with its own mixer (`Audio/`, no external library). Output go
   * the listener is the game's camera while playing, and the editor camera otherwise.
 * **`AudioSourceComponent`:** clip, volume, pitch, loop, play on start, 3D or flat, min / max distance.
   * **Effects:** a **Low-pass** (its cutoff in Hz: muffled, behind a wall, under water) and a **Reverb** send. Every source's send echoes in one room, set per scene in Environment > Audio (**Reverb room**: small room to cave; **Reverb damping**: hard to soft walls). The room is a Freeverb-like network (combs and allpasses), and its tail rings on after the sound ends.
+  * A **High-pass** (cuts the lows below it: a radio, a telephone) and an **Echo** send: what is sent repeats after World > Sound > **Echo delay**, fainter each time (**Echo repeats**).
+  * The whole mix goes through a three-band **equaliser** (World > Sound: lows under 250 Hz, mids, highs over 4 kHz, in dB).
   * The editor starts sources when the game starts (or when they appear or are activated while playing), moves them with their entity and applies inspector edits live.
   * Pause pauses the sound, and Stop silences everything.
 
@@ -792,4 +795,4 @@ The project's script module (`SandboxScripts`) is loaded by default, with live c
 * Reflection probes (for what the picture does not show)
 * Editor: several open scenes, live coding of game scripts from the standalone editor
 * Physics: convex hulls for falling models, mesh against mesh, islands
-* Audio: streaming of long files, OGG / MP3, ALSA / CoreAudio output, more effects (high-pass, echo, EQ), occlusion by geometry
+* Audio: MP3, ALSA / CoreAudio output, occlusion by geometry

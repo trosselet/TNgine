@@ -307,6 +307,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				j["maxDistance"] = Num(a.MaxDistance);
 				if (a.LowPass < 20000.0f) j["lowPass"] = Num(a.LowPass);
 				if (a.Reverb > 0.0f) j["reverb"] = Num(a.Reverb);
+				if (a.HighPass > 20.0f) j["highPass"] = Num(a.HighPass);
+				if (a.Echo > 0.0f) j["echo"] = Num(a.Echo);
 			},
 			[](Entity e, const Json& j, const SceneSerializerContext&)
 			{
@@ -322,6 +324,8 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				a.MaxDistance = j.value("maxDistance", defaults.MaxDistance);
 				a.LowPass = j.value("lowPass", defaults.LowPass);
 				a.Reverb = j.value("reverb", defaults.Reverb);
+				a.HighPass = j.value("highPass", defaults.HighPass);
+				a.Echo = j.value("echo", defaults.Echo);
 			} });
 
 		add({ "Animation",
@@ -1434,6 +1438,9 @@ Json SceneSerializer::Save(Scene& scene, const SceneSerializerContext& context)
 		{ "lutStrength", Num(environment.LutStrength) },
 		{ "reverbRoom", Num(environment.ReverbRoom) },
 		{ "reverbDamping", Num(environment.ReverbDamping) },
+		{ "echoDelay", Num(environment.EchoDelay) },
+		{ "echoFeedback", Num(environment.EchoFeedback) },
+		{ "equalizer", Json::array({ Num(environment.EqualizerLow), Num(environment.EqualizerMid), Num(environment.EqualizerHigh) }) },
 	};
 
 	Json entities = Json::array();
@@ -1773,6 +1780,14 @@ bool SceneSerializer::Load(Scene& scene, const Json& data, const SceneSerializer
 		environment.Vignette = environmentData.value("vignette", environment.Vignette);
 		environment.ReverbRoom = environmentData.value("reverbRoom", environment.ReverbRoom);
 		environment.ReverbDamping = environmentData.value("reverbDamping", environment.ReverbDamping);
+		environment.EchoDelay = environmentData.value("echoDelay", environment.EchoDelay);
+		environment.EchoFeedback = environmentData.value("echoFeedback", environment.EchoFeedback);
+		if (environmentData.contains("equalizer") && environmentData["equalizer"].is_array() && environmentData["equalizer"].size() == 3)
+		{
+			environment.EqualizerLow = environmentData["equalizer"][0].get<float>();
+			environment.EqualizerMid = environmentData["equalizer"][1].get<float>();
+			environment.EqualizerHigh = environmentData["equalizer"][2].get<float>();
+		}
 
 		CreateEntities(scene, data.value("entities", Json::array()), context, true);
 		return true;

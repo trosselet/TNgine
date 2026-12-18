@@ -42,7 +42,7 @@
 #include <Scene/Scene.h>
 
 // Bumped whenever Script / IScriptHost change layout: the engine refuses mismatched modules.
-#define TNGINE_SCRIPT_API_VERSION 35u   // 35: reflections of the scene
+#define TNGINE_SCRIPT_API_VERSION 36u   // 36: audio effects
 
 #if defined(_WIN32)
 	#define TNGINE_SCRIPT_EXPORT extern "C" __declspec(dllexport)

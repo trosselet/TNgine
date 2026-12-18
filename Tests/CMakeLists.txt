@@ -38,6 +38,8 @@ target_link_libraries(TNgineTests PRIVATE
     tngine_doctest
 )
 target_include_directories(TNgineTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# Sample files of the libraries (Ogg Vorbis files that test the decoder).
+target_compile_definitions(TNgineTests PRIVATE TNGINE_STB_DIR="${stb_SOURCE_DIR}")
 set_target_properties(TNgineTests PROPERTIES FOLDER "Tests")
 set_project_warnings(TNgineTests)
 

@@ -227,7 +227,7 @@ namespace TNgine
 	// (music, ambience). The editor plays it in play mode; scripts can play sounds too.
 	struct AudioSourceComponent
 	{
-		std::string Clip;                // "Audio://bounce.wav"
+		std::string Clip;                // "Audio://bounce.wav", or .ogg (long ones are decoded while they play)
 		float Volume = 1.0f;
 		float Pitch = 1.0f;
 		bool Loop = false;
@@ -237,6 +237,8 @@ namespace TNgine
 		float MaxDistance = 30.0f;       // silent beyond this
 		float LowPass = 22000.0f;        // Hz: highs above it are cut (muffled); 20000 and up: off
 		float Reverb = 0.0f;             // how much goes to the scene's room echo, 0..1
+		float HighPass = 10.0f;          // Hz: lows below it are cut (a radio, a telephone); 20 and down: off
+		float Echo = 0.0f;               // how much goes to the scene's echo (repeats), 0..1
 	};
 
 	// A motion made of several clips, mixed by parameters the game sets (AnimatorComponent::SetFloat):

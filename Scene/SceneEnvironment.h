@@ -81,6 +81,11 @@ namespace TNgine
 		// The room that Audio Sources' reverb sends echo in.
 		float ReverbRoom = 0.6f;                       // 0 a small room .. 1 a cave
 		float ReverbDamping = 0.4f;                    // 0 hard, bright walls .. 1 soft, dull ones
+		// The echo the Audio Sources' Echo sends repeat in.
+		float EchoDelay = 0.35f;                       // seconds between repeats
+		float EchoFeedback = 0.35f;                    // how much of it each repeat keeps, 0..0.95
+		// The whole sound of the scene: lows, mids and highs, in decibels (0: as they are).
+		float EqualizerLow = 0.0f, EqualizerMid = 0.0f, EqualizerHigh = 0.0f;
 	};
 
 	const char* ToString(AntiAliasing mode);

@@ -95,7 +95,7 @@ namespace TNgine::EditorStyle
 		if (AssetManager::IsModelFile(path)) return { Icon::Cube, UI::Color::Hex(0x2FC7C0), "Model" };
 		if (AssetManager::IsImageFile(path)) return { Icon::Picture, UI::Color::Hex(0xC23B3B), "Texture" };
 		if (extension == ".cube") return { Icon::Chart, UI::Color::Hex(0x9FE0E8), "Colour table" };
-		if (extension == ".wav") return { Icon::Speaker, UI::Color::Hex(0x5E6BE0), "Audio" };
+		if (extension == ".wav" || extension == ".ogg") return { Icon::Speaker, UI::Color::Hex(0x5E6BE0), "Audio" };
 		if (extension == ".tmat") return { Icon::Sphere, UI::Color::Hex(0x4CB04A), "Material" };
 		return { Icon::File, UI::Color::Hex(0x8F8F8F), "File" };
 	}

@@ -239,6 +239,133 @@ TEST_SUITE("Audio")
 		CHECK(clickTail(1.0f, 1000) < 1e-4f);    // 10 s later: rung out
 	}
 
+	TEST_CASE("Streamed clips sound the same as decoded ones, loops included; they end")
+	{
+		// A clip, and the same one read through a decoder, a few frames at a time.
+		auto whole = std::make_shared<AudioClip>();
+		whole->SampleRate = 44100;
+		whole->Channels = 2;
+		for (int i = 0; i < 30000; ++i) { whole->Samples.push_back(std::sin(i * 0.031f) * 0.5f); whole->Samples.push_back(std::cos(i * 0.017f) * 0.4f); }
+		struct Reader : AudioDecoder
+		{
+			std::shared_ptr<const AudioClip> Source;
+			size_t At = 0;
+			size_t Read(float* out, size_t frames) override
+			{
+				const size_t got = std::min({ frames, Source->GetFrameCount() - At, size_t(777) });
+				std::copy_n(Source->Samples.begin() + static_cast<std::ptrdiff_t>(At * 2), got * 2, out);
+				At += got;
+				return got;
+			}
+			bool Rewind() override { At = 0; return true; }
+		};
+		auto streamed = std::make_shared<AudioClip>(*whole);
+		streamed->Samples.clear();
+		streamed->StreamFrames = whole->GetFrameCount();
+		streamed->OpenStream = [whole] { auto reader = std::make_unique<Reader>(); reader->Source = whole; return std::unique_ptr<AudioDecoder>(std::move(reader)); };
+		CHECK(streamed->IsStreamed());
+		CHECK(streamed->GetFrameCount() == 30000);
+
+		for (const bool loop : { false, true })
+		{
+			AudioMixer a, b;
+			AudioPlayParams params;
+			params.Pitch = 0.73f;
+			params.Loop = loop;
+			a.Play(whole, params);
+			b.Play(streamed, params);
+			std::vector<float> outA(1024 * 2), outB(1024 * 2);
+			float largest = 0.0f;
+			for (int block = 0; block < 60; ++block)   // past the end, and around again
+			{
+				a.Mix(outA.data(), 1024, 2, 48000);
+				b.Mix(outB.data(), 1024, 2, 48000);
+				for (size_t i = 0; i < outA.size(); ++i) largest = std::max(largest, std::abs(outA[i] - outB[i]));
+			}
+			CHECK(largest < 1e-5f);
+			CHECK(a.GetVoiceCount() == (loop ? 1u : 0u));
+			CHECK(b.GetVoiceCount() == (loop ? 1u : 0u));
+		}
+	}
+
+	TEST_CASE("High-pass, echo and equaliser")
+	{
+		auto mixed = [](AudioMixer& mixer, std::shared_ptr<AudioClip> clip, const AudioPlayParams& params, size_t frames)
+		{
+			mixer.Play(clip, params);
+			std::vector<float> out(frames);
+			mixer.Mix(out.data(), frames, 1, 48000);
+			return out;
+		};
+		// A steady level is all lows: the high-pass takes it away; a fast wave goes through.
+		{
+			AudioMixer mixer;
+			AudioPlayParams params;
+			params.HighPass = 500.0f;
+			const auto out = mixed(mixer, Constant(0.5f, 48000), params, 4800);
+			CHECK(std::abs(out.back()) < 0.01f);
+			auto fast = std::make_shared<AudioClip>();
+			for (int i = 0; i < 4800; ++i) fast->Samples.push_back(i % 2 ? 0.5f : -0.5f);   // 24 kHz
+			AudioMixer other;
+			const auto through = mixed(other, fast, params, 4800);
+			CHECK(std::abs(through[4000]) > 0.4f);
+		}
+		// Echo: a click, then the same click after the delay, then fainter.
+		{
+			AudioMixer mixer;
+			mixer.SetEcho(0.1f, 0.5f);
+			auto click = std::make_shared<AudioClip>();
+			click->Samples.assign(10, 0.0f);
+			click->Samples[0] = 0.5f;   // (under the soft limit)
+			AudioPlayParams params;
+			params.Echo = 1.0f;
+			const auto out = mixed(mixer, click, params, 20000);
+			CHECK(out[0] == doctest::Approx(0.5f));
+			CHECK(out[4800] == doctest::Approx(0.5f));
+			CHECK(out[9600] == doctest::Approx(0.25f));
+			CHECK(out[2400] == doctest::Approx(0.0f));
+		}
+		// Equaliser: lows down by 40 dB; a 50 Hz hum almost goes, an 8 kHz whistle stays.
+		auto sine = [](float hertz)
+		{
+			auto clip = std::make_shared<AudioClip>();
+			for (int i = 0; i < 48000; ++i) clip->Samples.push_back(0.5f * std::sin(6.2831853f * hertz * i / 48000.0f));
+			return clip;
+		};
+		auto loudness = [](const std::vector<float>& out) { float peak = 0.0f; for (size_t i = out.size() / 2; i < out.size(); ++i) peak = std::max(peak, std::abs(out[i])); return peak; };
+		AudioMixer hum, whistle;
+		hum.SetEqualizer(-40.0f, 0.0f, 0.0f);
+		whistle.SetEqualizer(-40.0f, 0.0f, 0.0f);
+		CHECK(loudness(mixed(hum, sine(50.0f), {}, 24000)) < 0.15f);
+		CHECK(loudness(mixed(whistle, sine(8000.0f), {}, 24000)) > 0.4f);
+	}
+
+	TEST_CASE("Ogg: damaged and odd files are refused or read, never a crash")
+	{
+		const std::filesystem::path seeds = std::filesystem::path(TNGINE_STB_DIR) / "tests" / "local_fuzz" / "vorbis_seeds";
+		int read = 0, refused = 0;
+		std::error_code error;
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(seeds, error))
+		{
+			if (entry.path().extension() != ".ogg") continue;
+			std::ifstream file(entry.path(), std::ios::binary);
+			auto bytes = std::make_shared<std::vector<uint8_t>>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			AudioClip clip;
+			if (AudioClip::LoadOgg(bytes, clip)) ++read; else ++refused;
+			if (clip.IsStreamed())
+			{
+				AudioMixer mixer;
+				mixer.Play(std::make_shared<AudioClip>(clip), {});
+				std::vector<float> out(2048);
+				mixer.Mix(out.data(), 1024, 2, 48000);
+			}
+		}
+		MESSAGE("Ogg seeds: ", read, " read, ", refused, " refused");
+		AudioClip clip;
+		CHECK_FALSE(AudioClip::LoadOgg(std::make_shared<std::vector<uint8_t>>(std::vector<uint8_t>{ 'R', 'I', 'F', 'F' }), clip));
+		CHECK_FALSE(AudioClip::LoadOgg(nullptr, clip));
+	}
+
 	TEST_CASE("Audio engine without a device: clips loaded once from disk, missing files remembered")
 	{
 		Tests::TempDirectory dir;

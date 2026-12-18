@@ -626,6 +626,14 @@ void EditorLayer::DrawEnvironment(UI::Context& ui)
 		ui.SetTooltip("Small room .. cave (for the Audio Sources with Reverb)");
 		ui.SliderFloat("Reverb damping", environment.ReverbDamping, 0.0f, 1.0f);
 		ui.SetTooltip("Hard, bright walls .. soft, dull ones");
+		ui.SliderFloat("Echo delay", environment.EchoDelay, 0.02f, 2.0f, "%.2f s");
+		ui.SetTooltip("Seconds between the repeats (for the Audio Sources with Echo)");
+		ui.SliderFloat("Echo repeats", environment.EchoFeedback, 0.0f, 0.95f);
+		ui.SetTooltip("How much of it each repeat keeps");
+		ui.SliderFloat("Lows", environment.EqualizerLow, -24.0f, 12.0f, "%.1f dB");
+		ui.SliderFloat("Mids", environment.EqualizerMid, -24.0f, 12.0f, "%.1f dB");
+		ui.SliderFloat("Highs", environment.EqualizerHigh, -24.0f, 12.0f, "%.1f dB");
+		ui.SetTooltip("The whole sound of the scene (under 250 Hz, between, over 4 kHz)");
 	}
 	ui.PopID();
 }
@@ -1616,7 +1624,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		row.BorderWidth = 1.0f;
 		row.BorderColor = dropHover ? theme.Accent : UI::Color(0.0f, 0.0f, 0.0f, 0.0f);
 		ui.BeginBox("##audio_clip", row);
-		ui.InputText("###clip", source.Clip, { .Placeholder = "Audio://sound.wav (drop a file here)" });
+		ui.InputText("###clip", source.Clip, { .Placeholder = "Audio://sound.wav or .ogg (drop a file here)" });
 		const bool previewing = IsPreviewing(source.Clip);
 		if (ui.Button(previewing ? "Stop###audio_preview" : "Play###audio_preview", { .Height = 26.0f }) && !source.Clip.empty())
 		{
@@ -1628,13 +1636,13 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		if (ui.AcceptDrop("##audio_clip", "asset", &dropped))
 		{
 			const std::string path = dropped.Data.substr(0, dropped.Data.find('\n'));
-			if (path.size() > 4 && path.compare(path.size() - 4, 4, ".wav") == 0) source.Clip = path;
-			else m_SceneStatus = "Drop a .wav file";
+			if (path.size() > 4 && (path.compare(path.size() - 4, 4, ".wav") == 0 || path.compare(path.size() - 4, 4, ".ogg") == 0)) source.Clip = path;
+			else m_SceneStatus = "Drop a .wav or .ogg file";
 		}
 		if (auto clip = source.Clip.empty() ? nullptr : Application::Get().GetAudio().LoadClip(source.Clip))
 		{
 			char text[96];
-			std::snprintf(text, sizeof(text), "%.1f s, %u Hz, %s", clip->GetDuration(), clip->SampleRate, clip->Channels == 2 ? "stereo" : "mono");
+			std::snprintf(text, sizeof(text), "%.1f s, %u Hz, %s%s", clip->GetDuration(), clip->SampleRate, clip->Channels == 2 ? "stereo" : "mono", clip->IsStreamed() ? ", decoded as it plays" : "");
 			ui.LabelDim(text);
 		}
 		ui.SliderFloat("Volume", source.Volume, 0.0f, 2.0f);
@@ -1659,8 +1667,18 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 			ui.DragFloat("Cutoff", source.LowPass, 10.0f, 20.0f, 19999.0f, "%.0f Hz");
 			source.LowPass = std::clamp(source.LowPass, 20.0f, 19999.0f);
 		}
+		bool highPass = source.HighPass > 20.0f;
+		if (ui.Checkbox("High-pass", highPass)) source.HighPass = highPass ? 600.0f : 10.0f;
+		ui.SetTooltip("Cuts the lows: thin, a radio, a telephone");
+		if (highPass)
+		{
+			ui.DragFloat("Cut below", source.HighPass, 10.0f, 21.0f, 15000.0f, "%.0f Hz");
+			source.HighPass = std::clamp(source.HighPass, 21.0f, 15000.0f);
+		}
 		ui.SliderFloat("Reverb", source.Reverb, 0.0f, 1.0f);
-		ui.SetTooltip("How much echoes in the scene's room (its size: Environment > Reverb room)");
+		ui.SetTooltip("How much echoes in the scene's room (its size: World > Sound)");
+		ui.SliderFloat("Echo", source.Echo, 0.0f, 1.0f);
+		ui.SetTooltip("How much repeats, as in a canyon (the delay: World > Sound)");
 		ui.PopID();
 	}
 

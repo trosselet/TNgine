@@ -3,6 +3,17 @@
 #include <algorithm>
 #include <cstring>
 
+#if defined(_MSC_VER)
+#pragma warning(push, 0)
+#endif
+#include <stb_vorbis.c>
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+#undef L
+#undef C
+#undef R
+
 namespace TNgine
 {
 	namespace
@@ -95,6 +106,105 @@ namespace TNgine
 				out.Samples[f * 2 + 1] = right * scale;
 			}
 		}
+		return true;
+	}
+
+	namespace
+	{
+		// Mono or stereo out of any number of channels (surround: even channels left, odd right).
+		void Fold(const float* in, int channels, float* out, uint32_t outChannels)
+		{
+			if (channels <= 2)
+			{
+				for (uint32_t c = 0; c < outChannels; ++c) out[c] = in[c];
+				return;
+			}
+			float left = 0.0f, right = 0.0f;
+			for (int c = 0; c < channels; ++c) (c % 2 == 0 ? left : right) += in[c];
+			out[0] = left * 2.0f / static_cast<float>(channels);
+			out[1] = right * 2.0f / static_cast<float>(channels);
+		}
+
+		class VorbisDecoder : public AudioDecoder
+		{
+		public:
+			VorbisDecoder(std::shared_ptr<const std::vector<uint8_t>> bytes, uint32_t outChannels) : m_Bytes(std::move(bytes)), m_OutChannels(outChannels)
+			{
+				int error = 0;
+				m_Vorbis = stb_vorbis_open_memory(m_Bytes->data(), static_cast<int>(m_Bytes->size()), &error, nullptr);
+				if (m_Vorbis) m_Channels = stb_vorbis_get_info(m_Vorbis).channels;
+			}
+			~VorbisDecoder() override { if (m_Vorbis) stb_vorbis_close(m_Vorbis); }
+
+			size_t Read(float* out, size_t frames) override
+			{
+				if (!m_Vorbis || m_Channels <= 0) return 0;
+				size_t done = 0;
+				m_Scratch.resize(1024 * static_cast<size_t>(m_Channels));
+				while (done < frames)
+				{
+					const int wanted = static_cast<int>(std::min<size_t>(frames - done, 1024));
+					const int got = stb_vorbis_get_samples_float_interleaved(m_Vorbis, m_Channels, m_Scratch.data(), wanted * m_Channels);
+					if (got <= 0) break;
+					for (int f = 0; f < got; ++f) Fold(&m_Scratch[static_cast<size_t>(f) * m_Channels], m_Channels, out + (done + f) * m_OutChannels, m_OutChannels);
+					done += static_cast<size_t>(got);
+				}
+				return done;
+			}
+			bool Rewind() override { return m_Vorbis && stb_vorbis_seek_start(m_Vorbis) != 0; }
+			bool IsOpen() const { return m_Vorbis != nullptr; }
+
+		private:
+			std::shared_ptr<const std::vector<uint8_t>> m_Bytes;
+			stb_vorbis* m_Vorbis = nullptr;
+			int m_Channels = 0;
+			uint32_t m_OutChannels = 1;
+			std::vector<float> m_Scratch;
+		};
+	}
+
+	bool AudioClip::LoadOgg(std::shared_ptr<const std::vector<uint8_t>> bytes, AudioClip& out, std::string* error, float streamAfter)
+	{
+		auto fail = [&](const char* reason) { if (error) *error = reason; return false; };
+		if (!bytes || bytes->size() < 4 || std::memcmp(bytes->data(), "OggS", 4) != 0 || bytes->size() > size_t(INT32_MAX)) return fail("not an Ogg file");
+		int code = 0;
+		stb_vorbis* vorbis = stb_vorbis_open_memory(bytes->data(), static_cast<int>(bytes->size()), &code, nullptr);
+		if (!vorbis) return fail("not Ogg Vorbis, or damaged");
+		const stb_vorbis_info info = stb_vorbis_get_info(vorbis);
+		const unsigned int frames = stb_vorbis_stream_length_in_samples(vorbis);
+		stb_vorbis_close(vorbis);
+		if (info.channels <= 0 || info.sample_rate == 0) return fail("no channels");
+		out.SampleRate = info.sample_rate;
+		out.Channels = info.channels >= 2 ? 2 : 1;
+		out.Samples.clear();
+		out.OpenStream = nullptr;
+		out.StreamFrames = 0;
+
+		const uint32_t channels = out.Channels;
+		auto open = [bytes, channels]() -> std::unique_ptr<AudioDecoder>
+		{
+			auto decoder = std::make_unique<VorbisDecoder>(bytes, channels);
+			if (!decoder->IsOpen()) return nullptr;
+			return decoder;
+		};
+		if (frames > 0 && static_cast<float>(frames) / static_cast<float>(info.sample_rate) > streamAfter)
+		{
+			out.OpenStream = open;
+			out.StreamFrames = frames;
+			return true;
+		}
+		// Short: decoded now (its length read as it comes, the header may not say).
+		std::unique_ptr<AudioDecoder> decoder = open();
+		if (!decoder) return fail("cannot decode it");
+		std::vector<float> block(4096 * size_t(channels));
+		for (;;)
+		{
+			const size_t got = decoder->Read(block.data(), 4096);
+			if (got == 0) break;
+			out.Samples.insert(out.Samples.end(), block.begin(), block.begin() + static_cast<std::ptrdiff_t>(got * channels));
+			if (out.Samples.size() > size_t(info.sample_rate) * channels * 60 * 60) break;   // (a damaged file that never ends)
+		}
+		if (out.Samples.empty()) return fail("no sound in it");
 		return true;
 	}
 

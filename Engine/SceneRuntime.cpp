@@ -108,6 +108,8 @@ namespace TNgine
 		params.MaxDistance = source->MaxDistance;
 		params.LowPass = source->LowPass;
 		params.Reverb = source->Reverb;
+		params.HighPass = source->HighPass;
+		params.Echo = source->Echo;
 		return audio.Play(source->Clip, params);
 	}
 
@@ -116,7 +118,10 @@ namespace TNgine
 		TNGINE_PROFILE("Audio");
 		AudioMixer& mixer = audio.GetMixer();
 		const bool listening = ListenFromCamera(scene, mixer);
-		mixer.SetReverb(scene.GetEnvironment().ReverbRoom, scene.GetEnvironment().ReverbDamping);
+		const SceneEnvironment& environment = scene.GetEnvironment();
+		mixer.SetReverb(environment.ReverbRoom, environment.ReverbDamping);
+		mixer.SetEcho(environment.EchoDelay, environment.EchoFeedback);
+		mixer.SetEqualizer(environment.EqualizerLow, environment.EqualizerMid, environment.EqualizerHigh);
 
 		std::unordered_set<uint64> present;
 		for (auto [handle, source] : scene.View<AudioSourceComponent>().each())
@@ -140,6 +145,8 @@ namespace TNgine
 				mixer.SetPitch(it->second, source.Pitch);
 				mixer.SetLowPass(it->second, source.LowPass);
 				mixer.SetReverbSend(it->second, source.Reverb);
+				mixer.SetHighPass(it->second, source.HighPass);
+				mixer.SetEchoSend(it->second, source.Echo);
 			}
 		}
 		// Destroyed or switched off: their sound stops.

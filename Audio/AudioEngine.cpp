@@ -66,8 +66,13 @@ namespace TNgine
 		auto clip = std::make_shared<AudioClip>();
 		std::string error;
 		if (!ReadBytes(path, bytes)) error = "cannot read the file";
-		else if (!AudioClip::LoadWav(bytes, *clip, &error)) {}
-		else error.clear();
+		else
+		{
+			std::string lower = path;
+			std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			const bool ogg = lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".ogg") == 0;
+			if (ogg ? AudioClip::LoadOgg(std::make_shared<const std::vector<uint8_t>>(std::move(bytes)), *clip, &error) : AudioClip::LoadWav(bytes, *clip, &error)) error.clear();
+		}
 
 		std::lock_guard lock(m_CacheMutex);
 		if (!error.empty())

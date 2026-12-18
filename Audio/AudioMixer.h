@@ -26,6 +26,8 @@ namespace TNgine
 		float MaxDistance = 30.0f;    // silent beyond this
 		float LowPass = 22000.0f;     // Hz: highs above it are cut (muffled: behind a wall, under water); 20000 and up: off
 		float Reverb = 0.0f;          // how much goes to the room's echo, 0..1
+		float HighPass = 10.0f;       // Hz: lows below it are cut (thin: a radio, a telephone); 20 and down: off
+		float Echo = 0.0f;            // how much goes to the echo (repeats: a canyon, a big hall), 0..1
 	};
 
 	// Software mixer: any number of voices, resampled to the output rate, mixed to stereo float.
@@ -44,6 +46,12 @@ namespace TNgine
 		void SetPosition(AudioVoiceId voice, const glm::vec3& position);
 		void SetLowPass(AudioVoiceId voice, float hertz);
 		void SetReverbSend(AudioVoiceId voice, float amount);
+		void SetHighPass(AudioVoiceId voice, float hertz);
+		void SetEchoSend(AudioVoiceId voice, float amount);
+		// The echo the voices' echo sends go to: seconds between repeats, and how much each repeat keeps (0..0.95).
+		void SetEcho(float delay, float feedback);
+		// The whole mix: lows (under ~250 Hz), mids and highs (over ~4 kHz), in decibels (0: as it is).
+		void SetEqualizer(float low, float mid, float high);
 		// The room every voice's reverb send goes to: size 0..1 (a small room .. a cave), damping
 		// 0..1 (bright, hard walls .. dull, soft ones).
 		void SetReverb(float roomSize, float damping);
@@ -71,6 +79,12 @@ namespace TNgine
 			float GainLeft = -1.0f;     // last block's gains (smoothed: no clicks); < 0: not started
 			float GainRight = -1.0f;
 			float Low[2][2] = {};       // low-pass state: two one-pole stages per channel
+			float High[2][2] = {};      // high-pass state (the lows, taken away)
+			// Streamed clips: the frames decoded ahead of the cursor.
+			std::unique_ptr<AudioDecoder> Decoder;
+			std::vector<float> Window;
+			double WindowStart = 0.0;   // the frame Window starts at (it counts on through loops)
+			bool Ended = false;
 		};
 
 		// Freeverb-like room: parallel feedback combs (damped) then allpasses, per channel.
@@ -86,6 +100,9 @@ namespace TNgine
 			bool Silent = true;
 		};
 
+		// Streamed voices: decodes up to frame `through`. False: nothing more to play.
+		static bool Stream(Voice& voice, size_t through);
+
 		mutable std::mutex m_Mutex;
 		std::vector<Voice> m_Voices;
 		AudioVoiceId m_NextId = 1;
@@ -96,6 +113,15 @@ namespace TNgine
 		float m_RoomSize = 0.6f;
 		float m_RoomDamping = 0.4f;
 		Reverb m_Reverb;
+		// Echo: a delay line per channel.
+		std::vector<float> m_EchoLine[2];
+		size_t m_EchoIndex = 0;
+		float m_EchoDelay = 0.35f, m_EchoFeedback = 0.35f;
+		bool m_EchoSilent = true;
+		std::vector<float> m_EchoSend;
+		// Equaliser: gains, and the two filters that split the bands.
+		float m_EqGains[3] = { 1.0f, 1.0f, 1.0f };
+		float m_EqState[2][2] = {};
 		std::vector<float> m_Send, m_WetLeft, m_WetRight;
 	};
 }

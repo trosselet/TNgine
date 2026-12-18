@@ -303,7 +303,7 @@ void EditorLayer::RefreshBrowser()
 	add(ListAssetFiles("Prefabs://", [](std::string_view p) { return AssetExtension(p) == ".tprefab"; }));
 	add(ListAssetFiles("Models://", [](std::string_view p) { return AssetManager::IsModelFile(p); }));
 	add(ListAssetFiles("Textures://", [](std::string_view p) { return AssetManager::IsImageFile(p); }));
-	add(ListAssetFiles("Audio://", [](std::string_view p) { return AssetExtension(p) == ".wav"; }));
+	add(ListAssetFiles("Audio://", [](std::string_view p) { return AssetExtension(p) == ".wav" || AssetExtension(p) == ".ogg"; }));
 	add(ListAssetFiles("Materials://", [](std::string_view p) { return AssetExtension(p) == ".tmat"; }));
 	m_BrowserValid = true;
 }
