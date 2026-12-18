@@ -64,6 +64,14 @@ vec3 HeatOf(float t)
 void main()
 {
     vec3 hdr = SampleTexture(pc.source, pc.samplerIndex, inUV).rgb;
+    if (pc.mode == 5u)
+    {
+        // A probe's capture: the light as it is (its ambient occlusion on it), not clamped.
+        if (pc.occlusion != 0u)
+            hdr *= SampleTexture(pc.occlusion, pc.samplerIndex, inUV).r;
+        outColor = vec4(max(hdr, vec3(0.0)), 1.0);
+        return;
+    }
     if (pc.mode >= 3u)
     {
         // View modes: what the shaders wrote, as it is (ambient occlusion: its own view only).

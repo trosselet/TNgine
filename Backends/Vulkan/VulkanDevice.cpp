@@ -1024,6 +1024,42 @@ void VulkanDevice::UploadTexture(RHITexture* texture, const void* data, const Te
 	});
 }
 
+bool VulkanDevice::ReadTexture(RHITexture* texture, std::vector<uint8>& out)
+{
+	auto* vkTexture = static_cast<VulkanTexture*>(texture);
+	if (!vkTexture) return false;
+	const TextureDesc& desc = vkTexture->GetDesc();
+	const uint32 texelSize = GetFormatSize(desc.Format);
+	if (texelSize == 0 || IsDepthFormat(desc.Format) || !HasFlag(desc.Usage, TextureUsage::TransferSrc)) return false;
+	WaitIdle();   // what renders into it is done
+
+	BufferDesc stagingDesc;
+	stagingDesc.Size = static_cast<DeviceSize>(desc.Width) * desc.Height * texelSize;
+	stagingDesc.Usage = BufferUsage::TransferDst;
+	stagingDesc.Memory = MemoryUsage::GPUToCPU;
+	stagingDesc.DebugName = desc.DebugName + " (read back)";
+	VulkanBuffer staging(*this, stagingDesc);
+	if (!staging.IsValid() || !staging.GetMappedData()) return false;
+
+	const bool sampled = HasFlag(desc.Usage, TextureUsage::Sampled);
+	ImmediateSubmit([&](vk::raii::CommandBuffer& cmd)
+	{
+		RecordTextureTransition(cmd, *vkTexture, vk::ImageLayout::eTransferSrcOptimal);
+		cmd.copyImageToBuffer(vkTexture->GetImage(), vk::ImageLayout::eTransferSrcOptimal, staging.GetHandle(), vk::BufferImageCopy{
+			.bufferOffset = 0,
+			.bufferRowLength = 0,
+			.bufferImageHeight = 0,
+			.imageSubresource = { .aspectMask = vk::ImageAspectFlagBits::eColor, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
+			.imageOffset = { 0, 0, 0 },
+			.imageExtent = { desc.Width, desc.Height, 1 }
+		});
+		if (sampled) RecordTextureTransition(cmd, *vkTexture, vk::ImageLayout::eShaderReadOnlyOptimal);
+	});
+	const auto* bytes = static_cast<const uint8*>(staging.GetMappedData());
+	out.assign(bytes, bytes + stagingDesc.Size);
+	return true;
+}
+
 Ref<RHIShader> VulkanDevice::CreateShader(const ShaderDesc& desc)
 {
 	auto shader = std::make_shared<VulkanShader>(*this, desc);

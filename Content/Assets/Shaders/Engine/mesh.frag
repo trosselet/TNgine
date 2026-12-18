@@ -148,6 +148,11 @@ void main()
     vec3 irradiance = SkyIrradiance(frame, N) * frame.lightColor.a;
     vec3 R = reflect(-V, N);
     vec3 reflection = SkyReflection(frame, R, roughness, shadow);
+    if (frame.probes.y > 0u)
+    {
+        vec4 baked = ProbeReflection(frame, inWorldPosition, R, roughness);
+        reflection = mix(reflection, baked.rgb, baked.a);
+    }
     vec4 seen = dot(R, geometricNormal) > 0.0 ? ScreenReflection(frame, inWorldPosition, geometricNormal, R, roughness) : vec4(0.0);
     reflection = mix(reflection, seen.rgb, seen.a) * frame.skyParams.x;
     // Light bouncing several times between the bumps of a rough surface: metals keep their brightness.

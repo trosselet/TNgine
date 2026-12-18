@@ -777,6 +777,7 @@ namespace
 		else if constexpr (std::is_same_v<T, TerrainComponent>) return "Terrain";
 		else if constexpr (std::is_same_v<T, FoliageComponent>) return "Foliage";
 		else if constexpr (std::is_same_v<T, WaterComponent>) return "Water";
+		else if constexpr (std::is_same_v<T, ReflectionProbeComponent>) return "ReflectionProbe";
 		else return "";
 	}
 
@@ -2122,6 +2123,25 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 		ui.PopID();
 	}
 
+	if (m_Selected.HasComponent<ReflectionProbeComponent>() && ComponentHeader<ReflectionProbeComponent>(ui, "Reflection Probe"))
+	{
+		ui.PushID("probe");
+		auto& probe = m_Selected.GetComponent<ReflectionProbeComponent>();
+		float size[3] = { probe.Size.x, probe.Size.y, probe.Size.z };
+		if (ui.DragFloat3("Box (m)", size, 0.05f)) probe.Size = glm::max(glm::vec3(size[0], size[1], size[2]), glm::vec3(0.1f));
+		ui.SetTooltip("Where it is reflected (upright, around the entity); it also places what it reflects");
+		ui.DragFloat("Blend", probe.BlendDistance, 0.05f, 0.01f, 50.0f, "%.2f m");
+		ui.SetTooltip("Inside the box, how far from its sides it fades to the sky or the probe around it");
+		ui.SliderFloat("Intensity", probe.Intensity, 0.0f, 4.0f);
+		const std::vector<std::string> sizes = { "64", "128", "256", "512" };
+		if (const int chosen = Combo(ui, "Resolution", std::to_string(probe.Resolution), sizes, "Pixels of each of its six captures"); chosen >= 0) probe.Resolution = 64u << chosen;
+		const bool waiting = std::find(m_ProbeBakes.begin(), m_ProbeBakes.end(), m_Selected.GetUUID()) != m_ProbeBakes.end() || m_ProbeCaptured == m_Selected.GetUUID();
+		if (ui.Button(waiting ? "Baking...###probe_bake" : "Bake###probe_bake", { .Width = UI::Size::Grow(), .Primary = probe.Baked.empty(), .Height = 26.0f }) && !waiting) BakeProbes(false);
+		ui.SetTooltip("Capture what is around it now (Entity > Bake reflection probes: all of them)");
+		ui.LabelDim(probe.Baked.empty() ? std::string("Not baked: the sky is reflected") : probe.Baked);
+		ui.PopID();
+	}
+
 	if (m_Selected.HasComponent<WaterComponent>() && ComponentHeader<WaterComponent>(ui, "Water"))
 	{
 		ui.PushID("water");
@@ -2959,6 +2979,8 @@ void EditorLayer::DrawAddComponentMenu(UI::Context& ui, const std::vector<Entity
 					renderer.Roughness = 0.9f;
 				}
 			} },
+		{ "Reflection Probe", "reflection probe cubemap environment mirror shiny room", [](Entity e) { return e.HasComponent<ReflectionProbeComponent>(); },
+			[](Entity e) { e.AddComponent<ReflectionProbeComponent>(); } },
 		{ "Water", "water lake sea ocean river pool swim float buoyancy waves", [](Entity e) { return e.HasComponent<WaterComponent>(); },
 			[](Entity e) { e.AddComponent<WaterComponent>(); } },
 		{ "Foliage", "foliage grass trees plants vegetation scatter rocks terrain forest", [](Entity e) { return e.HasComponent<FoliageComponent>(); },

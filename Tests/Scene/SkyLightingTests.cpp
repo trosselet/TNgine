@@ -4,9 +4,14 @@
 #include <string>
 
 #include <Scene/SceneSerializer.h>
+#include <Render/Texture/Image.h>
 #include <Scene/SkyLighting.h>
+#include <Scene/ReflectionProbes.h>
+
+#include "TestHelpers.h"
 
 using namespace TNgine;
+using namespace TNgine::Tests;
 
 namespace
 {
@@ -132,5 +137,52 @@ TEST_SUITE("SkyLighting")
 		CHECK(copy.AutoExposureMax == doctest::Approx(8.0f));
 		CHECK(copy.Lut == "Textures://b.cube");
 		CHECK(copy.LutStrength == doctest::Approx(0.25f));
+	}
+
+	TEST_CASE("Reflection probes: six faces as a panorama the right way round, saved as .hdr and read back")
+	{
+		// Each face its own colour, and on the +Z face a mark at its top (+Y) to check it is upright.
+		FloatImage faces[6];
+		const glm::vec3 colours[6] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 0 }, { 1, 0, 1 }, { 0, 1, 1 } };
+		for (int f = 0; f < 6; ++f)
+		{
+			faces[f].Width = faces[f].Height = 16;
+			faces[f].Pixels.resize(16 * 16 * 4);
+			for (size_t i = 0; i < 16 * 16; ++i)
+			{
+				const bool top = f == 4 && i < 16 * 4;
+				for (int c = 0; c < 3; ++c) faces[f].Pixels[i * 4 + size_t(c)] = top ? 3.0f : colours[f][c];
+				faces[f].Pixels[i * 4 + 3] = 1.0f;
+			}
+		}
+		const FloatImage panorama = ReflectionProbes::Panorama(faces, 64);
+		REQUIRE(panorama.IsValid());
+		CHECK(panorama.Height == 32);
+		auto at = [&](const glm::vec3& direction)
+		{
+			const glm::vec2 uv = SkyLighting::PanoramaUV(glm::normalize(direction));
+			const uint32 x = std::min(static_cast<uint32>(uv.x * 64.0f), 63u), y = std::min(static_cast<uint32>(uv.y * 32.0f), 31u);
+			const float* p = &panorama.Pixels[(size_t(y) * 64 + x) * 4];
+			return glm::vec3(p[0], p[1], p[2]);
+		};
+		CHECK(Near(at({ 1, 0, 0 }), colours[0]));
+		CHECK(Near(at({ -1, 0, 0 }), colours[1]));
+		CHECK(Near(at({ 0, 1, 0 }), colours[2]));
+		CHECK(Near(at({ 0, -1, 0 }), colours[3]));
+		CHECK(Near(at({ 0, -0.1f, -1 }), colours[5]));
+		CHECK(Near(at({ 0, -0.2f, 1 }), colours[4]));
+		CHECK(Near(at({ 0, 0.8f, 1 }), glm::vec3(3.0f)));   // its top, up
+
+		TempDirectory directory;
+		const std::string file = (directory.Path / "probe.hdr").string();
+		REQUIRE(ReflectionProbes::WriteHdr(file, panorama));
+		FloatImage read;
+		REQUIRE(ImageLoader::LoadFloat(file, read));
+		REQUIRE(read.Width == 64);
+		REQUIRE(read.Height == 32);
+		float worst = 0.0f;
+		for (size_t i = 0; i < read.Pixels.size(); ++i) if (i % 4 != 3) worst = std::max(worst, std::abs(read.Pixels[i] - panorama.Pixels[i]) / std::max(panorama.Pixels[i], 0.05f));
+		CHECK(worst < 0.02f);   // (8 bits of mantissa)
+		CHECK(ReflectionProbes::BakedPath("Scenes://Levels/Cave.tscene", 42) == "Textures://Probes/Cave_42.hdr");
 	}
 }

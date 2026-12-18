@@ -7,6 +7,7 @@
 #include "Terrain.h"
 #include "Foliage.h"
 #include "Water.h"
+#include "ReflectionProbes.h"
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <string>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/packing.hpp>
 
 using namespace TNgine;
 
@@ -195,6 +197,10 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	m_TonemapPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
 	post.DebugName = "Scene FXAA";
 	m_FxaaPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/fxaa.frag");
+	post.DebugName = "Scene Tone Mapping (HDR capture)";
+	post.ColorFormats = { kHdrFormat };
+	m_TonemapHdrPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
+	post.ColorFormats = { RHIFormat::Swapchain };
 	post.DebugName = "Scene Tone Mapping (LDR)";
 	post.DepthFormat = RHIFormat::Unknown;
 	m_TonemapLdrPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
@@ -265,15 +271,23 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	lines.Depth = { false, false, CompareOp::Always };
 	m_OverlayLinePipeline = shaders.CreatePipeline(lines, "Shaders://Engine/lines.vert", "Shaders://Engine/lines.frag");
 
-	m_Frames.resize(std::max(1u, device.GetFramesInFlight()));
-	for (FrameResources& frame : m_Frames)
+	EnsureFrames(1);
+}
+
+void SceneRenderer::EnsureFrames(uint32 passes)
+{
+	// A set of buffers for each frame in flight, and for each render of the same frame (a probe's
+	// six faces): the GPU reads them after all of them are recorded.
+	const size_t wanted = static_cast<size_t>(std::max(1u, m_Device.GetFramesInFlight())) * passes;
+	while (m_Frames.size() < wanted)
 	{
+		FrameResources& frame = m_Frames.emplace_back();
 		BufferDesc frameDesc;
 		frameDesc.Size = sizeof(FrameData);
 		frameDesc.Usage = BufferUsage::Storage;
 		frameDesc.Memory = MemoryUsage::CPUToGPU;
 		frameDesc.DebugName = "Scene FrameData";
-		frame.Frame = device.CreateBuffer(frameDesc);
+		frame.Frame = m_Device.CreateBuffer(frameDesc);
 	}
 }
 
@@ -999,7 +1013,13 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	};
 
-	FrameResources& frame = m_Frames[m_Device.GetFrameIndex() % m_Frames.size()];
+	// Another render in the same frame: other buffers (those of the first are not read yet).
+	const uint64 frameIndex = m_Device.GetFrameIndex();
+	m_PassInFrame = frameIndex == m_LastFrameIndex ? m_PassInFrame + 1 : 0;
+	m_LastFrameIndex = frameIndex;
+	EnsureFrames(m_PassInFrame + 1);
+	const size_t inFlight = std::max<size_t>(1, m_Device.GetFramesInFlight());
+	FrameResources& frame = m_Frames[frameIndex % inFlight + inFlight * m_PassInFrame];
 	EnsureObjectCapacity(frame, static_cast<uint32>(m_Objects.size()));
 
 	// ---- Spot / point light shadow maps: the nearest casters in view get maps of the atlas ----
@@ -1302,6 +1322,47 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 	}
 	UpdateSky(scene.GetEnvironment(), frame, frameData);
+
+	// Baked reflection probes (not while capturing one: no reflection of a reflection).
+	m_ProbeData.clear();
+	if (!settings.CaptureHdr && (viewMode == SceneViewMode::Lit || viewMode == SceneViewMode::LightingOnly))
+	{
+		for (auto [handle, probe] : scene.View<ReflectionProbeComponent>().each())
+		{
+			if (probe.Baked.empty() || !scene.IsActive(scene.Wrap(handle)) || m_ProbeData.size() >= 32) continue;
+			ProbeMap& entry = m_ProbeMaps[probe.Baked];
+			if (!entry.Map.IsValid() || entry.Version != probe.Version)
+			{
+				if (entry.Failed && entry.Version == probe.Version) continue;
+				entry.Map = SkyLighting::LoadEnvironmentMap(m_Device, probe.Baked);
+				entry.Version = probe.Version;
+				entry.Failed = !entry.Map.IsValid();
+				if (entry.Failed) continue;
+			}
+			const glm::mat4 world = scene.GetWorldMatrix(scene.Wrap(handle));
+			const glm::vec3 scale(glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])));
+			const glm::vec3 center(world[3]), half = glm::abs(probe.Size) * scale * 0.5f;
+			m_ProbeData.push_back({ glm::vec4(center - half, std::max(probe.BlendDistance, 0.01f)), glm::vec4(center + half, std::max(probe.Intensity, 0.0f)),
+				glm::vec4(center, static_cast<float>(entry.Map.Reflections->GetDesc().MipLevels - 1)), glm::uvec4(entry.Map.Reflections->GetBindlessIndex(), 0u, 0u, 0u) });
+		}
+	}
+	if (!m_ProbeData.empty())
+	{
+		if (!frame.Probes)
+		{
+			BufferDesc desc;
+			desc.Size = 32 * sizeof(ProbeData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Scene Reflection Probes";
+			frame.Probes = m_Device.CreateBuffer(desc);
+		}
+		if (frame.Probes)
+		{
+			frame.Probes->Upload(m_ProbeData.data(), m_ProbeData.size() * sizeof(ProbeData));
+			frameData.Probes = glm::uvec4(frame.Probes->GetBindlessIndex(), static_cast<uint32>(m_ProbeData.size()), m_SkySampler ? m_SkySampler->GetBindlessIndex() : 0u, 0u);
+		}
+	}
 	if (frame.Frame)
 	{
 		frame.Frame->Upload(&frameData, sizeof(frameData));
@@ -1999,6 +2060,16 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	tonemap.AutoExposure = autoExposure;
 	tonemap.Lut = m_Lut && environment.LutStrength > 0.0f ? m_Lut->GetBindlessIndex() : 0u;
 	tonemap.LutStrength = std::min(environment.LutStrength, 1.0f);
+	if (settings.CaptureHdr)
+	{
+		// The scene's light as it is (a probe's capture): exposure and the rest come when it is reflected.
+		tonemap.Mode = 5u;
+		tonemap.Exposure = 1.0f;
+		tonemap.Bloom = 0u;
+		tonemap.AutoExposure = 0u;
+		tonemap.Lut = 0u;
+		tonemap.Vignette = 0.0f;
+	}
 	if (!pictured)
 	{
 		// As the shaders wrote it: no exposure, curve, grading or table.
@@ -2011,7 +2082,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 	tonemap.Occlusion = occlusion && !resolved ? m_OcclusionBlurred->GetBindlessIndex() : 0u;
 
-	const bool fxaa = pictured && settings.AntiAliasing && !resolved && environment.Smoothing != AntiAliasing::None && m_LdrColor && m_PostSampler &&
+	const bool fxaa = pictured && !settings.CaptureHdr && settings.AntiAliasing && !resolved && environment.Smoothing != AntiAliasing::None && m_LdrColor && m_PostSampler &&
 		m_FxaaPipeline && m_FxaaPipeline->IsValid() && m_TonemapLdrPipeline && m_TonemapLdrPipeline->IsValid();
 	if (fxaa)
 	{
@@ -2041,6 +2112,13 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		constants.Sampler = m_PostSampler->GetBindlessIndex();
 		constants.TexelSize = { 1.0f / float(m_LdrColor->GetWidth()), 1.0f / float(m_LdrColor->GetHeight()) };
 		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		++m_Stats.PostPasses;
+	}
+	else if (settings.CaptureHdr && m_TonemapHdrPipeline && m_TonemapHdrPipeline->IsValid() && m_PostSampler)
+	{
+		cmd.BindPipeline(m_TonemapHdrPipeline->Get());
+		cmd.PushConstants(tonemap);
 		cmd.Draw(3);
 		++m_Stats.PostPasses;
 	}
@@ -2083,6 +2161,59 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		m_LastDepth = m_Depth;
 	}
 	m_Stats.Entities = static_cast<uint32>(scene.GetEntityCount());
+}
+
+// ------------------------------------------------------------------------------------------------
+// Reflection probes
+// ------------------------------------------------------------------------------------------------
+
+void SceneRenderer::CaptureProbe(Scene& scene, RHICommandList& cmd, const glm::vec3& position, uint32 size)
+{
+	size = std::clamp(size, 16u, 1024u);
+	for (int face = 0; face < 6; ++face)
+	{
+		Ref<RHITexture>& target = m_ProbeFaces[face];
+		if (!target || target->GetWidth() != size)
+		{
+			TextureDesc desc;
+			desc.Width = desc.Height = size;
+			desc.Format = kHdrFormat;
+			desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled | TextureUsage::TransferSrc;
+			desc.DebugName = "Probe Face " + std::to_string(face);
+			target = m_Device.CreateTexture(desc);
+			if (!target) return;
+		}
+		glm::vec3 forward, up;
+		ReflectionProbes::FaceAxes(face, forward, up);
+		SceneRenderSettings settings;
+		settings.OverrideCamera = true;
+		settings.CameraPosition = position;
+		settings.View = glm::lookAt(position, position + forward, up);
+		settings.Projection = glm::perspective(glm::radians(90.0f), 1.0f, 0.05f, 1000.0f);
+		settings.SingleFrame = true;
+		settings.CaptureHdr = true;
+		settings.AntiAliasing = false;
+		settings.ClearColor = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+		Render(scene, cmd, target.get(), { size, size }, settings);
+	}
+}
+
+bool SceneRenderer::ReadProbe(FloatImage& panorama, uint32 width)
+{
+	FloatImage faces[6];
+	for (int face = 0; face < 6; ++face)
+	{
+		std::vector<uint8> bytes;
+		if (!m_ProbeFaces[face] || !m_Device.ReadTexture(m_ProbeFaces[face].get(), bytes)) return false;
+		FloatImage& image = faces[face];
+		image.Width = m_ProbeFaces[face]->GetWidth();
+		image.Height = m_ProbeFaces[face]->GetHeight();
+		image.Pixels.resize(size_t(image.Width) * image.Height * 4);
+		const auto* halves = reinterpret_cast<const uint16*>(bytes.data());
+		for (size_t i = 0; i < image.Pixels.size() && i < bytes.size() / 2; ++i) image.Pixels[i] = glm::unpackHalf1x16(halves[i]);
+	}
+	panorama = ReflectionProbes::Panorama(faces, width);
+	return panorama.IsValid();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2285,6 +2416,17 @@ void SceneRenderer::DrawEntityShape(Scene& scene, Entity entity, const glm::vec4
 	if (entity.HasComponent<DirectionalLightComponent>())
 	{
 		DrawDirectionalLight(world, color);
+		drawn = true;
+	}
+	if (auto* probe = entity.TryGetComponent<ReflectionProbeComponent>())
+	{
+		// Its box (upright), and a small ball where it looks from.
+		const glm::vec3 scale(glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])));
+		const glm::vec3 half = glm::abs(probe->Size) * scale * 0.5f;
+		glm::mat4 box(1.0f);
+		box[3] = glm::vec4(glm::vec3(world[3]), 1.0f);
+		DrawBox(box, -half, half, color);
+		for (int axis = 0; axis < 3; ++axis) DrawCircle(glm::vec3(world[3]), glm::vec3(axis == 0, axis == 1, axis == 2), glm::vec3(axis == 1, axis == 2, axis == 0), 0.25f, color, 16);
 		drawn = true;
 	}
 	if (auto* point = entity.TryGetComponent<PointLightComponent>())

@@ -64,6 +64,11 @@ void main()
     vec3 R = reflect(-V, N);
     R.y = abs(R.y);
     vec3 reflection = SkyReflection(frame, R, 0.08, shadow);
+    if (frame.probes.y > 0u)
+    {
+        vec4 baked = ProbeReflection(frame, inWorldPosition, R, 0.08);
+        reflection = mix(reflection, baked.rgb, baked.a);
+    }
     if (!below)
     {
         // Small ripples bend the ray less than the light: the banks stay recognisable.

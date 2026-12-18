@@ -129,6 +129,8 @@ if(MSVC)
             string(APPEND CMAKE_${_kind}_LINKER_FLAGS_${_config} " /INCREMENTAL:NO")
         endforeach()
     endforeach()
+    # Big files (the editor's inspector) have more sections than an object file holds by default.
+    add_compile_options(/bigobj)
 endif()
 
 if(ENGINE_OPTIMIZE_DEBUG AND MSVC)

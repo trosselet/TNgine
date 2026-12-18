@@ -1,6 +1,7 @@
 #ifndef SCENE_RENDERER_H__INCLUDED
 #define SCENE_RENDERER_H__INCLUDED
 
+#include <deque>
 #include <functional>
 #include <unordered_map>
 #include <vector>
@@ -9,6 +10,7 @@
 
 #include <RHI/RHI.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Render/Texture/Image.h>
 
 #include "Scene.h"
 #include "LightClusters.h"
@@ -51,6 +53,7 @@ namespace TNgine
 
 		bool AntiAliasing = true;         // as the scene says (SceneEnvironment::Smoothing); false: none
 		bool SingleFrame = false;         // a picture on its own (thumbnails): FXAA in place of the temporal one
+		bool CaptureHdr = false;          // the target is RGBA16F and gets the scene's light as it is (reflection probes)
 	};
 
 	// The font world text is drawn with (TextRenderComponent): an SDF atlas and its glyphs, given
@@ -111,6 +114,12 @@ namespace TNgine
 
 		const SceneRenderStats& GetStats() const { return m_Stats; }
 
+		// Reflection probes: the six captures of a probe at `position` (each `size` pixels square), into
+		// this renderer's own textures, on `cmd`. Once the GPU has done them (next frame, or after
+		// WaitIdle), ReadProbe puts them together as a panorama (`width` wide).
+		void CaptureProbe(Scene& scene, RHICommandList& cmd, const glm::vec3& position, uint32 size);
+		bool ReadProbe(FloatImage& panorama, uint32 width);
+
 		// Debug lines, queued for the next Render() and then cleared (call them every frame).
 		// Colours are sRGB with alpha; lines are depth tested against the scene.
 		void DrawLine(const glm::vec3& a, const glm::vec3& b, const glm::vec4& color);
@@ -169,6 +178,7 @@ namespace TNgine
 			glm::uvec4 Reflections;     // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
 			glm::vec4 ReflectionParams; // x, y: distance = y / (depth - x), z: the rays' length in metres
 			glm::uvec4 Debug;           // x: view mode
+			glm::uvec4 Probes;          // x: probe buffer, y: probes, z: sampler
 		};
 
 		// One map of the spot / point shadow atlas (mesh.glsl ShadowTile).
@@ -269,6 +279,7 @@ namespace TNgine
 		struct FrameResources
 		{
 			Ref<RHIBuffer> Motions;     // objects that moved since the previous frame
+			Ref<RHIBuffer> Probes;
 			uint32 MotionCapacity = 0;
 			Ref<RHIBuffer> Frame;
 			Ref<RHIBuffer> Objects;
@@ -344,6 +355,19 @@ namespace TNgine
 		Ref<ReloadablePipeline> m_BloomUpPipeline;
 		Ref<ReloadablePipeline> m_TonemapPipeline;      // into the target (shares the debug lines pass)
 		Ref<ReloadablePipeline> m_TonemapLdrPipeline;   // into m_LdrColor, before FXAA
+		Ref<ReloadablePipeline> m_TonemapHdrPipeline;   // into an RGBA16F target, the light as it is (probe captures)
+		Ref<RHITexture> m_ProbeFaces[6];
+		// Baked probes in use: their maps, by file, made again when the probe is baked again.
+		struct ProbeMap { SkyLighting::EnvironmentMap Map; uint32 Version = 0; bool Failed = false; };
+		std::unordered_map<std::string, ProbeMap> m_ProbeMaps;
+		struct alignas(16) ProbeData
+		{
+			glm::vec4 Min;              // xyz: the box, w: blend distance
+			glm::vec4 Max;              // xyz, w: intensity
+			glm::vec4 Center;           // xyz: where it was captured, w: its last blurred level
+			glm::uvec4 Texture;         // x: its blurred panorama
+		};
+		std::vector<ProbeData> m_ProbeData;
 		Ref<ReloadablePipeline> m_FxaaPipeline;
 		// Temporal anti-aliasing: the picture of the previous frames and this one's, in turn.
 		Ref<ReloadablePipeline> m_VelocityPipeline;
@@ -422,7 +446,10 @@ namespace TNgine
 		bool m_Overlay = false;
 		Ref<RHISampler> m_Sampler;
 		Ref<RHITexture> m_Depth;
-		std::vector<FrameResources> m_Frames;
+		std::deque<FrameResources> m_Frames;   // (a deque: growing keeps the others where they are)
+		uint64 m_LastFrameIndex = ~0ull;
+		uint32 m_PassInFrame = 0;
+		void EnsureFrames(uint32 passes);
 		std::vector<ObjectData> m_Objects;
 		// Foliage: its instances as a GPU buffer of objects, made again when what they follow changes.
 		void UpdateFoliage(Scene& scene);

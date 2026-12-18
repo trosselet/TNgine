@@ -348,6 +348,18 @@ namespace TNgine
 			return result;
 		}
 
+		EnvironmentMap MakeEnvironmentMap(RHIDevice& device, FloatImage image, const std::string& name)
+		{
+			EnvironmentMap map;
+			const Panorama panorama = MakePanorama(std::move(image));
+			std::vector<const FloatImage*> levels;
+			for (const FloatImage& level : panorama.Reflections) levels.push_back(&level);
+			map.Background = Upload(device, { &panorama.Background }, "Sky " + name);
+			map.Reflections = Upload(device, levels, "Sky Reflections " + name);
+			map.Harmonics = panorama.Harmonics;
+			return map;
+		}
+
 		EnvironmentMap LoadEnvironmentMap(RHIDevice& device, const std::string& path)
 		{
 			EnvironmentMap map;
@@ -359,12 +371,7 @@ namespace TNgine
 				CLOG_ERROR("[Sky] {}", error);
 				return map;
 			}
-			const Panorama panorama = MakePanorama(std::move(image));
-			std::vector<const FloatImage*> levels;
-			for (const FloatImage& level : panorama.Reflections) levels.push_back(&level);
-			map.Background = Upload(device, { &panorama.Background }, "Sky " + path);
-			map.Reflections = Upload(device, levels, "Sky Reflections " + path);
-			map.Harmonics = panorama.Harmonics;
+			map = MakeEnvironmentMap(device, std::move(image), path);
 			CLOG_INFO("[Sky] '{}' ready in {} ms", path, std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
 			return map;
 		}

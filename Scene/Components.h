@@ -193,6 +193,22 @@ namespace TNgine
 		uint64 CollidersKey = 0;
 	};
 
+	// What is around it, baked (Bake in the inspector) and reflected by the surfaces in its box instead
+	// of the sky (Scene/ReflectionProbes.h): rooms, caves, streets. The box is the entity's position
+	// and Size, upright (its rotation is not used); it also corrects the reflections for where each
+	// surface stands in it.
+	struct ReflectionProbeComponent
+	{
+		glm::vec3 Size = glm::vec3(10.0f, 5.0f, 10.0f);   // metres (times the entity's scale)
+		float BlendDistance = 1.0f;      // metres inside the box where it fades to what is outside it
+		float Intensity = 1.0f;
+		uint32 Resolution = 128;         // pixels of each of the six captures
+		std::string Baked;               // its panorama (.hdr); empty: not baked yet
+
+		// Runtime (not saved): bumped on each bake, so the renderer loads it again.
+		uint32 Version = 0;
+	};
+
 	// Shines along the entity's forward axis (-Z rotated by its transform).
 	struct DirectionalLightComponent
 	{

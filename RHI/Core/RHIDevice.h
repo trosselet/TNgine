@@ -79,6 +79,9 @@ namespace TNgine
         // A Sampled texture is left ready for sampling. Do not call it on a texture
         // that the current frame renders into.
         virtual void UploadTexture(RHITexture* texture, const void* data, const TextureRegion& region = {}) = 0;
+        // Its first level's pixels, tightly packed (synchronous: waits for the GPU; tools, bakes).
+        // The texture needs TransferSrc. False when it cannot be read.
+        virtual bool ReadTexture(RHITexture* texture, std::vector<uint8>& out) = 0;
 
         // ---- Frame ----
 

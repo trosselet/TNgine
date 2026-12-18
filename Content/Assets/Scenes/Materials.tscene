@@ -829,6 +829,14 @@
           "metallic": 1.0
         }
       }
+    },
+    {
+      "id": "7700000000000000001",
+      "name": "Reflection probe",
+      "components": {
+        "Transform": { "position": [0, 3, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+        "ReflectionProbe": { "size": [30, 12, 30], "blend": 1.0, "intensity": 1.0, "resolution": 128, "baked": "Textures://Probes/Materials_7700000000000000001.hdr" }
+      }
     }
   ]
 }

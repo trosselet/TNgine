@@ -34,6 +34,7 @@ namespace TNgine::EditorStyle
 			{ "Mesh Renderer", { Icon::Cube, UI::Color::Hex(0x5FB4D9), "" } },
 			{ "Camera", { Icon::Camera, UI::Color::Hex(0x8FB8E8), "" } },
 			{ "Directional Light", { Icon::Sun, UI::Color::Hex(0xF2C64B), "" } },
+			{ "Reflection Probe", { Icon::Sphere, UI::Color::Hex(0x9FD3F0), "" } },
 			{ "Point Light", { Icon::Bulb, UI::Color::Hex(0xF2C64B), "" } },
 			{ "Spot Light", { Icon::Bulb, UI::Color::Hex(0xF2C64B), "" } },
 			{ "Script", { Icon::Code, UI::Color::Hex(0x7BD389), "" } },
@@ -69,6 +70,7 @@ namespace TNgine::EditorStyle
 		auto as = [](std::string_view component, const char* name) { Kind kind = KindOfComponent(component); kind.Name = name; return kind; };
 		if (entity.HasComponent<CameraComponent>()) return as("Camera", "Camera");
 		if (entity.HasComponent<DirectionalLightComponent>()) return as("Directional Light", "Sun");
+		if (entity.HasComponent<ReflectionProbeComponent>()) return as("Reflection Probe", "Probe");
 		if (entity.HasComponent<PointLightComponent>()) return as("Point Light", "Light");
 		if (entity.HasComponent<SpotLightComponent>()) return as("Spot Light", "Light");
 		if (entity.HasComponent<TerrainComponent>()) return as("Terrain", "Terrain");
@@ -285,6 +287,8 @@ void EditorLayer::DrawMenuBar(UI::Context& ui, float width)
 		if (ui.MenuItem("Frame the selection", "F", selected, Icon::Target)) FocusSelected();
 		if (ui.MenuItem("Drop to the floor", "End", selected)) DropToFloor();
 		if (ui.MenuItem("Save as prefab", {}, selected)) SavePrefab(m_Selected, "Prefabs://" + m_Selected.GetName() + ".tprefab");
+		ui.MenuSeparator();
+		if (ui.MenuItem("Bake reflection probes", {}, !IsPlaying(), Icon::Sphere)) BakeProbes(true);
 		ui.EndPopup();
 	}
 	if (ui.BeginPopup("##menu_Window"))
@@ -331,7 +335,7 @@ void EditorLayer::DrawCreateItems(UI::Context& ui)
 {
 	const std::tuple<const char*, Icon> solids[] = { { "Empty", Icon::Dot }, { "Cube", Icon::Cube }, { "Sphere", Icon::Sphere }, { "Capsule", Icon::Cube }, { "Cylinder", Icon::Cube }, { "Cone", Icon::Cube },
 		{ "Plane", Icon::Grid }, { "Terrain", Icon::Mountain }, { "Water", Icon::Wave } };
-	const std::tuple<const char*, Icon> others[] = { { "Directional Light", Icon::Sun }, { "Point Light", Icon::Bulb }, { "Spot Light", Icon::Bulb }, { "Camera", Icon::Camera } };
+	const std::tuple<const char*, Icon> others[] = { { "Directional Light", Icon::Sun }, { "Point Light", Icon::Bulb }, { "Spot Light", Icon::Bulb }, { "Camera", Icon::Camera }, { "Reflection Probe", Icon::Sphere } };
 	for (const auto& [kind, icon] : solids) if (ui.MenuItem(kind, {}, true, icon)) CreatePrimitive(kind, {});
 	ui.MenuSeparator();
 	for (const auto& [kind, icon] : others) if (ui.MenuItem(kind, {}, true, icon)) CreatePrimitive(kind, {});

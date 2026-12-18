@@ -32,6 +32,7 @@ namespace TNgine::Vulkan
 		Ref<RHIShader> CreateShader(const ShaderDesc& desc) override;
 		Ref<RHIPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
 		void UploadTexture(RHITexture* texture, const void* data, const TextureRegion& region = {}) override;
+		bool ReadTexture(RHITexture* texture, std::vector<uint8>& out) override;
 
 		bool BeginFrame() override;
 		RHICommandList& GetCommandList() override { return m_CommandList; }

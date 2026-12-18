@@ -32,6 +32,7 @@ struct FrameData
     uvec4 reflections;             // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
     vec4 reflectionParams;         // x, y: distance = y / (depth - x), z: the rays' length in metres
     uvec4 debug;                   // x: view mode (SceneViewMode; 0: lit)
+    uvec4 probes;                  // x: reflection probe buffer, y: probes, z: sampler
 };
 
 struct ShadowTile
@@ -97,6 +98,15 @@ TNG_BUFFER_ARRAY(vec4, tngSky);
 TNG_BUFFER_ARRAY(vec4, tngMorphs);
 TNG_BUFFER_ARRAY(MorphWeight, tngMorphWeights);
 TNG_BUFFER_ARRAY(uint, tngLightGrid);
+
+struct ReflectionProbe
+{
+    vec4 boxMin;           // w: blend distance
+    vec4 boxMax;           // w: intensity
+    vec4 center;           // xyz: where it was captured, w: its last blurred level
+    uvec4 texture;         // x: its blurred panorama
+};
+TNG_BUFFER_ARRAY(ReflectionProbe, tngProbes);
 
 // A world direction in the sky image's own frame (it can be turned around Y).
 vec3 SkyImageDirection(FrameData frame, vec3 d)

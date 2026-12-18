@@ -418,6 +418,11 @@ Entity EditorLayer::CreatePrimitive(const std::string& kind, Entity parent)
 		renderer.Color = { 0.36f, 0.52f, 0.28f, 1.0f };   // grass
 		renderer.Roughness = 0.9f;
 	}
+	else if (kind == "Reflection Probe")
+	{
+		e.GetTransform().Position += glm::vec3(0.0f, parent ? 0.0f : 1.5f, 0.0f);
+		e.AddComponent<ReflectionProbeComponent>();
+	}
 	else if (kind == "Directional Light")
 	{
 		e.GetTransform().Rotation = { glm::radians(-50.0f), glm::radians(30.0f), 0.0f };

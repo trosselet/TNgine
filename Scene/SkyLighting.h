@@ -62,6 +62,7 @@ namespace TNgine
 			bool IsValid() const { return Background && Reflections; }
 		};
 		EnvironmentMap LoadEnvironmentMap(RHIDevice& device, const std::string& path);
+		EnvironmentMap MakeEnvironmentMap(RHIDevice& device, FloatImage image, const std::string& name);
 	}
 
 	// Colour grading tables: a .cube file (Adobe / Resolve) or an image of N slices side by side

@@ -1269,6 +1269,28 @@ std::vector<SceneSerializer::ComponentHandler>& SceneSerializer::Handlers()
 				c.IsTrigger = j.value("trigger", false);
 			} });
 
+		add({ "ReflectionProbe",
+			[](Entity e) { return e.HasComponent<ReflectionProbeComponent>(); },
+			[](Entity e, Json& j)
+			{
+				const auto& p = e.GetComponent<ReflectionProbeComponent>();
+				j["size"] = Vec(p.Size);
+				j["blend"] = Num(p.BlendDistance);
+				j["intensity"] = Num(p.Intensity);
+				j["resolution"] = p.Resolution;
+				if (!p.Baked.empty()) j["baked"] = p.Baked;
+			},
+			[](Entity e, const Json& j, const SceneSerializerContext&)
+			{
+				const ReflectionProbeComponent d;
+				auto& p = e.SetComponent<ReflectionProbeComponent>();
+				p.Size = ReadVec3(j, "size", d.Size);
+				p.BlendDistance = j.value("blend", d.BlendDistance);
+				p.Intensity = j.value("intensity", d.Intensity);
+				p.Resolution = j.value("resolution", d.Resolution);
+				p.Baked = j.value("baked", std::string());
+			} });
+
 		add({ "DirectionalLight",
 			[](Entity e) { return e.HasComponent<DirectionalLightComponent>(); },
 			[](Entity e, Json& j)

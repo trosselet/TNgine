@@ -319,6 +319,12 @@ namespace TNgine
 		ScriptEngine m_Scripts;
 		SceneRuntime m_Runtime;                   // the game while playing: animation, physics, scripts, sounds
 		bool m_ShowFps = true;
+		// Reflection probes waiting to be baked (by UUID), and the one rendered last frame (read back now).
+		std::vector<uint64> m_ProbeBakes;
+		uint64 m_ProbeCaptured = 0;
+		std::unique_ptr<SceneRenderer> m_ProbeRenderer;
+		void BakeProbes(bool all);   // the selected one, or every one of the scene
+		void UpdateProbeBakes();     // a capture of last frame read back, made a panorama, saved
 		SceneViewMode m_SceneViewMode = SceneViewMode::Lit;   // what the scene view shows (Alt+2..7)
 		bool m_ShowColliders = false;             // every collider, not only the selection's
 		bool m_ShowNavigation = false;            // the walkable grid (and agents' paths while playing)

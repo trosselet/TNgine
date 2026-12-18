@@ -1,3 +1,4 @@
+#include <Scene/ReflectionProbes.h>
 #include <UI/Native/Font.h>
 #include <UI/Native/UIContext.h>
 #include "EditorLayer.h"
@@ -202,6 +203,7 @@ void EditorLayer::OnUpdate(Timestep dt)
 	const bool typing = app.IsUIUsingKeyboard();
 
 	m_EditorTime += dt;
+	UpdateProbeBakes();
 	if (!typing && Input::IsKeyDown(Key::Escape))
 	{
 		if (!m_Docked) app.Close();
@@ -378,6 +380,44 @@ void EditorLayer::OnUpdate(Timestep dt)
 	}
 }
 
+void EditorLayer::BakeProbes(bool all)
+{
+	for (auto [handle, probe] : m_Scene.View<ReflectionProbeComponent>().each())
+	{
+		Entity entity = m_Scene.Wrap(handle);
+		if (!all && entity != m_Selected) continue;
+		if (std::find(m_ProbeBakes.begin(), m_ProbeBakes.end(), entity.GetUUID()) == m_ProbeBakes.end()) m_ProbeBakes.push_back(entity.GetUUID());
+	}
+	if (m_ProbeBakes.empty()) m_SceneStatus = "No reflection probe to bake (Add > Reflection Probe)";
+}
+
+void EditorLayer::UpdateProbeBakes()
+{
+	if (m_ProbeCaptured == 0 || !m_ProbeRenderer) return;
+	const uint64 id = m_ProbeCaptured;
+	m_ProbeCaptured = 0;
+	Entity entity = m_Scene.FindEntityByUUID(id);
+	if (!entity || !entity.HasComponent<ReflectionProbeComponent>()) return;
+	auto& probe = entity.GetComponent<ReflectionProbeComponent>();
+	const auto start = std::chrono::steady_clock::now();
+	FloatImage panorama;
+	const uint32 width = std::clamp(probe.Resolution * 4, 256u, 2048u);
+	if (!m_ProbeRenderer->ReadProbe(panorama, width))
+	{
+		m_SceneStatus = "Cannot read the probe's captures back";
+		return;
+	}
+	const std::string path = ReflectionProbes::BakedPath(m_Settings.ScenePath, id);
+	if (!ReflectionProbes::WriteHdr(path, panorama))
+	{
+		m_SceneStatus = "Cannot write " + path;
+		return;
+	}
+	probe.Baked = path;
+	++probe.Version;
+	m_SceneStatus = std::format("{} baked in {} ms ({})", entity.GetName(), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count(), path);
+}
+
 void EditorLayer::OnRender(RHICommandList& cmd)
 {
 	RHIDevice& device = Application::Get().GetDevice();
@@ -447,6 +487,19 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 	if (inViewport)
 	{
 		EnsureViewport(device);
+		// A probe to bake: its six captures this frame, read back at the start of the next one.
+		if (!m_ProbeBakes.empty() && m_ProbeCaptured == 0)
+		{
+			const uint64 id = m_ProbeBakes.front();
+			m_ProbeBakes.erase(m_ProbeBakes.begin());
+			Entity probe = m_Scene.FindEntityByUUID(id);
+			if (probe && probe.HasComponent<ReflectionProbeComponent>())
+			{
+				if (!m_ProbeRenderer) m_ProbeRenderer = std::make_unique<SceneRenderer>(device, Application::Get().GetShaderLibrary());
+				m_ProbeRenderer->CaptureProbe(m_Scene, cmd, m_Scene.GetWorldPosition(probe), probe.GetComponent<ReflectionProbeComponent>().Resolution);
+				m_ProbeCaptured = id;
+			}
+		}
 		m_Renderer->Render(m_Scene, cmd, m_Viewport.get(), m_ViewportSize, settings);
 
 		RenderingInfo clear;   // back buffer behind the UI
@@ -996,6 +1049,7 @@ void EditorLayer::DrawEditorOverlay(float aspect)
 		for (auto [handle, light] : m_Scene.View<DirectionalLightComponent>().each()) drawSymbol(handle);
 		for (auto [handle, light] : m_Scene.View<PointLightComponent>().each()) drawSymbol(handle);
 		for (auto [handle, light] : m_Scene.View<SpotLightComponent>().each()) drawSymbol(handle);
+		for (auto [handle, probe] : m_Scene.View<ReflectionProbeComponent>().each()) drawSymbol(handle);
 	}
 
 	// Colliders in green (triggers in blue): the selection's, or all of them (Settings).

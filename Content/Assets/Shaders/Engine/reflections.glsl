@@ -107,4 +107,33 @@ vec4 ScreenReflection(FrameData frame, vec3 position, vec3 normal, vec3 directio
     return vec4(min(color, vec3(30.0)), sure);
 }
 
+// What the baked reflection probes around a point see along a direction: their colour, and how much
+// they count (0: none here, the sky then). The ray is followed to the probe's box, so that what it
+// reflects is where it is in the room, not as seen from the probe's centre.
+vec4 ProbeReflection(FrameData frame, vec3 position, vec3 direction, float roughness)
+{
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (uint i = 0u; i < frame.probes.y && total < 0.999; ++i)
+    {
+        ReflectionProbe probe = tngProbes[frame.probes.x].items[i];
+        vec3 lo = probe.boxMin.xyz, hi = probe.boxMax.xyz;
+        if (any(lessThan(position, lo)) || any(greaterThan(position, hi)))
+            continue;
+        // Fully in, less near its sides.
+        vec3 inside = min(position - lo, hi - position);
+        float weight = clamp(min(inside.x, min(inside.y, inside.z)) / probe.boxMin.w, 0.0, 1.0);
+        weight *= 1.0 - total;   // (the first ones in the list come first)
+        // Where the ray leaves the box.
+        vec3 far = max((hi - position) / direction, (lo - position) / direction);
+        float leave = min(far.x, min(far.y, far.z));
+        vec3 seen = normalize(position + direction * leave - probe.center.xyz);
+        vec2 uv = vec2(atan(seen.x, -seen.z) / 6.2831853 + 0.5, acos(clamp(seen.y, -1.0, 1.0)) / 3.14159265);
+        vec3 color = SampleTextureLod(probe.texture.x, frame.probes.z, uv, roughness * probe.center.w).rgb * probe.boxMax.w;
+        sum += color * weight;
+        total += weight;
+    }
+    return vec4(total > 0.0 ? sum / total : vec3(0.0), total);
+}
+
 #endif
