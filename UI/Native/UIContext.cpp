@@ -1594,6 +1594,9 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	const std::string_view display = DisplayText(label);
 	const float32 fontSize = t.FontSize;
 	const float32 padX = 7.0f;
+	const bool multi = options.Lines > 1 && !options.Password;
+	const float32 rowHeight = m_Font ? m_Font->GetLineHeight(fontSize) : fontSize * 1.25f;
+	const float32 padY = multi ? 4.0f : 0.0f;
 
 	if (!display.empty()) OpenProperty(label);
 	else
@@ -1607,8 +1610,8 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	BoxStyle field;
 	field.Dir = Direction::Row;
 	field.Width = Size::Grow();
-	field.Height = Size::Fixed(t.WidgetHeight);
-	field.Pad = Padding::XY(padX, 0.0f);
+	field.Height = Size::Fixed(multi ? rowHeight * static_cast<float32>(options.Lines) + 2.0f * padY : t.WidgetHeight);
+	field.Pad = Padding::XY(padX, padY);
 	field.Radius = t.WidgetRadius;
 	field.ClipChildren = true;
 
@@ -1636,15 +1639,18 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 
 	// Caret positions (UI units) at every code point boundary of `source`.
 	std::vector<size_t> offsets;     // byte offsets in value
-	std::vector<float32> positions;  // x from the text start
+	std::vector<float32> positions;  // x from the start of its line
+	std::vector<size_t> caretLines;  // the line of each
 	auto computeCarets = [&]()
 	{
 		offsets.clear();
 		positions.clear();
+		caretLines.clear();
 		if (!m_Font)
 		{
 			offsets.push_back(0);
 			positions.push_back(0.0f);
+			caretLines.push_back(0);
 			return;
 		}
 
@@ -1657,17 +1663,29 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 
 		offsets.push_back(0);
 		positions.push_back(0.0f);
+		caretLines.push_back(0);
+		size_t line = 0;
 
 		while (i < shown.size())
 		{
 			const uint32 cp = Font::DecodeUtf8(shown, i);
-			if (previous) pen += m_Font->GetKerning(previous, cp) * scale;
-			pen += m_Font->GetGlyph(cp).Advance * scale;
-			previous = cp;
+			if (cp == '\n')
+			{
+				pen = 0.0f;   // the next line starts at the left
+				previous = 0;
+				++line;
+			}
+			else
+			{
+				if (previous) pen += m_Font->GetKerning(previous, cp) * scale;
+				pen += m_Font->GetGlyph(cp).Advance * scale;
+				previous = cp;
+			}
 
 			valueOffset = NextOffset(value, valueOffset);
 			offsets.push_back(valueOffset);
 			positions.push_back(pen);
+			caretLines.push_back(line);
 		}
 	};
 
@@ -1683,10 +1701,13 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	auto offsetAtMouse = [&]() -> size_t
 	{
 		const float32 localX = m_Input.MousePosition.X - (state.Bounds.X + padX) + m_Edit.ScrollX;
+		const float32 localY = m_Input.MousePosition.Y - (state.Bounds.Y + padY) + m_Edit.ScrollY;
+		const size_t row = multi ? static_cast<size_t>(std::clamp(std::floor(localY / rowHeight), 0.0f, static_cast<float32>(caretLines.back()))) : 0;
 		size_t best = 0;
 		float32 bestDistance = 1e9f;
 		for (size_t k = 0; k < positions.size(); ++k)
 		{
+			if (caretLines[k] != row) continue;
 			const float32 distance = std::abs(positions[k] - localX);
 			if (distance < bestDistance)
 			{
@@ -1780,6 +1801,16 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 			m_Edit.Cursor = offset;
 			if (!extend) m_Edit.Anchor = offset;
 		};
+		// Lines (bytes): where the cursor's starts and ends, and the same column on the one above / below.
+		auto lineStart = [&](size_t at) { const size_t n = at == 0 ? std::string::npos : value.rfind('\n', at - 1); return n == std::string::npos ? size_t(0) : n + 1; };
+		auto lineEnd = [&](size_t at) { const size_t n = value.find('\n', at); return n == std::string::npos ? value.size() : n; };
+		auto column = [&](size_t at) { return CountCodepoints(std::string_view(value).substr(lineStart(at), at - lineStart(at))); };
+		auto atColumn = [&](size_t start, size_t wanted)
+		{
+			size_t at = start;
+			for (size_t c = 0; c < wanted && at < value.size() && value[at] != '\n'; ++c) at = NextOffset(value, at);
+			return at;
+		};
 
 		for (const KeyEvent& key : m_Input.Keys)
 		{
@@ -1796,12 +1827,18 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 				else moveTo(key.Ctrl ? NextWord(value, m_Edit.Cursor) : NextOffset(value, m_Edit.Cursor), key.Shift);
 				break;
 			case KeyCode::Home:
-			case KeyCode::Up:
-				moveTo(0, key.Shift);
+				moveTo(multi && !key.Ctrl ? lineStart(m_Edit.Cursor) : 0, key.Shift);
 				break;
 			case KeyCode::End:
+				moveTo(multi && !key.Ctrl ? lineEnd(m_Edit.Cursor) : value.size(), key.Shift);
+				break;
+			case KeyCode::Up:
+				if (multi && lineStart(m_Edit.Cursor) > 0) moveTo(atColumn(lineStart(lineStart(m_Edit.Cursor) - 1), column(m_Edit.Cursor)), key.Shift);
+				else moveTo(0, key.Shift);
+				break;
 			case KeyCode::Down:
-				moveTo(value.size(), key.Shift);
+				if (multi && lineEnd(m_Edit.Cursor) < value.size()) moveTo(atColumn(lineEnd(m_Edit.Cursor) + 1, column(m_Edit.Cursor)), key.Shift);
+				else moveTo(value.size(), key.Shift);
 				break;
 			case KeyCode::Backspace:
 				if (hasSelection()) deleteSelection();
@@ -1838,11 +1875,16 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 				if (key.Ctrl && GetClipboardText)
 				{
 					std::string pasted = GetClipboardText();
-					std::erase_if(pasted, [](char c) { return c == '\n' || c == '\r' || c == '\t'; });
+					std::erase_if(pasted, [multi](char c) { return c == '\r' || c == '\t' || (c == '\n' && !multi); });
 					insertText(pasted);
 				}
 				break;
 			case KeyCode::Enter:
+				if (multi && !key.Ctrl)
+				{
+					insertText("\n");   // a new line; Ctrl+Enter is done
+					break;
+				}
 				m_LastItemSubmitted = true;
 				m_FocusId = 0;
 				break;
@@ -1896,7 +1938,11 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 	fs.BorderWidth = t.BorderWidth;
 
 	const float32 innerWidth = std::max(1.0f, state.Bounds.W - 2.0f * padX);
-	const float32 textWidth = positions.back();
+	float32 textWidth = 0.0f;
+	for (float32 x : positions) textWidth = std::max(textWidth, x);
+	const float32 innerHeight = std::max(1.0f, state.Bounds.H - 2.0f * padY);
+	// Where a caret is in the field: x, and the top of its line (several lines) or the middle.
+	auto caretRow = [&](size_t offset) { return multi ? static_cast<float32>(caretLines[indexOf(offset)]) * rowHeight : 0.0f; };
 	const float32 lineHeight = m_Font ? m_Font->GetLineHeight(fontSize) : fontSize;
 
 	if (stillFocused)
@@ -1906,9 +1952,40 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 		if (caretX - m_Edit.ScrollX > innerWidth - 2.0f) m_Edit.ScrollX = caretX - innerWidth + 2.0f;
 		if (caretX - m_Edit.ScrollX < 0.0f) m_Edit.ScrollX = caretX;
 		m_Edit.ScrollX = std::clamp(m_Edit.ScrollX, 0.0f, std::max(0.0f, textWidth - innerWidth + 2.0f));
+		if (multi)
+		{
+			const float32 caretY = caretRow(m_Edit.Cursor);
+			if (caretY + rowHeight - m_Edit.ScrollY > innerHeight) m_Edit.ScrollY = caretY + rowHeight - innerHeight;
+			if (caretY - m_Edit.ScrollY < 0.0f) m_Edit.ScrollY = caretY;
+			m_Edit.ScrollY = std::max(m_Edit.ScrollY, 0.0f);
+		}
 
 		// Selection highlight.
-		if (m_Edit.Cursor != m_Edit.Anchor)
+		if (m_Edit.Cursor != m_Edit.Anchor && multi)
+		{
+			// A band on each line it covers.
+			const size_t from = indexOf(std::min(m_Edit.Cursor, m_Edit.Anchor)), to = indexOf(std::max(m_Edit.Cursor, m_Edit.Anchor));
+			for (size_t line = caretLines[from]; line <= caretLines[to]; ++line)
+			{
+				float32 x0 = 1e9f, x1 = 0.0f;
+				for (size_t k = from; k <= to; ++k)
+				{
+					if (caretLines[k] != line) continue;
+					x0 = std::min(x0, positions[k]);
+					x1 = std::max(x1, positions[k] + (k < to && caretLines[k + 1] != line ? 4.0f : 0.0f));   // (the line break)
+				}
+				if (x0 > x1) continue;
+				BoxStyle band;
+				band.Floating = true;
+				band.Width = Size::Fixed(std::max(x1 - x0, 1.0f));
+				band.Height = Size::Fixed(rowHeight);
+				band.Offset = { x0 - m_Edit.ScrollX, static_cast<float32>(line) * rowHeight - m_Edit.ScrollY };
+				band.Radius = 2.0f;
+				band.Background = t.Accent.WithAlpha(0.35f);
+				AddLeaf(0, band);
+			}
+		}
+		else if (m_Edit.Cursor != m_Edit.Anchor)
 		{
 			const float32 x0 = positions[indexOf(std::min(m_Edit.Cursor, m_Edit.Anchor))];
 			const float32 x1 = positions[indexOf(std::max(m_Edit.Cursor, m_Edit.Anchor))];
@@ -1935,8 +2012,29 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 			const int32 placeholder = AddText(options.Placeholder, fontSize, t.TextDim.WithAlpha(0.75f));
 			BoxStyle& ps = m_Nodes[static_cast<size_t>(placeholder)].Style;
 			ps.Floating = true;
-			ps.Anchor = { 0.0f, 0.5f };
-			ps.Pivot = { 0.0f, 0.5f };
+			ps.Anchor = { 0.0f, multi ? 0.0f : 0.5f };
+			ps.Pivot = { 0.0f, multi ? 0.0f : 0.5f };
+		}
+	}
+	else if (multi)
+	{
+		// A text per line (only those that show), at its row.
+		const float32 scrollY = stillFocused ? m_Edit.ScrollY : 0.0f;
+		size_t start = 0, line = 0;
+		while (start <= value.size())
+		{
+			const size_t end = std::min(value.find('\n', start), value.size());
+			const float32 y = static_cast<float32>(line) * rowHeight - scrollY;
+			if (y > -rowHeight && y < innerHeight && end > start)
+			{
+				const int32 text = AddText(std::string_view(value).substr(start, end - start), fontSize, t.Text);
+				BoxStyle& ts = m_Nodes[static_cast<size_t>(text)].Style;
+				ts.Floating = true;
+				ts.Offset = { -scroll, y };
+			}
+			if (end >= value.size()) break;
+			start = end + 1;
+			++line;
 		}
 	}
 	else
@@ -1956,9 +2054,9 @@ bool Context::InputText(std::string_view label, std::string& value, const InputT
 		caret.Floating = true;
 		caret.Width = Size::Fixed(1.5f);
 		caret.Height = Size::Fixed(lineHeight * 0.9f);
-		caret.Anchor = { 0.0f, 0.5f };
-		caret.Pivot = { 0.0f, 0.5f };
-		caret.Offset = { positions[indexOf(m_Edit.Cursor)] - scroll, 0.0f };
+		caret.Anchor = { 0.0f, multi ? 0.0f : 0.5f };
+		caret.Pivot = { 0.0f, multi ? 0.0f : 0.5f };
+		caret.Offset = { positions[indexOf(m_Edit.Cursor)] - scroll, multi ? caretRow(m_Edit.Cursor) - m_Edit.ScrollY + rowHeight * 0.05f : 0.0f };
 		caret.Background = t.Text;
 		AddLeaf(0, caret);
 	}

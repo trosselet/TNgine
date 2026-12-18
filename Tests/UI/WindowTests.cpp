@@ -94,6 +94,57 @@ TEST_SUITE("UI windows")
 		h.ui.EndFrame();
 	}
 
+	TEST_CASE("Text on several lines: Enter breaks, Up / Down keep the column, Home / End on the line, Ctrl+Enter is done")
+	{
+		Harness h;
+		std::string text = "first\nsecond line\nend";
+		bool submitted = false;
+		auto frame = [&](std::vector<UI::KeyEvent> keys = {}, std::vector<uint32> characters = {})
+		{
+			h.input.Keys = std::move(keys);
+			h.input.Characters = std::move(characters);
+			h.ui.BeginFrame(h.input);
+			h.ui.InputText("###notes", text, { .Lines = 4 });
+			submitted = submitted || h.ui.IsLastItemSubmitted();
+			h.ui.EndFrame();
+		};
+		h.ui.SetKeyboardFocus("###notes");
+		frame();
+		using K = UI::KeyCode;
+		auto key = [](K code, bool shift = false, bool ctrl = false) { return UI::KeyEvent{ code, shift, ctrl }; };
+		frame({ key(K::Home, false, true), key(K::Right), key(K::Right), key(K::Down) }, {});   // column 2 of the second line
+		frame({}, { 'X' });
+		CHECK(text == "first\nseXcond line\nend");
+		frame({ key(K::Down) }, { 'Y' });                       // the third line is shorter (3): its end
+		CHECK(text == "first\nseXcond line\nendY");
+		frame({ key(K::End), key(K::Enter) }, { 'Z' });
+		CHECK(text == "first\nseXcond line\nendY\nZ");
+		frame({ key(K::Up), key(K::Home), key(K::End, true) }, {});   // select the third line
+		frame({ key(K::Backspace) }, {});
+		CHECK(text == "first\nseXcond line\n\nZ");
+		CHECK_FALSE(submitted);
+		frame({ key(K::Enter, false, true) }, {});
+		CHECK(submitted);
+		CHECK(text == "first\nseXcond line\n\nZ");
+
+		// One line: Enter is done, a pasted line break goes.
+		std::string single = "ab";
+		h.ui.SetClipboardText = [](std::string_view) {};
+		h.ui.GetClipboardText = [] { return std::string("c\nd"); };
+		h.ui.SetKeyboardFocus("###single");
+		auto one = [&](std::vector<UI::KeyEvent> keys)
+		{
+			h.input.Keys = std::move(keys);
+			h.input.Characters.clear();
+			h.ui.BeginFrame(h.input);
+			h.ui.InputText("###single", single);
+			h.ui.EndFrame();
+		};
+		one({});
+		one({ key(K::End), key(K::V, false, true) });
+		CHECK(single == "abcd");
+	}
+
 	TEST_CASE("A view of the scene gets the mouse, even inside a panel with a background")
 	{
 		Harness h;

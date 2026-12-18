@@ -58,6 +58,9 @@ namespace TNgine::UI
 		Size Width = Size::Grow();
 		size_t MaxLength = 0;             // in characters, 0 = unlimited
 		bool Password = false;
+		// More than 1: several lines, this many shown (it scrolls beyond). Enter starts a line,
+		// Ctrl+Enter is done; Up / Down go from line to line, Home / End to its ends.
+		int Lines = 1;
 	};
 
 	struct WindowOptions
@@ -457,6 +460,7 @@ namespace TNgine::UI
 			size_t Cursor = 0;        // byte offset
 			size_t Anchor = 0;        // selection anchor (== Cursor: no selection)
 			float32 ScrollX = 0.0f;
+			float32 ScrollY = 0.0f;   // several lines
 			float32 BlinkTime = 0.0f;
 		};
 

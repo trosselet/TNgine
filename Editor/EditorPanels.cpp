@@ -1961,19 +1961,7 @@ void EditorLayer::DrawInspectorContents(UI::Context& ui)
 	{
 		ui.PushID("textrender");
 		auto& text = m_Selected.GetComponent<TextRenderComponent>();
-		// One line of input: "\n" (typed) starts a new line in the text.
-		std::string edited;
-		for (char c : text.Text) edited += c == '\n' ? std::string("\\n") : std::string(1, c);
-		if (ui.InputText("###text", edited, { .Placeholder = "Text (\\n: new line)", .MaxLength = 512 }))
-		{
-			std::string value;
-			for (size_t i = 0; i < edited.size(); ++i)
-			{
-				if (edited[i] == '\\' && i + 1 < edited.size() && edited[i + 1] == 'n') { value += '\n'; ++i; }
-				else value += edited[i];
-			}
-			text.Text = value;
-		}
+		ui.InputText("###text", text.Text, { .Placeholder = "Text (Enter: a new line)", .MaxLength = 512, .Lines = 3 });
 		ui.DragFloat("Size (m)", text.Size, 0.01f, 0.01f, 100.0f);
 		ui.SetTooltip("Height of a line");
 		ColorEdit(ui, "Colour", &text.Color.r);
