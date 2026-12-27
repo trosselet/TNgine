@@ -7,16 +7,6 @@
 
 namespace Strates
 {
-	// Makes the columns of a dimension. Called from several threads at once: constant.
-	class WorldGenerator
-	{
-	public:
-		virtual ~WorldGenerator() = default;
-		virtual ColumnData Generate(ColumnPos at) const = 0;
-		// Where a new player stands (world coordinates of the feet).
-		virtual glm::vec3 SpawnPoint() const = 0;
-	};
-
 	// What the sky of a country lets fall.
 	enum class Fall : std::uint8_t { Rain, Dust, Rime, Spores };
 
@@ -38,6 +28,18 @@ namespace Strates
 		Fall Weather = Fall::Rain;
 	};
 
+	// Makes the columns of a dimension. Called from several threads at once: constant.
+	class WorldGenerator
+	{
+	public:
+		virtual ~WorldGenerator() = default;
+		virtual ColumnData Generate(ColumnPos at) const = 0;
+		// Where a new player stands (world coordinates of the feet).
+		virtual glm::vec3 SpawnPoint() const = 0;
+		virtual int GroundHeight(int x, int z) const = 0;   // the highest cell of the ground; under 0: none
+		virtual const Biome& BiomeAt(int x, int z) const = 0;
+	};
+
 	// The first dimension: terraces of coloured rock, laid in beds that show on every cliff.
 	class TerraceGenerator final : public WorldGenerator
 	{
@@ -46,8 +48,8 @@ namespace Strates
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
 
-		int GroundHeight(int x, int z) const;   // the highest cell of the ground, before the caves
-		const Biome& BiomeAt(int x, int z) const;
+		int GroundHeight(int x, int z) const override;   // before the caves
+		const Biome& BiomeAt(int x, int z) const override;
 
 	private:
 		struct Climate { float Heat, Damp; };

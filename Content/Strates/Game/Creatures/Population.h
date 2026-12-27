@@ -15,6 +15,7 @@ namespace Strates
 		std::function<void(const Drop&)> OnFell;              // what one that fell leaves
 		std::function<void(Sound, const glm::vec3&)> Heard;
 		bool Appearing = true;                                // new ones come by themselves
+		int Realm = 0;                                        // only the kinds of this world appear
 
 		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);
 		// The nearest creature along a ray, or null.
@@ -27,6 +28,7 @@ namespace Strates
 		const CreatureKind* Find(std::string_view key) const;
 		// The great one that is there, if any, and its kind.
 		const Creature* Great(const CreatureKind** kind = nullptr) const;
+		void Clear() { m_Living.clear(); }
 		void Dismiss(const CreatureKind& kind);
 		int CountOf(const CreatureKind& kind) const;
 		std::size_t Count() const { return m_Living.size(); }

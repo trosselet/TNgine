@@ -39,7 +39,7 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf };   // Shelf: things are kept there
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold };   // Shelf keeps things, Fold leads to the other world
 
 	// What a broken block leaves.
 	struct Drop

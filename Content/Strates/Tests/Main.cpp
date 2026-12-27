@@ -682,6 +682,105 @@ namespace
 		CHECK(copy.Find(0, 0));
 	}
 
+	void TestFold(const Fixture& f)
+	{
+		const FoldGenerator fold(f.Blocks, 42);
+		const BlockId ore = f.Blocks.Find("aurine");
+		int land = 0, ores = 0, wrong = 0;
+		constexpr int kCells = 16 * kSectionSize * kSectionSize;
+		for (int cz = -2; cz < 2; ++cz)
+			for (int cx = -2; cx < 2; ++cx)
+			{
+				const ColumnData column = fold.Generate({ cx, cz });
+				for (int k = 0; k < kSectionSize * kSectionSize; ++k)
+				{
+					const int x = k % kSectionSize, z = k / kSectionSize, ground = fold.GroundHeight(cx * kSectionSize + x, cz * kSectionSize + z);
+					const auto at = [&](int h) { return column.Blocks[std::size_t(h >> kSectionBits)]->Ids[std::size_t(CellIndex(x, h & kSectionMask, z))]; };
+					land += ground >= 0;
+					wrong += at(0) != kAir || (ground >= 0 && at(ground) == kAir);   // nothing under the isles
+					for (int y = 1; y < kWorldHeight; ++y) ores += at(y) == ore;
+				}
+			}
+		std::printf("the Upper Fold: %d%% land, %d ores\n", land * 100 / kCells, ores);
+		CHECK(wrong == 0 && ores > 20 && land > kCells / 5 && land < kCells * 9 / 10);
+	}
+
+	void TestTravel()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_fold";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Fold";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		const auto stones = [](GameSession& session)
+		{
+			int count = 0;
+			const glm::ivec3 at = BlockAt(session.GetPlayer().GetBody().Position);
+			for (int y = -6; y <= 6; ++y) for (int z = -8; z <= 8; ++z) for (int x = -8; x <= 8; ++x) count += session.GetWorld().BlockAt(at + glm::ivec3(x, y, z)).Key() == "pli";
+			return count;
+		};
+		glm::ivec3 mark;
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			mark = BlockAt(session.GetPlayer().GetBody().Position) + glm::ivec3(1, 3, 0);
+			session.GetWorld().SetBlock(mark, session.Blocks().Find("vitrail"));
+			session.Travel(1, session.GetPlayer().GetBody().Position, true);
+			wait(session);
+			CHECK(session.WhichRealm() == 1 && stones(session) == 1);
+			session.ShelfAt({ 1, 2, 3 }).Add(*session.Items().Find("schiste"), 5);
+			for (int i = 0; i < 90; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(session.GetPlayer().GetBody().OnGround());
+		}
+		{
+			GameSession session(renderer, options, folder.string());       // saved up there
+			wait(session);
+			CHECK(session.WhichRealm() == 1 && stones(session) == 1);
+			CHECK(session.ShelfAt({ 1, 2, 3 }).CountOf(*session.Items().Find("schiste")) == 5);
+			session.Travel(0, session.GetPlayer().GetBody().Position, true);
+			wait(session);
+			CHECK(session.WhichRealm() == 0 && stones(session) == 1 && session.ShelfAt({ 1, 2, 3 }).IsEmpty());
+			session.Travel(1, session.GetPlayer().GetBody().Position, true);
+			wait(session);
+			CHECK(stones(session) == 1);                                   // the same stone, not another
+			session.GetPlayer().GetBody().Position.y = -10.0f;             // off the edge
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(session.WhichRealm() == 0);
+			wait(session);
+			CHECK(session.GetPlayer().Health().Vigour() > 90.0f);
+			session.Travel(0, glm::vec3(mark), false);
+			wait(session);
+			CHECK(session.GetWorld().BlockAt(mark).Key() == "vitrail");
+		}
+		std::filesystem::remove_all(folder);
+	}
+
+	void TestGlideAndSkimmer(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.Glides = true;
+		player.GetBody().Position = { 16.5f, 60.0f, 16.5f };
+		PlayerIntent hold;
+		hold.Jump = true;
+		float fastest = 0.0f;
+		for (int i = 0; i < 60 * 30 && !player.GetBody().OnGround(); ++i) { player.Update(world, hold, 1.0f / 60.0f); fastest = std::max(fastest, -player.GetBody().Velocity.y); }
+		CHECK(player.GetBody().OnGround() && fastest < 8.0f && player.Health().Vigour() == 100.0f);
+
+		TileSet tiles;
+		Population sky(MakeBestiary(tiles), 5);
+		sky.Appearing = false;
+		Vitals prey;
+		sky.Add(*sky.Find("voilier"), { 20.5f, 16.0f, 16.5f });
+		for (int i = 0; i < 60 * 30; ++i) sky.Update(world, { 16.5f, 10.0f, 16.5f }, &prey, 0.35f, 1.0f / 60.0f);
+		CHECK(sky.Count() == 1 && prey.Vigour() < 100.0f && prey.Vigour() > 20.0f);
+		std::printf("a skimmer in 30 s takes %.0f\n", 100.0f - prey.Vigour());
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -750,6 +849,9 @@ int main(int argc, char** argv)
 	TestSounds();
 	TestSling(f);
 	TestAtlas();
+	TestFold(f);
+	TestTravel();
+	TestGlideAndSkimmer(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

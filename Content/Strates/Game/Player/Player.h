@@ -41,6 +41,7 @@ namespace Strates
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
 		bool Flying = false;
+		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle
 		// The creature just called with a bell, once.

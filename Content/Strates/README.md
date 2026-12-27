@@ -63,6 +63,13 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 Also: the map (M) draws itself where one has been; the Shard Sling throws the shards of the veins; every
 sound is computed at the start (`Game/Sound`), none is a file.
 
+## The Upper Fold
+
+A Fold Stone (layer press: an Echo Stone and Luminel between two beds of Coursed Shale) leads to a second
+world: isles on three levels in an endless dusk. Aurine is found there, and Skimmers wheel above and dive.
+Their vanes make a mantle that glides while the jump is held. Whoever falls off lands back in the first
+world. Each world is a `Realm`: its generator, its saves, its shelves and its map.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 

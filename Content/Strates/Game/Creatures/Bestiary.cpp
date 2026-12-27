@@ -256,6 +256,63 @@ namespace Strates
 			int m_Third = 2;
 			bool m_Rising = false;
 		};
+
+		// The Skimmer of the Upper Fold: a kite of thin plates. It wheels above, folds itself and dives.
+		class Skimmer final : public Creature
+		{
+		public:
+			explicit Skimmer(const Tiles& tiles) : Creature(13.0f, 0.9f, 0.6f), m_Tiles(tiles) {}
+			Drop Leaves(Random& dice) const override { return { "plume", dice.Range(1, 3) }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float beat = m_Diving ? -0.9f : 0.35f * std::sin(m_Age * 4.0f);
+				out.push_back(Part(m_Tiles.Slab, { 0, 0.3f, 0 }, { 0.12f, 0.08f, 0.48f }, { 0.62f, 0.52f, 0.82f }, { m_Diving ? 0.7f : 0.0f, 0, 0 }));
+				BodyPart eye = Part(m_Tiles.Lamp, { 0, 0.36f, 0.46f }, vec3(0.06f), { 1.0f, 0.86f, 0.45f });
+				eye.Glow = 1.0f;
+				out.push_back(eye);
+				for (int side = -1; side <= 1; side += 2)
+					for (int vane = 0; vane < 4; ++vane)   // overlapping, shorter and shorter towards the back
+					{
+						const float s = float(side), length = 0.62f - 0.10f * float(vane), lift = beat * (1.0f + 0.15f * float(vane));
+						out.push_back(Part(m_Tiles.Shell, { s * (0.10f + length * std::cos(lift)), 0.32f + length * std::sin(lift), 0.30f - 0.24f * float(vane) }, { length, 0.018f, 0.15f },
+							glm::mix(vec3(0.92f, 0.86f, 1.0f), vec3(1.0f, 0.80f, 0.62f), float(vane) / 3.0f), { 0, 0, s * lift }));
+					}
+			}
+
+		protected:
+			float Gravity() const override { return 0.0f; }
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player + vec3(0.0f, 0.9f, 0.0f) - m_Body.Position;
+				const float distance = glm::length(toward);
+				vec3 wanted;
+				m_Until -= dt;
+				if (m_Diving)
+				{
+					wanted = distance > 0.01f ? toward / distance * 9.5f : vec3(0.0f);
+					if (senses.Prey && distance < 1.3f) { senses.Prey->Hurt(9.0f); m_Diving = false; m_Until = 4.0f + 3.0f * senses.Dice.Unit(); }
+					else if (m_Until <= 0.0f || !senses.Prey) { m_Diving = false; m_Until = 3.0f; }
+				}
+				else
+				{
+					// Around whoever is there, or around itself.
+					const bool near = distance < 26.0f;
+					const float around = m_Age * 0.7f;
+					const vec3 post = near ? senses.Player + vec3(std::sin(around) * 8.0f, 6.0f, std::cos(around) * 8.0f) : m_Body.Position + vec3(std::sin(around), 0.0f, std::cos(around)) * 4.0f;
+					const vec3 gap = post - m_Body.Position;
+					wanted = gap * std::min(1.2f, 5.0f / std::max(glm::length(gap), 0.01f));
+					if (m_Until <= 0.0f && near && senses.Prey) { m_Diving = true; m_Until = 2.2f; if (senses.Heard) senses.Heard(Sound::Throw, m_Body.Position); }
+				}
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-(m_Diving ? 5.0f : 2.5f) * dt));
+				if (glm::length(glm::vec2(m_Body.Velocity.x, m_Body.Velocity.z)) > 0.3f) TurnTo(std::atan2(m_Body.Velocity.x, m_Body.Velocity.z), 5.0f, dt);
+			}
+
+		private:
+			Tiles m_Tiles;
+			float m_Until = 4.0f;
+			bool m_Diving = false;
+		};
 	}
 
 	std::vector<CreatureKind> MakeBestiary(TileSet& set)
@@ -275,6 +332,7 @@ namespace Strates
 			[](const Place& p) { return p.Lamp < 0.2f && (p.Sky < 0.15f || p.Night > 0.8f); }, [tiles] { return std::make_unique<Grisou>(tiles); } });
 		kinds.push_back({ "morterrain", "The Overburden", 1, 2.6f, 3.4f,
 			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); } });   // only when called
+		kinds.push_back({ "voilier", "Skimmer", 4, 1.0f, 1.0f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Skimmer>(tiles); }, 1 });
 		return kinds;
 	}
 }

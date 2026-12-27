@@ -27,13 +27,14 @@ namespace Strates
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
 	{
 		const CreatureKind& kind = m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))];
-		if (CountOf(kind) >= kind.Most) return;
+		if (kind.Realm != Realm || CountOf(kind) >= kind.Most) return;
 		const float angle = m_Dice.Unit() * 6.2831853f, far = kNearest + m_Dice.Unit() * (kFarthest - kNearest);
 		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far));
 		// From a height near the player's, down to a floor: caves are found as well as hills.
 		int y = std::clamp(int(player.y) + m_Dice.Range(-12, 20), 2, kWorldHeight - 4);
 		if (!world.IsLoaded({ x, y, z }) || world.TraitsAt({ x, y, z }).Solid) return;
 		while (y > 1 && !world.TraitsAt({ x, y - 1, z }).Solid) { if (world.TraitsAt({ x, y - 1, z }).Fluid) return; --y; }
+		if (y <= 1) return;   // no ground there
 		const std::uint8_t light = world.GetLight({ x, y, z });
 		static const std::string nowhere;
 		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f })) return;

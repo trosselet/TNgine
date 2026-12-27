@@ -50,6 +50,7 @@ namespace Strates
 		{
 			if (intent.Jump && m_Body.OnGround()) velocity.y = kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
+			if (Glides && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
 		}
 		const float fall = -velocity.y;
 		m_Body.Move(world, dt);

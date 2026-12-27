@@ -322,7 +322,7 @@ private:
 			ui.BeginBox(id, dot);
 			ui.EndBox();
 		};
-		mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
+		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
 		const float yaw = session.GetPlayer().Yaw;
 		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 6.0f, Ink());
 		mark("moi", at, 11.0f, Ink());

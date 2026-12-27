@@ -1,5 +1,7 @@
 #include "GameSession.h"
 
+#include <optional>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -24,7 +26,8 @@ namespace Strates
 		std::uint32_t FreshSeed() { return std::uint32_t(std::chrono::system_clock::now().time_since_epoch().count() / 1000) | 1u; }
 	}
 
-	GameSession::GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder, ISounds* sounds) : m_World(m_Blocks)
+	GameSession::GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder, ISounds* sounds)
+		: m_Renderer(renderer), m_ViewDistance(options.ViewDistance), m_Threads(options.Threads), m_World(m_Blocks)
 	{
 		RegisterGameBlocks(m_Blocks);
 		m_Blocks.Freeze(m_Tiles);
@@ -35,11 +38,14 @@ namespace Strates
 		renderer.Clear();
 		renderer.SetTiles(m_Tiles);
 
-		m_Storage = std::make_unique<FileWorldStorage>(PathOf(saveFolder) / PathOf(options.World), m_Blocks);
-		const WorldStorage::Values values = m_Storage->LoadValues();
+		const std::filesystem::path folder = PathOf(saveFolder) / PathOf(options.World);
+		m_Realms[0].Storage = std::make_unique<FileWorldStorage>(folder, m_Blocks);   // also keeps the state of the game
+		m_Realms[1].Storage = std::make_unique<FileWorldStorage>(folder / "pli", m_Blocks);
+		const WorldStorage::Values values = m_Realms[0].Storage->LoadValues();
 		const auto seed = values.find("graine");
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
-		m_Generator = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
+		m_Realms[0].Land = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
+		m_Realms[1].Land = std::make_unique<FoldGenerator>(m_Blocks, m_Seed);
 
 		m_Sounds = sounds;
 		m_Volley = std::make_unique<Volley>(m_Tiles);
@@ -48,8 +54,8 @@ namespace Strates
 		m_Ticks = RandomTicks(FreshSeed());
 		m_Player.Keeps = [this](const glm::ivec3& at)
 		{
-			const auto shelf = m_Shelves.find({ at.x, at.y, at.z });
-			if (shelf == m_Shelves.end() || shelf->second.IsEmpty()) return false;
+			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
+			if (shelf == Here().Shelves.end() || shelf->second.IsEmpty()) return false;
 			Tell("Empty the shelves first");
 			return true;
 		};
@@ -58,19 +64,24 @@ namespace Strates
 		m_Player.Heard = m_Creatures->Heard = heard;
 		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
-		m_Atlas.ColorAt = [this](int x, int z)
+		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
 		{
-			const int height = m_Generator->GroundHeight(x, z);
+			const int height = land->GroundHeight(x, z);
 			if (height < kSeaLevel) return glm::vec3(0.22f, 0.44f, 0.56f) * (1.0f - 0.03f * float(std::min(kSeaLevel - height, 16)));
 			// One bed out of two darker, and lighter with the height: cliffs show as lines.
-			return glm::min(m_Generator->BiomeAt(x, z).PlantColor * (0.62f + 0.012f * float(height - kSeaLevel)) * (height / 6 % 2 ? 1.0f : 0.86f), glm::vec3(1.0f));
+			return glm::min(land->BiomeAt(x, z).PlantColor * (0.62f + 0.012f * float(height - kSeaLevel)) * (height / 6 % 2 ? 1.0f : 0.86f), glm::vec3(1.0f));
 		};
-		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return m_Generator->BiomeAt(x, z).Name; };
+		m_Realms[1].Map.ColorAt = [land = m_Realms[1].Land.get()](int x, int z)
+		{
+			const int height = land->GroundHeight(x, z);
+			return height < 0 ? glm::vec3(0.13f, 0.10f, 0.20f) : land->BiomeAt(x, z).PlantColor * (0.45f + 0.005f * float(height));
+		};
+		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return Here().Land->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
 		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank)); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
-		m_Camp = m_Generator->SpawnPoint();
+		m_Camp = m_Realms[0].Land->SpawnPoint();
 		m_Player.GetBody().Position = m_Camp;
 		if (values.empty())
 		{
@@ -91,7 +102,87 @@ namespace Strates
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
 			if (block.Key() == "cache") { Tell("A sealed cache gives up what it kept"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
 		};
-		m_Streamer = std::make_unique<WorldStreamer>(m_World, *m_Generator, *m_Storage, renderer, options.ViewDistance, options.Threads);
+		m_Creatures->Realm = m_Here;
+		StartStreaming();
+	}
+
+	void GameSession::StartStreaming()
+	{
+		m_Streamer = std::make_unique<WorldStreamer>(m_World, *Here().Land, *Here().Storage, m_Renderer, m_ViewDistance, m_Threads);
+	}
+
+	void GameSession::Travel(int realm, const glm::vec3& to, bool gate)
+	{
+		// This world is written and put away.
+		m_Streamer.reset();
+		for (const auto& [at, column] : m_World.Columns())
+			for (int section = 0; section < kSectionsHigh; ++section) m_Renderer.SetSection({ at.X, section, at.Z }, {});
+		m_World.Columns().clear();
+		m_Creatures->Clear();
+		m_Volley->Clear();
+
+		m_Here = m_Creatures->Realm = realm;
+		m_Player.GetBody().Position = to;
+		m_Player.GetBody().Velocity = glm::vec3(0.0f);
+		if (gate)
+		{
+			// The nearest firm and dry ground.
+			const glm::ivec3 from = BlockAt(to);
+			const int lowest = realm == 0 ? kSeaLevel + 2 : 1;
+			const auto firm = [&](int x, int z) { return Here().Land->GroundHeight(x, z) >= lowest && Here().Land->GroundHeight(x + 2, z) >= lowest; };
+			bool found = false;
+			for (int radius = 0; radius <= 512 && !found; radius += 4)
+				for (int side = 0; side < 16 && !found; ++side)
+				{
+					const float angle = float(side) * 0.3927f;
+					const int x = from.x + int(std::sin(angle) * float(radius)), z = from.z + int(std::cos(angle) * float(radius));
+					if (!(found = firm(x, z))) continue;
+					m_Player.GetBody().Position = glm::vec3(float(x) + 0.5f, float(Here().Land->GroundHeight(x, z) + 1), float(z) + 0.5f);
+				}
+		}
+		m_Started = false;
+		m_Arriving = true;
+		m_ByGate = gate;
+		StartStreaming();
+	}
+
+	bool GameSession::Arrive()
+	{
+		Body& body = m_Player.GetBody();
+		const glm::ivec3 here = BlockAt(body.Position);
+		constexpr int kAround = 8;
+		for (int corner = 0; corner < 4; ++corner)
+			if (!m_World.IsLoaded({ here.x + (corner & 1 ? kAround : -kAround), 1, here.z + (corner & 2 ? kAround : -kAround) })) return false;
+		m_Arriving = false;
+		if (m_ByGate)
+		{
+			const BlockId gate = m_Blocks.Find("pli");
+			std::optional<glm::ivec3> stone;
+			for (int y = -24; y <= 24 && !stone; ++y)
+				for (int z = -kAround; z <= kAround && !stone; ++z)
+					for (int x = -kAround; x <= kAround && !stone; ++x)
+						if (m_World.GetBlock(here + glm::ivec3(x, y, z)) == gate) stone = here + glm::ivec3(x, y, z);
+			if (stone)
+			{
+				for (const int face : { 0, 1, 4, 5 })   // beside it, where one can stand
+				{
+					const glm::ivec3 foot = *stone + FaceNormal(face);
+					const glm::vec3 stand = glm::vec3(foot) + glm::vec3(0.5f, 0.0f, 0.5f);
+					if (body.Overlaps(m_World, stand) || !m_World.TraitsAt(foot - glm::ivec3(0, 1, 0)).Solid) continue;
+					body.Position = stand;
+					break;
+				}
+			}
+			else
+			{
+				const glm::ivec3 at = here + glm::ivec3(2, 0, 0);
+				if (!m_World.TraitsAt(at - glm::ivec3(0, 1, 0)).Solid) m_World.SetBlock(at - glm::ivec3(0, 1, 0), m_Blocks.Find("appareil"));
+				m_World.SetBlock(at, gate);
+			}
+		}
+		for (int up = 0; up < kWorldHeight && body.Overlaps(m_World, body.Position); ++up) body.Position.y += 1.0f;
+		Tell(Here().Land->BiomeAt(here.x, here.z).Name);
+		return true;
 	}
 
 	GameSession::~GameSession() { Save(); }
@@ -118,15 +209,19 @@ namespace Strates
 			float vigour, warmth;
 			if (in >> vigour >> warmth) m_Player.Health().Restore(vigour, warmth);
 		}
+		m_Here = std::atoi(text("monde").c_str()) == 1 ? 1 : 0;
 		if (std::istringstream in(text("camp")); in)
 		{
 			glm::vec3 at;
 			if (in >> at.x >> at.y >> at.z) m_Camp = at;
+			if (int realm; in >> realm) m_CampRealm = realm == 1 ? 1 : 0;
 		}
 		m_Player.Bag().Load(text("sac"), m_Items);
 		m_Callings.Load(text("voies"));
-		LoadShelves(text("rangements"));
-		m_Atlas.Load(text("carte"));
+		LoadShelves(m_Realms[0], text("rangements"));
+		LoadShelves(m_Realms[1], text("rangements_pli"));
+		m_Realms[0].Map.Load(text("carte"));
+		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 	}
 
@@ -137,8 +232,9 @@ namespace Strates
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
-		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z;
-		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "rangements", SaveShelves() }, { "carte", m_Atlas.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
+		m_Realms[0].Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -148,6 +244,7 @@ namespace Strates
 		// Before the start, loading may take the whole frame.
 		m_Streamer->Update(m_Player.GetBody().Position, m_Started ? kStreamBudget : 12.0f);
 		if (!m_Streamer->IsReady(m_Player.GetBody().Position)) return false;
+		if (m_Arriving && !Arrive()) return false;
 		m_Started = true;
 
 		m_Time += dt;
@@ -157,7 +254,7 @@ namespace Strates
 			m_Parade = false;
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
 			float side = -2.4f;
-			for (const char* key : { "feuilletin", "arpenteur", "lucine", "grisou" })
+			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "grisou" } : std::vector<const char*>{ "voilier", "voilier" })
 			{
 				m_Creatures->Add(*m_Creatures->Find(key), m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
 				side += 1.6f;
@@ -168,13 +265,27 @@ namespace Strates
 		m_Player.DigSpeed = m_Callings.DigSpeed();
 		m_Player.Pace = m_Callings.Pace();
 		m_Player.Update(m_World, Fight(intent, dt), dt);
+		if (m_Player.LastOpened() == Station::Fold)
+		{
+			m_Player.TakeOpened();
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.5f, 1.6f);
+			Travel(1 - m_Here, m_Player.GetBody().Position, true);
+			return false;
+		}
+		if (m_Here == 1 && m_Player.GetBody().Position.y < -6.0f)   // off the edge: back to the ground, softly
+		{
+			const glm::ivec3 under = BlockAt(m_Player.GetBody().Position);
+			const int ground = std::max(m_Realms[0].Land->GroundHeight(under.x, under.z), kSeaLevel);
+			Travel(0, { m_Player.GetBody().Position.x, float(ground + 2), m_Player.GetBody().Position.z }, false);
+			return false;
+		}
 		if (const UseContext::Shot shot = m_Player.TakeThrown(); shot.Harm > 0.0f)
 			m_Volley->Throw(m_Player.Eye() + m_Player.Forward() * 0.4f - glm::vec3(0.0f, 0.12f, 0.0f), m_Player.Forward() * shot.Speed + glm::vec3(0.0f, 1.0f, 0.0f), shot.Harm * m_Callings.Force(), shot.Color);
 		m_Volley->Update(m_World, *m_Creatures, dt);
-		m_Atlas.Update(m_Player.GetBody().Position);
-		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), m_Day.Night(), dt);
+		Here().Map.Update(m_Player.GetBody().Position);
+		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
-		m_Weather->Update(float(m_Day.Day) + m_Day.Time, m_Generator->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
+		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
 		AnswerBell();
 		Live(dt);
@@ -203,9 +314,10 @@ namespace Strates
 
 	void GameSession::Live(float dt)
 	{
-		if (m_Player.LastOpened() == Station::Hearth) m_Camp = m_Player.GetBody().Position;
+		if (m_Player.LastOpened() == Station::Hearth) { m_Camp = m_Player.GetBody().Position; m_CampRealm = m_Here; }
 		m_Callings.Visit(BlockAt(m_Player.GetBody().Position));
 		const auto* mantle = dynamic_cast<const Mantle*>(m_Player.Worn.What);
+		m_Player.Glides = mantle && mantle->Glides();
 		m_Player.Health().Insulation = mantle ? mantle->Insulation() : 0.0f;
 		m_Player.Health().Warding = 1.0f - (1.0f - (mantle ? mantle->Warding() : 0.0f)) * (1.0f - m_Callings.Endurance());
 		if (m_Player.Flying) return;   // flying is for building in peace
@@ -213,8 +325,8 @@ namespace Strates
 		const glm::ivec3 head = BlockAt(m_Player.Eye());
 		const std::uint8_t light = m_World.GetLight(head);
 		Surroundings around;
-		around.Night = m_Day.Night();
-		around.Heat = m_Generator->BiomeAt(head.x, head.z).Heat;
+		around.Night = Night();
+		around.Heat = Here().Land->BiomeAt(head.x, head.z).Heat;
 		around.Lamp = float(light & 15) / 15.0f;
 		around.Sheltered = (light >> 4) < 12;
 		around.Weather = m_Weather->WarmthRate();
@@ -257,22 +369,22 @@ namespace Strates
 	}
 
 	// "x y z bag|x y z bag|..."; empty ones are not worth writing.
-	std::string GameSession::SaveShelves() const
+	std::string GameSession::SaveShelves(const Realm& realm)
 	{
 		std::string text;
-		for (const auto& [at, kept] : m_Shelves)
+		for (const auto& [at, kept] : realm.Shelves)
 			if (!kept.IsEmpty()) text += std::to_string(at[0]) + " " + std::to_string(at[1]) + " " + std::to_string(at[2]) + " " + kept.Save() + "|";
 		return text;
 	}
 
-	void GameSession::LoadShelves(const std::string& text)
+	void GameSession::LoadShelves(Realm& realm, const std::string& text)
 	{
 		std::istringstream shelves(text);
 		for (std::string shelf; std::getline(shelves, shelf, '|');)
 		{
 			std::istringstream in(shelf);
 			std::array<int, 3> at;
-			if (std::string kept; in >> at[0] >> at[1] >> at[2] >> kept) m_Shelves[at].Load(kept, m_Items);
+			if (std::string kept; in >> at[0] >> at[1] >> at[2] >> kept) realm.Shelves[at].Load(kept, m_Items);
 		}
 	}
 
@@ -312,6 +424,7 @@ namespace Strates
 		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
 			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
 		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
+		if (m_CampRealm != m_Here) Travel(m_CampRealm, m_Camp, false);
 		m_Player.GetBody().Position = m_Camp;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
 		m_Player.Health().Wake();
@@ -333,6 +446,15 @@ namespace Strates
 		view.Time = m_Time;
 		view.Underwater = m_World.TraitsAt(BlockAt(view.Eye)).Fluid;
 		m_Day.Light(view);
+		if (m_Here == 1)   // the dusk of the Upper Fold never ends
+		{
+			view.SunDirection = glm::normalize(glm::vec3(0.75f, 0.45f, 0.35f));
+			view.SunLight = glm::vec3(0.86f, 0.60f, 0.62f) * 0.8f;
+			view.SkyLight = glm::vec3(0.40f, 0.36f, 0.56f);
+			view.Zenith = glm::vec3(0.10f, 0.06f, 0.22f);
+			view.Horizon = glm::vec3(0.72f, 0.42f, 0.50f);
+			view.Night = 0.5f;
+		}
 
 		const BlockHit& target = m_Player.Target();
 		view.HasTarget = target.Hit;
@@ -348,6 +470,6 @@ namespace Strates
 	std::string GameSession::BiomeName() const
 	{
 		const glm::ivec3 at = BlockAt(m_Player.GetBody().Position);
-		return m_Generator->BiomeAt(at.x, at.z).Name;
+		return Here().Land->BiomeAt(at.x, at.z).Name;
 	}
 }

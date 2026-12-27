@@ -8,11 +8,12 @@ namespace Strates
 	class Mantle final : public Item
 	{
 	public:
-		Mantle(std::string key, std::string name, float insulation, float warding, glm::vec3 color, glm::vec3 hem)
-			: Item(std::move(key), std::move(name)), m_Insulation(insulation), m_Warding(warding), m_Color(color), m_Hem(hem) {}
+		Mantle(std::string key, std::string name, float insulation, float warding, glm::vec3 color, glm::vec3 hem, bool glides = false)
+			: Item(std::move(key), std::move(name)), m_Insulation(insulation), m_Warding(warding), m_Color(color), m_Hem(hem), m_Glides(glides) {}
 
 		float Insulation() const { return m_Insulation; }   // share of the lost warmth it saves
 		float Warding() const { return m_Warding; }         // share of a blow it takes
+		bool Glides() const { return m_Glides; }            // falls slowly while the jump is held
 		int MaxStack() const override { return 1; }
 		bool Use(UseContext& context) const override;       // puts it on
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
@@ -20,6 +21,7 @@ namespace Strates
 	private:
 		float m_Insulation, m_Warding;
 		glm::vec3 m_Color, m_Hem;
+		bool m_Glides;
 	};
 
 	// Struck once, it calls something from below.

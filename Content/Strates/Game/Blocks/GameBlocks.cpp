@@ -36,6 +36,12 @@ namespace Strates
 		blocks.Add<SeedingPlant>("frisette", "Frizzgrass", 0.7f, "thermelle", 0.12f).Tile("frisette").Hard(0.05f).Tint().Drops("");
 		blocks.Add<PlantBlock>("clochelume", "Glowbell", 0.9f).Tile("clochelume").Hard(0.05f).Glow(6);
 
+		// ---- The Upper Fold ----
+		blocks.Add<SolidBlock>("nacre", "Pale Nacre").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("mue", "Fold Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Hard(0.6f).Tint().Of(Matter::Earth);
+		blocks.Add<SolidBlock>("aurine", "Aurine Vein").Tile("aurine").Hard(2.8f).Glow(4).Of(Matter::Rock, 3).Drops("eclat_aurine", 2);
+		blocks.Add<PlantBlock>("plumeau", "Veilplume", 0.95f).Tile("plumeau").Hard(0.05f).Glow(7);
+
 		// ---- Sown ----
 		blocks.Add<CropBlock>("thermelle", "Thermel", "epi_thermelle", false).Tiles("thermelle_jeune", "thermelle_mure", "thermelle_verte").Hard(0.05f).Of(Matter::Fibre);
 		blocks.Add<CropBlock>("perlune", "Duskpod", "gousse_perlune", true).Tiles("perlune_jeune", "perlune_mure", "perlune_verte").Hard(0.05f).Glow(3).Of(Matter::Fibre);
@@ -46,6 +52,7 @@ namespace Strates
 		blocks.Add<StationBlock>("presse", "Layer Press", Station::Press).Tiles("presse_dessus", "presse_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("foyer", "Hearth", Station::Hearth).Tiles("foyer_dessus", "foyer_cote", "appareil").Hard(1.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<StationBlock>("rangement", "Shelf Stack", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
+		blocks.Add<StationBlock>("pli", "Fold Stone", Station::Fold).Tiles("pli_dessus", "pli_cote", "pli_cote").Hard(1.6f).Glow(11).Of(Matter::Rock);
 		blocks.Add<GlassBlock>("vitrail", "Leaded Glass").Tile("vitrail").Hard(0.3f);
 		blocks.Add<PropBlock>("lampion", "Paper Lamp", glm::vec3(0.3125f, 0.0f, 0.3125f), glm::vec3(0.6875f, 0.5625f, 0.6875f)).Tile("lampion").Hard(0.15f).Glow(14);
 

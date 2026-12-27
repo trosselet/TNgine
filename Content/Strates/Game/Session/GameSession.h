@@ -11,6 +11,7 @@
 #include <Game/Creatures/Volley.h>
 #include <Game/Progress/Atlas.h>
 #include <Game/Progress/Callings.h>
+#include <Game/Generation/FoldGenerator.h>
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
 
@@ -20,6 +21,16 @@
 
 namespace Strates
 {
+	// One of the worlds of a game: its land, and what is kept of it. The first is the Terraces, the second
+	// the Upper Fold.
+	struct Realm
+	{
+		std::unique_ptr<WorldStorage> Storage;
+		std::unique_ptr<WorldGenerator> Land;
+		std::map<std::array<int, 3>, Inventory> Shelves;
+		Atlas Map;
+	};
+
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing
 	// of the engine.
 	class GameSession
@@ -47,10 +58,14 @@ namespace Strates
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
 		const Weather& Sky() const { return *m_Weather; }
-		const Atlas& Map() const { return m_Atlas; }
+		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
+		bool CampIsHere() const { return m_CampRealm == m_Here; }
+		int WhichRealm() const { return m_Here; }
+		// Goes to the other world, near the same place. `gate`: comes out of a Fold Stone, made if need be.
+		void Travel(int realm, const glm::vec3& to, bool gate);
 		// What is kept on the shelf that stands there.
-		Inventory& ShelfAt(const glm::ivec3& at) { return m_Shelves[{ at.x, at.y, at.z }]; }
+		Inventory& ShelfAt(const glm::ivec3& at) { return Here().Shelves[{ at.x, at.y, at.z }]; }
 		const Callings& Learnt() const { return m_Callings; }
 		// The last thing worth telling, and for how long it has been told.
 		const std::string& Notice() const { return m_Notice; }
@@ -66,27 +81,33 @@ namespace Strates
 		void AnswerBell();
 		void Listen(float dt);               // blows felt, wind, rain, music
 
-		std::string SaveShelves() const;
-		void LoadShelves(const std::string& text);
+		static std::string SaveShelves(const Realm& realm);
+		void LoadShelves(Realm& realm, const std::string& text);
+		Realm& Here() { return m_Realms[std::size_t(m_Here)]; }
+		const Realm& Here() const { return m_Realms[std::size_t(m_Here)]; }
+		void StartStreaming();
+		bool Arrive();                       // false until the place is there
+		float Night() const { return m_Here == 0 ? m_Day.Night() : 0.35f; }   // always dusk up there
 
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
 		ItemRegistry m_Items;
 		RecipeBook m_Recipes{ m_Items };
 		std::uint32_t m_Seed = 0;
-		std::unique_ptr<WorldStorage> m_Storage;
-		std::unique_ptr<TerraceGenerator> m_Generator;
+		std::array<Realm, 2> m_Realms;
+		int m_Here = 0, m_CampRealm = 0;
+		bool m_Arriving = false, m_ByGate = false;
+		IVoxelRenderer& m_Renderer;
+		int m_ViewDistance, m_Threads;
 		std::unique_ptr<Population> m_Creatures;
 		World m_World;
 		Player m_Player;
 		DayCycle m_Day;
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
-		std::map<std::array<int, 3>, Inventory> m_Shelves;
 		std::unique_ptr<Weather> m_Weather;
 		RandomTicks m_Ticks{ 1 };
 		bool m_Storm = false;
 		std::unique_ptr<Volley> m_Volley;
-		Atlas m_Atlas;
 		ISounds* m_Sounds = nullptr;
 		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
 		int m_NotesLeft = 0, m_Degree = 0;

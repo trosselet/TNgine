@@ -21,6 +21,7 @@ namespace Strates
 		float Width = 0.8f, Height = 0.8f;              // the room it needs
 		std::function<bool(const Place&)> Likes;
 		std::function<std::unique_ptr<Creature>()> Make;
+		int Realm = 0;                                  // the world it lives in
 	};
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.

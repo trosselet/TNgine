@@ -36,6 +36,10 @@ namespace Strates
 		items.Add<Mantle>("manteau_feuillet", "Flake Mantle", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
 		items.Add<Mantle>("manteau_ferrane", "Ferrane Mantle", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
 		items.Add<Mantle>("manteau_coeur", "Heartbed Mantle", 0.60f, 0.48f, glm::vec3(0.44f, 0.28f, 0.44f), glm::vec3(1.0f, 0.56f, 0.32f));
+		items.Add<Material>("eclat_aurine", "Aurine Shard", Material::Shape::Shard, glm::vec3(1.0f, 0.84f, 0.42f));
+		items.Add<Material>("plaque_aurine", "Aurine Plate", Material::Shape::Plate, glm::vec3(1.0f, 0.86f, 0.50f));
+		items.Add<Material>("plume", "Skimmer Vane", Material::Shape::Shard, glm::vec3(0.86f, 0.78f, 1.0f));
+		items.Add<Mantle>("manteau_plume", "Vane Mantle", 0.45f, 0.38f, glm::vec3(0.78f, 0.70f, 0.96f), glm::vec3(1.0f, 0.88f, 0.58f), true);
 		items.Add<Food>("feuillet", "Tender Flake", Material::Shape::Plate, glm::vec3(0.90f, 0.62f, 0.56f), 8.0f, 0.0f);
 		items.Add<Food>("nectar", "Dishwalker Nectar", Material::Shape::Drop, glm::vec3(1.0f, 0.66f, 0.28f), 16.0f, 2.0f);
 		items.Add<Food>("feuillete", "Hot Flakebread", Material::Shape::Plate, glm::vec3(0.93f, 0.68f, 0.34f), 40.0f, 8.0f);
@@ -71,6 +75,8 @@ namespace Strates
 		book.Add(Station::Hand, "manteau_feuillet", 1, { { "lamelles", 4 }, { "feuillet", 6 } });
 		book.Add(Station::Press, "manteau_ferrane", 1, { { "manteau_feuillet", 1 }, { "plaque_ferrane", 5 } });
 		book.Add(Station::Press, "manteau_coeur", 1, { { "manteau_ferrane", 1 }, { "plaque_verdine", 2 }, { "coeur_strate", 4 } });
+		book.Add(Station::Press, "manteau_plume", 1, { { "manteau_ferrane", 1 }, { "plaque_aurine", 2 }, { "plume", 6 } });
+		book.Add(Station::Press, "pli", 1, { { "appareil", 2 }, { "echo", 1 }, { "eclat_luminelle", 4 }, { "appareil", 2 } });
 		book.Add(Station::Press, "fronde", 1, { { "hampe", 2 }, { "feuillet", 1 }, { "hampe", 1 } });
 		book.Add(Station::Press, "fronde_coeur", 1, { { "fronde", 1 }, { "coeur_strate", 2 } });
 		book.Add(Station::Press, "cloche", 1, { { "plaque_ferrane", 2 }, { "echo", 1 }, { "eclat_luminelle", 3 } });
@@ -83,6 +89,7 @@ namespace Strates
 		// ---- At the hearth: the shard of braisite under the pile burns ----
 		book.Add(Station::Hearth, "plaque_ferrane", 1, { { "eclat_braisite", 1 }, { "eclat_ferrane", 2 } });
 		book.Add(Station::Hearth, "plaque_verdine", 1, { { "eclat_braisite", 2 }, { "plaque_ferrane", 1 }, { "eclat_verdine", 2 } });
+		book.Add(Station::Hearth, "plaque_aurine", 1, { { "eclat_braisite", 2 }, { "eclat_aurine", 3 } });
 		book.Add(Station::Hearth, "vitrail", 4, { { "eclat_braisite", 1 }, { "poudrelle", 4 } });
 		book.Add(Station::Hearth, "feuillete", 2, { { "eclat_braisite", 1 }, { "feuillet", 3 } });
 		book.Add(Station::Hearth, "galette", 2, { { "eclat_braisite", 1 }, { "epi_thermelle", 4 } });
