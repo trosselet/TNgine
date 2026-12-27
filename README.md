@@ -82,7 +82,7 @@ Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `-
 | `medium` | 100% | 3 cascades of 1024 | scene reflections |
 | `high` | 100% | 4 cascades of 2048 | nothing |
 
-The interface is always drawn at the window's full size. When the engine cannot start (no driver, or a missing Vulkan feature), a message box gives the reason and the path of `TNgine.log`.
+The window's title shows the quality in use, with `(auto)` when the engine picked it. The interface is always drawn at the window's full size. When the engine cannot start (no driver, or a missing Vulkan feature), a message box gives the reason and the path of `TNgine.log`.
 
 ## Shader hot reload
 

@@ -570,6 +570,7 @@ void TNgine::Application::UpdateTitle(float32 dt)
 	m_TitleTimer = 0.0f;
 
 	const std::string title = m_Specification.Name + " | " + ToString(m_Device->GetBackend()) + " | " + m_Device->GetAdapterInfo().Name
+		+ " | Quality: " + ToString(m_Quality.Level) + (m_Specification.Quality == QualityLevel::Auto ? " (auto)" : "")
 		+ " | " + std::to_string(static_cast<int>(m_FPS + 0.5f)) + " FPS";
 	m_Window->SetTitle(title.c_str());
 }
