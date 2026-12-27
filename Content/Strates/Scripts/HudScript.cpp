@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 #include <unordered_map>
 
 #include <Game/Items/Tempering.h>
@@ -25,6 +26,7 @@ public:
 		const ItemStack& held = session->GetPlayer().Bag().Held();
 		if (held.What != m_LastHeld) { m_LastHeld = held.What; m_NameTime = 1.8f; }
 		m_NameTime = std::max(0.0f, m_NameTime - dt);
+		m_NextList -= dt;
 	}
 
 	void OnGUI(UI::Context& ui) override
@@ -47,17 +49,30 @@ public:
 			table.Dir = UI::Direction::Row;
 			table.Gap = 12.0f;
 			ui.BeginBox("table", table);
+			StorageNetwork* network = player->OpenStation() == Station::Network ? &session->NetworkAt(player->OpenedAt()) : nullptr;
 			Inventory* shelf = player->OpenStation() == Station::Shelf ? &session->ShelfAt(player->OpenedAt()) : nullptr;
-			Bag(ui, *session, shelf);
+			std::function<void(int)> send;   // where a click in the bag puts a stack
+			if (shelf) send = [&](int slot) { session->GetPlayer().Bag().Hand(slot, *shelf); };
+			else if (network && network->HasCore() && !m_Making) send = [&](int slot) { network->Store(session->GetPlayer().Bag(), slot); m_NextList = 0.0f; };
+			Bag(ui, *session, send);
 			if (shelf) Shelf(ui, *session, *shelf);
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
-			else Workshop(ui, *session, player->OpenStation());
+			else if (network) Network(ui, *session, *network);
+			else
+			{
+				const Station at = player->OpenStation();
+				const bool reaches = at == Station::Press || at == Station::Hearth || at == Station::Still;
+				Workshop(ui, *session, at, reaches ? &session->NetworkAt(player->OpenedAt()) : nullptr);
+			}
 			ui.EndBox();
+			player->SetTyping(network && ui.WantsKeyboard());
 		}
 		else
 		{
 			m_Carried = -1;
+			if (player) player->SetTyping(false);
+			m_NextList = 0.0f;
 			m_Chosen = nullptr;
 			Sight(ui, session->GetPlayer().BreakProgress());
 			Belt(ui, *session);
@@ -202,8 +217,8 @@ private:
 		}
 	}
 
-	// Click a stack, then where it goes; with a shelf open, a click puts it there.
-	void Bag(UI::Context& ui, GameSession& session, Inventory* shelf)
+	// Click a stack, then where it goes; with chests open, a click puts it there.
+	void Bag(UI::Context& ui, GameSession& session, const std::function<void(int)>& send)
 	{
 		Inventory& bag = session.GetPlayer().Bag();
 		UI::BoxStyle panel;
@@ -227,7 +242,7 @@ private:
 				if (!bag.At(slot).Empty()) ui.SetTooltip(TitleOf(bag.At(slot)));
 				ui.PopID();
 				if (!clicked) continue;
-				if (shelf) { bag.Hand(slot, *shelf); continue; }
+				if (send) { send(slot); continue; }
 				if (m_Carried < 0) { if (!bag.At(slot).Empty()) m_Carried = slot; }
 				else { bag.Swap(m_Carried, slot); m_Carried = -1; }
 			}
@@ -347,8 +362,116 @@ private:
 		ui.EndBox();
 	}
 
+	// Every chest of a storage network at once: what they hold, or what can be made of it.
+	void Network(UI::Context& ui, GameSession& session, StorageNetwork& network)
+	{
+		if (!network.HasCore())
+		{
+			OpenPanel(ui, "Storage Terminal");
+			ui.Text("Nothing answers.", 14.0f, Ink());
+			ui.Text("Link a Storage Core with cables.", 13.0f, Ink().WithAlpha(0.8f));
+			ui.EndBox();
+			return;
+		}
+		if (m_Making) { Workshop(ui, session, Station::Network, &network); return; }
+
+		constexpr int kAcross = 7, kPerPage = kAcross * 5;
+		constexpr float kSmall = 42.0f, kWide = kSmall * kAcross + 6.0f * (kAcross - 1);
+		if (m_NextList <= 0.0f) { m_Kept = network.List(m_Search); m_NextList = 0.25f; }
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::All(16.0f);
+		panel.Gap = 6.0f;
+		panel.Radius = 26.0f;
+		panel.Width = UI::Size::Fixed(kWide + 32.0f);
+		panel.Background = Plum(0.92f);
+		ui.BeginBox("reseau", panel);
+		Tabs(ui);
+		ui.Text(std::format("{} chests, {} of {} slots used", network.Chests(), network.Used(), network.Slots()), 13.0f, Ink().WithAlpha(0.75f));
+		Search(ui, kWide);
+		const int pages = std::max(1, (int(m_Kept.size()) + kPerPage - 1) / kPerPage);
+		m_KeptPage = std::min(m_KeptPage, pages - 1);
+		Inventory& bag = session.GetPlayer().Bag();
+		for (int row = 0; row < kPerPage / kAcross; ++row)
+		{
+			ui.BeginRow(6.0f);
+			for (int i = 0; i < kAcross; ++i)
+			{
+				const std::size_t index = std::size_t(m_KeptPage * kPerPage + row * kAcross + i);
+				UI::BoxStyle style = SlotStyle(false);
+				style.Width = style.Height = UI::Size::Fixed(kSmall);
+				style.Radius = kSmall * 0.5f;
+				ui.PushID(row * kAcross + i + 1500);
+				const bool clicked = ui.BeginButtonBox("galet", style).Clicked;
+				const bool one = ui.IsLastItemRightClicked();
+				const ItemStack stack = index < m_Kept.size() ? m_Kept[index].What : ItemStack{};
+				Contents(ui, stack);
+				ui.EndBox();
+				if (!stack.Empty()) ui.SetTooltip(std::format("{} x{}", TitleOf(stack), stack.Count));
+				ui.PopID();
+				if (!stack.Empty() && (clicked || one)) { network.Withdraw(stack, one ? 1 : stack.What->MaxStack(), bag); m_NextList = 0.0f; }
+			}
+			ui.EndRow();
+		}
+		Pages(ui, m_KeptPage, pages);
+		if (Button(ui, "ranger", "Store the bag", true))   // the belt stays
+		{
+			for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot) if (!bag.At(slot).Empty()) network.Store(bag, slot);
+			m_NextList = 0.0f;
+		}
+		ui.Text("Click: a stack. Right click: one.", 12.0f, Ink().WithAlpha(0.6f));
+		ui.EndBox();
+	}
+
+	void Tabs(UI::Context& ui)
+	{
+		ui.BeginRow(8.0f);
+		for (const bool making : { false, true })
+		{
+			UI::BoxStyle tab = SlotStyle(making == m_Making);
+			tab.Width = UI::Size::Fixed(96.0f);
+			tab.Height = UI::Size::Fixed(28.0f);
+			tab.Radius = 12.0f;
+			ui.PushID(making ? 1701 : 1700);
+			if (ui.BeginButtonBox("onglet", tab).Clicked) { m_Making = making; m_NextList = 0.0f; }
+			ui.Text(making ? "Craft" : "Storage", 15.0f, Ink());
+			ui.EndBox();
+			ui.PopID();
+		}
+		ui.EndRow();
+	}
+
+	void Search(UI::Context& ui, float width)
+	{
+		UI::InputTextOptions options;
+		options.Placeholder = "Search...";
+		options.Width = UI::Size::Fixed(width);
+		options.MaxLength = 24;
+		if (ui.InputText("##recherche", m_Search, options)) { m_NextList = 0.0f; m_KeptPage = 0; m_Page = 0; }
+	}
+
+	void Pages(UI::Context& ui, int& page, int pages) const
+	{
+		if (pages < 2) return;
+		ui.BeginRow(8.0f);
+		for (const int step : { -1, 1 })
+		{
+			UI::BoxStyle arrow = SlotStyle(false);
+			arrow.Width = UI::Size::Fixed(46.0f);
+			arrow.Height = UI::Size::Fixed(22.0f);
+			arrow.Radius = 11.0f;
+			ui.PushID(step + 1801);
+			if (ui.BeginButtonBox("page", arrow).Clicked) page = (page + step + pages) % pages;
+			ui.Text(step < 0 ? "<" : ">", 13.0f, Ink());
+			ui.EndBox();
+			ui.PopID();
+			if (step < 0) ui.Text(std::format("{} / {}", page + 1, pages), 13.0f, Ink());
+		}
+		ui.EndRow();
+	}
+
 	// What can be made here: the results, then the pile of the chosen one, as it is laid.
-	void Workshop(UI::Context& ui, GameSession& session, Station station)
+	// With a network, or chests around the station, out of what they hold too.
+	void Workshop(UI::Context& ui, GameSession& session, Station station, StorageNetwork* network)
 	{
 		Inventory& bag = session.GetPlayer().Bag();
 		UI::BoxStyle panel;
@@ -358,23 +481,28 @@ private:
 		panel.Width = UI::Size::Fixed(262.0f);
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("atelier", panel);
-		ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
+		const bool terminal = station == Station::Network;
+		if (terminal) { Tabs(ui); Search(ui, 230.0f); }
+		else ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
+		if (!terminal && network && network->Chests() > 0) ui.Text(std::format("With {} chest{} nearby", network->Chests(), network->Chests() > 1 ? "s" : ""), 13.0f, Ink().WithAlpha(0.75f));
 
 		constexpr std::size_t kPerRow = 6;
 		constexpr float kSmall = 34.0f;
-		const std::vector<const Recipe*> recipes = session.Offers(station);
-		if (!recipes.empty() && std::find(recipes.begin(), recipes.end(), m_Chosen) == recipes.end()) m_Chosen = recipes.front();
+		std::vector<const Recipe*> recipes = terminal ? network->Recipes(session.Recipes()) : session.Offers(station);
+		if (terminal) std::erase_if(recipes, [&](const Recipe* recipe) { return !StorageNetwork::Matches(*recipe->Result, m_Search); });
+		const auto can = [&](const Recipe& recipe) { return network ? network->CanMake(recipe, bag) : RecipeBook::CanMake(recipe, bag); };
+		if (std::find(recipes.begin(), recipes.end(), m_Chosen) == recipes.end()) m_Chosen = recipes.empty() ? nullptr : recipes.front();
 		// Four rows at a time, whatever there is to make.
-		constexpr std::size_t kPerPage = kPerRow * 4;
-		const std::size_t pages = (recipes.size() + kPerPage - 1) / kPerPage;
-		m_Page = pages ? std::min(m_Page, pages - 1) : 0;
-		const std::size_t end = std::min(recipes.size(), (m_Page + 1) * kPerPage);
-		for (std::size_t i = m_Page * kPerPage; i < end; ++i)
+		constexpr int kPerPage = int(kPerRow) * 4;
+		const int pages = std::max(1, (int(recipes.size()) + kPerPage - 1) / kPerPage);
+		m_Page = std::min(m_Page, pages - 1);
+		const std::size_t end = std::min(recipes.size(), std::size_t((m_Page + 1) * kPerPage));
+		for (std::size_t i = std::size_t(m_Page * kPerPage); i < end; ++i)
 		{
 			if (i % kPerRow == 0) ui.BeginRow(5.0f);
 			ui.PushID(int(i) + 500);
 			const Recipe& recipe = *recipes[i];
-			const bool possible = RecipeBook::CanMake(recipe, bag);
+			const bool possible = can(recipe);
 			UI::BoxStyle style = SlotStyle(&recipe == m_Chosen);
 			style.Width = style.Height = UI::Size::Fixed(kSmall);
 			style.Radius = kSmall * 0.5f;
@@ -386,23 +514,7 @@ private:
 			ui.PopID();
 			if (i % kPerRow == kPerRow - 1 || i + 1 == end) ui.EndRow();
 		}
-		if (pages > 1)
-		{
-			ui.BeginRow(8.0f);
-			for (std::size_t page = 0; page < pages; ++page)
-			{
-				ui.PushID(int(page) + 900);
-				UI::BoxStyle tab = SlotStyle(page == m_Page);
-				tab.Width = UI::Size::Fixed(56.0f);
-				tab.Height = UI::Size::Fixed(22.0f);
-				tab.Radius = 11.0f;
-				if (ui.BeginButtonBox("page", tab).Clicked) m_Page = page;
-				ui.Text(std::format("{}", page + 1), 13.0f, Ink());
-				ui.EndBox();
-				ui.PopID();
-			}
-			ui.EndRow();
-		}
+		Pages(ui, m_Page, pages);
 
 		if (m_Chosen)
 		{
@@ -410,7 +522,7 @@ private:
 			for (std::size_t i = m_Chosen->Pile.size(); i-- > 0;)   // the top layer first
 			{
 				const Layer& layer = m_Chosen->Pile[i];
-				const int carried = bag.CountOf(*layer.What);
+				const int carried = bag.CountOf(*layer.What) + (network ? network->CountOf(*layer.What) : 0);
 				UI::BoxStyle bed;
 				bed.Dir = UI::Direction::Row;
 				bed.CrossAlign = UI::Align::Center;
@@ -431,9 +543,13 @@ private:
 			button.Width = UI::Size::Fixed(230.0f);
 			button.Height = UI::Size::Fixed(32.0f);
 			button.Radius = 12.0f;
-			const bool possible = RecipeBook::CanMake(*m_Chosen, bag);
+			const bool possible = can(*m_Chosen);
 			button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
-			if (ui.BeginButtonBox("assembler", button).Clicked) RecipeBook::Make(*m_Chosen, bag);
+			if (ui.BeginButtonBox("assembler", button).Clicked)
+			{
+				if (network) network->Make(*m_Chosen, bag);
+				else RecipeBook::Make(*m_Chosen, bag);
+			}
 			ui.Text(station == Station::Trade ? "Trade" : "Craft", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
 			ui.EndBox();
 		}
@@ -770,9 +886,14 @@ private:
 	std::unordered_map<ItemId, std::uint32_t> m_Pictures;
 	const Item* m_LastHeld = nullptr;
 	const Recipe* m_Chosen = nullptr;
-	std::size_t m_Page = 0;   // of what can be made
+	int m_Page = 0;   // of what can be made
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
+	std::vector<StorageNetwork::Entry> m_Kept;   // what the network holds, as listed a moment ago
+	std::string m_Search;
+	float m_NextList = 0.0f;
+	int m_KeptPage = 0;
+	bool m_Making = false;
 	bool m_Details = false;
 };
 

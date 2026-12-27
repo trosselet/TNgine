@@ -20,6 +20,8 @@ namespace Strates
 		static constexpr std::size_t kMost = 600;                  // things on the way
 
 		std::function<Inventory*(const glm::ivec3&)> ChestAt;      // null: no chest there
+		std::function<bool(const glm::ivec3&)> IsStore;            // something else that takes things in
+		std::function<bool(const glm::ivec3&, const ItemStack&)> Store;
 		std::function<void(const ItemStack&)> OnFreed;             // its conveyor is gone
 
 		// A block was put there.
@@ -49,6 +51,7 @@ namespace Strates
 		static glm::vec3 Exit(const glm::ivec3& at, std::uint8_t meta) { return glm::vec3(at) + glm::vec3(0.5f, 1.0f, 0.5f) + 0.5f * glm::vec3(DirectedMachine::Way(meta)); }
 		// Into what stands there. True when it went.
 		bool HandTo(const World& world, const glm::ivec3& to, const glm::ivec3& way, const Good& good, const glm::vec3& from);
+		bool Takes(const World& world, const glm::ivec3& at) const { return ConveyorAt(world, at) || (ChestAt && ChestAt(at)) || (IsStore && IsStore(at)); }
 		bool Advance(const World& world, const glm::ivec3& at, const ConveyorBlock& belt, const Good& good);
 		void Pull(const World& world);
 		const Look& LookOf(const Item& item, const TileSet& tiles, std::uint16_t plain) const;

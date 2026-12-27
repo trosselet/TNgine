@@ -40,7 +40,7 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
 
 	// What a broken block leaves.
 	struct Drop
@@ -111,6 +111,10 @@ namespace Strates
 		virtual bool Hums(std::uint8_t /*meta*/) const { return false; }     // for those that carry: hums now
 		virtual void SetHum(World& /*world*/, const glm::ivec3& /*at*/, bool /*hums*/) const {}
 		virtual bool Emits(std::uint8_t /*meta*/, Face /*toward*/) const { return false; }   // makes it by itself
+
+		// ---- Storage networks (NetworkBlocks.h) ----
+		virtual bool Links() const { return false; }      // a cable that touches it reaches it
+		virtual bool Conducts() const { return false; }   // and goes on through it
 
 		// Now and then, for the blocks that Tick (RandomTicks).
 		virtual void OnTick(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const {}

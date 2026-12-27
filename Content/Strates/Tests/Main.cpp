@@ -1538,6 +1538,102 @@ namespace
 	}
 
 	// StratesTests --workshop=folder: a world called Workshop, with machines at work, to go and look at them.
+	void TestNetwork(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		std::map<std::array<int, 3>, Inventory> chests;
+		const auto chestAt = [&](const glm::ivec3& at) { return world.BlockAt(at).GetStation() == Station::Shelf ? &chests[{ at.x, at.y, at.z }] : nullptr; };
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { CHECK(world.SetBlock({ x, y, z }, f.Blocks.Find(key), std::uint8_t(meta))); };
+		const auto look = [&] { return StorageNetwork(world, glm::ivec3(2, 10, 4), chestAt); };
+		const Item& ore = *f.Items.Find("eclat_ferrane");
+		const Item& tool = *f.Items.Find("burin_ferrane");
+
+		// terminal, cables, two chests, a crafting table; a third chest touches no cable.
+		put(2, 10, 4, "terminal");
+		for (int x = 3; x < 8; ++x) put(x, 10, 4, "fil");
+		put(4, 10, 5, "rangement");
+		put(6, 11, 4, "rangement");
+		put(5, 10, 3, "presse");
+		put(4, 10, 6, "rangement");
+		CHECK(world.GetMeta(glm::ivec3(4, 10, 4)) == 0b010011);          // -X, +X and the chest at +Z
+		Inventory& a = chests[{ 4, 10, 5 }];
+		Inventory& b = chests[{ 6, 11, 4 }];
+		Inventory& apart = chests[{ 4, 10, 6 }];
+		a.Add(ore, 30);
+		b.Add(ore, 45);
+		apart.Add(ore, 9);
+		b.Put({ &tool, 1, 7, 2 });
+
+		// Without a core, nothing moves.
+		Inventory bag;
+		StorageNetwork network = look();
+		CHECK(!network.HasCore() && network.Chests() == 2 && !network.Put({ &ore, 1 }) && network.Withdraw({ &ore, 1 }, 5, bag) == 0 && bag.IsEmpty());
+		put(8, 10, 4, "noyau");
+		network = look();
+		CHECK(network.HasCore() && network.Chests() == 2 && network.CountOf(ore) == 75);
+		CHECK(network.Stations().size() == 1 && network.Stations()[0] == Station::Press);
+
+		// Listed once each, found by a piece of the name.
+		CHECK(network.List().size() == 2);
+		const auto found = network.List("PICK");
+		CHECK(found.size() == 1 && found[0].What.What == &tool && found[0].What.Wear == 7 && found[0].What.Temper == 2);
+		CHECK(network.List("nothing like it").empty());
+
+		// Out: across chests, the tool as it was. In: next to its like.
+		CHECK(network.Withdraw({ &ore, 1 }, 50, bag) == 50 && bag.CountOf(ore) == 50 && network.CountOf(ore) == 25);
+		CHECK(network.Withdraw(found[0].What, 1, bag) == 1 && network.List("pick").empty());
+		int slot = 0;
+		while (bag.At(slot).What != &tool) ++slot;
+		CHECK(bag.At(slot).Wear == 7 && bag.At(slot).Temper == 2);
+		network.Store(bag, slot);
+		CHECK(bag.CountOf(tool) == 0 && network.List("pick").size() == 1);
+		CHECK(network.Put({ &ore, 1 }) && network.CountOf(ore) == 26 && apart.CountOf(ore) == 9);
+
+		// Every recipe of what is linked: from the chests first, then the bag; all or nothing.
+		const auto recipes = network.Recipes(f.Recipes);
+		CHECK(std::any_of(recipes.begin(), recipes.end(), [](const Recipe* r) { return r->Where == Station::Press; }));
+		CHECK(std::none_of(recipes.begin(), recipes.end(), [](const Recipe* r) { return r->Where == Station::Hearth || r->Where == Station::Trade; }));
+		const Recipe* cable = nullptr;                                    // has the same layer twice
+		for (const Recipe* r : recipes) if (r->Result->Key() == "fil") cable = r;
+		CHECK(cable != nullptr);
+		if (cable)
+		{
+			const Item& glass = *f.Items.Find("vitrail");
+			const Item& plate = *f.Items.Find("plaque_ferrane");
+			const Item& dust = *f.Items.Find("eclat_luminelle");
+			a.Add(glass, 3); a.Add(plate, 1); b.Add(dust, 1);
+			CHECK(!network.Make(*cable, bag) && network.CountOf(glass) == 3);
+			bag.Add(glass, 2);
+			CHECK(network.Make(*cable, bag));
+			CHECK(network.CountOf(glass) == 0 && bag.CountOf(glass) == 1 && network.CountOf(plate) == 0 && network.CountOf(dust) == 0 && bag.CountOf(*cable->Result) == cable->Count);
+		}
+
+		// Full: refused, nothing lost.
+		for (Inventory* chest : { &a, &b }) chest->Add(ore, 100000);
+		const int full = network.CountOf(ore), held = bag.CountOf(ore);
+		CHECK(!network.Put({ &ore, 1 }));
+		for (int i = 0; i < Inventory::kSlots; ++i) network.Store(bag, i);
+		CHECK(network.CountOf(ore) == full && bag.CountOf(ore) == held);
+
+		// A cut cable leaves what is beyond it.
+		world.Break({ 5, 10, 4 });
+		network = look();
+		CHECK(!network.HasCore() && network.Chests() == 1);
+		CHECK(world.GetMeta(glm::ivec3(4, 10, 4)) == 0b010010);
+
+		// Conveyors bring things to a core.
+		Freight freight;
+		freight.ChestAt = chestAt;
+		freight.IsStore = [&](const glm::ivec3& at) { return world.BlockAt(at).Key() == "noyau"; };
+		freight.Store = [&](const glm::ivec3& at, const ItemStack& stack) { return StorageNetwork(world, at, chestAt).Put(stack); };
+		b = {};
+		put(8, 10, 2, "convoyeur", 2); put(8, 10, 3, "convoyeur", 2);
+		CHECK(freight.Load(world, glm::ivec3(8, 10, 2), { &ore, 1 }));
+		for (int i = 0; i < 300; ++i) freight.Update(world, 1.0f / 60.0f);
+		CHECK(freight.Count() == 0 && b.CountOf(ore) == 1);
+	}
+
 	void MakeWorkshop(const std::string& folder)
 	{
 		GameOptions options;
@@ -1562,6 +1658,13 @@ namespace
 		for (const char* key : { "eclat_ferrane", "eclat_braisite", "planches", "eclat_aurine", "clochelume" }) chest(1, 0, 2).Add(*session.Items().Find(key), 200);
 		chest(6, 0, 3).Add(*session.Items().Find("eclat_braisite"), 1);
 		chest(9, 0, 3).Add(*session.Items().Find("eclat_aurine"), 1);
+		// A storage network: the terminal reaches the four chests, the crafting table and the furnace.
+		put(4, 0, 11, "terminal"); for (int x = 5; x < 12; ++x) put(x, 0, 11, "fil"); put(12, 0, 11, "noyau");
+		put(6, 0, 12, "rangement"); put(8, 0, 12, "rangement"); put(10, 0, 12, "rangement"); put(8, 1, 11, "fil"); put(8, 2, 11, "rangement");
+		put(7, 0, 10, "presse"); put(9, 0, 10, "foyer");
+		put(12, 0, 9, "convoyeur", 2); put(12, 0, 10, "convoyeur", 2);
+		int turn = 0;
+		for (std::size_t id = 0; id < session.Items().Count(); id += 2, ++turn) { const Item& item = session.Items().Get(ItemId(id)); chest(turn % 4 == 3 ? 8 : 6 + 2 * (turn % 4), turn % 4 == 3 ? 2 : 0, turn % 4 == 3 ? 11 : 12).Add(item, item.Lifetime() > 0 ? 1 : 7 + turn * 3 % 60); }
 		std::printf("base %d %d %d\n", base.x, base.y, base.z);
 	}
 
@@ -1675,6 +1778,23 @@ namespace
 			const int before = renderer.Uploads;
 			run(session, 100);
 			CHECK(renderer.Uploads > before);   // the change reached the screen
+
+			// A crafting table makes things out of the chests close to it, and only of those.
+			const glm::ivec3 table = mark + glm::ivec3(0, 3, 0), close = table + glm::ivec3(5, 0, 0), away = table + glm::ivec3(-9, 0, 0);
+			session.GetWorld().SetBlock(table, session.Blocks().Find("presse"));
+			for (const glm::ivec3& at : { close, away }) { session.GetWorld().SetBlock(at, session.Blocks().Find("rangement")); session.ShelfAt(at).Add(*session.Items().Find("planches"), 40); }
+			const Item& planks = *session.Items().Find("planches");
+			StorageNetwork& near = session.NetworkAt(table);
+			CHECK(near.Chests() == 1 && near.CountOf(planks) == 40);
+			const Recipe* made = nullptr;
+			for (const Recipe* recipe : session.Offers(Station::Press)) if (recipe->Pile.size() == 1 && recipe->Pile[0].What == &planks) made = recipe;
+			CHECK(made != nullptr);
+			Inventory empty;
+			CHECK(!made || (near.Make(*made, empty) && near.CountOf(planks) == 40 - made->Pile[0].Count && empty.CountOf(*made->Result) == made->Count));
+			CHECK(session.ShelfAt(away).CountOf(planks) == 40);
+			session.ShelfAt(close) = {};
+			session.GetWorld().Break(close);
+			CHECK(session.NetworkAt(table).Chests() == 0);                 // known at once
 		}
 		{
 			GameSession session(renderer, options, folder.string());
@@ -1747,6 +1867,7 @@ int main(int argc, char** argv)
 		[&] { TestTempering(f); },
 		[&] { TestTierfolk(); },
 		[&] { TestFreight(f); },
+		[&] { TestNetwork(f); },
 		[&] { TestSession(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

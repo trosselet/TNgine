@@ -4,6 +4,7 @@
 #include "FluidBlock.h"
 #include "SignalBlocks.h"
 #include "MachineBlocks.h"
+#include "NetworkBlocks.h"
 
 namespace Strates
 {
@@ -85,6 +86,11 @@ namespace Strates
 		blocks.Add<SortingConveyor>("trieur", "Sorting Conveyor", "trieur", "machine").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<PullerBlock>("tireur", "Item Puller", "tireur", "machine").Hard(0.9f).Of(Matter::Rock);
 		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
+
+		// ---- Storage networks ----
+		blocks.Add<StorageCore>("noyau", "Storage Core").Tiles("noyau", "noyau", "machine").Hard(1.6f).Glow(10).Of(Matter::Rock);
+		blocks.Add<StorageTerminal>("terminal", "Storage Terminal").Tiles("machine", "terminal", "machine").Hard(1.4f).Glow(7).Of(Matter::Rock);
+		blocks.Add<StorageCable>("fil", "Storage Cable").Tile("fil").Hard(0.2f).Of(Matter::Rock);
 
 		blocks.Add<CacheBlock>("cache", "Sealed Chest").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("reliquaire", "Guarded Chest", Station::Ward).Tiles("reliquaire_dessus", "reliquaire", "appareil").Hard(-1.0f).Glow(8);

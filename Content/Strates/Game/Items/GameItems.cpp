@@ -84,6 +84,7 @@ namespace Strates
 		items.Add<Trinket>("poumon_nacre", "Breath Shell", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
 		items.Add<Trinket>("lest_plume", "Soft Landing Ring", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
 
+		items.Add<Material>("terminal_poche", "Pocket Terminal", Material::Shape::Plate, glm::vec3(0.73f, 0.61f, 1.0f));
 		items.Add<Needle>("aiguille", "Fold Needle");
 		items.Add<Jug>("cruche", "Clay Jug", "cruche_pleine", false);
 		items.Add<Jug>("cruche_pleine", "Water Jug", "cruche", true);
@@ -148,6 +149,10 @@ namespace Strates
 		book.Add(Station::Press, "trieur", 2, { { "convoyeur", 2 }, { "eclat_verdine", 1 } });
 		book.Add(Station::Press, "tireur", 1, { { "appareil", 2 }, { "plaque_ferrane", 1 }, { "chantepierre", 1 } });
 		book.Add(Station::Press, "ascenseur", 1, { { "appareil", 4 }, { "plaque_verdine", 1 }, { "eclat_luminelle", 4 } });
+		book.Add(Station::Press, "fil", 6, { { "vitrail", 2 }, { "plaque_ferrane", 1 }, { "eclat_luminelle", 1 }, { "vitrail", 2 } });
+		book.Add(Station::Press, "terminal", 1, { { "plaque_ferrane", 3 }, { "plaque_verdine", 1 }, { "eclat_luminelle", 4 }, { "vitrail", 2 } });
+		book.Add(Station::Press, "noyau", 1, { { "appareil", 4 }, { "plaque_verdine", 3 }, { "echo", 1 }, { "eclat_luminelle", 6 } });
+		book.Add(Station::Press, "terminal_poche", 1, { { "plaque_aurine", 2 }, { "echo", 1 }, { "terminal", 1 } });
 		book.Add(Station::Press, "ligne", 1, { { "hampe", 3 }, { "lamelles", 3 }, { "eclat_ferrane", 1 } });
 		book.Add(Station::Press, "infusoir", 1, { { "bleuargile", 4 }, { "plaque_ferrane", 1 }, { "appareil", 4 } });
 		book.Add(Station::Press, "cloche_aveugle", 1, { { "plaque_verdine", 2 }, { "echo", 1 }, { "aveugline", 3 } });

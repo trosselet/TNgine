@@ -19,8 +19,8 @@ void PlayerScript::OnUpdate(float dt)
 	if (const Strates::Station opened = session->GetPlayer().TakeOpened(); opened != Strates::Station::Hand) { m_Station = opened; m_OpenedAt = session->GetPlayer().OpenedAt(); m_BagOpen = true; }
 
 	// ---- Who has the mouse: the game, the bag, or the desktop ----
-	if (KeyDown(Key::E) || KeyDown(Key::Tab)) { m_BagOpen = !m_BagOpen; m_Free = false; }
-	if (KeyDown(Key::M) || KeyDown(Key::Semicolon)) m_MapOpen = !m_MapOpen;   // the M of every keyboard
+	if (!m_Typing && (KeyDown(Key::E) || KeyDown(Key::Tab))) { m_BagOpen = !m_BagOpen; m_Free = false; }
+	if (!m_Typing && (KeyDown(Key::M) || KeyDown(Key::Semicolon))) m_MapOpen = !m_MapOpen;   // the M of every keyboard
 	if (KeyDown(Key::Escape))
 	{
 		if (m_BagOpen) m_BagOpen = false;

@@ -140,6 +140,17 @@ Machines run by themselves, and a signal that touches one stops it.
 
 In the code: `Session/Freight` does the work for the blocks of `Blocks/MachineBlocks.h`, one for each world.
 
+## Storage
+
+- A Crafting Table, a Furnace or a Brewing Pot also uses what is in the chests within 8 blocks of it.
+- Later on, a storage network: a Storage Core, a Storage Terminal, and Storage Cables touching the chests. The terminal
+  shows all that the chests hold: click for a stack, right click for one, type to search. Its Craft tab makes things
+  out of them with the work stations the cables touch.
+- A conveyor that ends at the core puts things in the network.
+- A Pocket Terminal opens the last Storage Terminal used from afar, as long as that place is loaded.
+
+In the code: `Session/StorageNetwork` finds the chests, for the blocks of `Blocks/NetworkBlocks.h` and for work stations.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called

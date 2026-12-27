@@ -20,6 +20,7 @@
 #include "Angling.h"
 #include "DayCycle.h"
 #include "Freight.h"
+#include "StorageNetwork.h"
 #include "GameServices.h"
 #include "Weather.h"
 
@@ -74,6 +75,10 @@ namespace Strates
 		std::optional<glm::ivec3> HamletIn(glm::ivec2 square) const { return m_Realms[0].Land->HamletIn(square.x, square.y); }
 		std::optional<glm::ivec3> NearestHamlet() const { return Here().Land->NearestHamlet(m_Player.GetBody().Position); }
 		Angling& Line() { return m_Angling; }
+		// The storage network that goes through a block, or the chests around a work station; as they were a
+		// moment ago at most.
+		static constexpr float kNearChests = 8.0f;
+		StorageNetwork& NetworkAt(const glm::ivec3& at);
 		Freight& Goods() { return Here().Goods; }
 		const Weather& Sky() const { return *m_Weather; }
 		const Atlas& Map() const { return Here().Map; }
@@ -144,6 +149,10 @@ namespace Strates
 		Callings m_Callings;
 		Errands m_Errands;
 		Giver m_Talking;
+		struct Seen { StorageNetwork What; float When = -1.0f; };
+		std::map<std::array<int, 3>, Seen> m_Networks;
+		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
+		int m_TerminalRealm = 0;
 		bool m_Collecting = false, m_Sinks = false;
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };

@@ -39,6 +39,7 @@ namespace Strates
 	bool Freight::HandTo(const World& world, const ivec3& to, const ivec3& way, const Good& good, const vec3& from)
 	{
 		if (Inventory* chest = ChestAt ? ChestAt(to) : nullptr) return chest->Put(good.What);
+		if (IsStore && IsStore(to)) return Store(to, good.What);
 		if (!ConveyorAt(world, to) || DirectedMachine::Way(world.GetMeta(to)) == -way || m_Goods.contains(to)) return false;
 		m_Goods[to] = { good.What, 0.0f, from };
 		return true;
@@ -53,7 +54,7 @@ namespace Strates
 			for (const ivec3& side : { at + aside, at - aside })
 				if (Inventory* chest = ChestAt(side); chest && chest->CountOf(*good.What.What) > 0 && chest->Put(good.What)) return true;
 		const vec3 from = Exit(at, meta);
-		if (ConveyorAt(world, next) || (ChestAt && ChestAt(next))) return HandTo(world, next, way, good, from);
+		if (Takes(world, next)) return HandTo(world, next, way, good, from);
 		if (!world.TraitsAt(next).Solid && HandTo(world, next - kUp, way, good, from)) return true;   // one step down
 		return ConveyorAt(world, next + kUp) && !world.TraitsAt(at + kUp).Solid && HandTo(world, next + kUp, way, good, from);   // or up
 	}

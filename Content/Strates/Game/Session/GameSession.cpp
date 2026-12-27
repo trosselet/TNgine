@@ -11,6 +11,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Blocks/NetworkBlocks.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Implements.h>
 #include <Game/Items/Mantle.h>
@@ -75,10 +76,12 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { Here().Goods.Notice(at, block); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
 			realm.Goods.ChestAt = [this, &realm](const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == Station::Shelf ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			realm.Goods.IsStore = [this](const glm::ivec3& at) { return dynamic_cast<const StorageCore*>(&m_World.BlockAt(at)) != nullptr; };
+			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
 		}
 		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
@@ -141,6 +144,7 @@ namespace Strates
 			for (int section = 0; section < kSectionsHigh; ++section) m_Renderer.SetSection({ at.X, section, at.Z }, {});
 		m_World.Columns().clear();
 		m_World.ForgetAll();
+		m_Networks.clear();
 		m_Creatures->DismissKeepers();
 		m_Warded.reset();
 		m_Creatures->Clear();
@@ -249,6 +253,10 @@ namespace Strates
 		m_Callings.Load(text("voies"));
 		LoadShelves(m_Realms[0], text("rangements"));
 		LoadShelves(m_Realms[1], text("rangements_pli"));
+		{
+			std::istringstream in(text("terminal"));
+			if (glm::ivec3 at; in >> m_TerminalRealm >> at.x >> at.y >> at.z) m_Terminal = at;
+		}
 		m_Realms[0].Goods.Load(text("machines"), m_Items);
 		m_Realms[1].Goods.Load(text("machines_pli"), m_Items);
 		m_Realms[0].Map.Load(text("carte"));
@@ -272,7 +280,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -309,6 +317,7 @@ namespace Strates
 		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
 		m_Player.Update(m_World, Collect(Meet(Fight(intent, dt))), dt);
 		Accompany(dt);
+		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
 		if (m_Player.LastOpened() == Station::Fold)
 		{
 			m_Player.TakeOpened();
@@ -483,9 +492,36 @@ namespace Strates
 		m_Creatures->Each([&](Body& body) { Freight::Carry(m_World, body, false, dt); });
 	}
 
+	StorageNetwork& GameSession::NetworkAt(const glm::ivec3& at)
+	{
+		Seen& seen = m_Networks[{ at.x, at.y, at.z }];
+		if (seen.When >= 0.0f && m_Time - seen.When <= 0.25f) return seen.What;
+		if (m_World.BlockAt(at).Conducts()) seen.What = StorageNetwork(m_World, at, Here().Goods.ChestAt);
+		else
+		{
+			std::vector<Inventory*> near;
+			for (auto& [where, kept] : Here().Shelves)
+			{
+				const glm::ivec3 there(where[0], where[1], where[2]);
+				if (glm::length(glm::vec3(there - at)) <= kNearChests && m_World.BlockAt(there).GetStation() == Station::Shelf) near.push_back(&kept);
+			}
+			seen.What = StorageNetwork(std::move(near));
+		}
+		seen.When = m_Time;
+		return seen.What;
+	}
+
 	PlayerIntent GameSession::Collect(PlayerIntent intent)
 	{
 		if (!intent.Use) { m_Collecting = false; return intent; }
+		if (const ItemStack& held = m_Player.Bag().Held(); !m_Collecting && !held.Empty() && held.What->Key() == "terminal_poche")
+		{
+			m_Collecting = true;
+			if (!m_Terminal) Tell("Use a Storage Terminal once to link this to it");
+			else if (m_TerminalRealm != m_Here || !m_World.IsLoaded(*m_Terminal)) Tell("Too far from the Storage Terminal");
+			else if (m_World.BlockAt(*m_Terminal).GetStation() != Station::Network) Tell("That Storage Terminal is gone");
+			else m_Player.Open(Station::Network, *m_Terminal);
+		}
 		const BlockHit& target = m_Player.Target();
 		if (!m_Collecting && target.Hit)
 			if (const ItemStack what = Here().Goods.TakeAt(target.Block); !what.Empty())

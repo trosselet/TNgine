@@ -25,6 +25,7 @@ namespace Strates
 	public:
 		StationBlock(std::string id, std::string name, Station station) : SolidBlock(std::move(id), std::move(name)), m_Station(station) {}
 		Station GetStation() const override { return m_Station; }
+		bool Links() const override { return m_Station == Station::Shelf || m_Station == Station::Press || m_Station == Station::Hearth || m_Station == Station::Still; }
 
 	private:
 		Station m_Station;
