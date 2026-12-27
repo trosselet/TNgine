@@ -1,6 +1,8 @@
 #include "GameSession.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <sstream>
 
@@ -28,6 +30,7 @@ namespace Strates
 		m_Items.AddBlocks(m_Blocks);
 		RegisterGameItems(m_Items);
 		RegisterGameRecipes(m_Recipes);
+		std::vector<CreatureKind> kinds = MakeBestiary(m_Tiles);
 		renderer.Clear();
 		renderer.SetTiles(m_Tiles);
 
@@ -37,7 +40,12 @@ namespace Strates
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
 		m_Generator = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
 
-		m_Player.GetBody().Position = m_Generator->SpawnPoint();
+		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
+		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return m_Generator->BiomeAt(x, z).Name; };
+		m_Creatures->OnFell = [this](const Drop& drop) { if (const Item* item = m_Items.Find(drop.Item)) m_Player.Bag().Add(*item, drop.Count); };
+		m_Parade = options.Parade;
+		m_Camp = m_Generator->SpawnPoint();
+		m_Player.GetBody().Position = m_Camp;
 		if (values.empty())
 		{
 			// To start with: something to see in the dark and to build with.
@@ -73,16 +81,28 @@ namespace Strates
 			float time; int day;
 			if (in >> time >> day) { m_Day.Time = time; m_Day.Day = day; }
 		}
+		if (std::istringstream in(text("sante")); in)
+		{
+			float vigour, warmth;
+			if (in >> vigour >> warmth) m_Player.Health().Restore(vigour, warmth);
+		}
+		if (std::istringstream in(text("camp")); in)
+		{
+			glm::vec3 at;
+			if (in >> at.x >> at.y >> at.z) m_Camp = at;
+		}
 		m_Player.Bag().Load(text("sac"), m_Items);
 	}
 
 	void GameSession::Save()
 	{
-		std::ostringstream player, hour;
+		std::ostringstream player, hour, health, camp;
 		const glm::vec3 at = m_Player.GetBody().Position;
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
-		m_Storage->SaveValues({ { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
+		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z;
+		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -96,9 +116,74 @@ namespace Strates
 
 		m_Time += dt;
 		m_Day.Advance(dt);
-		m_Player.Update(m_World, intent, dt);
+		if (m_Parade)
+		{
+			m_Parade = false;
+			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
+			float side = -2.4f;
+			for (const char* key : { "feuilletin", "arpenteur", "lucine", "grisou" })
+			{
+				m_Creatures->Add(*m_Creatures->Find(key), m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
+				side += 1.6f;
+			}
+		}
+		m_SinceFainted += dt;
+		m_Player.Update(m_World, Fight(intent, dt), dt);
+		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), m_Day.Night(), dt);
+		Live(dt);
 		if ((m_SinceSave += dt) > kSaveEvery) Save();
 		return true;
+	}
+
+	PlayerIntent GameSession::Fight(PlayerIntent intent, float dt)
+	{
+		m_StrikeWait = std::max(0.0f, m_StrikeWait - dt);
+		if (!intent.Break) return intent;
+		const BlockHit& wall = m_Player.Target();
+		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, 3.6f) : 3.6f);
+		if (!aimed) return intent;
+		intent.Break = false;   // not the block behind it
+		if (m_StrikeWait > 0.0f) return intent;
+		m_StrikeWait = 0.45f;
+		Inventory& bag = m_Player.Bag();
+		m_Creatures->Strike(*aimed, bag.Held().Empty() ? 2.0f : bag.Held().What->Strength(), m_Player.GetBody().Position);
+		bag.WearOut(bag.Selected());
+		return intent;
+	}
+
+	void GameSession::Live(float dt)
+	{
+		if (m_Player.LastOpened() == Station::Hearth) m_Camp = m_Player.GetBody().Position;
+		if (m_Player.Flying) return;   // flying is for building in peace
+		const Body& body = m_Player.GetBody();
+		const glm::ivec3 head = BlockAt(m_Player.Eye());
+		const std::uint8_t light = m_World.GetLight(head);
+		Surroundings around;
+		around.Night = m_Day.Night();
+		around.Heat = m_Generator->BiomeAt(head.x, head.z).Heat;
+		around.Lamp = float(light & 15) / 15.0f;
+		around.Sheltered = (light >> 4) < 12;
+		around.InWater = body.InFluid();
+		around.HeadInWater = m_World.TraitsAt(head).Fluid;
+		m_Player.Health().Update(around, dt);
+		if (m_Player.Health().Fainted()) WakeAtCamp();
+	}
+
+	void GameSession::WakeAtCamp()
+	{
+		// Half of what was in the bag is lost on the way; the belt stays.
+		Inventory& bag = m_Player.Bag();
+		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
+			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
+		m_Player.GetBody().Position = m_Camp;
+		m_Player.GetBody().Velocity = glm::vec3(0.0f);
+		m_Player.Health().Wake();
+		if (m_Day.Night() > 0.2f)   // the next morning
+		{
+			if (m_Day.Time > 0.5f) ++m_Day.Day;
+			m_Day.Time = 0.30f;
+		}
+		m_SinceFainted = 0.0f;
 	}
 
 	FrameView GameSession::View(float fovY) const
@@ -117,6 +202,7 @@ namespace Strates
 		view.TargetLow = glm::vec3(target.Block);
 		view.TargetHigh = view.TargetLow + 1.0f;
 		view.Breaking = m_Player.BreakProgress();
+		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		return view;
 	}
 

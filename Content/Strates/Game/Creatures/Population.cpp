@@ -1,0 +1,97 @@
+#include "Population.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <Game/World/World.h>
+
+namespace Strates
+{
+	namespace { constexpr float kNearest = 18.0f, kFarthest = 46.0f, kForgotten = 72.0f; }
+
+	void Population::Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt)
+	{
+		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.4f; TryToAppear(world, player, night); }
+		Senses senses{ world, player, prey, night, m_Dice };
+		for (Living& living : m_Living)
+			if (world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
+		std::erase_if(m_Living, [&](const Living& living)
+		{
+			const glm::vec3 at = living.Who->GetBody().Position;
+			return !living.Who->Alive() || at.y < -8.0f || glm::length(glm::vec2(at.x - player.x, at.z - player.z)) > kForgotten;
+		});
+	}
+
+	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
+	{
+		const CreatureKind& kind = m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))];
+		if (CountOf(kind) >= kind.Most) return;
+		const float angle = m_Dice.Unit() * 6.2831853f, far = kNearest + m_Dice.Unit() * (kFarthest - kNearest);
+		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far));
+		// From a height near the player's, down to a floor: caves are found as well as hills.
+		int y = std::clamp(int(player.y) + m_Dice.Range(-12, 20), 2, kWorldHeight - 4);
+		if (!world.IsLoaded({ x, y, z }) || world.TraitsAt({ x, y, z }).Solid) return;
+		while (y > 1 && !world.TraitsAt({ x, y - 1, z }).Solid) { if (world.TraitsAt({ x, y - 1, z }).Fluid) return; --y; }
+		const std::uint8_t light = world.GetLight({ x, y, z });
+		static const std::string nowhere;
+		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f })) return;
+		Body room;
+		room.Width = kind.Width;
+		room.Height = kind.Height;
+		const glm::vec3 at(float(x) + 0.5f, float(y), float(z) + 0.5f);
+		if (!room.Overlaps(world, at)) Add(kind, at).Yaw = angle;
+	}
+
+	Creature& Population::Add(const CreatureKind& kind, const glm::vec3& at)
+	{
+		m_Living.push_back({ kind.Make(), &kind });
+		m_Living.back().Who->GetBody().Position = at;
+		return *m_Living.back().Who;
+	}
+
+	Creature* Population::Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach) const
+	{
+		Creature* best = nullptr;
+		for (const Living& living : m_Living)
+		{
+			const glm::vec3 inverse = 1.0f / (direction + glm::vec3(1e-6f));
+			const glm::vec3 a = (living.Who->GetBody().Low() - 0.1f - origin) * inverse, b = (living.Who->GetBody().High() + 0.1f - origin) * inverse;
+			const glm::vec3 low = glm::min(a, b), high = glm::max(a, b);
+			const float in = std::max({ low.x, low.y, low.z, 0.0f }), out = std::min({ high.x, high.y, high.z });
+			if (in <= out && in < reach) { reach = in; best = living.Who.get(); }
+		}
+		return best;
+	}
+
+	bool Population::Strike(Creature& who, float strength, const glm::vec3& from)
+	{
+		who.Strike(strength, from);
+		if (who.Alive()) return false;
+		if (OnFell) OnFell(who.Leaves(m_Dice));
+		return true;
+	}
+
+	void Population::Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const
+	{
+		for (const Living& living : m_Living)
+		{
+			const Body& body = living.Who->GetBody();
+			const std::size_t first = out.size();
+			if (glm::length(body.Position - eye) > reach) continue;
+			living.Who->Build(out);
+			const std::uint8_t light = world.GetLight(BlockAt(body.Position + glm::vec3(0.0f, body.Height * 0.5f, 0.0f)));
+			for (std::size_t i = first; i < out.size(); ++i) { out[i].Sky = float(light >> 4) / 15.0f; out[i].Lamp = float(light & 15) / 15.0f; }
+		}
+	}
+
+	const CreatureKind* Population::Find(std::string_view key) const
+	{
+		for (const CreatureKind& kind : m_Kinds) if (kind.Key == key) return &kind;
+		return nullptr;
+	}
+
+	int Population::CountOf(const CreatureKind& kind) const
+	{
+		return int(std::count_if(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Kind == &kind; }));
+	}
+}

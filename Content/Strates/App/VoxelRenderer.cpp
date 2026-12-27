@@ -33,6 +33,13 @@ namespace Strates
 		desc.Depth.Compare = CompareOp::LessEqual;
 		m_Outline = shaders.CreatePipeline(desc, "Strates://Shaders/outline.vert", "Strates://Shaders/outline.frag");
 
+		GraphicsPipelineDesc body = desc;
+		body.DebugName = "Strates creatures";
+		body.Topology = PrimitiveTopology::TriangleList;
+		body.Blend = BlendMode::Opaque;
+		body.Depth = { true, true, CompareOp::Less };
+		m_Creatures = shaders.CreatePipeline(body, "Strates://Shaders/body.vert", "Strates://Shaders/voxel.frag");
+
 		desc.DebugName = "Strates sky";
 		desc.Topology = PrimitiveTopology::TriangleList;
 		desc.Blend = BlendMode::Opaque;
@@ -201,6 +208,37 @@ namespace Strates
 		else std::for_each(m_Visible.begin(), m_Visible.end(), draw);
 	}
 
+	void VoxelRenderer::DrawBodies(RHICommandList& cmd, PushConstants& constants)
+	{
+		constexpr std::size_t kMostParts = 1024;
+		const std::size_t count = std::min(m_View.Bodies.size(), kMostParts);
+		if (count == 0 || !m_Creatures || !m_Creatures->IsValid()) return;
+		m_Parts.resize(m_Frames.size());
+		auto& buffer = m_Parts[m_Device.GetFrameIndex() % m_Parts.size()];
+		if (!buffer)
+		{
+			BufferDesc desc;
+			desc.Size = kMostParts * sizeof(PartData);
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = "Strates creatures";
+			buffer = m_Device.CreateBuffer(desc);
+			if (!buffer) return;
+		}
+		std::vector<PartData> parts(count);
+		for (std::size_t i = 0; i < count; ++i)
+		{
+			const BodyPart& part = m_View.Bodies[i];
+			parts[i] = { glm::vec4(part.Center - m_View.Eye, float(part.Tile)), glm::vec4(part.Turn[0] * part.Half.x, part.Sky), glm::vec4(part.Turn[1] * part.Half.y, part.Lamp),
+				glm::vec4(part.Turn[2] * part.Half.z, part.Glow), glm::vec4(part.Color, 0.0f) };
+		}
+		buffer->Upload(parts.data(), parts.size() * sizeof(PartData));
+		cmd.BindPipeline(m_Creatures->Get());
+		constants.Pass = buffer->GetBindlessIndex();
+		cmd.PushConstants(constants);
+		cmd.Draw(36, std::uint32_t(count));
+	}
+
 	bool VoxelRenderer::Render(RHICommandList& cmd, Extent2D size, RHITexture* target)
 	{
 		if (!m_HasView || !m_Atlas || size.Width == 0 || size.Height == 0) return false;
@@ -256,6 +294,7 @@ namespace Strates
 			DrawPass(cmd, RenderPass::Opaque, constants);
 			DrawPass(cmd, RenderPass::Cutout, constants);
 		}
+		DrawBodies(cmd, constants);
 		if (m_Sky && m_Sky->IsValid())
 		{
 			cmd.BindPipeline(m_Sky->Get());

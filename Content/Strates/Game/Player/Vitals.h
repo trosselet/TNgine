@@ -1,0 +1,43 @@
+#pragma once
+
+#include <Game/Base/Types.h>
+
+namespace Strates
+{
+	// Where someone stands, for what it does to them.
+	struct Surroundings
+	{
+		float Night = 0.0f;       // 0 day .. 1 night
+		float Heat = 0.0f;        // climate, -1..1
+		float Lamp = 0.0f;        // light of lamps and hearths there, 0..1
+		bool Sheltered = false;   // no open sky
+		bool InWater = false, HeadInWater = false;
+	};
+
+	// What keeps someone going. Nobody starves in Strates: they grow cold. Warmth goes at night, in the
+	// frost and in water, comes back near a light and with food; vigour mends while one is warm.
+	class Vitals
+	{
+	public:
+		static constexpr float kFull = 100.0f;
+
+		float Vigour() const { return m_Vigour; }
+		float Warmth() const { return m_Warmth; }
+		float Breath() const { return m_Breath; }
+		float Hurting() const { return m_Hurting; }   // 1 just after a blow, then fades
+		bool Fainted() const { return m_Vigour <= 0.0f; }
+
+		void Update(const Surroundings& around, float dt);
+		void Hurt(float amount);
+		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount, 0.0f, kFull); }
+		void Feed(float warmth, float vigour);
+		void Land(float speed);                       // touches the ground at this speed
+		void Wake() { m_Vigour = kFull; m_Warmth = 70.0f; m_Breath = kFull; m_Hurting = 0.0f; }
+		void Restore(float vigour, float warmth) { m_Vigour = glm::clamp(vigour, 1.0f, kFull); m_Warmth = glm::clamp(warmth, 0.0f, kFull); }
+
+		static float WarmthRate(const Surroundings& around);   // a second
+
+	private:
+		float m_Vigour = kFull, m_Warmth = kFull, m_Breath = kFull, m_Hurting = 0.0f;
+	};
+}

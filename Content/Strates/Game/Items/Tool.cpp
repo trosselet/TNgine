@@ -3,6 +3,8 @@
 #include <cmath>
 #include <functional>
 
+#include <Game/Player/Vitals.h>
+
 namespace Strates
 {
 	namespace
@@ -73,6 +75,13 @@ namespace Strates
 		return at.x < 0.55f || glm::fract(at.y * 4.8f + 0.25f) < 0.55f;   // the teeth
 	}
 
+	bool Food::Use(UseContext& context) const
+	{
+		if (!context.Who || (context.Who->Warmth() > Vitals::kFull - 2.0f && context.Who->Vigour() > Vitals::kFull - 2.0f)) return false;   // not wasted
+		context.Who->Feed(m_Warmth, m_Vigour);
+		return true;
+	}
+
 	std::vector<Pixel> Material::Picture(const TileSet&, int size) const
 	{
 		return Draw(size, [this](vec2 p)
@@ -94,6 +103,12 @@ namespace Strates
 					if (std::abs(q.x) + std::abs(q.y) * 2.2f < 0.78f) return m_Color * (0.72f + 0.16f * float(2 - bed) + (q.y < -0.02f ? 0.12f : 0.0f));
 				}
 				return kNothing;
+			}
+			case Shape::Drop:
+			{
+				const float r = glm::length((p - vec2(0.0f, 0.18f)) / vec2(0.56f, p.y < 0.18f ? 0.95f - 0.5f * std::abs(p.x) : 0.56f));
+				if (r > 1.0f) return kNothing;
+				return glm::length(p - vec2(-0.2f, 0.12f)) < 0.14f ? vec3(1.0f, 0.97f, 0.88f) : m_Color * (1.15f - 0.4f * r);
 			}
 			default:
 				for (const glm::vec4 shard : { glm::vec4(-0.30f, 0.30f, 0.30f, 0.50f), glm::vec4(0.34f, 0.34f, 0.26f, 0.38f), glm::vec4(0.06f, -0.24f, 0.32f, 0.62f) })

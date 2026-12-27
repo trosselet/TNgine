@@ -10,27 +10,31 @@ namespace Strates
 
 		// The materials of the tools, from the first.
 		const Head kHeads[] = {
-			{ "ocrelle", "d'ocrelle", { 1, 2.6f, 70, { 0.90f, 0.68f, 0.40f } }, "ocrelle" },
-			{ "ferrane", "de ferrane", { 2, 4.2f, 240, { 0.80f, 0.72f, 0.70f } }, "plaque_ferrane" },
-			{ "verdine", "de verdine", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
+			{ "ocrelle", "Ochrite", { 1, 2.6f, 70, { 0.90f, 0.68f, 0.40f } }, "ocrelle" },
+			{ "ferrane", "Ferrane", { 2, 4.2f, 240, { 0.80f, 0.72f, 0.70f } }, "plaque_ferrane" },
+			{ "verdine", "Verdine", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
 		};
 	}
 
 	void RegisterGameItems(ItemRegistry& items)
 	{
-		items.Add<Material>("hampe", "Hampe", Material::Shape::Rod, glm::vec3(0.80f, 0.60f, 0.50f));
-		items.Add<Material>("eclat_braisite", "Éclat de braisite", Material::Shape::Shard, glm::vec3(0.92f, 0.42f, 0.24f));
-		items.Add<Material>("eclat_ferrane", "Éclat de ferrane", Material::Shape::Shard, glm::vec3(0.72f, 0.62f, 0.57f));
-		items.Add<Material>("eclat_verdine", "Éclat de verdine", Material::Shape::Shard, glm::vec3(0.30f, 0.76f, 0.56f));
-		items.Add<Material>("eclat_luminelle", "Éclat de luminelle", Material::Shape::Shard, glm::vec3(0.60f, 0.88f, 1.00f));
-		items.Add<Material>("plaque_ferrane", "Plaque de ferrane", Material::Shape::Plate, glm::vec3(0.80f, 0.72f, 0.70f));
-		items.Add<Material>("plaque_verdine", "Plaque de verdine", Material::Shape::Plate, glm::vec3(0.36f, 0.82f, 0.62f));
+		items.Add<Material>("hampe", "Haft", Material::Shape::Rod, glm::vec3(0.80f, 0.60f, 0.50f));
+		items.Add<Material>("eclat_braisite", "Cinderite Shard", Material::Shape::Shard, glm::vec3(0.92f, 0.42f, 0.24f));
+		items.Add<Material>("eclat_ferrane", "Ferrane Shard", Material::Shape::Shard, glm::vec3(0.72f, 0.62f, 0.57f));
+		items.Add<Material>("eclat_verdine", "Verdine Shard", Material::Shape::Shard, glm::vec3(0.30f, 0.76f, 0.56f));
+		items.Add<Material>("eclat_luminelle", "Luminel Shard", Material::Shape::Shard, glm::vec3(0.60f, 0.88f, 1.00f));
+		items.Add<Material>("plaque_ferrane", "Ferrane Plate", Material::Shape::Plate, glm::vec3(0.80f, 0.72f, 0.70f));
+		items.Add<Material>("plaque_verdine", "Verdine Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.82f, 0.62f));
+		items.Add<Food>("feuillet", "Tender Flake", Material::Shape::Plate, glm::vec3(0.90f, 0.62f, 0.56f), 8.0f, 0.0f);
+		items.Add<Food>("nectar", "Dishwalker Nectar", Material::Shape::Drop, glm::vec3(1.0f, 0.66f, 0.28f), 16.0f, 2.0f);
+		items.Add<Food>("feuillete", "Hot Flakebread", Material::Shape::Plate, glm::vec3(0.93f, 0.68f, 0.34f), 40.0f, 8.0f);
+		items.Add<Food>("infusion", "Glowbell Infusion", Material::Shape::Drop, glm::vec3(0.52f, 0.62f, 0.95f), 45.0f, 30.0f);
 		for (const Head& head : kHeads)
 		{
 			const std::string key = head.Key, name = head.Name;
-			items.Add<Burin>("burin_" + key, "Burin " + name, head.Grade);
-			items.Add<Serpe>("serpe_" + key, "Serpe " + name, head.Grade);
-			items.Add<Racloir>("racloir_" + key, "Racloir " + name, head.Grade);
+			items.Add<Burin>("burin_" + key, name + " Chisel", head.Grade);
+			items.Add<Serpe>("serpe_" + key, name + " Billhook", head.Grade);
+			items.Add<Racloir>("racloir_" + key, name + " Rake", head.Grade);
 		}
 	}
 
@@ -59,5 +63,7 @@ namespace Strates
 		book.Add(Station::Hearth, "plaque_ferrane", 1, { { "eclat_braisite", 1 }, { "eclat_ferrane", 2 } });
 		book.Add(Station::Hearth, "plaque_verdine", 1, { { "eclat_braisite", 2 }, { "plaque_ferrane", 1 }, { "eclat_verdine", 2 } });
 		book.Add(Station::Hearth, "vitrail", 4, { { "eclat_braisite", 1 }, { "poudrelle", 4 } });
+		book.Add(Station::Hearth, "feuillete", 2, { { "eclat_braisite", 1 }, { "feuillet", 3 } });
+		book.Add(Station::Hearth, "infusion", 1, { { "eclat_braisite", 1 }, { "clochelume", 2 }, { "nectar", 1 } });
 	}
 }

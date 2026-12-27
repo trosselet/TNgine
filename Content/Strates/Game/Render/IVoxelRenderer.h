@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "SectionMesh.h"
+#include "BodyPart.h"
 #include "TileSet.h"
 
 namespace Strates
@@ -27,6 +28,8 @@ namespace Strates
 		bool HasTarget = false;            // the block aimed at, outlined
 		glm::vec3 TargetLow{ 0.0f }, TargetHigh{ 1.0f };
 		float Breaking = 0.0f;             // 0..1: how far it is from giving way
+
+		std::vector<BodyPart> Bodies;      // the creatures
 	};
 
 	struct VoxelStats

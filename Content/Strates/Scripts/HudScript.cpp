@@ -50,6 +50,8 @@ public:
 			Sight(ui, session->GetPlayer().BreakProgress());
 			Belt(ui, *session);
 		}
+		if (!session->GetPlayer().Flying) Health(ui, session->GetPlayer().Health());
+		Fainted(ui, session->SinceFainted());
 		Place(ui, *session);
 	}
 
@@ -77,7 +79,7 @@ private:
 		style.Gap = 6.0f;
 		ui.BeginBox("chargement", style);
 		ui.Text("Strates", 34.0f, Peach());
-		ui.Text("Les couches se déposent...", 16.0f, Ink());
+		ui.Text("The layers are settling...", 16.0f, Ink());
 		ui.EndBox();
 	}
 
@@ -194,10 +196,10 @@ private:
 		panel.Radius = 26.0f;
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("sac", panel);
-		ui.Text("Sac", 22.0f, Peach());
+		ui.Text("Bag", 22.0f, Peach());
 		for (int row = 0; row < Inventory::kSlots / Inventory::kBelt; ++row)
 		{
-			if (row == Inventory::kSlots / Inventory::kBelt - 1) ui.Text("À la ceinture", 14.0f, Ink().WithAlpha(0.7f));
+			if (row == Inventory::kSlots / Inventory::kBelt - 1) ui.Text("On the belt", 14.0f, Ink().WithAlpha(0.7f));
 			ui.BeginRow(8.0f);
 			for (int i = 0; i < Inventory::kBelt; ++i)
 			{
@@ -228,7 +230,7 @@ private:
 		panel.Width = UI::Size::Fixed(262.0f);
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("atelier", panel);
-		ui.Text(station == Station::Press ? "Presse à couches" : station == Station::Hearth ? "Foyer" : "À la main", 20.0f, Peach());
+		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : "By hand", 20.0f, Peach());
 
 		constexpr std::size_t kPerRow = 6;
 		constexpr float kSmall = 34.0f;
@@ -282,9 +284,71 @@ private:
 			const bool possible = RecipeBook::CanMake(*m_Chosen, bag);
 			button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
 			if (ui.BeginButtonBox("assembler", button).Clicked) RecipeBook::Make(*m_Chosen, bag);
-			ui.Text("Assembler", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+			ui.Text("Assemble", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
 			ui.EndBox();
 		}
+		ui.EndBox();
+	}
+
+	// What is left of something, as a pile of ten beds: they go from the top.
+	void Pile(UI::Context& ui, const char* id, float amount, UI::Color low, UI::Color high) const
+	{
+		UI::BoxStyle pile;
+		pile.Gap = 2.0f;
+		pile.CrossAlign = UI::Align::Center;
+		ui.BeginBox(id, pile);
+		for (int bed = 9; bed >= 0; --bed)
+		{
+			const float full = std::clamp(amount * 0.1f - float(bed), 0.0f, 1.0f);
+			UI::BoxStyle layer;
+			layer.Width = UI::Size::Fixed(30.0f - float(bed) * 0.9f + (bed % 2 ? 3.0f : 0.0f));
+			layer.Height = UI::Size::Fixed(6.0f);
+			layer.Radius = 2.5f;
+			layer.Background = UI::Color::Lerp(Plum(0.55f), UI::Color::Lerp(low, high, float(bed) / 9.0f), full);
+			ui.PushID(bed);
+			ui.BeginBox("lit", layer);
+			ui.EndBox();
+			ui.PopID();
+		}
+		ui.EndBox();
+	}
+
+	void Health(UI::Context& ui, const Vitals& vitals) const
+	{
+		if (vitals.Hurting() > 0.0f)
+		{
+			UI::BoxStyle veil = Pinned(0.5f, 0.5f);
+			const glm::vec2 size = Services()->Platform->ViewSize();
+			veil.Width = UI::Size::Fixed(size.x);
+			veil.Height = UI::Size::Fixed(size.y);
+			veil.Background = UI::Color::Hex(0xC23B4E, vitals.Hurting() * 0.30f);
+			ui.BeginBox("coup", veil);
+			ui.EndBox();
+		}
+		UI::BoxStyle row = Pinned(0.0f, 1.0f);
+		row.Offset = { 4.0f, -62.0f };
+		row.Dir = UI::Direction::Row;
+		row.CrossAlign = UI::Align::End;
+		row.Gap = 10.0f;
+		ui.BeginBox("sante", row);
+		Pile(ui, "vigueur", vitals.Vigour(), UI::Color::Hex(0xA83A5C), UI::Color::Hex(0xF08AA0));
+		Pile(ui, "chaleur", vitals.Warmth(), UI::Color::Hex(0xD9492F), UI::Color::Hex(0xFFD27A));
+		if (vitals.Breath() < 99.0f) Pile(ui, "souffle", vitals.Breath(), UI::Color::Hex(0x2E8E9E), UI::Color::Hex(0xBFF1EA));
+		ui.EndBox();
+	}
+
+	void Fainted(UI::Context& ui, float since) const
+	{
+		if (since > 6.0f) return;
+		const float alpha = std::min(1.0f, (6.0f - since) * 0.7f);
+		UI::BoxStyle panel = Pinned(0.5f, 0.3f);
+		panel.Pad = UI::Padding::XY(26.0f, 14.0f);
+		panel.Radius = 16.0f;
+		panel.CrossAlign = UI::Align::Center;
+		panel.Background = Plum(0.85f * alpha);
+		ui.BeginBox("reveil", panel);
+		ui.Text("You wake up at your camp", 20.0f, Peach().WithAlpha(alpha));
+		ui.Text("Half of the bag was lost on the way.", 14.0f, Ink().WithAlpha(alpha));
 		ui.EndBox();
 	}
 
@@ -297,14 +361,15 @@ private:
 		corner.Gap = 2.0f;
 		ui.BeginBox("lieu", corner);
 		ui.Text(session.BiomeName(), 16.0f, Ink());
-		ui.Text(std::format("Jour {}, {}", session.Day().Day, session.Day().Clock()), 13.0f, Ink().WithAlpha(0.75f));
+		ui.Text(std::format("Day {}, {}", session.Day().Day, session.Day().Clock()), 13.0f, Ink().WithAlpha(0.75f));
 		if (m_Details)
 		{
 			const VoxelStats stats = Services()->Renderer->Stats();
 			const glm::vec3 at = session.GetPlayer().GetBody().Position;
 			ui.Text(std::format("{:.1f}  {:.1f}  {:.1f}", at.x, at.y, at.z), 13.0f, Ink());
-			ui.Text(std::format("{} sections, {} tracés, {} k triangles, {} Mo", stats.Sections, stats.Drawn, stats.Triangles / 1000, stats.Bytes >> 20), 13.0f, Ink());
-			ui.Text(std::format("{} tâches en attente", session.Streamer().Waiting()), 13.0f, Ink());
+			ui.Text(std::format("{} sections, {} draws, {}k triangles, {} MB", stats.Sections, stats.Drawn, stats.Triangles / 1000, stats.Bytes >> 20), 13.0f, Ink());
+			ui.Text(std::format("{} creatures", session.Creatures().Count()), 13.0f, Ink());
+			ui.Text(std::format("{} jobs waiting", session.Streamer().Waiting()), 13.0f, Ink());
 		}
 		ui.EndBox();
 	}

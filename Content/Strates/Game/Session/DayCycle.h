@@ -15,6 +15,7 @@ namespace Strates
 
 		void Advance(float dt);
 		void Light(FrameView& view) const;
+		float Night() const;   // 0 day .. 1 night
 		std::string Clock() const;   // "14:20"
 	};
 }

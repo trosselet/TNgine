@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <Game/Blocks/BlockRegistry.h>
+#include <Game/Creatures/Population.h>
 #include <Game/Items/Recipe.h>
 #include <Game/Player/Player.h>
 #include <Game/World/WorldStreamer.h>
@@ -36,9 +37,14 @@ namespace Strates
 		const TileSet& Tiles() const { return m_Tiles; }
 		const WorldStreamer& Streamer() const { return *m_Streamer; }
 		std::string BiomeName() const;
+		Population& Creatures() { return *m_Creatures; }
+		float SinceFainted() const { return m_SinceFainted; }   // seconds
 
 	private:
 		void Restore(const WorldStorage::Values& values);
+		void Live(float dt);                 // warmth, breath, fainting
+		PlayerIntent Fight(PlayerIntent intent, float dt);
+		void WakeAtCamp();
 
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
@@ -47,10 +53,14 @@ namespace Strates
 		std::uint32_t m_Seed = 0;
 		std::unique_ptr<WorldStorage> m_Storage;
 		std::unique_ptr<TerraceGenerator> m_Generator;
+		std::unique_ptr<Population> m_Creatures;
 		World m_World;
 		Player m_Player;
 		DayCycle m_Day;
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
+		float m_StrikeWait = 0.0f, m_SinceFainted = 1e6f;
+		glm::vec3 m_Camp{ 0.0f };            // where one wakes up: the last hearth opened
+		bool m_Parade = false;
 		bool m_Started = false;
 		std::unique_ptr<WorldStreamer> m_Streamer;   // last: its jobs use all the rest
 	};

@@ -23,22 +23,31 @@ The game is `build/strates/bin/Release/Strates.exe` (from the root of the reposi
 | F2, F3 | photo, details |
 | Escape | let the mouse go (click to take it back) |
 
-Options: `--monde=Name`, `--graine=123` (seed of a new world), `--vue=5` (view distance, in columns of
-32 blocks), `--fils=2` (worker threads), `--tour=20` (flies around and logs the frame times),
+Options: `--world=Name`, `--seed=123` (seed of a new world), `--view=5` (view distance, in columns of
+32 blocks), `--threads=2` (worker threads), `--tour=20` (flies around and logs the frame times),
 `--photo=5` (a photo every 5 seconds), `--novsync`. Worlds are saved in `Mondes`, next to the executable.
 
 ## Making things
 
 Things are made as the world is: by laying layers over one another. A few piles are made by hand (in the
-bag), the others at the layer press (`presse`) or at the hearth (`foyer`): use the block to open it. Three
-tools, each for one matter: the burin (rock), the serpe (wood and leaves), the racloir (loose ground), in
-ocrelle, ferrane or verdine. They wear out. Veins and night rock leave nothing without a good enough burin.
+bag), the others at the Layer Press or at the Hearth: use the block to open it. Three
+tools, each for one matter: the chisel (rock), the billhook (wood and leaves), the rake (loose ground), in
+ochrite, ferrane or verdine. They wear out. Veins and night rock leave nothing without a good enough chisel.
 Hold Left Ctrl to build against a press or a hearth instead of opening it.
+
+## Staying warm
+
+Nobody starves in Strates: they grow cold. Warmth goes at night, in the frost and in water; it comes back
+near a light and with food, and vigour mends while one is warm. Whoever faints wakes up at their camp (the
+last hearth opened) without half of their bag. Flying (F) is for building in peace: nothing happens then.
+
+Shalecoats graze by day, dishwalkers measure the marshes and the dunes, driftwicks light the night.
+Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 
 ## Layers
 
 - `Game/`: the rules, in plain C++ without the engine. Blocks, world, light, terrain, meshes, items,
-  player, session. Tested alone by `Tests/`.
+  creatures, player, session. Tested alone by `Tests/`.
 - `App/`: the executable. Opens the window with TNgine and lends the game a renderer (`IVoxelRenderer`)
   and a mouse (`IGamePlatform`).
 - `Scripts/`: the engine's scripts, which drive a `GameSession`: `WorldScript`, `PlayerScript`, `HudScript`.
@@ -51,4 +60,5 @@ Hold Left Ctrl to build against a press or a hearth instead of opening it.
 - An item: one line in `Game/Items/GameItems.cpp`; new behaviour: a class derived from `Item` (or `Tool`).
 - A recipe: one line in the same file, the pile from the bottom to the top.
 - Something that grows or stands on the ground: a class derived from `Feature`.
+- A creature: a class derived from `Creature` or `Walker` and its entry in `Game/Creatures/Bestiary.cpp`.
 - Another world: a class derived from `WorldGenerator`.

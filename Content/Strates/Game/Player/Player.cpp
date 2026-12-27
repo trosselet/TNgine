@@ -51,7 +51,9 @@ namespace Strates
 			if (intent.Jump && m_Body.OnGround()) velocity.y = kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 		}
+		const float fall = -velocity.y;
 		m_Body.Move(world, dt);
+		if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(fall);
 		// Out of the water onto the bank.
 		if (swimming && intent.Jump && !m_Body.InFluid()) velocity.y = std::max(velocity.y, 6.0f);
 	}
@@ -97,7 +99,7 @@ namespace Strates
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
 			m_UseWait = 0.22f;
-			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High() };
+			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals };
 			if (m_Bag.Held().What->Use(context)) m_Bag.TakeOne(m_Bag.Selected());
 		}
 	}

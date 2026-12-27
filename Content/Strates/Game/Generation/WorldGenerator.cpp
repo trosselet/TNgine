@@ -37,12 +37,12 @@ namespace Strates
 		const auto grass = std::make_shared<Tuft>(blocks, "frisette"), bell = std::make_shared<Tuft>(blocks, "clochelume");
 		const auto cairn = std::make_shared<Cairn>(blocks, "ocrelle"), coldCairn = std::make_shared<Cairn>(blocks, "schiste");
 
-		m_Biomes.push_back({ "Prairie d'aigue", moss, soil, { 0.42f, 0.82f, 0.68f }, 0.0f, 0.1f, { { tree, 0.25f, 11 }, { grass, 0.16f, 1 }, { bell, 0.006f, 1 }, { coldCairn, 0.04f, 23 } } });
-		m_Biomes.push_back({ "Futaie de lamelliers", moss, soil, { 0.30f, 0.68f, 0.64f }, -0.1f, 0.6f, { { tree, 0.75f, 8 }, { grass, 0.08f, 1 }, { bell, 0.02f, 1 } } });
-		m_Biomes.push_back({ "Garrigue corail", moss, soil, { 0.98f, 0.66f, 0.42f }, 0.55f, -0.1f, { { bush, 0.35f, 13 }, { grass, 0.22f, 1 }, { cairn, 0.12f, 19 } } });
-		m_Biomes.push_back({ "Marais des flûtiers", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } } });
-		m_Biomes.push_back({ "Dunes de poudrelle", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } } });
-		m_Biomes.push_back({ "Landes de givre", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } } });
+		m_Biomes.push_back({ "Aigue Meadow", moss, soil, { 0.42f, 0.82f, 0.68f }, 0.0f, 0.1f, { { tree, 0.25f, 11 }, { grass, 0.16f, 1 }, { bell, 0.006f, 1 }, { coldCairn, 0.04f, 23 } } });
+		m_Biomes.push_back({ "Slatewood Stand", moss, soil, { 0.30f, 0.68f, 0.64f }, -0.1f, 0.6f, { { tree, 0.75f, 8 }, { grass, 0.08f, 1 }, { bell, 0.02f, 1 } } });
+		m_Biomes.push_back({ "Coral Scrub", moss, soil, { 0.98f, 0.66f, 0.42f }, 0.55f, -0.1f, { { bush, 0.35f, 13 }, { grass, 0.22f, 1 }, { cairn, 0.12f, 19 } } });
+		m_Biomes.push_back({ "Flutereed Marsh", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } } });
+		m_Biomes.push_back({ "Coral Dunes", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } } });
+		m_Biomes.push_back({ "Rime Heath", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } } });
 	}
 
 	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const

@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Creatures/Population.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
@@ -285,6 +286,117 @@ namespace
 		CHECK(player.TakeOpened() == Station::Hand && player.Bag().Held().Count == 5);
 	}
 
+	void TestVitals(const Fixture& f)
+	{
+		Vitals vitals;
+		Surroundings night;
+		night.Night = 1.0f;
+		for (int i = 0; i < 300 * 10; ++i) vitals.Update(night, 0.1f);
+		CHECK(vitals.Warmth() > 20.0f && vitals.Warmth() < 60.0f);   // five minutes outside at night
+		Surroundings lamp = night;
+		lamp.Lamp = 0.9f;
+		CHECK(Vitals::WarmthRate(lamp) > 0.0f);
+		for (int i = 0; i < 400 * 10; ++i) vitals.Update(night, 0.1f);
+		CHECK(vitals.Warmth() == 0.0f && vitals.Vigour() < 100.0f);
+
+		Vitals diver;
+		Surroundings deep;
+		deep.InWater = deep.HeadInWater = true;
+		for (int i = 0; i < 100; ++i) diver.Update(deep, 0.1f);
+		CHECK(diver.Breath() > 0.0f && diver.Vigour() == 100.0f);
+		for (int i = 0; i < 300; ++i) diver.Update(deep, 0.1f);
+		CHECK(diver.Fainted());
+
+		// Falling: three blocks do nothing, twelve hurt.
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (const auto& [height, hurts] : { std::pair(3.0f, false), std::pair(12.0f, true) })
+		{
+			Player player;
+			player.GetBody().Position = { 8.5f, 10.0f + height, 8.5f };
+			for (int i = 0; i < 180; ++i) player.Update(world, {}, 1.0f / 60.0f);
+			CHECK(player.GetBody().OnGround() && (player.Health().Vigour() < 100.0f) == hurts);
+		}
+
+		// Food is eaten only when it is of use.
+		Player eater;
+		eater.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		eater.Bag().Add(*f.Items.Find("feuillete"), 2);
+		PlayerIntent eat;
+		eat.Use = true;
+		eater.Update(world, eat, 1.0f / 60.0f);
+		CHECK(eater.Bag().Held().Count == 2);
+		eater.Health().Chill(60.0f);
+		eater.Update(world, {}, 1.0f / 60.0f);
+		eater.Update(world, eat, 1.0f / 60.0f);
+		CHECK(eater.Bag().Held().Count == 1 && eater.Health().Warmth() == 80.0f);
+	}
+
+	void LightAll(World& world, const Fixture& f)
+	{
+		ColumnNeighbourhood around;
+		if (world.Neighbourhood({ 0, 0 }, &Column::Generated, around)) world.Find({ 0, 0 })->Data.Light = BuildLight(around, f.Blocks.TraitsTable());
+	}
+
+	void TestCreatures(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		LightAll(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 5);
+		population.Appearing = false;
+		int left = 0;
+		population.OnFell = [&](const Drop& drop) { left += drop.Count; CHECK(f.Items.Find(drop.Item)); };
+		Vitals prey;
+		const glm::vec3 player(16.5f, 10.0f, 16.5f);
+		const auto live = [&](float seconds, float night) { for (int i = 0; i < int(seconds * 60.0f); ++i) population.Update(world, player, &prey, night, 1.0f / 60.0f); };
+
+		// A grazer is struck: it runs, and leaves something when it falls.
+		Creature& grazer = population.Add(*population.Find("feuilletin"), { 16.5f, 10.0f, 18.5f });
+		CHECK(population.Aimed(player + glm::vec3(0, 0.4f, 0), { 0, 0, 1 }, 4.0f) == &grazer);
+		CHECK(!population.Aimed(player + glm::vec3(0, 0.4f, 0), { 0, 0, -1 }, 4.0f));
+		CHECK(!population.Strike(grazer, 4.0f, player));
+		live(2.0f, 0.0f);
+		CHECK(glm::length(grazer.GetBody().Position - player) > 4.0f);
+		CHECK(population.Strike(grazer, 40.0f, player) && left > 0);
+		live(0.1f, 0.0f);
+		CHECK(population.CountOf(*population.Find("feuilletin")) == 0);
+
+		// A grisou comes in the night and takes warmth, not vigour.
+		population.Add(*population.Find("grisou"), { 16.5f, 10.0f, 24.5f });
+		live(5.0f, 1.0f);
+		CHECK(prey.Warmth() < 95.0f && prey.Vigour() == 100.0f);
+		// A lamp keeps it away.
+		world.SetBlock({ 16, 10, 16 }, f.Blocks.Find("lampion"));
+		LightAll(world, f);
+		live(4.0f, 1.0f);
+		const float warmth = prey.Warmth();
+		live(3.0f, 1.0f);
+		CHECK(prey.Warmth() == warmth);
+		// The morning ends it, and it leaves nothing.
+		const int before = left;
+		live(12.0f, 0.0f);
+		CHECK(population.CountOf(*population.Find("grisou")) == 0 && left == before);
+
+		// By day, grazers come by themselves, never too many nor too near.
+		population.Appearing = true;
+		static const std::string meadow = "Aigue Meadow";
+		population.CountryAt = [](int, int) -> const std::string& { return meadow; };
+		for (auto& [at, column] : world.Columns()) column.Data.Light = world.Find({ 0, 0 })->Data.Light;
+		live(60.0f, 0.0f);
+		CHECK(population.CountOf(*population.Find("feuilletin")) > 0 && population.CountOf(*population.Find("feuilletin")) <= population.Find("feuilletin")->Most);
+		CHECK(population.CountOf(*population.Find("grisou")) == 0 && population.CountOf(*population.Find("arpenteur")) == 0);
+
+		// Each kind has a body, within reason.
+		for (const char* key : { "feuilletin", "arpenteur", "lucine", "grisou" })
+		{
+			std::vector<BodyPart> parts;
+			population.Find(key)->Make()->Build(parts);
+			CHECK(parts.size() >= 5 && parts.size() <= 24);
+		}
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -341,6 +453,8 @@ int main()
 	TestInventory(f);
 	TestRecipes(f);
 	TestTools(f);
+	TestVitals(f);
+	TestCreatures(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

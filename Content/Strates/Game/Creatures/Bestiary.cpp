@@ -1,0 +1,197 @@
+#include "Bestiary.h"
+
+#include <cmath>
+
+#include <Game/World/World.h>
+
+namespace Strates
+{
+	namespace
+	{
+		using glm::vec3;
+
+		struct Tiles { std::uint16_t Shell, Skin, Slab, Lamp; };
+
+		// Grazes under a shell of thin beds of slate, one more for each year.
+		class Feuilletin final : public Walker
+		{
+		public:
+			Feuilletin(const Tiles& tiles, int beds) : Walker(10.0f, 0.9f, 0.85f), m_Tiles(tiles), m_Beds(beds) { m_Pace = 0.9f; m_Flight = 3.0f; }
+			Drop Leaves(Random& dice) const override { return { "feuillet", dice.Range(1, 2) }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 skin(0.50f, 0.66f, 0.58f);
+				const float breath = std::sin(m_Age * 2.0f) * 0.012f;
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.34f, 0 }, { 0.30f, 0.12f, 0.44f }, skin));
+				for (int i = 0; i < m_Beds; ++i)
+				{
+					const float up = float(i) / float(m_Beds), lean = (i % 2 ? 1.0f : -1.0f) * 0.05f;
+					out.push_back(Part(m_Tiles.Shell, { lean, 0.50f + float(i) * 0.085f + breath * float(i), -0.05f }, { 0.44f * (1.0f - up * 0.55f), 0.034f, 0.50f * (1.0f - up * 0.5f) },
+						glm::mix(vec3(0.62f, 0.50f, 0.74f), vec3(1.0f, 0.74f, 0.58f), up), { 0, lean * 2.0f, 0 }));
+				}
+				const float nod = std::sin(m_Age * 0.7f) * 0.08f;
+				// A wedge of a head, and two long feelers rather than ears.
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.32f + nod, 0.54f }, { 0.15f, 0.09f, 0.14f }, skin * 1.1f, { nod * 2.0f, 0.785f, 0 }));
+				for (int side = -1; side <= 1; side += 2)
+				{
+					out.push_back(Part(m_Tiles.Skin, { 0.12f * float(side), 0.52f + nod, 0.70f }, { 0.012f, 0.012f, 0.17f }, vec3(0.95f, 0.80f, 0.55f), { -0.7f + nod, 0.35f * float(side), 0 }));
+					out.push_back(Part(m_Tiles.Lamp, { 0.10f * float(side), 0.44f + nod, 0.64f }, vec3(0.028f), { 0.10f, 0.06f, 0.14f }));
+					for (int leg = 0; leg < 3; ++leg)
+					{
+						const float swing = std::sin(Stride() * 5.0f + float(leg) * 2.1f + (side > 0 ? 3.14f : 0.0f));
+						out.push_back(Part(m_Tiles.Skin, { 0.27f * float(side), 0.13f + std::max(0.0f, swing) * 0.05f, 0.28f - 0.28f * float(leg) + swing * 0.06f }, { 0.06f, 0.13f, 0.06f }, skin * 0.8f));
+					}
+				}
+			}
+
+		private:
+			Tiles m_Tiles;
+			int m_Beds;
+		};
+
+		// Measures the marshes and the dunes on three very long legs, a dish of nectar at the top.
+		class Arpenteur final : public Walker
+		{
+		public:
+			explicit Arpenteur(const Tiles& tiles) : Walker(16.0f, 0.9f, 2.7f), m_Tiles(tiles) { m_Pace = 1.7f; m_Flight = 5.0f; }
+			Drop Leaves(Random& dice) const override { return { "nectar", dice.Range(1, 3) }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 bark(0.40f, 0.66f, 0.66f);
+				const float sway = std::sin(m_Age * 1.1f) * 0.05f;
+				for (int leg = 0; leg < 3; ++leg)
+				{
+					const float around = float(leg) * 2.0944f + 0.5f, swing = std::sin(Stride() * 1.9f + float(leg) * 2.0944f) * 0.22f;
+					const vec3 out_(std::sin(around), 0.0f, std::cos(around));
+					out.push_back(Part(m_Tiles.Skin, vec3(0, 1.62f, 0) + out_ * 0.20f, { 0.05f, 0.62f, 0.05f }, bark, { 0.22f * out_.z - swing * 0.5f, 0, -0.22f * out_.x }));
+					out.push_back(Part(m_Tiles.Skin, vec3(0, 0.54f, swing * 0.7f) + out_ * 0.36f, { 0.04f, 0.56f, 0.04f }, bark * 0.8f, { swing * 0.6f, 0, 0 }));
+				}
+				out.push_back(Part(m_Tiles.Shell, { sway, 2.26f, 0 }, { 0.34f, 0.07f, 0.34f }, { 0.74f, 0.68f, 0.92f }, { sway, 0.785f, sway }));
+				out.push_back(Part(m_Tiles.Shell, { sway, 2.38f, 0 }, { 0.44f, 0.05f, 0.44f }, { 0.86f, 0.80f, 1.0f }, { sway, 0.0f, sway }));
+				BodyPart nectar = Part(m_Tiles.Lamp, { sway, 2.45f, 0 }, { 0.26f, 0.04f, 0.26f }, { 1.0f, 0.72f, 0.34f }, { sway, 0.4f, sway });
+				nectar.Glow = 0.7f;
+				out.push_back(nectar);
+				out.push_back(Part(m_Tiles.Skin, { sway, 2.12f, 0.36f }, { 0.05f, 0.05f, 0.24f }, bark * 1.2f, { 0.5f, 0, 0 }));   // the feeler it finds its way with
+			}
+
+		private:
+			Tiles m_Tiles;
+		};
+
+		// A light adrift in the night, that comes to see who passes.
+		class Lucine final : public Creature
+		{
+		public:
+			explicit Lucine(const Tiles& tiles) : Creature(4.0f, 0.4f, 0.4f), m_Tiles(tiles) {}
+			Drop Leaves(Random&) const override { return { "eclat_luminelle", 1 }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				// A wick, a small flame, and a turning ring of thin petals like a seed on the wind.
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.05f, 0 }, { 0.012f, 0.13f, 0.012f }, { 0.55f, 0.45f, 0.60f }));
+				BodyPart core = Part(m_Tiles.Lamp, { 0, 0.22f, 0 }, vec3(0.055f), { 1.0f, 0.93f, 0.70f }, { m_Age, m_Age * 1.3f, 0 });
+				core.Glow = 1.0f;
+				out.push_back(core);
+				for (int i = 0; i < 6; ++i)
+				{
+					const float around = float(i) * 1.0472f + m_Age * 0.9f, open = 0.15f + 0.03f * std::sin(m_Age * 3.0f);
+					BodyPart petal = Part(m_Tiles.Lamp, { std::sin(around) * open, 0.25f, std::cos(around) * open }, { 0.030f, 0.008f, 0.085f }, i % 2 ? vec3(0.62f, 0.92f, 0.86f) : vec3(0.96f, 0.72f, 0.86f), { -0.55f, around, 0 });
+					petal.Glow = 0.75f;
+					out.push_back(petal);
+				}
+			}
+
+		protected:
+			float Gravity() const override { return 0.0f; }
+			void Think(Senses& senses, float dt) override
+			{
+				if (const vec3 gap = senses.Player - m_Body.Position; (m_Until -= dt) <= 0.0f || (glm::dot(gap, gap) < 9.0f && m_Until < 1.5f))
+				{
+					m_Until = 2.0f + senses.Dice.Unit() * 3.0f;
+					const vec3 toward = senses.Player - m_Body.Position;
+					const bool curious = glm::dot(toward, toward) < 256.0f && senses.Dice.Chance(0.5f);
+					m_Heading = glm::dot(toward, toward) < 12.0f ? std::atan2(-toward.x, -toward.z)   // not in one's face
+						: curious ? std::atan2(toward.x, toward.z) + (senses.Dice.Unit() - 0.5f) : senses.Dice.Unit() * 6.28f;
+				}
+				int ground = 0;   // keeps two or three blocks above whatever is below
+				const glm::ivec3 at = BlockAt(m_Body.Position);
+				while (ground < 6 && !senses.Where.TraitsAt(at - glm::ivec3(0, ground, 0)).Solid && !senses.Where.TraitsAt(at - glm::ivec3(0, ground, 0)).Fluid) ++ground;
+				const vec3 wanted(std::sin(m_Heading) * 0.9f, (2.6f - float(ground)) * 0.5f + std::sin(m_Age * 1.7f) * 0.4f, std::cos(m_Heading) * 0.9f);
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-2.0f * dt));
+			}
+
+		private:
+			Tiles m_Tiles;
+			float m_Until = 0.0f, m_Heading = 0.0f;
+		};
+
+		// Slabs of cold rock that stir in the dark and gather around what is warm. Does not bite: takes
+		// warmth. Keeps away from lamps, and settles back into the ground by day.
+		class Grisou final : public Walker
+		{
+		public:
+			explicit Grisou(const Tiles& tiles) : Walker(14.0f, 0.8f, 1.3f), m_Tiles(tiles) { m_Pace = 0.8f; }
+			Drop Leaves(Random& dice) const override { return { "eclat_braisite", dice.Range(1, 2) }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float pull = m_Hunting ? 1.0f : 0.3f;
+				for (int i = 0; i < 4; ++i)
+				{
+					const float turn = m_Age * (i % 2 ? 0.9f : -0.7f) * (0.4f + pull) + float(i);
+					const float up = 0.16f + float(i) * 0.31f + std::sin(m_Age * 2.4f + float(i) * 1.3f) * 0.035f * (1.0f + pull);
+					out.push_back(Part(m_Tiles.Slab, { 0, up, 0 }, { 0.40f - 0.06f * float(i), 0.09f, 0.34f - 0.045f * float(i) }, { 0.62f, 0.60f, 0.78f }, { 0, turn, 0.05f * std::sin(turn) }));
+				}
+				for (int i = 0; i < 3; ++i)   // the stolen warmth, between the slabs
+				{
+					BodyPart ember = Part(m_Tiles.Lamp, { 0, 0.315f + float(i) * 0.31f, 0 }, vec3(0.07f + 0.03f * pull), glm::mix(vec3(0.45f, 0.30f, 0.75f), vec3(1.0f, 0.42f, 0.20f), pull), { m_Age, m_Age, 0 });
+					ember.Glow = 0.5f + 0.5f * pull;
+					out.push_back(ember);
+				}
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const std::uint8_t light = senses.Where.GetLight(BlockAt(m_Body.Position + vec3(0.0f, 0.6f, 0.0f)));
+				if (senses.Night < 0.25f && (light >> 4) > 8) m_Vigour -= dt * 2.0f;   // the morning
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float distance = glm::length(toward), yaw = std::atan2(toward.x, toward.z);
+				m_Hunting = senses.Prey && distance < 18.0f;
+				if ((light & 15) > 8) { Go(senses.Where, yaw + 3.14159f, 2.6f, dt); m_Hunting = false; return; }   // too bright
+				if (!m_Hunting) { Walker::Think(senses, dt); return; }
+				Go(senses.Where, yaw, distance > 1.3f ? 2.9f : 0.0f, dt);
+				if (distance < 1.9f)
+				{
+					senses.Prey->Chill(14.0f * dt);
+					if (senses.Prey->Warmth() <= 0.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(9.0f); m_Grip = 1.2f; }
+				}
+			}
+
+		private:
+			Tiles m_Tiles;
+			bool m_Hunting = false;
+			float m_Grip = 0.0f;
+		};
+	}
+
+	std::vector<CreatureKind> MakeBestiary(TileSet& set)
+	{
+		const Tiles tiles{ set.Index("ecaille"), set.Index("peau"), set.Index("dalle"), set.Index("lueur") };
+		std::vector<CreatureKind> kinds;
+		const auto open = [](const Place& p) { return p.Sky > 0.9f && p.Night < 0.6f; };
+		kinds.push_back({ "feuilletin", "Shalecoat", 7, 0.9f, 0.9f,
+			[=](const Place& p) { return open(p) && p.Country != "Flutereed Marsh" && p.Country != "Coral Dunes"; },
+			[tiles, n = 0]() mutable { return std::make_unique<Feuilletin>(tiles, 3 + n++ % 4); } });
+		kinds.push_back({ "arpenteur", "Dishwalker", 4, 0.9f, 2.7f,
+			[=](const Place& p) { return open(p) && (p.Country == "Flutereed Marsh" || p.Country == "Coral Dunes" || p.Country == "Coral Scrub"); },
+			[tiles] { return std::make_unique<Arpenteur>(tiles); } });
+		kinds.push_back({ "lucine", "Driftwick", 5, 0.4f, 2.0f,
+			[](const Place& p) { return p.Sky > 0.5f && p.Night > 0.6f; }, [tiles] { return std::make_unique<Lucine>(tiles); } });
+		kinds.push_back({ "grisou", "Chillcairn", 5, 0.8f, 1.3f,
+			[](const Place& p) { return p.Lamp < 0.2f && (p.Sky < 0.15f || p.Night > 0.8f); }, [tiles] { return std::make_unique<Grisou>(tiles); } });
+		return kinds;
+	}
+}

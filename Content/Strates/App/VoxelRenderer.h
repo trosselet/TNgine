@@ -46,6 +46,12 @@ namespace Strates
 			std::uint32_t Frame, Atlas, Sampler, Pass;
 		};
 
+		struct PartData                        // body.vert
+		{
+			glm::vec4 Center;                  // from the eye, w: tile
+			glm::vec4 X, Y, Z;                 // half axes; w: sky light, lamp light, glow
+			glm::vec4 Color;
+		};
 		struct Section
 		{
 			TNgine::Ref<TNgine::RHIBuffer> Vertices;
@@ -59,15 +65,17 @@ namespace Strates
 		void EnsureDepth(TNgine::Extent2D size);
 		void EnsureIndices(std::uint32_t faces);
 		void Collect(const glm::mat4& viewProjection);
+		void DrawBodies(TNgine::RHICommandList& cmd, PushConstants& constants);
 		void DrawPass(TNgine::RHICommandList& cmd, RenderPass pass, PushConstants& constants);
 
 		TNgine::RHIDevice& m_Device;
-		TNgine::Ref<TNgine::ReloadablePipeline> m_Passes[kRenderPasses], m_Sky, m_Outline;
+		TNgine::Ref<TNgine::ReloadablePipeline> m_Passes[kRenderPasses], m_Sky, m_Outline, m_Creatures;
 		TNgine::Ref<TNgine::RHITexture> m_Atlas, m_Depth;
 		TNgine::Ref<TNgine::RHISampler> m_Sampler;
 		TNgine::Ref<TNgine::RHIBuffer> m_Indices;
 		std::uint32_t m_IndexedFaces = 0;
 		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Frames;
+		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Parts;   // one a frame in flight
 		std::vector<TNgine::Ref<TNgine::RHITexture>> m_Pictures;
 
 		std::unordered_map<glm::ivec3, Section, PlaceHash> m_Sections;

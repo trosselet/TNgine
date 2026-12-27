@@ -13,6 +13,7 @@
 namespace Strates
 {
 	class World;
+	class Vitals;
 
 	// What an item can act on when it is used.
 	struct UseContext
@@ -20,6 +21,7 @@ namespace Strates
 		World& Where;
 		BlockHit Target;                    // Hit false: used in the air
 		glm::vec3 BodyLow, BodyHigh;        // of who uses it: blocks are not built inside
+		Vitals* Who = nullptr;              // who uses it
 	};
 
 	// A kind of thing that can be carried. Shared and constant, like Block.
@@ -42,6 +44,8 @@ namespace Strates
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }
 		// Whether what it breaks leaves something.
 		virtual bool Harvests(const Block& block) const { return block.Grade() == 0; }
+		// The force of a blow with it.
+		virtual float Strength() const { return 2.0f; }
 		// How many blocks it breaks before it is worn out (0: never wears).
 		virtual int Lifetime() const { return 0; }
 		// Its picture in the interface.

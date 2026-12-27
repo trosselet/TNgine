@@ -6,6 +6,7 @@
 
 #include "Body.h"
 #include "BlockRay.h"
+#include "Vitals.h"
 
 namespace Strates
 {
@@ -32,6 +33,8 @@ namespace Strates
 
 		Body& GetBody() { return m_Body; }
 		const Body& GetBody() const { return m_Body; }
+		Vitals& Health() { return m_Vitals; }
+		const Vitals& Health() const { return m_Vitals; }
 		Inventory& Bag() { return m_Bag; }
 		const Inventory& Bag() const { return m_Bag; }
 		const BlockHit& Target() const { return m_Target; }
@@ -39,6 +42,7 @@ namespace Strates
 		bool Flying = false;
 		// The station whose use was just asked for, once; Hand when there is none.
 		Station TakeOpened() { return std::exchange(m_Opened, Station::Hand); }
+		Station LastOpened() const { return m_Opened; }   // not taken yet
 
 	private:
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
@@ -46,6 +50,7 @@ namespace Strates
 
 		Body m_Body;
 		Inventory m_Bag;
+		Vitals m_Vitals;
 		BlockHit m_Target;
 		glm::ivec3 m_Breaking{ 0, -1, 0 };
 		float m_BreakProgress = 0.0f;

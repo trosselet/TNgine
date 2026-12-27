@@ -1,0 +1,105 @@
+#include "Creature.h"
+
+#include <cmath>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <Game/World/World.h>
+
+namespace Strates
+{
+	void Creature::Update(Senses& senses, float dt)
+	{
+		m_Age += dt;
+		m_Flash = std::max(0.0f, m_Flash - dt * 4.0f);
+		m_Shoved = std::max(0.0f, m_Shoved - dt);
+		if (m_Shoved <= 0.0f) Think(senses, dt);
+		m_Body.Velocity.y = std::max(m_Body.Velocity.y - Gravity() * dt, -40.0f);
+		if (m_Body.InFluid() && Gravity() > 0.0f) m_Body.Velocity.y = std::min(m_Body.Velocity.y + 40.0f * dt, 2.0f);   // floats
+		m_Body.Move(senses.Where, dt);
+	}
+
+	void Creature::Strike(float strength, const glm::vec3& from)
+	{
+		m_Vigour -= strength;
+		m_Flash = 1.0f;
+		m_Shoved = 0.22f;
+		glm::vec3 away = m_Body.Position - from;
+		away.y = 0.0f;
+		if (glm::dot(away, away) > 0.0001f) away = glm::normalize(away) * 5.0f;
+		m_Body.Velocity = glm::vec3(away.x, 4.0f, away.z);
+	}
+
+	BodyPart Creature::Part(std::uint16_t tile, glm::vec3 center, glm::vec3 half, glm::vec3 color, glm::vec3 angles) const
+	{
+		glm::mat4 own = glm::rotate(glm::mat4(1.0f), Yaw, glm::vec3(0, 1, 0));
+		BodyPart part;
+		part.Center = m_Body.Position + glm::vec3(own * glm::vec4(center, 0.0f));
+		own = glm::rotate(own, angles.y, glm::vec3(0, 1, 0));
+		own = glm::rotate(own, angles.x, glm::vec3(1, 0, 0));
+		own = glm::rotate(own, angles.z, glm::vec3(0, 0, 1));
+		part.Turn = glm::mat3(own);
+		part.Half = half;
+		part.Tile = tile;
+		part.Color = glm::mix(color, glm::vec3(1.6f, 0.7f, 0.5f), m_Flash * 0.7f);
+		return part;
+	}
+
+	void Creature::TurnTo(float yaw, float speed, float dt)
+	{
+		const float gap = std::remainder(yaw - Yaw, 6.2831853f);
+		Yaw = std::remainder(Yaw + glm::clamp(gap, -speed * dt, speed * dt), 6.2831853f);
+	}
+
+	void Walker::Strike(float strength, const glm::vec3& from)
+	{
+		Creature::Strike(strength, from);
+		m_Afraid = 5.0f;
+		m_Danger = from;
+	}
+
+	void Walker::Think(Senses& senses, float dt)
+	{
+		if ((m_Afraid -= dt) > 0.0f)
+		{
+			const glm::vec3 away = m_Body.Position - m_Danger;
+			Go(senses.Where, std::atan2(away.x, away.z), m_Flight, dt);
+			return;
+		}
+		if ((m_Until -= dt) <= 0.0f)
+		{
+			m_Strolling = senses.Dice.Chance(0.55f);
+			m_Until = 1.5f + senses.Dice.Unit() * 4.0f;
+			m_Goal = Yaw + (senses.Dice.Unit() - 0.5f) * 3.5f;
+		}
+		Go(senses.Where, m_Goal, m_Strolling ? m_Pace : 0.0f, dt);
+	}
+
+	void Walker::Go(const World& world, float yaw, float speed, float dt)
+	{
+		TurnTo(yaw, 4.0f, dt);
+		const glm::vec3 ahead(std::sin(Yaw), 0.0f, std::cos(Yaw));
+		glm::vec3& velocity = m_Body.Velocity;
+		if (speed > 0.0f)
+		{
+			// A step up: over it. A drop of more than two blocks: not that way.
+			const glm::vec3 next = m_Body.Position + ahead * (m_Body.Width * 0.5f + 0.35f);
+			const glm::ivec3 front = BlockAt(next + glm::vec3(0.0f, 0.2f, 0.0f));
+			if (m_Body.OnGround() && world.TraitsAt(front).Solid)
+			{
+				if (world.TraitsAt(front + glm::ivec3(0, 1, 0)).Solid) m_Goal = Yaw + 1.9f;
+				else velocity.y = 7.8f;
+			}
+			else if (m_Body.OnGround())
+			{
+				int drop = 0;
+				while (drop < 4 && !world.TraitsAt(front - glm::ivec3(0, drop + 1, 0)).Solid) ++drop;
+				if (drop > 2 && m_Afraid <= 0.0f) { m_Goal = Yaw + 2.4f; speed = 0.0f; }
+			}
+		}
+		const float grip = 1.0f - std::exp(-8.0f * dt);
+		velocity.x += (ahead.x * speed - velocity.x) * grip;
+		velocity.z += (ahead.z * speed - velocity.z) * grip;
+		m_Stride += glm::length(glm::vec2(velocity.x, velocity.z)) * dt;
+	}
+}

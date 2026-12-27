@@ -1,0 +1,39 @@
+#pragma once
+
+#include "Bestiary.h"
+
+namespace Strates
+{
+	// The creatures around the player: they appear out of sight where they like to be, and are forgotten
+	// far away.
+	class Population
+	{
+	public:
+		Population(std::vector<CreatureKind> kinds, std::uint32_t seed) : m_Kinds(std::move(kinds)), m_Dice(seed) {}
+
+		std::function<const std::string&(int x, int z)> CountryAt;
+		std::function<void(const Drop&)> OnFell;              // what one that fell leaves
+		bool Appearing = true;                                // new ones come by themselves
+
+		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);
+		// The nearest creature along a ray, or null.
+		Creature* Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach) const;
+		// A blow; gives what it leaves when it falls. True when it did.
+		bool Strike(Creature& who, float strength, const glm::vec3& from);
+		Creature& Add(const CreatureKind& kind, const glm::vec3& at);
+		void Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const;
+
+		const CreatureKind* Find(std::string_view key) const;
+		int CountOf(const CreatureKind& kind) const;
+		std::size_t Count() const { return m_Living.size(); }
+
+	private:
+		void TryToAppear(const World& world, const glm::vec3& player, float night);
+
+		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };
+		std::vector<CreatureKind> m_Kinds;
+		std::vector<Living> m_Living;
+		Random m_Dice;
+		float m_Wait = 0.0f;
+	};
+}

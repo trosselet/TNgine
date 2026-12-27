@@ -29,6 +29,13 @@ namespace Strates
 		view.Night = 1.0f - day;
 	}
 
+	float DayCycle::Night() const
+	{
+		FrameView view;
+		Light(view);
+		return view.Night;
+	}
+
 	std::string DayCycle::Clock() const
 	{
 		const int minutes = int(Time * 1440.0f);

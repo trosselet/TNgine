@@ -375,6 +375,10 @@ namespace Strates
 				{ "foyer_cote", HearthSide },
 				{ "vitrail", Glass },
 				{ "lampion", Lantern },
+				{ "ecaille", Beds(vec3(0.62f), vec3(1.0f), 4, 0.10f, 0.5f) },
+				{ "peau", Loose(vec3(0.72f), vec3(1.0f), vec3(0.62f), 5) },
+				{ "dalle", Beds(vec3(0.42f), vec3(0.95f), 6, 0.22f, 0.9f) },
+				{ "lueur", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(vec3(0.82f + 0.18f * c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "eau", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x2E8E9E), Rgb(0x6FD0CB), c.Clouds(p, 4, 7) * 0.7f + c.Clouds(p, 9, 14, 1) * 0.3f), 0.72f); }); } },
 			};
 			return painters;

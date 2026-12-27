@@ -1,9 +1,11 @@
 #include "StratesLayer.h"
 
 #include <algorithm>
+#include <format>
 #include <numeric>
 
 #include <Core/Logging/Logging.h>
+#include <Core/Utils/Profiler.h>
 #include <Engine/Application.h>
 #include <UI/Native/UIContext.h>
 #include <Platform/Input/Input.h>
@@ -75,6 +77,14 @@ namespace Strates
 		m_Elapsed += dt;
 		if (m_Elapsed < kWarmUp) return;
 		m_FrameTimes.push_back(dt * 1000.0f);
+		if (const Profiler& profiler = Profiler::Get(); dt > 0.020f && profiler.GetFrameCount() > 0)
+		{
+			const Profiler::Frame& frame = profiler.GetFrame(profiler.GetFrameCount() - 1);
+			std::string parts;
+			for (std::size_t i = 0; i < frame.Sections.size(); ++i)
+				if (frame.Sections[i] > 1.0f) parts += std::format(" {} {:.1f}", profiler.GetSectionNames()[i], frame.Sections[i]);
+			CLOG_INFO("[Tour] late: {:.1f} ms at {:.1f} s:{}", dt * 1000.0f, m_Elapsed, parts);
+		}
 		m_GpuTime += Application::Get().GetDevice().GetGpuFrameTime();
 		if (m_Elapsed < kWarmUp + m_TourSeconds) return;
 

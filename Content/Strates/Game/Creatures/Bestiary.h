@@ -1,0 +1,28 @@
+#pragma once
+
+#include <functional>
+
+#include "Creature.h"
+
+namespace Strates
+{
+	// Where and when a kind of creature may appear.
+	struct Place
+	{
+		const std::string& Country;     // the biome's key
+		float Night = 0.0f;
+		float Lamp = 0.0f, Sky = 0.0f;  // light there, 0..1
+	};
+
+	struct CreatureKind
+	{
+		std::string Key, Name;
+		int Most = 4;                                   // around the player
+		float Width = 0.8f, Height = 0.8f;              // the room it needs
+		std::function<bool(const Place&)> Likes;
+		std::function<std::unique_ptr<Creature>()> Make;
+	};
+
+	// Every kind of creature. Their tiles are painted here: before the texture is built.
+	std::vector<CreatureKind> MakeBestiary(TileSet& tiles);
+}

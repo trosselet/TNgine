@@ -1,7 +1,7 @@
 // Strates: the executable. Opens the window with TNgine and plays the scene Assets/Scenes/Monde.tscene,
 // whose scripts (Scripts/) are the game.
 //
-//   Strates [--monde=Nom] [--graine=123] [--vue=5] [--fils=2] [--fps] [--tour=30] [--photo=5]
+//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade]
 //           (and the engine's own: --novsync, --validation...)
 
 #include <cstdlib>
@@ -19,11 +19,11 @@ using namespace TNgine;
 namespace
 {
 	// "--name=value" -> value; empty when it is not there.
-	std::string Option(const std::vector<std::string>& args, const std::string& name)
+	std::string Option(const std::vector<std::string>& args, const std::string& name, const std::string& older = {})
 	{
 		for (const std::string& arg : args)
 			if (arg.rfind("--" + name + "=", 0) == 0) return arg.substr(name.size() + 3);
-		return {};
+		return older.empty() ? std::string() : Option(args, older);
 	}
 
 	class StratesApp final : public Application
@@ -42,12 +42,13 @@ namespace
 			settings.ShowFps = std::find(args.begin(), args.end(), "--fps") != args.end();
 
 			Strates::GameOptions options;
-			if (const std::string value = Option(args, "monde"); !value.empty()) options.World = value;
-			if (const std::string value = Option(args, "graine"); !value.empty()) options.Seed = std::uint32_t(std::strtoul(value.c_str(), nullptr, 10));
-			if (const std::string value = Option(args, "vue"); !value.empty()) options.ViewDistance = std::clamp(std::atoi(value.c_str()), 2, 12);
-			if (const std::string value = Option(args, "fils"); !value.empty()) options.Threads = std::clamp(std::atoi(value.c_str()), 1, 8);
+			if (const std::string value = Option(args, "world", "monde"); !value.empty()) options.World = value;
+			if (const std::string value = Option(args, "seed", "graine"); !value.empty()) options.Seed = std::uint32_t(std::strtoul(value.c_str(), nullptr, 10));
+			if (const std::string value = Option(args, "view", "vue"); !value.empty()) options.ViewDistance = std::clamp(std::atoi(value.c_str()), 2, 12);
+			if (const std::string value = Option(args, "threads", "fils"); !value.empty()) options.Threads = std::clamp(std::atoi(value.c_str()), 1, 8);
 			const float tour = float(std::atof(Option(args, "tour").c_str()));
 			options.Tour = tour > 0.0f;
+			options.Parade = std::find(args.begin(), args.end(), "--parade") != args.end();
 			PushLayer<Strates::StratesLayer>(std::move(settings), std::move(options), tour, float(std::atof(Option(args, "photo").c_str())));
 		}
 
