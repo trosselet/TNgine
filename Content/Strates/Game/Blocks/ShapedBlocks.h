@@ -90,13 +90,13 @@ namespace Strates
 		using PairedBlock::PairedBlock;
 		glm::ivec3 Partner(std::uint8_t meta) const override { return { 0, meta & kOther ? -1 : 1, 0 }; }
 		void Boxes(std::uint8_t meta, BoxList& out) const override;
-		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::uint16_t BoxTile(int, int, std::uint8_t meta) const override { return m_Traits.Tiles[std::size_t(meta & kOther ? Face::Up : Face::East)]; }
 
 	protected:
 		bool Hears(const World& world, const glm::ivec3& at) const override;
 	};
 
-	// Slept in: the night goes by, and one comes back there. Tiles in Face order: wood, pillow, sheet, wood.
+	// Slept in: the night goes by, and one comes back there. Tiles: sheet above, wood to the east, pillow to the west.
 	class BedBlock final : public PairedBlock<ShapedBlock>
 	{
 	public:
@@ -105,7 +105,8 @@ namespace Strates
 		glm::ivec3 Partner(std::uint8_t meta) const override { return meta & kOther ? -WayOf(meta) : WayOf(meta); }
 		Station GetStation() const override { return Station::Rest; }
 		void Boxes(std::uint8_t meta, BoxList& out) const override;
-		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::uint16_t BoxTile(int box, int face, std::uint8_t meta) const override;
+		std::uint8_t PictureMeta() const override { return kOther | 1; }   // the head, seen from its foot
 	};
 
 	// Against a wall; one goes up by walking into it, or with Jump.

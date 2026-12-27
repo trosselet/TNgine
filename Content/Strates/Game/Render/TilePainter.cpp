@@ -547,7 +547,7 @@ namespace Strates
 				{ "porte_haut", DoorHalf(true) },
 				{ "porte_bas", DoorHalf(false) },
 				{ "echelle", Ladder },
-				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(Rgb(glm::fract(p.x * 4.0f) < 0.25f ? 0xF4D7C0 : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },
+				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 q = glm::fract(p * 4.0f); return vec4(Rgb(q.x < 0.25f || q.y < 0.25f ? (q.x < 0.25f && q.y < 0.25f ? 0xF4D7C0 : 0x8FB0BE) : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },   // the same whichever way it is turned
 				{ "oreiller", Plaster(Rgb(0xF6EDE2)) },
 				{ "panneau", [](Canvas& c) { Planks()(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.15f + 0.13f * float(i)), vec2(0.34f - 0.06f * float(i), 0.03f), vec4(Rgb(0x57384A), 1.0f)); } },
 				{ "bibliotheque", Books },

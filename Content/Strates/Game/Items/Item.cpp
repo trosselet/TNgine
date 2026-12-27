@@ -34,9 +34,9 @@ namespace Strates
 	{
 		std::vector<Pixel> out(std::size_t(size) * size, Pixel{ 0, 0, 0, 0 });
 		const BlockTraits& traits = m_Block.Traits();
-		auto sample = [&](Face face, float u, float v, float shade)
+		auto sample = [&](Face face, float u, float v, float shade, int box = -1)
 		{
-			const TilePixels& pixels = tiles.Pixels(traits.Tiles[std::size_t(face)]);
+			const TilePixels& pixels = tiles.Pixels(box < 0 ? traits.Tiles[std::size_t(face)] : m_Block.BoxTile(box, int(face), m_Block.PictureMeta()));
 			const int x = std::clamp(int(u * kTileSize), 0, kTileSize - 1), y = std::clamp(int(v * kTileSize), 0, kTileSize - 1);
 			Pixel p = pixels[std::size_t(y) * kTileSize + x];
 			// The colour of the plants in the first country.
@@ -56,14 +56,16 @@ namespace Strates
 					const float sum = (py + 0.92f + 0.92f) / 0.46f, across = px / 0.92f;
 					const glm::vec3 from((sum + across) * 0.5f, 2.0f, (sum - across) * 0.5f);   // going to (-1, -1, -1)
 					float nearest = 1e9f;
+					int i = -1;
 					for (const CellBox& box : boxes)
 					{
+						++i;
 						const glm::vec3 in = from - box.High, out = from - box.Low;
 						const float enter = std::max({ in.x, in.y, in.z });
 						if (enter >= std::min({ out.x, out.y, out.z }) || enter >= nearest) continue;
 						nearest = enter;
 						const glm::vec3 p = glm::clamp(from - enter, 0.0f, 0.999f);
-						pixel = enter == in.y ? sample(Face::Up, p.x, p.z, 1.0f) : enter == in.x ? sample(Face::East, p.z, 1.0f - p.y, 0.64f) : sample(Face::South, p.x, 1.0f - p.y, 0.82f);
+						pixel = enter == in.y ? sample(Face::Up, p.x, p.z, 1.0f, i) : enter == in.x ? sample(Face::East, p.z, 1.0f - p.y, 0.64f, i) : sample(Face::South, p.x, 1.0f - p.y, 0.82f, i);
 					}
 					continue;
 				}

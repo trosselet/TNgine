@@ -121,6 +121,8 @@ namespace Strates
 		virtual bool CanBePut(const World& world, const glm::ivec3& at, std::uint8_t /*meta*/) const { return CanStay(world, at); }
 		// What fills its cell, for those that are Shaped.
 		virtual void Boxes(std::uint8_t /*meta*/, BoxList& out) const { out.Add(glm::vec3(0.0f), glm::vec3(1.0f)); }
+		// The tile on a face of one of its boxes, counted in the order of Boxes().
+		virtual std::uint16_t BoxTile(int /*box*/, int face, std::uint8_t /*meta*/) const { return m_Traits.Tiles[std::size_t(face)]; }
 		virtual std::uint8_t PictureMeta() const { return 0; }   // as it is shown in the bag
 		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
 		// Just put there, or its meta changed (not when it comes with the land or from a save).

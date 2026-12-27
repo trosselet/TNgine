@@ -1756,6 +1756,11 @@ namespace
 				bool within = boxes.begin() != boxes.end();
 				for (const CellBox& box : boxes) within &= glm::all(glm::lessThan(box.Low, box.High)) && glm::all(glm::greaterThanEqual(box.Low, glm::vec3(0.0f))) && glm::all(glm::lessThanEqual(box.High, glm::vec3(1.0f)));
 				CHECK(within);
+				// Nor one through another: their faces would flicker.
+				bool apart = true;
+				for (const CellBox& a : boxes) for (const CellBox& b : boxes) if (&a < &b) apart &= !(glm::all(glm::lessThan(a.Low + 0.001f, b.High)) && glm::all(glm::greaterThan(a.High - 0.001f, b.Low)));
+				if (!apart) std::printf("boxes through each other: %s %d\n", block.Key().c_str(), meta);
+				CHECK(apart);
 			}
 		}
 	}

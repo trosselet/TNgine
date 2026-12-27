@@ -24,7 +24,14 @@ namespace Strates
 	{
 		BoxList boxes;
 		Boxes(meta, boxes);
-		for (const CellBox& box : boxes) shape.Box(box.Low, box.High, m_Traits.Tiles, 0);
+		int i = 0;
+		for (const CellBox& box : boxes)
+		{
+			std::array<std::uint16_t, kFaces> tiles;
+			for (int face = 0; face < kFaces; ++face) tiles[std::size_t(face)] = BoxTile(i, face, meta);
+			shape.Box(box.Low, box.High, tiles, 0);
+			++i;
+		}
 	}
 
 	void ShapedBlock::AddTurned(BoxList& out, std::uint8_t meta, const glm::vec3& low, const glm::vec3& high)
@@ -147,36 +154,20 @@ namespace Strates
 		else AddTurned(out, meta, glm::vec3(0.0f), { 0.1875f, 1.0f, 1.0f });
 	}
 
-	void DoorBlock::BuildShape(ShapeBuilder& shape, std::uint8_t meta) const
-	{
-		BoxList boxes;
-		Boxes(meta, boxes);
-		std::array<std::uint16_t, kFaces> tiles;
-		tiles.fill(m_Traits.Tiles[std::size_t(meta & kOther ? Face::Up : Face::East)]);
-		for (const CellBox& box : boxes) shape.Box(box.Low, box.High, tiles, 0);
-	}
-
 	bool DoorBlock::Hears(const World& world, const glm::ivec3& at) const { return OpeningBlock::Hears(world, at) || OpeningBlock::Hears(world, at + Partner(world.GetMeta(at))); }
 
+	// None goes through another: two faces at the same place would flicker.
 	void BedBlock::Boxes(std::uint8_t meta, BoxList& out) const
 	{
-		out.Add({ 0.0f, 0.125f, 0.0f }, { 1.0f, 0.5f, 1.0f });
 		const bool head = meta & kOther;
+		const float from = head ? 0.0f : 0.125f, to = head ? 0.875f : 1.0f;
+		AddTurned(out, meta, { from, 0.125f, 0.0f }, { to, 0.3125f, 1.0f });         // the frame
+		AddTurned(out, meta, { from, 0.3125f, 0.0625f }, { to, 0.5f, 0.9375f });     // the sheet
 		AddTurned(out, meta, { head ? 0.875f : 0.0f, 0.0f, 0.0f }, { head ? 1.0f : 0.125f, head ? 0.9375f : 0.625f, 1.0f });
-		if (head) AddTurned(out, meta, { 0.375f, 0.5f, 0.125f }, { 0.8125f, 0.625f, 0.875f });   // the pillow, last
+		if (head) AddTurned(out, meta, { 0.4375f, 0.5f, 0.1875f }, { 0.8125f, 0.625f, 0.8125f });   // the pillow
 	}
 
-	void BedBlock::BuildShape(ShapeBuilder& shape, std::uint8_t meta) const
-	{
-		BoxList boxes;
-		Boxes(meta, boxes);
-		std::array<std::uint16_t, kFaces> wood, pillow, sheet = m_Traits.Tiles;
-		wood.fill(m_Traits.Tiles[std::size_t(Face::East)]);
-		pillow.fill(m_Traits.Tiles[std::size_t(Face::West)]);
-		sheet[std::size_t(Face::West)] = wood[0];
-		int i = 0;
-		for (const CellBox& box : boxes) { shape.Box(box.Low, box.High, i == 0 ? sheet : i == 1 ? wood : pillow, 0); ++i; }
-	}
+	std::uint16_t BedBlock::BoxTile(int box, int, std::uint8_t) const { return m_Traits.Tiles[std::size_t(box == 1 ? Face::Up : box == 3 ? Face::West : Face::East)]; }
 
 	// ---- Ladders ----
 	LadderBlock::LadderBlock(std::string id, std::string name) : ShapedBlock(std::move(id), std::move(name))
