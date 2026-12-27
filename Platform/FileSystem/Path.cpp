@@ -10,27 +10,27 @@ TNgine::FileSystem::Path::Path(const std::string& path) : m_Path(path)
 
 std::string TNgine::FileSystem::Path::String() const
 {
-	return m_Path.generic_string();
+	return Generic(m_Path);
 }
 
 TNgine::FileSystem::Path TNgine::FileSystem::Path::Parent() const
 {
-	return Path(m_Path.parent_path().generic_string());
+	return Path(Generic(m_Path.parent_path()));
 }
 
 std::string TNgine::FileSystem::Path::Filename() const
 {
-	return m_Path.filename().generic_string();
+	return Generic(m_Path.filename());
 }
 
 std::string TNgine::FileSystem::Path::Extension() const
 {
-	return m_Path.extension().generic_string();
+	return Generic(m_Path.extension());
 }
 
 TNgine::FileSystem::Path TNgine::FileSystem::Path::LexicallyRelative(const Path& base) const
 {
-	return Path(m_Path.lexically_relative(base.m_Path).generic_string());
+	return Path(Generic(m_Path.lexically_relative(base.m_Path)));
 }
 
 bool TNgine::FileSystem::Path::IsAbsolute() const
@@ -49,7 +49,7 @@ TNgine::FileSystem::Path TNgine::FileSystem::Path::Normalize() const
 
 	p = p.lexically_normal();
 
-	return Path(p.generic_string());
+	return Path(Generic(p));
 }
 
 bool TNgine::FileSystem::Path::Exists() const
@@ -69,17 +69,17 @@ bool TNgine::FileSystem::Path::Empty() const
 
 std::string TNgine::FileSystem::Path::Stem() const
 {
-	return m_Path.stem().generic_string();
+	return Generic(m_Path.stem());
 }
 
 TNgine::FileSystem::Path TNgine::FileSystem::Path::Absolute() const
 {
-	return Path(std::filesystem::absolute(m_Path).generic_string());
+	return Path(Generic(std::filesystem::absolute(m_Path)));
 }
 
 TNgine::FileSystem::Path TNgine::FileSystem::Path::Relative(const Path& base) const
 {
-	return Path(std::filesystem::relative(m_Path, base.m_Path).generic_string());
+	return Path(Generic(std::filesystem::relative(m_Path, base.m_Path)));
 }
 
 bool TNgine::FileSystem::Path::StartsWith(const Path& prefix) const

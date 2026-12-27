@@ -13,6 +13,17 @@ namespace TNgine
 		{
 		public:
 
+			// With '/' separators. Not generic_string() where they already are: libstdc++ makes
+			// "Shaders://a" into "Shaders:/a", which no mount point matches.
+			static std::string Generic(const std::filesystem::path& path)
+			{
+#if defined(_WIN32)
+				return path.generic_string();
+#else
+				return path.string();
+#endif
+			}
+
 			Path() = default;
 			Path(const char* path);
 			Path(const std::string& path);
@@ -55,7 +66,7 @@ namespace TNgine
 
 			Path operator/(const Path& other) const
 			{
-				return Path((m_Path / other.m_Path).generic_string());
+				return Path(Generic(m_Path / other.m_Path));
 			}
 
 			bool operator==(const Path& other) const
