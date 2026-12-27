@@ -82,10 +82,47 @@ namespace Strates
 		return count;
 	}
 
+	bool Inventory::Put(const ItemStack& stack)
+	{
+		if (stack.Empty()) return true;
+		if (stack.What->Lifetime() > 0)
+		{
+			for (ItemStack& slot : m_Slots) if (slot.Empty()) { slot = stack; return true; }
+			return false;
+		}
+		Inventory after = *this;
+		if (after.Add(*stack.What, stack.Count) > 0) return false;
+		*this = after;
+		return true;
+	}
+
+	std::string ItemStack::Save() const
+	{
+		if (Empty()) return "-:0";
+		std::string text = What->Key() + ":" + std::to_string(Count);
+		if (Wear > 0 || Temper > 0) text += ":" + std::to_string(Wear);
+		if (Temper > 0) text += ":" + std::to_string(Temper);
+		return text;
+	}
+
+	ItemStack ItemStack::Load(const std::string& text, const ItemRegistry& items)
+	{
+		std::istringstream in(text);
+		std::string key, count, wear, temper;
+		std::getline(in, key, ':');
+		std::getline(in, count, ':');
+		std::getline(in, wear, ':');
+		std::getline(in, temper, ':');
+		const Item* item = items.Find(key);
+		const int many = std::atoi(count.c_str());
+		if (!item || many <= 0) return {};
+		return { item, std::min(many, item->MaxStack()), std::max(0, std::atoi(wear.c_str())), std::clamp(std::atoi(temper.c_str()), 0, 5) };
+	}
+
 	std::string Inventory::Save() const
 	{
 		std::string text;
-		for (const ItemStack& stack : m_Slots) text += (stack.Empty() ? std::string("-:0") : stack.What->Key() + ":" + std::to_string(stack.Count) + (stack.Wear > 0 || stack.Temper > 0 ? ":" + std::to_string(stack.Wear) : "") + (stack.Temper > 0 ? ":" + std::to_string(stack.Temper) : "")) + ";";
+		for (const ItemStack& stack : m_Slots) text += stack.Save() + ";";
 		return text;
 	}
 
@@ -94,16 +131,6 @@ namespace Strates
 		m_Slots = {};
 		std::istringstream parts(text);
 		std::size_t slot = 0;
-		for (std::string part; slot < m_Slots.size() && std::getline(parts, part, ';'); ++slot)
-		{
-			const std::size_t colon = part.find(':');
-			if (colon == std::string::npos) continue;
-			const Item* item = items.Find(part.substr(0, colon));
-			const int count = std::atoi(part.c_str() + colon + 1);
-			if (!item || count <= 0) continue;
-			const std::size_t second = part.find(':', colon + 1);
-			const std::size_t third = second != std::string::npos ? part.find(':', second + 1) : std::string::npos;
-			m_Slots[slot] = { item, std::min(count, item->MaxStack()), second != std::string::npos ? std::atoi(part.c_str() + second + 1) : 0, third != std::string::npos ? std::clamp(std::atoi(part.c_str() + third + 1), 0, 5) : 0 };
-		}
+		for (std::string part; slot < m_Slots.size() && std::getline(parts, part, ';'); ++slot) m_Slots[slot] = ItemStack::Load(part, items);
 	}
 }

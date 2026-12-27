@@ -144,6 +144,10 @@ namespace Strates
 
 		for (const char* stone : { "schiste", "ocrelle", "rosepierre", "appareil", "nacre", "planches" }) book.Add(Station::Press, std::string("couche_") + stone, 8, { { stone, 2 } });
 		book.Add(Station::Press, "trempoir", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 }, { "appareil", 4 } });
+		book.Add(Station::Press, "convoyeur", 8, { { "planches", 3 }, { "plaque_ferrane", 1 }, { "eclat_luminelle", 1 } });
+		book.Add(Station::Press, "trieur", 2, { { "convoyeur", 2 }, { "eclat_verdine", 1 } });
+		book.Add(Station::Press, "tireur", 1, { { "appareil", 2 }, { "plaque_ferrane", 1 }, { "chantepierre", 1 } });
+		book.Add(Station::Press, "ascenseur", 1, { { "appareil", 4 }, { "plaque_verdine", 1 }, { "eclat_luminelle", 4 } });
 		book.Add(Station::Press, "ligne", 1, { { "hampe", 3 }, { "lamelles", 3 }, { "eclat_ferrane", 1 } });
 		book.Add(Station::Press, "infusoir", 1, { { "bleuargile", 4 }, { "plaque_ferrane", 1 }, { "appareil", 4 } });
 		book.Add(Station::Press, "cloche_aveugle", 1, { { "plaque_verdine", 2 }, { "echo", 1 }, { "aveugline", 3 } });

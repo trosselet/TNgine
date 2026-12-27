@@ -19,6 +19,7 @@
 
 #include "Angling.h"
 #include "DayCycle.h"
+#include "Freight.h"
 #include "GameServices.h"
 #include "Weather.h"
 
@@ -32,6 +33,7 @@ namespace Strates
 		std::unique_ptr<WorldGenerator> Land;
 		std::map<std::array<int, 3>, Inventory> Shelves;
 		Atlas Map;
+		Freight Goods;                       // what its machines do
 	};
 
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing
@@ -72,6 +74,7 @@ namespace Strates
 		std::optional<glm::ivec3> HamletIn(glm::ivec2 square) const { return m_Realms[0].Land->HamletIn(square.x, square.y); }
 		std::optional<glm::ivec3> NearestHamlet() const { return Here().Land->NearestHamlet(m_Player.GetBody().Position); }
 		Angling& Line() { return m_Angling; }
+		Freight& Goods() { return Here().Goods; }
 		const Weather& Sky() const { return *m_Weather; }
 		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
@@ -94,6 +97,8 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		void Haul(float dt);                 // the machines, and those they carry
+		PlayerIntent Collect(PlayerIntent intent);   // the use button on a loaded conveyor takes what is there
 		void Settle(float dt);               // the Tierfolk of the hamlet nearby
 		void Fish(float dt);
 		glm::vec3 Hand() const;              // where the line is held
@@ -139,6 +144,7 @@ namespace Strates
 		Callings m_Callings;
 		Errands m_Errands;
 		Giver m_Talking;
+		bool m_Collecting = false, m_Sinks = false;
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };
 		std::string m_Notice;

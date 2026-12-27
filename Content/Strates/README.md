@@ -128,8 +128,22 @@ are done, the more they ask and give.
 Their thanks always hold Upgrade Salt. At an Upgrade Stone, salt and Iron Plates upgrade the tool or sling in
 hand, up to five times: stronger, longer lived, and mended.
 
+## Machines
+
+Machines run by themselves, and a signal that touches one stops it.
+
+- A Conveyor goes the way you looked when you put it down. It carries things, creatures and you, climbs or goes
+  down one block at a time, and puts things in the chest at its end. The use button takes what is on it.
+- An Item Puller takes things out of the chest behind it, for the conveyor or the chest ahead.
+- A Sorting Conveyor hands things to the chests beside it that already hold some of the same.
+- A Lift raises whoever stands above it, up to 32 blocks; hold Left Ctrl to go down, step off at any floor.
+
+In the code: `Session/Freight` does the work for the blocks of `Blocks/MachineBlocks.h`, one for each world.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
+`StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called
+Workshop with machines at work (`Strates --world=Workshop`).
 
 In the code and the saves, blocks and items go by French keys (`presse` is the Crafting Table): names shown on
 screen can change without touching a save.

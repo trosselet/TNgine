@@ -45,6 +45,7 @@ namespace Strates
 		bool SetBlock(const glm::ivec3& at, BlockId block, std::uint8_t meta = 0);
 		// Removes a block as if it were mined: OnBroken gets what it leaves, unless it is wasted.
 		void Break(const glm::ivec3& at, bool wasted = false);
+		std::function<void(const glm::ivec3& at, const Block& block)> OnPut;       // every change, once made
 		std::function<void(const glm::ivec3& at, const Block& block)> OnRemoved;   // every one, wasted or not
 		std::function<void(const BrokenBlock& broken, const Block& block)> OnBroken;
 

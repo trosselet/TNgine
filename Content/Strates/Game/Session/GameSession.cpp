@@ -75,6 +75,12 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { Here().Goods.Notice(at, block); };
+		for (Realm& realm : m_Realms)
+		{
+			realm.Goods.ChestAt = [this, &realm](const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == Station::Shelf ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
+		}
 		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
 		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
@@ -243,6 +249,8 @@ namespace Strates
 		m_Callings.Load(text("voies"));
 		LoadShelves(m_Realms[0], text("rangements"));
 		LoadShelves(m_Realms[1], text("rangements_pli"));
+		m_Realms[0].Goods.Load(text("machines"), m_Items);
+		m_Realms[1].Goods.Load(text("machines_pli"), m_Items);
 		m_Realms[0].Map.Load(text("carte"));
 		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
@@ -264,7 +272,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -299,7 +307,7 @@ namespace Strates
 		const Boons& helped = m_Player.Helped += m_Player.Drunk.Sum();
 		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);
 		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
-		m_Player.Update(m_World, Meet(Fight(intent, dt)), dt);
+		m_Player.Update(m_World, Collect(Meet(Fight(intent, dt))), dt);
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Fold)
 		{
@@ -323,6 +331,8 @@ namespace Strates
 			m_Creatures->StrikeAround(m_Player.GetBody().Position, wave.Wide, wave.Harm * m_Callings.Force() * (1.0f + helped.Force));
 			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.8f, 0.6f);
 		}
+		m_Sinks = intent.Dive;
+		Haul(dt);
 		Fish(dt);
 		Settle(dt);
 		Here().Map.Update(m_Player.GetBody().Position);
@@ -464,6 +474,28 @@ namespace Strates
 	{
 		const Item* item = m_Items.Find(drop.Item);
 		if (item && m_Player.Bag().Add(*item, drop.Count) > 0) Tell("The bag is full");
+	}
+
+	void GameSession::Haul(float dt)
+	{
+		Here().Goods.Update(m_World, dt);
+		if (!m_Player.Flying) Freight::Carry(m_World, m_Player.GetBody(), m_Sinks, dt);
+		m_Creatures->Each([&](Body& body) { Freight::Carry(m_World, body, false, dt); });
+	}
+
+	PlayerIntent GameSession::Collect(PlayerIntent intent)
+	{
+		if (!intent.Use) { m_Collecting = false; return intent; }
+		const BlockHit& target = m_Player.Target();
+		if (!m_Collecting && target.Hit)
+			if (const ItemStack what = Here().Goods.TakeAt(target.Block); !what.Empty())
+			{
+				if (!m_Player.Bag().Put(what)) { Here().Goods.Load(m_World, target.Block, what); Tell("The bag is full"); }
+				else if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.4f, 1.3f);
+				m_Collecting = true;
+			}
+		if (m_Collecting) intent.Use = false;
+		return intent;
 	}
 
 	void GameSession::Settle(float dt)
@@ -735,6 +767,7 @@ namespace Strates
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);
+		Here().Goods.Build(m_World, view.Eye, m_Tiles, m_LineTile, m_Time, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;

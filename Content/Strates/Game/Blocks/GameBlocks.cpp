@@ -3,6 +3,7 @@
 #include "BlockKinds.h"
 #include "FluidBlock.h"
 #include "SignalBlocks.h"
+#include "MachineBlocks.h"
 
 namespace Strates
 {
@@ -78,6 +79,12 @@ namespace Strates
 		blocks.Add<TwinBlock>("lampe_vive", "Signal Lamp", "lampe", true).Tile("lampe_vive").Hard(0.5f).Glow(15).Of(Matter::Rock).Drops("lampe");
 		blocks.Add<TwinBlock>("volet", "Shutter", "volet_ouvert", false).Tile("volet").Hard(0.9f).Of(Matter::Fibre);
 		blocks.Add<OpenShutter>("volet_ouvert", "Shutter", "volet").Tile("volet").Hard(0.9f).Of(Matter::Fibre).Drops("volet");
+
+		// ---- Machines: they run, and a signal stops them ----
+		blocks.Add<ConveyorBlock>("convoyeur", "Conveyor", "convoyeur", "machine").Hard(0.8f).Of(Matter::Rock);
+		blocks.Add<SortingConveyor>("trieur", "Sorting Conveyor", "trieur", "machine").Hard(0.8f).Of(Matter::Rock);
+		blocks.Add<PullerBlock>("tireur", "Item Puller", "tireur", "machine").Hard(0.9f).Of(Matter::Rock);
+		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
 
 		blocks.Add<CacheBlock>("cache", "Sealed Chest").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("reliquaire", "Guarded Chest", Station::Ward).Tiles("reliquaire_dessus", "reliquaire", "appareil").Hard(-1.0f).Glow(8);

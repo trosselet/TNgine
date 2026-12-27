@@ -98,6 +98,23 @@ namespace Strates
 			};
 		}
 
+		// A moving belt: chevrons that point to +X, -X, +Z or -Z.
+		Painter Belt(int way, vec3 dark, vec3 bright)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const float along = way == 0 ? p.x : way == 1 ? 1.0f - p.x : way == 2 ? p.y : 1.0f - p.y, across = std::abs((way < 2 ? p.y : p.x) - 0.5f);
+					const float band = (along + across) * 2.0f, chevron = band - std::floor(band);
+					vec3 color = dark * (0.85f + 0.3f * c.Clouds(p, 6, 6));
+					if (across < 0.34f && chevron < 0.34f) color = bright * (0.9f + 0.2f * c.Grain(p));
+					if (across > 0.42f) color = vec3(0.45f, 0.38f, 0.48f);   // the rails
+					return vec4(color, 1.0f);
+				});
+			};
+		}
+
 		// Loose ground: clumps and a few pebbles.
 		Painter Loose(vec3 dark, vec3 light, vec3 pebble, int pebbles)
 		{
@@ -450,6 +467,11 @@ namespace Strates
 							return vec4(beds[std::min(int(ring), 6)] * (glm::fract(ring) < 0.14f ? 0.72f : 1.0f - 0.1f * c.Clouds(p, 8, 8)), 1.0f);
 						});
 					} },
+				{ "convoyeur_0", Belt(0, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_1", Belt(1, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_2", Belt(2, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_3", Belt(3, Rgb(0x33293F), Rgb(0x8FC7C0)) },
+				{ "trieur_0", Belt(0, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_1", Belt(1, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_2", Belt(2, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_3", Belt(3, Rgb(0x33293F), Rgb(0xE9B45F)) },
+				{ "tireur_0", Belt(0, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_1", Belt(1, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_2", Belt(2, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_3", Belt(3, Rgb(0x6A4152), Rgb(0xF2907A)) },
+				{ "machine", [](Canvas& c) { Beds(Rgb(0x4B3F58), Rgb(0x8E7F96), 4, 0.02f, 0.5f)(c); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.125f + 0.25f * float(i), 0.14f), vec2(0.05f), vec4(Rgb(0xD9B27C), 1.0f)); } },
+				{ "ascenseur", [](Canvas& c) { Rings(Rgb(0x2F4A5C), Rgb(0x9FF0E4))(c); } },
 				{ "chantepierre", Seams(Rgb(0x3B7F86)) },
 				{ "chantepierre_vive", Seams(Rgb(0xA8FFF0)) },
 				{ "lueur_verte", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6FD9CC), Rgb(0xD6FFF6), c.Clouds(p, 5, 5)), 1.0f); }); } },

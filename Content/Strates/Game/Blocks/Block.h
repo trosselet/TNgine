@@ -76,6 +76,7 @@ namespace Strates
 		// ---- Description, chained at registration ----
 		Block& Tile(const std::string& all) { m_TileNames.fill(all); return *this; }
 		Block& Tiles(const std::string& top, const std::string& side, const std::string& bottom);
+		Block& Faces(std::array<std::string, kFaces> tiles) { m_TileNames = std::move(tiles); return *this; }   // in Face order
 		Block& Hard(float seconds) { m_Hardness = seconds; return *this; }
 		Block& Glow(int light) { m_Traits.LightEmitted = std::uint8_t(light); return *this; }
 		Block& Tint() { m_Traits.Tinted = true; return *this; }
@@ -89,8 +90,8 @@ namespace Strates
 		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
 		// All that it leaves, when that depends on luck or on where it was.
 		virtual std::vector<Drop> Leaves(const BrokenBlock& /*broken*/, Random& /*dice*/) const { return { GetDrop() }; }
-		// The meta of a block put against the face `against` of another.
-		virtual std::uint8_t PlacedMeta(Face /*against*/) const { return 0; }
+		// The meta of a block put against the face `against` of another, by someone who looks that way.
+		virtual std::uint8_t PlacedMeta(Face /*against*/, const glm::vec3& /*looks*/) const { return 0; }
 		// Opened by the use button when it is not Hand.
 		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }

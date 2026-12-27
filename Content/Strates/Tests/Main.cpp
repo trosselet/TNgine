@@ -1440,6 +1440,131 @@ namespace
 		std::filesystem::remove_all(folder);
 	}
 
+	void TestFreight(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Freight freight;
+		std::map<std::array<int, 3>, Inventory> chests;
+		freight.ChestAt = [&](const glm::ivec3& at) { return world.BlockAt(at).GetStation() == Station::Shelf ? &chests[{ at.x, at.y, at.z }] : nullptr; };
+		int freed = 0;
+		freight.OnFreed = [&](const ItemStack& stack) { freed += stack.Count; };
+		world.OnPut = [&](const glm::ivec3& at, const Block& block) { freight.Notice(at, block); };
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { CHECK(world.SetBlock({ x, y, z }, f.Blocks.Find(key), std::uint8_t(meta))); };
+		const auto run = [&](float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) { freight.Update(world, 1.0f / 60.0f); world.Advance(1.0f / 60.0f); } };
+		const Item& ore = *f.Items.Find("eclat_ferrane");
+		const Item& coal = *f.Items.Find("eclat_braisite");
+		const Item& tool = *f.Items.Find("burin_ferrane");
+
+		// A chest, a puller, a line with a corner, a step up and a step down, a chest.
+		put(2, 10, 4, "rangement");
+		put(3, 10, 4, "tireur", 0);
+		for (int x = 4; x < 8; ++x) put(x, 10, 4, "convoyeur", 0);
+		put(8, 10, 4, "convoyeur", 2);
+		put(8, 11, 5, "convoyeur", 2);
+		put(8, 10, 6, "convoyeur", 2);
+		put(8, 10, 7, "rangement");
+		Inventory& from = chests[{ 2, 10, 4 }];
+		Inventory& to = chests[{ 8, 10, 7 }];
+		from.Add(ore, 12);
+		from.Put({ &tool, 1, 7, 2 });
+		CHECK(freight.Machines() == 1);
+		run(3.0f);
+		CHECK(freight.Count() >= 3 && from.CountOf(ore) < 12);
+		// Kept as it is, and it goes on from there.
+		Freight copy;
+		copy.Load(freight.Save(), f.Items);
+		CHECK(copy.Count() == freight.Count() && copy.Machines() == 1 && copy.Save() == freight.Save());
+		run(12.0f);
+		CHECK(from.IsEmpty() && to.CountOf(ore) == 12 && freight.Count() == 0 && freed == 0);
+		int worn = 0;
+		for (int i = 0; i < Inventory::kSlots; ++i) worn += to.At(i).What == &tool && to.At(i).Wear == 7 && to.At(i).Temper == 2;
+		CHECK(worn == 1);
+
+		// A signal stops it; without a chest at the end, things wait in line and none is lost.
+		put(4, 11, 4, "chantepierre");
+		put(3, 11, 4, "chantepierre");
+		put(4, 12, 4, "heurtoir", 1);
+		run(0.5f);
+		from.Add(ore, 20);
+		run(3.0f);
+		CHECK(from.CountOf(ore) == 20 && freight.Count() == 0);
+		world.SetBlock({ 4, 12, 4 }, f.Blocks.Find("heurtoir"), 0);
+		world.SetBlock({ 8, 10, 7 }, f.Blocks.Find("planches"));
+		run(14.0f);
+		CHECK(freight.Count() == 7 && from.CountOf(ore) == 13);
+		CHECK(freight.TakeAt({ 8, 10, 6 }).What == &ore && freight.TakeAt({ 8, 10, 6 }).Empty());
+		world.Break({ 5, 10, 4 });                                     // the belt goes, what was on it does not
+		run(0.1f);
+		CHECK(freed == 1);
+
+		// Sorted: to the side that already has some, the others straight on.
+		for (int x = 4; x < 8; ++x) put(x, 10, 20, x == 5 ? "trieur" : "convoyeur", 0);
+		put(5, 10, 21, "rangement");
+		put(8, 10, 20, "rangement");
+		chests[{ 5, 10, 21 }].Add(coal, 1);
+		for (int i = 0; i < 6; ++i) { const ItemStack one{ i % 2 ? &coal : &ore, 1, 0 }; CHECK(freight.Load(world, glm::ivec3(4, 10, 20), one)); CHECK(!freight.Load(world, glm::ivec3(4, 10, 20), one)); run(1.0f); }
+		run(3.0f);
+		const Inventory& side = chests[{ 5, 10, 21 }];
+		const Inventory& last = chests[{ 8, 10, 20 }];
+		CHECK(side.CountOf(coal) == 4 && last.CountOf(ore) == 3 && last.CountOf(coal) == 0);
+
+		// Bodies: along the belt, and up the lift, to where it ends.
+		Body body;
+		body.Position = { 4.5f, 11.0f, 20.5f };
+		const auto live = [&](float seconds, bool sinks) { float top = 0.0f; for (int i = 0; i < int(seconds * 60.0f); ++i) { body.Velocity.y -= 27.0f / 60.0f; body.Move(world, 1.0f / 60.0f); Freight::Carry(world, body, sinks, 1.0f / 60.0f); top = std::max(top, body.Position.y); } return top; };
+		live(1.0f, false);
+		CHECK(body.Position.x > 6.8f && body.Position.x < 7.9f);
+		put(14, 9, 14, "ascenseur");
+		body.Position = { 14.5f, 10.0f, 14.5f };
+		body.Velocity = glm::vec3(0.0f);
+		live(8.0f, false);
+		CHECK(std::abs(body.Position.y - float(9 + LiftBlock::kHigh)) < 1.0f);
+		live(8.0f, true);
+		CHECK(body.Position.y < 10.6f);
+		put(14, 20, 14, "planches");
+		const float top = live(4.0f, false);
+		CHECK(top > 17.5f && top < 18.6f);                             // a ceiling
+		put(13, 9, 14, "chantepierre");
+		put(13, 10, 14, "heurtoir", 1);
+		live(0.1f, false);
+		run(0.5f);
+		live(4.0f, false);
+		CHECK(std::abs(body.Position.y - 10.0f) < 0.1f);               // stopped by a signal
+		// Put the way one looks.
+		const Block& belt = f.Blocks.Get(f.Blocks.Find("convoyeur"));
+		CHECK(belt.PlacedMeta(Face::Up, { 0.9f, -0.4f, 0.1f }) == 0 && belt.PlacedMeta(Face::Up, { 0.1f, -0.4f, -0.8f }) == 3);
+		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
+	}
+
+	// StratesTests --workshop=folder: a world called Workshop, with machines at work, to go and look at them.
+	void MakeWorkshop(const std::string& folder)
+	{
+		GameOptions options;
+		options.World = "Workshop";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		GameSession session(renderer, options, folder);
+		for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		World& world = session.GetWorld();
+		const glm::ivec3 base = BlockAt(session.GetPlayer().GetBody().Position) + glm::ivec3(-8, 0, -14);
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { world.SetBlock(base + glm::ivec3(x, y, z), session.Blocks().Find(key), std::uint8_t(meta)); };
+		for (int z = 0; z < 16; ++z) for (int x = 0; x < 17; ++x) for (int y = -4; y < 26; ++y) world.SetBlock(base + glm::ivec3(x, y, z), y < 0 ? session.Blocks().Find("appareil") : kAir);
+		put(1, 0, 2, "rangement"); put(2, 0, 2, "tireur", 0);
+		for (int x = 3; x < 14; ++x) put(x, 0, 2, x == 6 || x == 9 ? "trieur" : "convoyeur", 0);
+		put(6, 0, 3, "rangement"); put(9, 0, 3, "rangement");
+		put(14, 0, 2, "convoyeur", 2); put(14, 1, 3, "convoyeur", 2); put(14, 2, 4, "convoyeur", 2); put(14, 2, 5, "rangement");
+		for (int y = 0; y < 2; ++y) { put(14, y, 5, "planches"); if (y < 1) put(14, y, 3, "planches"); put(14, y, 4, "planches"); }
+		put(3, -1, 8, "ascenseur"); put(4, 8, 8, "planches"); put(5, 8, 8, "planches"); put(4, 8, 7, "planches"); put(5, 8, 7, "planches");
+		for (int x = 7; x < 13; ++x) put(x, -1, 8, "convoyeur", 0);
+		const auto chest = [&](int x, int y, int z) -> Inventory& { const glm::ivec3 at = base + glm::ivec3(x, y, z); return session.ShelfAt(at); };
+		for (const char* key : { "eclat_ferrane", "eclat_braisite", "planches", "eclat_aurine", "clochelume" }) chest(1, 0, 2).Add(*session.Items().Find(key), 200);
+		chest(6, 0, 3).Add(*session.Items().Find("eclat_braisite"), 1);
+		chest(9, 0, 3).Add(*session.Items().Find("eclat_aurine"), 1);
+		std::printf("base %d %d %d\n", base.x, base.y, base.z);
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -1577,46 +1702,55 @@ int main(int argc, char** argv)
 {
 	const Fixture f;
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3); return 0; }
-	TestTiles(f);
-	TestGenerator(f);
-	TestLight(f);
-	TestMesh(f);
-	TestWorldRules(f);
-	TestPlayer(f);
-	TestInventory(f);
-	TestRecipes(f);
-	TestTools(f);
-	TestVitals(f);
-	TestCreatures(f);
-	TestCallings();
-	TestVaults(f);
-	TestMantlesAndBoss(f);
-	TestCrops(f);
-	TestShelves(f);
-	TestWeather(f);
-	TestSounds();
-	TestSling(f);
-	TestAtlas();
-	TestFold(f);
-	TestTravel();
-	TestGlideAndSkimmer(f);
-	TestWater(f);
-	TestHum(f);
-	TestLongFold(f);
-	TestLayers(f);
-	TestFriends();
-	TestRuins(f);
-	TestTrinkets(f);
-	TestWard(f);
-	TestAngling(f);
-	TestBrews(f);
-	TestUndersong(f);
-	TestHamlets(f);
-	TestErrands(f);
-	TestTempering(f);
-	TestTierfolk();
-	TestSession();
-	Timings(f);
+	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
+	// --part=1/3: a third of them, so that three can run at once; the timings only when all run together.
+	const std::string only = argc > 1 ? argv[1] : "";
+	const bool parted = only.size() == 10 && only.rfind("--part=", 0) == 0;
+	const int part = parted ? only[7] - '1' : 0, parts = parted ? std::max(1, only[9] - '0') : 1;
+	const std::function<void()> tests[] = {
+		[&] { TestTiles(f); },
+		[&] { TestGenerator(f); },
+		[&] { TestLight(f); },
+		[&] { TestMesh(f); },
+		[&] { TestWorldRules(f); },
+		[&] { TestPlayer(f); },
+		[&] { TestInventory(f); },
+		[&] { TestRecipes(f); },
+		[&] { TestTools(f); },
+		[&] { TestVitals(f); },
+		[&] { TestCreatures(f); },
+		[&] { TestCallings(); },
+		[&] { TestVaults(f); },
+		[&] { TestMantlesAndBoss(f); },
+		[&] { TestCrops(f); },
+		[&] { TestShelves(f); },
+		[&] { TestWeather(f); },
+		[&] { TestSounds(); },
+		[&] { TestSling(f); },
+		[&] { TestAtlas(); },
+		[&] { TestFold(f); },
+		[&] { TestTravel(); },
+		[&] { TestGlideAndSkimmer(f); },
+		[&] { TestWater(f); },
+		[&] { TestHum(f); },
+		[&] { TestLongFold(f); },
+		[&] { TestLayers(f); },
+		[&] { TestFriends(); },
+		[&] { TestRuins(f); },
+		[&] { TestTrinkets(f); },
+		[&] { TestWard(f); },
+		[&] { TestAngling(f); },
+		[&] { TestBrews(f); },
+		[&] { TestUndersong(f); },
+		[&] { TestHamlets(f); },
+		[&] { TestErrands(f); },
+		[&] { TestTempering(f); },
+		[&] { TestTierfolk(); },
+		[&] { TestFreight(f); },
+		[&] { TestSession(); },
+	};
+	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
+	if (!parted) Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);
 	return g_Failed ? 1 : 0;
 }

@@ -35,7 +35,7 @@ namespace Strates
 	{
 	public:
 		using SolidBlock::SolidBlock;
-		std::uint8_t PlacedMeta(Face against) const override { return std::uint8_t(static_cast<int>(against) / 2 == 1 ? 0 : static_cast<int>(against) / 2 == 0 ? 1 : 2); }
+		std::uint8_t PlacedMeta(Face against, const glm::vec3&) const override { return std::uint8_t(static_cast<int>(against) / 2 == 1 ? 0 : static_cast<int>(against) / 2 == 0 ? 1 : 2); }
 		std::uint16_t FaceTile(int face, std::uint8_t meta) const override;
 	};
 

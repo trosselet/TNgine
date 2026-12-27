@@ -23,6 +23,8 @@ namespace Strates
 
 		// Moves by Velocity x dt, one axis after the other, stopping at what is solid.
 		void Move(const World& world, float dt);
+		// Taken along by what it stands on.
+		void Carry(const World& world, const glm::vec3& motion);
 		// How much it went up low steps since last asked: the eye follows gently.
 		float TakeClimbed() { return std::exchange(m_Climbed, 0.0f); }
 		bool Overlaps(const World& world, const glm::vec3& position) const;

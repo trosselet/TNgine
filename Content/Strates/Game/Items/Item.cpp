@@ -17,7 +17,7 @@ namespace Strates
 		const bool inPlace = world.TraitsAt(context.Target.Block).Replaceable || (context.Target.Side == Face::Up && grows(context.Target.Block));
 		const glm::ivec3 at = inPlace ? context.Target.Block : context.Target.Block + FaceNormal(context.Target.Side);
 		if (!world.IsLoaded(at) || (!world.TraitsAt(at).Replaceable && !grows(at))) return false;
-		const std::uint8_t meta = grows(at) ? std::uint8_t(world.GetMeta(at) + 1) : m_Block.PlacedMeta(context.Target.Side);
+		const std::uint8_t meta = grows(at) ? std::uint8_t(world.GetMeta(at) + 1) : m_Block.PlacedMeta(context.Target.Side, context.Forward);
 		if (m_Block.Traits().Solid)
 		{
 			const glm::vec3 low(at), high(glm::vec3(at) + glm::vec3(1.0f, m_Block.Traits().Layered ? LayerBlock::Height(meta) : 1.0f, 1.0f));

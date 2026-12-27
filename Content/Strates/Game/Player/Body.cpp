@@ -67,6 +67,14 @@ namespace Strates
 		}
 	}
 
+	void Body::Carry(const World& world, const glm::vec3& motion)
+	{
+		const glm::vec3 own = Velocity;   // a wall stops the ride, not its own steps
+		Slide(world, 0, motion.x);
+		Slide(world, 2, motion.z);
+		Velocity = own;
+	}
+
 	void Body::Move(const World& world, float dt)
 	{
 		m_OnGround = false;

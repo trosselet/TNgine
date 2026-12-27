@@ -83,6 +83,7 @@ namespace Strates
 			const glm::ivec3 next = at + FaceNormal(face);
 			BlockAt(next).OnNeighbourChanged(*this, next);
 		}
+		if (OnPut) OnPut(at, m_Blocks.Get(block));
 		return true;
 	}
 

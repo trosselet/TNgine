@@ -14,6 +14,8 @@ namespace Strates
 		int Wear = 0;   // blocks broken with it, for what has a lifetime
 		int Temper = 0;   // times it was tempered (Tempering.h)
 		bool Empty() const { return !What || Count <= 0; }
+		std::string Save() const;   // "key:count[:wear[:temper]]"; "-:0" for none
+		static ItemStack Load(const std::string& text, const ItemRegistry& items);
 		int Lifetime() const { return What ? What->Lifetime() * (4 + Temper) / 4 : 0; }
 		float Power() const { return 1.0f + 0.15f * float(Temper); }   // of its blows and of its work
 	};
@@ -27,6 +29,8 @@ namespace Strates
 		// Adds to the stacks already there, then to empty slots. Returns how many did not fit.
 		int Add(const Item& item, int count);
 		void TakeOne(int slot);
+		// The whole of it, with its wear. False, and nothing changes, when it does not fit.
+		bool Put(const ItemStack& stack);
 		// Takes from any slot, the last ones first. Returns how many were missing.
 		int Take(const Item& item, int count);
 		// One more use of a tool. True when it just broke.
