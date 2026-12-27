@@ -4,6 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include <Game/Blocks/BlockKinds.h>
 #include <Game/World/World.h>
 
 namespace Strates
@@ -12,16 +13,18 @@ namespace Strates
 	{
 		if (!context.Target.Hit) return false;
 		World& world = context.Where;
-		const bool inPlace = world.TraitsAt(context.Target.Block).Replaceable;
+		const auto grows = [&](const glm::ivec3& cell) { return m_Block.Traits().Layered && world.GetBlock(cell) == m_Block.Id() && world.GetMeta(cell) + 1 < LayerBlock::kMost; };
+		const bool inPlace = world.TraitsAt(context.Target.Block).Replaceable || (context.Target.Side == Face::Up && grows(context.Target.Block));
 		const glm::ivec3 at = inPlace ? context.Target.Block : context.Target.Block + FaceNormal(context.Target.Side);
-		if (!world.IsLoaded(at) || !world.TraitsAt(at).Replaceable) return false;
+		if (!world.IsLoaded(at) || (!world.TraitsAt(at).Replaceable && !grows(at))) return false;
+		const std::uint8_t meta = grows(at) ? std::uint8_t(world.GetMeta(at) + 1) : m_Block.PlacedMeta(context.Target.Side);
 		if (m_Block.Traits().Solid)
 		{
-			const glm::vec3 low(at), high(at + 1);
+			const glm::vec3 low(at), high(glm::vec3(at) + glm::vec3(1.0f, m_Block.Traits().Layered ? LayerBlock::Height(meta) : 1.0f, 1.0f));
 			if (glm::all(glm::lessThan(context.BodyLow, high)) && glm::all(glm::greaterThan(context.BodyHigh, low))) return false;
 		}
 		if (!m_Block.CanStay(world, at)) return false;
-		return world.SetBlock(at, m_Block.Id(), m_Block.PlacedMeta(context.Target.Side));
+		return world.SetBlock(at, m_Block.Id(), meta);
 	}
 
 	std::vector<Pixel> BlockItem::Picture(const TileSet& tiles, int size) const

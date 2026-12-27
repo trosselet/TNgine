@@ -45,6 +45,18 @@ namespace Strates
 
 		Body& GetBody() { return m_Body; }
 		const Body& GetBody() const { return m_Body; }
+		// ---- With people ----
+		virtual const char* Craves() const { return ""; }       // the item that wins it over; empty: nothing does
+		virtual const char* Sheds() const { return ""; }        // what it gives its friend now and then
+		virtual float Saddle() const { return 0.0f; }           // how high one rides it; 0: one does not
+		virtual Station Opens() const { return Station::Hand; } // what talking to it opens
+		static constexpr int kTrust = 3;
+		// Fed what it craves. True: it is a friend from now on.
+		bool Feed() { return m_Friend = ++m_Trust >= kTrust; }
+		void Befriend() { m_Friend = true; }
+		bool IsFriend() const { return m_Friend; }
+		// Under its rider.
+		virtual void Carry(const glm::vec3& at, float yaw, float dt) { m_Age += dt; m_Body.Position = at; Yaw = yaw; }
 		// What is left of a great one, 0..1; under 0 for the others.
 		virtual float Greatness() const { return -1.0f; }
 		bool Alive() const { return m_Vigour > 0.0f; }
@@ -63,6 +75,8 @@ namespace Strates
 		float m_Vigour;
 		float m_Age = 0.0f, m_Flash = 0.0f;   // m_Flash: just struck
 		float m_Shoved = 0.0f;
+		int m_Trust = 0;
+		bool m_Friend = false;
 	};
 
 	// Goes about on the ground: strolls, climbs steps, runs from who struck it.
@@ -71,6 +85,7 @@ namespace Strates
 	public:
 		using Creature::Creature;
 		void Strike(float strength, const glm::vec3& from) override;
+		void Carry(const glm::vec3& at, float yaw, float dt) override;
 
 	protected:
 		void Think(Senses& senses, float dt) override;
@@ -80,7 +95,7 @@ namespace Strates
 
 	private:
 		float m_Goal = 0.0f, m_Until = 0.0f, m_Afraid = 0.0f, m_Stride = 0.0f;
-		bool m_Strolling = false;
+		bool m_Strolling = false, m_Following = false;
 		glm::vec3 m_Danger{ 0.0f };
 	};
 }

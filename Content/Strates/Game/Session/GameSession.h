@@ -52,6 +52,8 @@ namespace Strates
 		const BlockRegistry& Blocks() const { return m_Blocks; }
 		const ItemRegistry& Items() const { return m_Items; }
 		const RecipeBook& Recipes() const { return m_Recipes; }
+		// What can be made at a station; with a Pedlar, what it has today.
+		std::vector<const Recipe*> Offers(Station station) const;
 		const TileSet& Tiles() const { return m_Tiles; }
 		const WorldStreamer& Streamer() const { return *m_Streamer; }
 		std::string BiomeName() const;
@@ -79,6 +81,10 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.
+		PlayerIntent Meet(PlayerIntent intent);
+		void Dismount();
+		void Accompany(float dt);            // the friends: the one it rides, what they shed
 		void Listen(float dt);               // blows felt, wind, rain, music
 
 		static std::string SaveShelves(const Realm& realm);
@@ -116,6 +122,8 @@ namespace Strates
 		std::string m_Notice;
 		float m_NoticeAge = 1e6f;
 		std::string m_Facing;                // the great creature that was there last frame
+		bool m_Meeting = false;              // the use button is still held since
+		float m_NextShed = 60.0f;
 		float m_StrikeWait = 0.0f, m_SinceFainted = 1e6f;
 		glm::vec3 m_Camp{ 0.0f };            // where one wakes up: the last hearth opened
 		bool m_Parade = false;

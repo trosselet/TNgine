@@ -22,7 +22,7 @@ namespace Strates
 	{
 		std::vector<const Recipe*> out;
 		for (const Recipe& recipe : m_Recipes) if (recipe.Where == station) out.push_back(&recipe);
-		if (station != Station::Hand) for (const Recipe& recipe : m_Recipes) if (recipe.Where == Station::Hand) out.push_back(&recipe);
+		if (station != Station::Hand && station != Station::Trade) for (const Recipe& recipe : m_Recipes) if (recipe.Where == Station::Hand) out.push_back(&recipe);
 		return out;
 	}
 

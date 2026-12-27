@@ -121,6 +121,7 @@ namespace Strates
 
 	void GameSession::Travel(int realm, const glm::vec3& to, bool gate)
 	{
+		Dismount();
 		// This world is written and put away.
 		m_Streamer.reset();
 		for (const auto& [at, column] : m_World.Columns())
@@ -218,6 +219,9 @@ namespace Strates
 			float vigour, warmth;
 			if (in >> vigour >> warmth) m_Player.Health().Restore(vigour, warmth);
 		}
+		std::istringstream friends(text("compagnons"));
+		for (std::string key; friends >> key;)
+			if (const CreatureKind* kind = m_Creatures->Find(key); kind && m_Creatures->Friends() < Population::kMostFriends) m_Creatures->Add(*kind, glm::vec3(0.0f)).Befriend();
 		m_Here = std::atoi(text("monde").c_str()) == 1 ? 1 : 0;
 		if (std::istringstream in(text("camp")); in)
 		{
@@ -236,13 +240,14 @@ namespace Strates
 
 	void GameSession::Save()
 	{
-		std::ostringstream player, hour, health, camp;
+		std::ostringstream player, hour, health, camp, friends;
+		m_Creatures->EachFriend([&](const Creature&, const CreatureKind& kind) { friends << kind.Key << ' '; });
 		const glm::vec3 at = m_Player.GetBody().Position;
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -254,6 +259,7 @@ namespace Strates
 		m_Streamer->Update(m_Player.GetBody().Position, m_Started ? kStreamBudget : 12.0f);
 		if (!m_Streamer->IsReady(m_Player.GetBody().Position)) return false;
 		if (m_Arriving && !Arrive()) return false;
+		if (!m_Started) m_Creatures->Gather(m_World, m_Player.GetBody().Position, true);
 		m_Started = true;
 
 		m_Time += dt;
@@ -263,7 +269,7 @@ namespace Strates
 			m_Parade = false;
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
 			float side = -2.4f;
-			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "grisou" } : std::vector<const char*>{ "voilier", "long_pli" })
+			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "colporteur" } : std::vector<const char*>{ "voilier", "long_pli" })
 			{
 				m_Creatures->Add(*m_Creatures->Find(key), m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
 				side += 1.6f;
@@ -273,7 +279,8 @@ namespace Strates
 		m_NoticeAge += dt;
 		m_Player.DigSpeed = m_Callings.DigSpeed();
 		m_Player.Pace = m_Callings.Pace();
-		m_Player.Update(m_World, Fight(intent, dt), dt);
+		m_Player.Update(m_World, Meet(Fight(intent, dt)), dt);
+		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Fold)
 		{
 			m_Player.TakeOpened();
@@ -314,8 +321,9 @@ namespace Strates
 		if (!intent.Break) return intent;
 		const BlockHit& wall = m_Player.Target();
 		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, 3.6f) : 3.6f);
-		if (!aimed) return intent;
+		if (!aimed || aimed == m_Creatures->Ridden) return intent;
 		intent.Break = false;   // not the block behind it
+		if (aimed->IsFriend()) return intent;
 		if (m_StrikeWait > 0.0f) return intent;
 		m_StrikeWait = 0.45f;
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
@@ -348,6 +356,70 @@ namespace Strates
 		around.HeadInWater = m_World.TraitsAt(head).Fluid;
 		m_Player.Health().Update(around, dt);
 		if (m_Player.Health().Fainted()) WakeAtCamp();
+	}
+
+	std::vector<const Recipe*> GameSession::Offers(Station station) const
+	{
+		std::vector<const Recipe*> all = m_Recipes.At(station);
+		if (station != Station::Trade) return all;
+		constexpr std::size_t kToday = 6;
+		Random dice(HashCell(m_Day.Day, 3, 0, m_Seed));
+		for (std::size_t i = 0; i < std::min(kToday, all.size()); ++i) std::swap(all[i], all[std::size_t(dice.Range(int(i), int(all.size()) - 1))]);
+		all.resize(std::min(kToday, all.size()));
+		return all;
+	}
+
+	void GameSession::Dismount()
+	{
+		m_Player.Ride(m_World, 0.0f);
+		m_Creatures->Ridden = nullptr;
+	}
+
+	PlayerIntent GameSession::Meet(PlayerIntent intent)
+	{
+		if (m_Player.Riding() && (intent.Dive || intent.ToggleFlight || m_Player.GetBody().InFluid())) { Dismount(); intent.Dive = false; }
+		if (!intent.Use) { m_Meeting = false; return intent; }
+		if (m_Meeting) { intent.Use = false; return intent; }
+		const BlockHit& wall = m_Player.Target();
+		Creature* met = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, 4.0f) : 4.0f);
+		if (!met || met == m_Creatures->Ridden) return intent;
+		const CreatureKind* kind = m_Creatures->KindOf(*met);
+		const ItemStack& held = m_Player.Bag().Held();
+		if (met->Opens() != Station::Hand) m_Player.Open(met->Opens(), BlockAt(met->GetBody().Position));
+		else if (met->IsFriend())
+		{
+			if (met->Saddle() <= 0.0f || m_Player.Riding() || m_Player.Flying) return intent;
+			if (!m_Player.Ride(m_World, met->Saddle())) Tell("There is no room to ride here");
+			else { m_Creatures->Ridden = met; m_Player.GetBody().Position = met->GetBody().Position; Tell("Ctrl to get down"); }
+		}
+		else if (*met->Craves() && !held.Empty() && held.What->Key() == met->Craves())
+		{
+			if (m_Creatures->Friends() >= Population::kMostFriends) Tell("You cannot look after more friends");
+			else
+			{
+				m_Player.Bag().TakeOne(m_Player.Bag().Selected());
+				if (m_Sounds) m_Sounds->Play(Sound::Eat, met->GetBody().Position, 0.6f, 1.2f);
+				if (met->Feed()) { Tell("The " + kind->Name + " will follow you from now on"); m_Callings.Learn(Calling::Keeper, 12.0f); }
+				else Tell("The " + kind->Name + " trusts you a little more");
+			}
+		}
+		else return intent;
+		m_Meeting = true;
+		intent.Use = false;
+		return intent;
+	}
+
+	void GameSession::Accompany(float dt)
+	{
+		if (m_Creatures->Ridden) m_Creatures->Ridden->Carry(m_Player.GetBody().Position, m_Player.Yaw + 3.14159f, dt);
+		if ((m_NextShed -= dt) > 0.0f) return;
+		m_NextShed = 90.0f;
+		m_Creatures->EachFriend([&](const Creature& who, const CreatureKind& kind)
+		{
+			if (!*who.Sheds()) return;
+			Give({ who.Sheds(), 1 });
+			Tell("Your " + kind.Name + " leaves you something");
+		});
 	}
 
 	void GameSession::Give(const Drop& drop)
@@ -438,6 +510,7 @@ namespace Strates
 		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
 			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
 		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
+		Dismount();
 		if (m_CampRealm != m_Here) Travel(m_CampRealm, m_Camp, false);
 		m_Player.GetBody().Position = m_Camp;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
@@ -473,7 +546,7 @@ namespace Strates
 		const BlockHit& target = m_Player.Target();
 		view.HasTarget = target.Hit;
 		view.TargetLow = glm::vec3(target.Block);
-		view.TargetHigh = view.TargetLow + 1.0f;
+		view.TargetHigh = view.TargetLow + glm::vec3(1.0f, m_World.TraitsAt(target.Block).Layered ? m_World.TopOf(target.Block) : 1.0f, 1.0f);
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);

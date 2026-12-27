@@ -433,6 +433,17 @@ namespace Strates
 				{ "vitrail", Glass },
 				{ "lampion", Lantern },
 				{ "cache", [](Canvas& c) { Masonry(Rgb(0x3A3350), Rgb(0x6F6590))(c); c.Dab(vec2(0.5f), vec2(0.24f, 0.24f), vec4(Rgb(0xE9A85F), 1.0f)); c.Dab(vec2(0.5f), vec2(0.15f, 0.15f), vec4(Rgb(0x2A2036), 1.0f)); c.Dab(vec2(0.5f), vec2(0.07f, 0.07f), vec4(Rgb(0x9FF0E4), 1.0f)); } },
+				{ "marqueterie", [](Canvas& c)
+					{
+						// Lozenges of every bed, one within the other.
+						c.Fill([&](vec2 p)
+						{
+							const vec2 q = glm::abs(p - 0.5f) * 2.0f;
+							static const vec3 beds[] = { Rgb(0xF3E9EE), Rgb(0xE0A53A), Rgb(0xB86F74), Rgb(0x5B86A3), Rgb(0x57506F), Rgb(0xEBBE78), Rgb(0x8E86A8) };
+							const float ring = (q.x + q.y) * 3.4f;
+							return vec4(beds[std::min(int(ring), 6)] * (glm::fract(ring) < 0.14f ? 0.72f : 1.0f - 0.1f * c.Clouds(p, 8, 8)), 1.0f);
+						});
+					} },
 				{ "chantepierre", Seams(Rgb(0x3B7F86)) },
 				{ "chantepierre_vive", Seams(Rgb(0xA8FFF0)) },
 				{ "lueur_verte", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6FD9CC), Rgb(0xD6FFF6), c.Clouds(p, 5, 5)), 1.0f); }); } },

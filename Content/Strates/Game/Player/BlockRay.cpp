@@ -1,5 +1,6 @@
 #include "BlockRay.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -24,9 +25,34 @@ namespace Strates
 		BlockHit hit;
 		float distance = 0.0f;
 		int through = 1;
+		const auto advance = [&]   // into the next cell
+		{
+			through = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
+			distance = next[through];
+			next[through] += gap[through];
+			cell[through] += step[through];
+		};
 		while (distance <= reach)
 		{
 			const BlockTraits& there = world.TraitsAt(cell);
+			if (there.Layered)   // only as high as it is
+			{
+				const float top = float(cell.y) + world.TopOf(cell);
+				if (origin.y + direction.y * distance > top)
+				{
+					const float onto = direction.y < 0.0f ? (top - origin.y) / direction.y : std::numeric_limits<float>::infinity();
+					if (onto < std::min({ next.x, next.y, next.z }))
+					{
+						hit.Hit = onto <= reach;
+						hit.Block = cell;
+						hit.Distance = onto;
+						hit.Side = Face::Up;
+						return hit;
+					}
+					advance();
+					continue;
+				}
+			}
 			if (there.Targetable || (stillWater && there.Fluid && world.GetMeta(cell) == 0))
 			{
 				hit.Hit = true;
@@ -35,10 +61,7 @@ namespace Strates
 				hit.Side = Face(through * 2 + (step[through] > 0 ? 1 : 0));   // against the way it came
 				return hit;
 			}
-			through = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
-			distance = next[through];
-			next[through] += gap[through];
-			cell[through] += step[through];
+			advance();
 		}
 		return hit;
 	}

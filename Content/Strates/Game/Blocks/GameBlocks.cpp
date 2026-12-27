@@ -58,6 +58,15 @@ namespace Strates
 		blocks.Add<GlassBlock>("vitrail", "Leaded Glass").Tile("vitrail").Hard(0.3f);
 		blocks.Add<PropBlock>("lampion", "Paper Lamp", glm::vec3(0.3125f, 0.0f, 0.3125f), glm::vec3(0.6875f, 0.5625f, 0.6875f)).Tile("lampion").Hard(0.15f).Glow(14);
 
+		// ---- Laid thin ----
+		blocks.Add<LayerBlock>("couche_schiste", "Shale Layer").Tile("schiste").Hard(0.5f).Of(Matter::Rock);
+		blocks.Add<LayerBlock>("couche_ocrelle", "Ochrite Layer").Tile("ocrelle").Hard(0.4f).Of(Matter::Rock);
+		blocks.Add<LayerBlock>("couche_rosepierre", "Rosestone Layer").Tile("rosepierre").Hard(0.4f).Of(Matter::Rock);
+		blocks.Add<LayerBlock>("couche_appareil", "Coursed Layer").Tile("appareil").Hard(0.5f).Of(Matter::Rock);
+		blocks.Add<LayerBlock>("couche_nacre", "Nacre Layer").Tile("nacre").Hard(0.5f).Of(Matter::Rock);
+		blocks.Add<LayerBlock>("couche_planches", "Board Layer").Tile("planches").Hard(0.3f).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("marqueterie", "Bedwork Inlay").Tiles("marqueterie", "marqueterie", "marqueterie").Hard(1.0f).Of(Matter::Rock);
+
 		// ---- The hum ----
 		blocks.Add<HumstoneBlock>("chantepierre", "Humshale").Tiles("chantepierre_vive", "chantepierre", "chantepierre").Hard(1.4f).Of(Matter::Rock);
 		blocks.Add<KnockerBlock>("heurtoir", "Knocker").Tiles("lueur_verte", "appareil", "appareil").Hard(0.4f).Of(Matter::Rock);

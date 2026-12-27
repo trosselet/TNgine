@@ -59,6 +59,12 @@ namespace Strates
 		m_Danger = from;
 	}
 
+	void Walker::Carry(const glm::vec3& at, float yaw, float dt)
+	{
+		m_Stride += glm::length(glm::vec2(at.x - m_Body.Position.x, at.z - m_Body.Position.z));
+		Creature::Carry(at, yaw, dt);
+	}
+
 	void Walker::Think(Senses& senses, float dt)
 	{
 		if ((m_Afraid -= dt) > 0.0f)
@@ -66,6 +72,18 @@ namespace Strates
 			const glm::vec3 away = m_Body.Position - m_Danger;
 			Go(senses.Where, std::atan2(away.x, away.z), m_Flight, dt);
 			return;
+		}
+		if (m_Friend)   // comes along
+		{
+			const glm::vec3 toward = senses.Player - m_Body.Position;
+			const float far = glm::length(glm::vec2(toward.x, toward.z));
+			m_Following = far > (m_Following ? 3.0f : 5.0f);
+			if (m_Following)
+			{
+				m_Goal = std::atan2(toward.x, toward.z);
+				Go(senses.Where, m_Goal, far > 9.0f ? 7.5f : 4.4f, dt);
+				return;
+			}
 		}
 		if ((m_Until -= dt) <= 0.0f)
 		{

@@ -53,7 +53,7 @@ namespace Strates
 
 	bool GroundedBlock::CanStay(const World& world, const glm::ivec3& at) const
 	{
-		return world.TraitsAt(at - glm::ivec3(0, 1, 0)).Solid;
+		return world.TopOf(at - glm::ivec3(0, 1, 0)) >= 1.0f;
 	}
 
 	PlantBlock::PlantBlock(std::string id, std::string name, float height) : GroundedBlock(std::move(id), std::move(name)), m_Height(height)
@@ -117,6 +117,18 @@ namespace Strates
 	void PropBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
 	{
 		shape.Box(m_Low, m_High, m_Traits.Tiles);
+	}
+
+	LayerBlock::LayerBlock(std::string id, std::string name) : SolidBlock(std::move(id), std::move(name))
+	{
+		m_Traits.FullCube = m_Traits.HidesNeighbours = false;
+		m_Traits.Layered = true;
+		m_Traits.LightLoss = 1;
+	}
+
+	void LayerBlock::BuildShape(ShapeBuilder& shape, std::uint8_t meta) const
+	{
+		shape.Box(glm::vec3(0.0f), { 1.0f, Height(meta), 1.0f }, m_Traits.Tiles, 0);
 	}
 
 	CacheBlock::CacheBlock(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))

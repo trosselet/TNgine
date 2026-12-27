@@ -28,7 +28,7 @@ namespace Strates
 
 		void Update(World& world, const PlayerIntent& intent, float dt);
 
-		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight, 0.0f); }
+		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight + m_Saddle - m_EyeLag, 0.0f); }
 		glm::vec3 Forward() const;
 		float Yaw = 0.0f, Pitch = 0.0f;
 
@@ -40,6 +40,11 @@ namespace Strates
 		const Inventory& Bag() const { return m_Bag; }
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
+		// On something that carries it `saddle` higher (0: on foot again). False, and nothing changes, when
+		// there is no room.
+		bool Ride(const World& world, float saddle);
+		bool Riding() const { return m_Saddle > 0.0f; }
+		void Open(Station station, const glm::ivec3& at) { m_Opened = station; m_OpenedAt = at; }
 		bool Flying = false;
 		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
@@ -74,6 +79,8 @@ namespace Strates
 		std::string m_Called, m_Given;
 		UseContext::Shot m_Thrown;
 		float m_Stride = 0.0f;
+		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
+		int m_Blocked = 0;
 		bool m_Drawing = false;             // the sling, until it is ready again
 		bool m_Wet = false;
 		Station m_Opened = Station::Hand;

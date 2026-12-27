@@ -935,6 +935,130 @@ namespace
 		CHECK(player.Health().Warmth() == 92.0f && player.Bag().CountOf(*f.Items.Find("aiguille")) == 1);
 	}
 
+	void TestLayers(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId layer = f.Blocks.Find("couche_schiste");
+		for (int step = 0; step < 4; ++step) for (int x = 0; x < 20; ++x) world.SetBlock({ x, 10, 12 - step }, layer, std::uint8_t(step));
+		for (int x = 0; x < 20; ++x) for (int z = 2; z < 9; ++z) world.SetBlock({ x, 10, z }, f.Blocks.Find("schiste"));
+		CHECK(world.TopOf({ 5, 10, 12 }) == 0.25f && world.TopOf({ 5, 10, 9 }) == 1.0f && world.TopOf({ 5, 10, 14 }) == 0.0f);
+
+		// Walks up without a jump, and stands on each at its height.
+		Player player;
+		player.GetBody().Position = { 8.5f, 10.0f, 16.5f };
+		PlayerIntent ahead;
+		ahead.Walk = { 0, 1 };
+		float jolt = 0.0f, eye = player.Eye().y;
+		for (int i = 0; i < 120; ++i) { player.Update(world, ahead, 1.0f / 60.0f); jolt = std::max(jolt, std::abs(player.Eye().y - eye)); eye = player.Eye().y; }
+		CHECK(player.GetBody().Position.z < 9.0f && std::abs(player.GetBody().Position.y - 11.0f) < 0.01f);
+		CHECK(jolt < 0.12f);                                           // the eye does not jump
+		player.GetBody().Position = { 8.5f, 13.0f, 11.5f };
+		player.GetBody().Velocity = glm::vec3(0.0f);
+		for (int i = 0; i < 90; ++i) player.Update(world, {}, 1.0f / 60.0f);
+		CHECK(std::abs(player.GetBody().Position.y - 10.5f) < 0.01f && player.GetBody().OnGround());
+
+		// Laid one on the other by hand, then taken all together.
+		player.GetBody().Position = { 25.5f, 10.0f, 25.5f };
+		player.Pitch = -1.0f;
+		player.Bag().Add(*f.Items.Find("couche_schiste"), 6);
+		PlayerIntent use;
+		use.Use = true;
+		for (int i = 0; i < 4; ++i) { player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); }
+		CHECK(world.GetBlock({ 25, 10, 24 }) == layer && world.GetMeta({ 25, 10, 24 }) == 3 && player.Bag().CountOf(*f.Items.Find("couche_schiste")) == 2);
+		Random dice(1);
+		CHECK(f.Blocks.Get(layer).Leaves({ world, { 25, 10, 24 }, 3 }, dice)[0].Count == 4);
+	}
+
+	void TestFriends()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Friends";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			Population& creatures = session.Creatures();
+			creatures.Appearing = false;
+			Player& player = session.GetPlayer();
+			const auto clear = [&]   // an open floor, wherever the game starts
+			{
+				const glm::ivec3 at = BlockAt(player.GetBody().Position);
+				for (int y = -1; y < 9; ++y) for (int z = -8; z <= 8; ++z) for (int x = -8; x <= 8; ++x) session.GetWorld().SetBlock(at + glm::ivec3(x, y, z), y < 0 ? session.Blocks().Find("schiste") : kAir);
+			};
+			clear();
+			for (int i = 0; i < 30; ++i) session.Update({}, 1.0f / 60.0f);
+			Creature& walker = creatures.Add(*creatures.Find("arpenteur"), player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f));
+			player.Yaw = player.Pitch = 0.0f;
+			player.Bag().Add(*session.Items().Find("epi_thermelle"), 5);
+			player.Bag().Select(2);                                    // after what one starts with
+			PlayerIntent use;
+			use.Use = true;
+			const auto meet = [&]
+			{
+				walker.GetBody().Position = player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f);
+				session.Update({}, 1.0f / 60.0f);
+				session.Update(use, 1.0f / 60.0f);
+				session.Update(use, 1.0f / 60.0f);                     // held: once
+			};
+			meet(); meet();
+			CHECK(!walker.IsFriend() && player.Bag().CountOf(*session.Items().Find("epi_thermelle")) == 3);
+			meet();
+			CHECK(walker.IsFriend() && creatures.Friends() == 1);
+			walker.GetBody().Position = player.GetBody().Position + glm::vec3(7.0f, 0.0f, 0.0f);
+			for (int i = 0; i < 240; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(glm::length(walker.GetBody().Position - player.GetBody().Position) < 5.5f);   // it comes along
+
+			meet();
+			CHECK(player.Riding() && creatures.Ridden == &walker);
+			const glm::vec3 from = player.GetBody().Position;
+			wait(session);
+			PlayerIntent ride;
+			ride.Walk = { 0, 1 };
+			for (int i = 0; i < 50; ++i) if (!session.Update(ride, 1.0f / 60.0f)) wait(session);
+			const float gone = glm::length(player.GetBody().Position - from);
+			CHECK(gone > 5.0f && glm::length(walker.GetBody().Position - player.GetBody().Position) < 0.3f);
+			wait(session);
+			PlayerIntent down;
+			down.Dive = true;
+			session.Update(down, 1.0f / 60.0f);
+			CHECK(!player.Riding() && !creatures.Ridden && player.GetBody().Height < 1.8f);
+
+			// The Pedlar: talks, takes no harm, and has other things tomorrow.
+			for (int i = 0; i < 60; ++i) session.Update({}, 1.0f / 60.0f);     // the eye is down again
+			player.GetBody().Position = from;
+			player.GetBody().Velocity = glm::vec3(0.0f);
+			walker.GetBody().Position = from + glm::vec3(5.0f, 0.0f, 5.0f);
+			Creature& pedlar = creatures.Add(*creatures.Find("colporteur"), from + glm::vec3(0.0f, 0.0f, -2.2f));
+			wait(session);
+			session.Update({}, 1.0f / 60.0f);
+			session.Update(use, 1.0f / 60.0f);
+			CHECK(player.TakeOpened() == Station::Trade);
+			creatures.Strike(pedlar, 500.0f, from);
+			CHECK(pedlar.Alive());
+			const auto today = session.Offers(Station::Trade);
+			CHECK(today.size() == 6 && today == session.Offers(Station::Trade));
+			++session.Day().Day;
+			CHECK(today != session.Offers(Station::Trade) && session.Offers(Station::Press).size() > 20);
+			--session.Day().Day;
+
+			session.Travel(1, from, true);                             // it goes there too
+			wait(session);
+			CHECK(creatures.Friends() == 1 && creatures.Count() == 1 && glm::length(walker.GetBody().Position - player.GetBody().Position) < 6.0f);
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			CHECK(session.Creatures().Friends() == 1);                 // and is still there the next time
+		}
+		std::filesystem::remove_all(folder);
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -1009,6 +1133,8 @@ int main(int argc, char** argv)
 	TestWater(f);
 	TestHum(f);
 	TestLongFold(f);
+	TestLayers(f);
+	TestFriends();
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

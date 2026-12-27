@@ -21,6 +21,8 @@ namespace Strates
 		public:
 			Feuilletin(const Tiles& tiles, int beds) : Walker(10.0f, 0.9f, 0.85f), m_Tiles(tiles), m_Beds(beds) { m_Pace = 0.9f; m_Flight = 3.0f; }
 			Drop Leaves(Random& dice) const override { return { "feuillet", dice.Range(1, 2) }; }
+			const char* Craves() const override { return "clochelume"; }
+			const char* Sheds() const override { return "feuillet"; }
 
 			void Build(std::vector<BodyPart>& out) const override
 			{
@@ -59,6 +61,9 @@ namespace Strates
 		public:
 			explicit Arpenteur(const Tiles& tiles) : Walker(16.0f, 0.9f, 2.7f), m_Tiles(tiles) { m_Pace = 1.7f; m_Flight = 5.0f; }
 			Drop Leaves(Random& dice) const override { return { "nectar", dice.Range(1, 3) }; }
+			const char* Craves() const override { return "epi_thermelle"; }
+			const char* Sheds() const override { return "nectar"; }
+			float Saddle() const override { return 1.55f; }
 
 			void Build(std::vector<BodyPart>& out) const override
 			{
@@ -456,6 +461,54 @@ namespace Strates
 			int m_Sweeps = 0;
 			bool m_Called = false;
 		};
+
+		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
+		// whoever comes near. Blows do nothing to it.
+		class Pedlar final : public Walker
+		{
+		public:
+			explicit Pedlar(const Tiles& tiles) : Walker(40.0f, 0.8f, 2.0f), m_Tiles(tiles) { m_Pace = 1.1f; }
+			Drop Leaves(Random&) const override { return {}; }
+			Station Opens() const override { return Station::Trade; }
+			void Strike(float, const vec3&) override { m_Flash = 0.4f; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 cloth(0.36f, 0.30f, 0.52f), wood(0.86f, 0.62f, 0.42f);
+				const float step = std::sin(Stride() * 5.0f), sway = std::sin(m_Age * 1.4f) * 0.03f;
+				for (int side = -1; side <= 1; side += 2) out.push_back(Part(m_Tiles.Skin, { 0.15f * float(side), 0.16f, step * 0.14f * float(side) }, { 0.08f, 0.16f, 0.10f }, cloth * 0.7f));
+				for (int tier = 0; tier < 3; ++tier)   // a coat in three tiers
+					out.push_back(Part(m_Tiles.Shell, { 0, 0.42f + 0.24f * float(tier), 0 }, { 0.36f - 0.06f * float(tier), 0.15f, 0.28f - 0.04f * float(tier) }, glm::mix(cloth, vec3(0.80f, 0.46f, 0.50f), float(tier) * 0.3f), { 0, sway * float(tier), 0 }));
+				out.push_back(Part(m_Tiles.Skin, { 0, 1.14f, 0.05f }, { 0.17f, 0.14f, 0.16f }, { 0.62f, 0.78f, 0.74f }, { 0, 0.785f, 0 }));
+				BodyPart eye = Part(m_Tiles.Lamp, { 0, 1.16f, 0.26f }, { 0.10f, 0.025f, 0.03f }, { 1.0f, 0.86f, 0.50f });
+				eye.Glow = 1.0f;
+				out.push_back(eye);
+				for (int drawer = 0; drawer < 5; ++drawer)
+				{
+					const float up = 0.62f + 0.27f * float(drawer), lean = sway * float(drawer);
+					const bool open = drawer == 3 && m_Near;
+					out.push_back(Part(m_Tiles.Slab, { lean, up, -0.42f }, { 0.34f - 0.02f * float(drawer % 2), 0.12f, 0.20f }, wood * (drawer % 2 ? 0.8f : 1.0f)));
+					out.push_back(Part(m_Tiles.Lamp, { lean + (open ? 0.42f : 0.35f), up, -0.42f }, { open ? 0.10f : 0.02f, 0.03f, 0.05f }, { 0.62f, 0.95f, 0.90f }));
+				}
+				BodyPart lamp = Part(m_Tiles.Lamp, { sway * 6.0f, 2.08f, -0.30f }, vec3(0.09f), { 1.0f, 0.78f, 0.42f }, { 0, m_Age, 0 });
+				lamp.Glow = 1.0f;
+				out.push_back(lamp);
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position;
+				m_Near = glm::length(toward) < 6.0f;
+				if (!m_Near) { Walker::Think(senses, dt); return; }
+				TurnTo(std::atan2(toward.x, toward.z), 3.0f, dt);
+				m_Body.Velocity.x = m_Body.Velocity.z = 0.0f;
+			}
+
+		private:
+			Tiles m_Tiles;
+			bool m_Near = false;
+		};
 	}
 
 	std::vector<CreatureKind> MakeBestiary(TileSet& set)
@@ -477,6 +530,7 @@ namespace Strates
 			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); }, 0, "cloche" });   // only when called
 		kinds.push_back({ "voilier", "Skimmer", 4, 1.0f, 1.0f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Skimmer>(tiles); }, 1 });
 		kinds.push_back({ "long_pli", "The Long Fold", 1, 2.0f, 2.0f, [](const Place&) { return false; }, [tiles] { return std::make_unique<LongFold>(tiles); }, 1, "cloche_haute" });
+		kinds.push_back({ "colporteur", "Pedlar", 1, 0.8f, 2.0f, open, [tiles] { return std::make_unique<Pedlar>(tiles); }, 0, "", 0.04f });
 		return kinds;
 	}
 }

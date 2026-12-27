@@ -342,13 +342,18 @@ private:
 		panel.Width = UI::Size::Fixed(262.0f);
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("atelier", panel);
-		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : "By hand", 20.0f, Peach());
+		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : station == Station::Trade ? "Pedlar" : "By hand", 20.0f, Peach());
 
 		constexpr std::size_t kPerRow = 6;
 		constexpr float kSmall = 34.0f;
-		const std::vector<const Recipe*> recipes = session.Recipes().At(station);
+		const std::vector<const Recipe*> recipes = session.Offers(station);
 		if (!recipes.empty() && std::find(recipes.begin(), recipes.end(), m_Chosen) == recipes.end()) m_Chosen = recipes.front();
-		for (std::size_t i = 0; i < recipes.size(); ++i)
+		// Four rows at a time, whatever there is to make.
+		constexpr std::size_t kPerPage = kPerRow * 4;
+		const std::size_t pages = (recipes.size() + kPerPage - 1) / kPerPage;
+		m_Page = pages ? std::min(m_Page, pages - 1) : 0;
+		const std::size_t end = std::min(recipes.size(), (m_Page + 1) * kPerPage);
+		for (std::size_t i = m_Page * kPerPage; i < end; ++i)
 		{
 			if (i % kPerRow == 0) ui.BeginRow(5.0f);
 			ui.PushID(int(i) + 500);
@@ -363,7 +368,24 @@ private:
 			ui.EndBox();
 			ui.SetTooltip(recipe.Result->Name());
 			ui.PopID();
-			if (i % kPerRow == kPerRow - 1 || i + 1 == recipes.size()) ui.EndRow();
+			if (i % kPerRow == kPerRow - 1 || i + 1 == end) ui.EndRow();
+		}
+		if (pages > 1)
+		{
+			ui.BeginRow(8.0f);
+			for (std::size_t page = 0; page < pages; ++page)
+			{
+				ui.PushID(int(page) + 900);
+				UI::BoxStyle tab = SlotStyle(page == m_Page);
+				tab.Width = UI::Size::Fixed(56.0f);
+				tab.Height = UI::Size::Fixed(22.0f);
+				tab.Radius = 11.0f;
+				if (ui.BeginButtonBox("page", tab).Clicked) m_Page = page;
+				ui.Text(std::format("{}", page + 1), 13.0f, Ink());
+				ui.EndBox();
+				ui.PopID();
+			}
+			ui.EndRow();
 		}
 
 		if (m_Chosen)
@@ -396,7 +418,7 @@ private:
 			const bool possible = RecipeBook::CanMake(*m_Chosen, bag);
 			button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
 			if (ui.BeginButtonBox("assembler", button).Clicked) RecipeBook::Make(*m_Chosen, bag);
-			ui.Text("Assemble", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+			ui.Text(station == Station::Trade ? "Trade" : "Assemble", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
 			ui.EndBox();
 		}
 		ui.EndBox();
@@ -564,6 +586,7 @@ private:
 	std::unordered_map<ItemId, std::uint32_t> m_Pictures;
 	const Item* m_LastHeld = nullptr;
 	const Recipe* m_Chosen = nullptr;
+	std::size_t m_Page = 0;   // of what can be made
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
 	bool m_Details = false;

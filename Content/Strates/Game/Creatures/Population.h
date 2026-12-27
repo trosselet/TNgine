@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "Bestiary.h"
 
 namespace Strates
@@ -28,9 +30,17 @@ namespace Strates
 		const CreatureKind* Find(std::string_view key) const;
 		// The great one that is there, if any, and its kind.
 		const Creature* Great(const CreatureKind** kind = nullptr) const;
-		void Clear() { m_Living.clear(); }
+		// All but the friends of the player, who go where it goes.
+		void Clear() { std::erase_if(m_Living, [](const Living& living) { return !living.Who->IsFriend(); }); }
+		static constexpr int kMostFriends = 3;
+		int Friends() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->IsFriend(); })); }
+		// Those left behind come back beside the player; `all`: every one of them does.
+		void Gather(const World& world, const glm::vec3& player, bool all);
+		Creature* Ridden = nullptr;                           // it goes under the player, and does not think
+		template<typename Visit> void EachFriend(Visit visit) const { for (const Living& living : m_Living) if (living.Who->IsFriend()) visit(*living.Who, *living.Kind); }
+		const CreatureKind* KindOf(const Creature& who) const { for (const Living& living : m_Living) if (living.Who.get() == &who) return living.Kind; return nullptr; }
 		// Calls it for each one: the blocks they walk on, those they are in.
-		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) visit(living.Who->GetBody()); }
+		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden) visit(living.Who->GetBody()); }
 		void Dismiss(const CreatureKind& kind);
 		int CountOf(const CreatureKind& kind) const;
 		std::size_t Count() const { return m_Living.size(); }

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 
+#include <Game/Blocks/BlockKinds.h>
+
 namespace Strates
 {
 	namespace
@@ -51,6 +53,12 @@ namespace Strates
 	{
 		const Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
 		return column && column->Generated ? (*column->Data.Light[SectionOf(at)])[CellOf(at)] : std::uint8_t(kMaxLight << 4);
+	}
+
+	float World::TopOf(const glm::ivec3& at) const
+	{
+		const BlockTraits& there = TraitsAt(at);
+		return !there.Solid ? 0.0f : there.Layered ? LayerBlock::Height(GetMeta(at)) : 1.0f;
 	}
 
 	bool World::SetBlock(const glm::ivec3& at, BlockId block, std::uint8_t meta)

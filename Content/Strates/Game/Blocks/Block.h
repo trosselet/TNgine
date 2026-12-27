@@ -27,6 +27,7 @@ namespace Strates
 		bool Targetable = true;       // can be aimed at
 		bool Replaceable = false;     // building there takes its place (tufts, water)
 		bool Fluid = false;
+		bool Layered = false;         // solid up to a quarter of its cell for each layer: meta + 1 of them (LayerBlock)
 		bool Ticks = false;           // changes by itself, a little at a time (OnTick)
 		bool Tinted = false;          // coloured by the climate
 		std::uint8_t LightLoss = kMaxLight;   // light lost going through it
@@ -39,7 +40,7 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold };   // Shelf keeps things, Fold leads to the other world
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar
 
 	// What a broken block leaves.
 	struct Drop

@@ -31,13 +31,24 @@ namespace Strates
 		Work(world, intent, dt);
 	}
 
+	bool Player::Ride(const World& world, float saddle)
+	{
+		Body after = m_Body;
+		after.Height = Body().Height + saddle;
+		if (saddle > 0.0f && after.Overlaps(world, after.Position)) return false;
+		m_Body.Height = after.Height;
+		m_EyeLag += saddle - m_Saddle;   // the eye gets there gently
+		m_Saddle = saddle;
+		return true;
+	}
+
 	void Player::Walk(const World& world, const PlayerIntent& intent, float dt)
 	{
 		glm::vec2 walk = intent.Walk;
 		if (glm::dot(walk, walk) > 1.0f) walk = glm::normalize(walk);
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
-		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace;
+		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f);
 		glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
@@ -50,13 +61,16 @@ namespace Strates
 		else if (swimming) velocity.y = Ease(velocity.y, intent.Jump ? 3.6f : intent.Dive ? -3.6f : -0.9f, 5.0f, dt);
 		else
 		{
-			if (intent.Jump && m_Body.OnGround()) velocity.y = kJumpSpeed;
+			if (intent.Jump && m_Body.OnGround()) velocity.y = Riding() ? 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 			if (Glides && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
 		}
 		const float fall = -velocity.y;
 		m_Body.Move(world, dt);
-		if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(fall);
+		m_EyeLag = Ease(m_EyeLag + m_Body.TakeClimbed(), 0.0f, 12.0f, dt);
+		// Long legs step over what stops others.
+		if (Riding() && m_Body.OnGround() && glm::length(wanted) > 1.0f && glm::length(glm::vec2(velocity.x, velocity.z)) < glm::length(wanted) * 0.3f && m_Blocked++ > 2) { velocity.y = 9.0f; m_Blocked = 0; }
+		if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
 		// Steps, and the water it goes into.
 		m_Stride += m_Body.OnGround() && !Flying ? glm::length(glm::vec2(velocity.x, velocity.z)) * dt : 0.0f;
 		if (m_Stride > 2.1f)

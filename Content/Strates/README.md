@@ -86,6 +86,15 @@ or not, for a little warmth.
 In the code: `Block::OnWake` with `World::Wake` is how a block does something a little later, `FluidBlock`
 and `SignalBlocks.h` are built on it.
 
+## Company
+
+Three times what it craves and a creature follows you for good, up to three of them, from one world to the
+other: Glowbells for a Shalecoat, Thermel Ears for a Dishwalker. They shed something for you now and then,
+and a Dishwalker can be ridden (use it; Ctrl to get down). A Pedlar passes from time to time by day: use it
+to see the six things it trades that day.
+
+Stones and boards can be laid as thin layers, up to four in a cell; low steps are walked up without jumping.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 

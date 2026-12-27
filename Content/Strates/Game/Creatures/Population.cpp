@@ -15,10 +15,12 @@ namespace Strates
 		std::vector<std::pair<std::string, glm::vec3>> calls;
 		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard };
 		for (Living& living : m_Living)
-			if (world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
+			if (living.Who.get() != Ridden && world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
 		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);
+		Gather(world, player, false);
 		std::erase_if(m_Living, [&](const Living& living)
 		{
+			if (living.Who->IsFriend()) return false;
 			const glm::vec3 at = living.Who->GetBody().Position;
 			return !living.Who->Alive() || at.y < -8.0f || glm::length(glm::vec2(at.x - player.x, at.z - player.z)) > kForgotten;
 		});
@@ -27,7 +29,7 @@ namespace Strates
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
 	{
 		const CreatureKind& kind = m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))];
-		if (kind.Realm != Realm || CountOf(kind) >= kind.Most) return;
+		if (kind.Realm != Realm || CountOf(kind) >= kind.Most || !m_Dice.Chance(kind.Chance)) return;
 		const float angle = m_Dice.Unit() * 6.2831853f, far = kNearest + m_Dice.Unit() * (kFarthest - kNearest);
 		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far));
 		// From a height near the player's, down to a floor: caves are found as well as hills.
@@ -43,6 +45,26 @@ namespace Strates
 		room.Height = kind.Height;
 		const glm::vec3 at(float(x) + 0.5f, float(y), float(z) + 0.5f);
 		if (!room.Overlaps(world, at)) Add(kind, at).Yaw = angle;
+	}
+
+	void Population::Gather(const World& world, const glm::vec3& player, bool all)
+	{
+		int turn = 0;
+		for (const Living& living : m_Living)
+		{
+			Body& body = living.Who->GetBody();
+			if (!living.Who->IsFriend() || living.Who.get() == Ridden) continue;
+			if (!all && glm::length(body.Position - player) < 26.0f) continue;
+			for (int i = 0; i < 24; ++i)   // the first place with room
+			{
+				const float angle = float(turn++) * 2.4f, far = i < 12 ? 2.2f : 1.2f;
+				const glm::vec3 there = player + glm::vec3(std::sin(angle) * far, 0.1f + 0.5f * float(i % 4), std::cos(angle) * far);
+				if (!world.IsLoaded(BlockAt(there)) || body.Overlaps(world, there)) continue;
+				body.Position = there;
+				body.Velocity = glm::vec3(0.0f);
+				break;
+			}
+		}
 	}
 
 	Creature& Population::Add(const CreatureKind& kind, const glm::vec3& at)

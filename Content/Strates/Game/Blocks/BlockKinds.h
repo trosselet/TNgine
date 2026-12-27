@@ -115,6 +115,18 @@ namespace Strates
 		glm::vec3 m_Low, m_High;   // in cells, 0..1
 	};
 
+	// Thin beds laid one on the other in a cell, up to four. For steps, paths and low walls.
+	class LayerBlock final : public SolidBlock
+	{
+	public:
+		static constexpr int kMost = 4;
+
+		LayerBlock(std::string id, std::string name);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override { return { { Key(), 1 + broken.Meta } }; }
+		static float Height(std::uint8_t meta) { return float(meta + 1) / float(kMost); }
+	};
+
 	// A stone box sealed long ago. Broken open, it gives what was laid inside.
 	class CacheBlock final : public GroundedBlock
 	{

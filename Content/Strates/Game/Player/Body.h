@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <Game/Base/Types.h>
 
 namespace Strates
@@ -21,10 +23,13 @@ namespace Strates
 
 		// Moves by Velocity x dt, one axis after the other, stopping at what is solid.
 		void Move(const World& world, float dt);
+		// How much it went up low steps since last asked: the eye follows gently.
+		float TakeClimbed() { return std::exchange(m_Climbed, 0.0f); }
 		bool Overlaps(const World& world, const glm::vec3& position) const;
 
 	private:
 		void Slide(const World& world, int axis, float distance);
 		bool m_OnGround = false, m_InFluid = false;
+		float m_Climbed = 0.0f;
 	};
 }

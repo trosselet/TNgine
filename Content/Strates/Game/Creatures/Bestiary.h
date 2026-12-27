@@ -23,6 +23,7 @@ namespace Strates
 		std::function<std::unique_ptr<Creature>()> Make;
 		int Realm = 0;                                  // the world it lives in
 		std::string Bell;                               // the item that calls it, if any
+		float Chance = 1.0f;                            // under 1: seldom seen
 	};
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.
