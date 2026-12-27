@@ -1,0 +1,50 @@
+#pragma once
+
+#include <Game/Items/Inventory.h>
+
+#include "Body.h"
+#include "BlockRay.h"
+
+namespace Strates
+{
+	// What the player asks for this frame, whatever the device it comes from.
+	struct PlayerIntent
+	{
+		glm::vec2 Walk{ 0.0f };     // x: right, y: forward, -1..1
+		glm::vec2 Turn{ 0.0f };     // radians: yaw, pitch
+		bool Jump = false, Dive = false, Run = false;
+		bool Break = false, Use = false;
+		bool ToggleFlight = false;
+	};
+
+	class Player
+	{
+	public:
+		static constexpr float kEyeHeight = 1.6f, kReach = 5.0f;
+
+		void Update(World& world, const PlayerIntent& intent, float dt);
+
+		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight, 0.0f); }
+		glm::vec3 Forward() const;
+		float Yaw = 0.0f, Pitch = 0.0f;
+
+		Body& GetBody() { return m_Body; }
+		const Body& GetBody() const { return m_Body; }
+		Inventory& Bag() { return m_Bag; }
+		const Inventory& Bag() const { return m_Bag; }
+		const BlockHit& Target() const { return m_Target; }
+		float BreakProgress() const { return m_BreakProgress; }   // 0..1
+		bool Flying = false;
+
+	private:
+		void Walk(const World& world, const PlayerIntent& intent, float dt);
+		void Work(World& world, const PlayerIntent& intent, float dt);
+
+		Body m_Body;
+		Inventory m_Bag;
+		BlockHit m_Target;
+		glm::ivec3 m_Breaking{ 0, -1, 0 };
+		float m_BreakProgress = 0.0f;
+		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
+	};
+}

@@ -1,0 +1,80 @@
+#pragma once
+
+#include <unordered_map>
+
+#include <RHI/RHI.h>
+#include <Render/Shaders/ShaderLibrary.h>
+
+#include <Game/Render/IVoxelRenderer.h>
+
+namespace Strates
+{
+	// Draws the world with the engine's graphics layer (RHI), straight to the window: one light pass,
+	// every light already in the vertices. Made for small graphics cards.
+	class VoxelRenderer final : public IVoxelRenderer
+	{
+	public:
+		VoxelRenderer(TNgine::RHIDevice& device, TNgine::ShaderLibrary& shaders);
+
+		void SetTiles(const TileSet& tiles) override;
+		void SetSection(const glm::ivec3& section, const SectionMesh& mesh) override;
+		void Clear() override;
+		void SetView(const FrameView& view) override { m_View = view; m_HasView = true; }
+		std::uint32_t AddPicture(const std::vector<Pixel>& pixels, int size) override;
+		VoxelStats Stats() const override { return m_Stats; }
+
+		// Into the window, or into a texture of its format. False when the game has not given a view yet.
+		bool Render(TNgine::RHICommandList& cmd, TNgine::Extent2D size, TNgine::RHITexture* target = nullptr);
+
+	private:
+		// Mirrors of Assets/Shaders/frame.glsl (std430).
+		struct alignas(16) FrameData
+		{
+			glm::mat4 ViewProjection;          // from positions relative to the eye
+			glm::mat4 InverseViewProjection;
+			glm::vec4 Eye;                     // xyz, w: time
+			glm::vec4 SunDirection;            // xyz, w: night
+			glm::vec4 SunLight;                // rgb, w: fog start
+			glm::vec4 SkyLight;                // rgb, w: fog end
+			glm::vec4 Zenith;                  // rgb, w: underwater
+			glm::vec4 Horizon;                 // rgb
+		};
+		struct PushConstants
+		{
+			glm::vec4 Origin;                  // of the section, from the eye
+			glm::vec4 Extra;                   // outline: size, w: breaking
+			std::uint32_t Frame, Atlas, Sampler, Pass;
+		};
+
+		struct Section
+		{
+			TNgine::Ref<TNgine::RHIBuffer> Vertices;
+			std::uint32_t First[kRenderPasses] = {}, Count[kRenderPasses] = {};   // faces
+		};
+		struct PlaceHash
+		{
+			std::size_t operator()(const glm::ivec3& p) const { return std::hash<std::uint64_t>{}((std::uint64_t(std::uint32_t(p.x)) << 34) ^ (std::uint64_t(std::uint32_t(p.z)) << 4) ^ std::uint64_t(p.y)); }
+		};
+
+		void EnsureDepth(TNgine::Extent2D size);
+		void EnsureIndices(std::uint32_t faces);
+		void Collect(const glm::mat4& viewProjection);
+		void DrawPass(TNgine::RHICommandList& cmd, RenderPass pass, PushConstants& constants);
+
+		TNgine::RHIDevice& m_Device;
+		TNgine::Ref<TNgine::ReloadablePipeline> m_Passes[kRenderPasses], m_Sky, m_Outline;
+		TNgine::Ref<TNgine::RHITexture> m_Atlas, m_Depth;
+		TNgine::Ref<TNgine::RHISampler> m_Sampler;
+		TNgine::Ref<TNgine::RHIBuffer> m_Indices;
+		std::uint32_t m_IndexedFaces = 0;
+		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Frames;
+		std::vector<TNgine::Ref<TNgine::RHITexture>> m_Pictures;
+
+		std::unordered_map<glm::ivec3, Section, PlaceHash> m_Sections;
+		struct Visible { const Section* What; glm::vec3 Origin; float Distance; };
+		std::vector<Visible> m_Visible;
+		FrameView m_View;
+		bool m_HasView = false;
+		VoxelStats m_Stats;
+	};
+}

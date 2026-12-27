@@ -1,0 +1,44 @@
+#include "BlockRay.h"
+
+#include <cmath>
+#include <limits>
+
+#include <Game/World/World.h>
+
+namespace Strates
+{
+	BlockHit CastBlockRay(const World& world, const glm::vec3& origin, const glm::vec3& direction, float reach)
+	{
+		glm::ivec3 cell = BlockAt(origin);
+		glm::ivec3 step;
+		glm::vec3 next, gap;   // distance to the next wall on each axis, and between two walls
+		for (int axis = 0; axis < 3; ++axis)
+		{
+			const float d = direction[axis];
+			step[axis] = d > 0.0f ? 1 : -1;
+			gap[axis] = std::abs(d) > 1e-6f ? std::abs(1.0f / d) : std::numeric_limits<float>::infinity();
+			const float inside = origin[axis] - float(cell[axis]);
+			next[axis] = std::isinf(gap[axis]) ? gap[axis] : (d > 0.0f ? 1.0f - inside : inside) * gap[axis];
+		}
+
+		BlockHit hit;
+		float distance = 0.0f;
+		int through = 1;
+		while (distance <= reach)
+		{
+			if (world.TraitsAt(cell).Targetable)
+			{
+				hit.Hit = true;
+				hit.Block = cell;
+				hit.Distance = distance;
+				hit.Side = Face(through * 2 + (step[through] > 0 ? 1 : 0));   // against the way it came
+				return hit;
+			}
+			through = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
+			distance = next[through];
+			next[through] += gap[through];
+			cell[through] += step[through];
+		}
+		return hit;
+	}
+}

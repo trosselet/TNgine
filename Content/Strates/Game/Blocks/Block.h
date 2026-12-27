@@ -1,0 +1,89 @@
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+
+#include <Game/Base/Types.h>
+
+namespace Strates
+{
+	class World;
+	class ShapeBuilder;
+	class BlockRegistry;
+
+	enum class RenderPass : std::uint8_t { Opaque, Cutout, Translucent };
+
+	// What the inner loops (mesher, light, collisions) read about a block: a flat table, no virtual call.
+	struct BlockTraits
+	{
+		bool Visible = true;          // has a mesh at all
+		bool FullCube = true;         // six flat faces, built by the mesher's fast path
+		bool HidesNeighbours = true;  // covers the faces that touch it, and darkens corners
+		bool HidesItself = false;     // no faces between two of the same (water, glass)
+		bool Solid = true;            // stops bodies
+		bool Targetable = true;       // can be aimed at
+		bool Replaceable = false;     // building there takes its place (tufts, water)
+		bool Fluid = false;
+		bool Tinted = false;          // coloured by the climate
+		std::uint8_t LightLoss = kMaxLight;   // light lost going through it
+		std::uint8_t LightEmitted = 0;
+		RenderPass Pass = RenderPass::Opaque;
+		std::array<std::uint16_t, kFaces> Tiles = {};   // in Face order
+	};
+
+	// What a broken block leaves.
+	struct Drop
+	{
+		std::string Item;   // empty: nothing
+		int Count = 1;
+	};
+
+	// A kind of block. One shared, constant instance per kind: what differs from cell to cell is in the
+	// cell's `meta` byte. Derive from it (BlockKinds.h) to give a block its own shape or behaviour.
+	class Block
+	{
+	public:
+		Block(std::string id, std::string name) : m_Key(std::move(id)), m_Name(std::move(name)) {}
+		virtual ~Block() = default;
+
+		const std::string& Key() const { return m_Key; }     // never changes: saves refer to it
+		const std::string& Name() const { return m_Name; }   // shown to the player
+		BlockId Id() const { return m_Id; }
+		const BlockTraits& Traits() const { return m_Traits; }
+		float Hardness() const { return m_Hardness; }        // seconds to break by hand (< 0: never)
+
+		// ---- Description, chained at registration ----
+		Block& Tile(const std::string& all) { m_TileNames.fill(all); return *this; }
+		Block& Tiles(const std::string& top, const std::string& side, const std::string& bottom);
+		Block& Hard(float seconds) { m_Hardness = seconds; return *this; }
+		Block& Glow(int light) { m_Traits.LightEmitted = std::uint8_t(light); return *this; }
+		Block& Tint() { m_Traits.Tinted = true; return *this; }
+		Block& Drops(std::string item, int count = 1) { m_Drop = { std::move(item), count }; m_DropsItself = false; return *this; }
+
+		const std::array<std::string, kFaces>& TileNames() const { return m_TileNames; }
+
+		// ---- Behaviour ----
+		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
+		// The meta of a block put against the face `against` of another.
+		virtual std::uint8_t PlacedMeta(Face /*against*/) const { return 0; }
+		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
+		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
+		// The tile of a face for this meta (full cubes).
+		virtual std::uint16_t FaceTile(int face, std::uint8_t /*meta*/) const { return m_Traits.Tiles[std::size_t(face)]; }
+		// The mesh of a block that is not a full cube.
+		virtual void BuildShape(ShapeBuilder& /*shape*/, std::uint8_t /*meta*/) const {}
+
+	protected:
+		BlockTraits m_Traits;
+
+	private:
+		friend class BlockRegistry;
+		std::string m_Key, m_Name;
+		std::array<std::string, kFaces> m_TileNames;
+		Drop m_Drop;
+		bool m_DropsItself = true;
+		float m_Hardness = 1.0f;
+		BlockId m_Id = kAir;
+	};
+}

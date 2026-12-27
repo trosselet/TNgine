@@ -1,0 +1,66 @@
+#include "PlayerScript.h"
+
+#include <cmath>
+
+#include "WorldScript.h"
+
+using namespace TNgine;
+
+void PlayerScript::OnUpdate(float dt)
+{
+	m_Intent = {};
+	Strates::GameServices* services = Services();
+	Strates::GameSession* session = Session();
+	if (!services || !session) return;
+	if (services->Options.Tour) { m_Intent = Tour(dt); return; }
+	Strates::IGamePlatform& platform = *services->Platform;
+	Strates::Inventory& bag = session->GetPlayer().Bag();
+
+	// ---- Who has the mouse: the game, the bag, or the desktop ----
+	if (KeyDown(Key::E) || KeyDown(Key::Tab)) { m_BagOpen = !m_BagOpen; m_Free = false; }
+	if (KeyDown(Key::Escape))
+	{
+		if (m_BagOpen) m_BagOpen = false;
+		else m_Free = true;
+	}
+	const bool caught = m_Free && !m_BagOpen && platform.ButtonPressed(0);
+	if (caught) m_Free = false;
+	const bool playing = !m_BagOpen && !m_Free;
+	if (platform.IsCursorCaptured() != playing) platform.CaptureCursor(playing);
+	if (!playing) return;
+
+	// ---- Moves (the four keys of the left hand, whatever the keyboard: WASD or ZQSD) ----
+	m_Intent.Walk = { Axis("Horizontal"), Axis("Vertical") };
+	m_Intent.Jump = KeyHeld(Key::Space) || Action("Jump");
+	m_Intent.Dive = KeyHeld(Key::LeftControl);
+	m_Intent.Run = KeyHeld(Key::LeftShift);
+	m_Intent.ToggleFlight = KeyDown(Key::F);
+	m_Intent.Turn = -platform.MouseMove() * 0.0022f * MouseSpeed;
+
+	// ---- Hands ----
+	m_Intent.Break = platform.ButtonHeld(0) && !caught;
+	m_Intent.Use = platform.ButtonHeld(1);
+	if (const float wheel = platform.Wheel(); wheel != 0.0f) bag.Select(bag.Selected() + (wheel > 0.0f ? -1 : 1));
+	for (int i = 0; i < Strates::Inventory::kBelt; ++i)
+		if (KeyDown(static_cast<Key>(static_cast<int>(Key::D1) + i))) bag.Select(i);
+}
+
+Strates::PlayerIntent PlayerScript::Tour(float dt)
+{
+	// Over the hills and turning: new land all the time, the heaviest the game gets.
+	Strates::PlayerIntent intent;
+	Strates::Player& player = Session()->GetPlayer();
+	const glm::vec3 at = player.GetBody().Position;
+	m_TourTime += dt;
+	if (!player.Flying) intent.ToggleFlight = true;
+	intent.Walk = { 0.0f, 0.75f };
+	intent.Turn.x = std::sin(m_TourTime * 0.35f) * 0.45f * dt;
+	intent.Turn.y = (-0.22f - player.Pitch) * dt;
+	int ground = Strates::kWorldHeight - 1;
+	while (ground > Strates::kSeaLevel && Session()->GetWorld().GetBlock({ int(std::floor(at.x)), ground, int(std::floor(at.z)) }) == Strates::kAir) --ground;
+	intent.Jump = at.y < float(ground) + 12.0f;
+	intent.Dive = at.y > float(ground) + 20.0f;
+	return intent;
+}
+
+TNGINE_SCRIPT(PlayerScript)

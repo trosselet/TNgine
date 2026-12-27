@@ -1,0 +1,30 @@
+#pragma once
+
+#include <Game/Base/Types.h>
+
+namespace Strates
+{
+	class World;
+
+	// An upright box that moves among the blocks: walks, falls, swims, never enters a solid cell.
+	class Body
+	{
+	public:
+		glm::vec3 Position{ 0.0f };   // between the feet
+		glm::vec3 Velocity{ 0.0f };
+		float Width = 0.6f, Height = 1.75f;
+
+		glm::vec3 Low() const { return Position - glm::vec3(Width * 0.5f, 0.0f, Width * 0.5f); }
+		glm::vec3 High() const { return Position + glm::vec3(Width * 0.5f, Height, Width * 0.5f); }
+		bool OnGround() const { return m_OnGround; }
+		bool InFluid() const { return m_InFluid; }
+
+		// Moves by Velocity x dt, one axis after the other, stopping at what is solid.
+		void Move(const World& world, float dt);
+		bool Overlaps(const World& world, const glm::vec3& position) const;
+
+	private:
+		void Slide(const World& world, int axis, float distance);
+		bool m_OnGround = false, m_InFluid = false;
+	};
+}

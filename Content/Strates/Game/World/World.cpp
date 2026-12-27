@@ -1,0 +1,127 @@
+#include "World.h"
+
+#include <algorithm>
+#include <atomic>
+
+namespace Strates
+{
+	namespace
+	{
+		std::size_t SectionOf(const glm::ivec3& at) { return std::size_t(at.y >> kSectionBits); }
+		std::size_t CellOf(const glm::ivec3& at) { return std::size_t(CellIndex(at.x & kSectionMask, at.y & kSectionMask, at.z & kSectionMask)); }
+		bool InHeight(const glm::ivec3& at) { return at.y >= 0 && at.y < kWorldHeight; }
+
+		// A section to write in: its own when no job looks at it, else a copy.
+		template<typename T>
+		T& Writable(std::shared_ptr<const T>& shared)
+		{
+			// Only the main thread hands these pointers out, so a count of one cannot grow meanwhile.
+			if (shared.use_count() != 1) shared = std::make_shared<T>(*shared);
+			std::atomic_thread_fence(std::memory_order_acquire);
+			return const_cast<T&>(*shared);
+		}
+	}
+
+	const Column* World::Find(ColumnPos at) const
+	{
+		const auto it = m_Columns.find(at);
+		return it != m_Columns.end() ? &it->second : nullptr;
+	}
+	Column* World::Find(ColumnPos at) { return const_cast<Column*>(static_cast<const World*>(this)->Find(at)); }
+
+	bool World::IsLoaded(const glm::ivec3& at) const
+	{
+		const Column* column = Find(ColumnPos::Of(at));
+		return column && column->Generated;
+	}
+
+	BlockId World::GetBlock(const glm::ivec3& at) const
+	{
+		const Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
+		return column && column->Generated ? column->Data.Blocks[SectionOf(at)]->Ids[CellOf(at)] : kAir;
+	}
+
+	std::uint8_t World::GetMeta(const glm::ivec3& at) const
+	{
+		const Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
+		return column && column->Generated ? column->Data.Blocks[SectionOf(at)]->Meta[CellOf(at)] : std::uint8_t(0);
+	}
+
+	std::uint8_t World::GetLight(const glm::ivec3& at) const
+	{
+		const Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
+		return column && column->Generated ? (*column->Data.Light[SectionOf(at)])[CellOf(at)] : std::uint8_t(kMaxLight << 4);
+	}
+
+	bool World::SetBlock(const glm::ivec3& at, BlockId block, std::uint8_t meta)
+	{
+		Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
+		if (!column || !column->Generated) return false;
+
+		SectionBlocks& cells = Writable(column->Data.Blocks[SectionOf(at)]);
+		cells.Ids[CellOf(at)] = block;
+		cells.Meta[CellOf(at)] = meta;
+		column->Modified = true;
+
+		// The exact light comes from a job in a moment; until then, a close guess from around the cell.
+		const BlockTraits& traits = m_Blocks.Traits(block);
+		int sky = 0, glow = traits.LightEmitted;
+		for (int face = 0; face < kFaces; ++face)
+		{
+			const int light = GetLight(at + FaceNormal(face));
+			const bool shaft = face == int(Face::Up) && (light >> 4) == kMaxLight && traits.LightLoss == 0;
+			sky = std::max(sky, shaft ? kMaxLight : (light >> 4) - std::max<int>(1, traits.LightLoss));
+			glow = std::max(glow, (light & 15) - std::max<int>(1, traits.LightLoss));
+		}
+		Writable(column->Data.Light[SectionOf(at)])[CellOf(at)] = std::uint8_t((std::max(sky, 0) << 4) | std::max(glow, 0));
+
+		// Every column its light may reach.
+		for (int dz = -kMaxLight; dz <= kMaxLight; dz += kMaxLight)
+			for (int dx = -kMaxLight; dx <= kMaxLight; dx += kMaxLight)
+				if (Column* near = Find(ColumnPos::Of(at.x + dx, at.z + dz))) near->LightDirty = near->Urgent = true;
+		TouchMesh(at);
+
+		for (int face = 0; face < kFaces; ++face)
+		{
+			const glm::ivec3 next = at + FaceNormal(face);
+			BlockAt(next).OnNeighbourChanged(*this, next);
+		}
+		return true;
+	}
+
+	void World::Break(const glm::ivec3& at)
+	{
+		const Block& block = BlockAt(at);
+		if (block.Id() == kAir || !SetBlock(at, kAir)) return;
+		if (OnBroken) OnBroken(at, block);
+	}
+
+	bool World::Neighbourhood(ColumnPos at, bool Column::* ready, ColumnNeighbourhood& out) const
+	{
+		for (int dz = -1; dz <= 1; ++dz)
+			for (int dx = -1; dx <= 1; ++dx)
+			{
+				const Column* column = Find({ at.X + dx, at.Z + dz });
+				if (!column || !(column->*ready)) return false;
+				out[std::size_t((dz + 1) * 3 + dx + 1)] = column->Data;
+			}
+		return true;
+	}
+
+	void World::TouchMesh(const glm::ivec3& at)
+	{
+		// A cell shades the faces around it: sections within one cell.
+		for (int dz = -1; dz <= 1; dz += 2)
+			for (int dx = -1; dx <= 1; dx += 2)
+			{
+				Column* column = Find(ColumnPos::Of(at.x + dx, at.z + dz));
+				if (!column) continue;
+				for (int dy = -1; dy <= 1; dy += 2)
+				{
+					const int y = at.y + dy;
+					if (y >= 0 && y < kWorldHeight) column->MeshDirty[std::size_t(y >> kSectionBits)] = true;
+				}
+				column->Urgent = true;
+			}
+	}
+}

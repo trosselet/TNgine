@@ -1,0 +1,41 @@
+#pragma once
+
+#include <array>
+#include <string>
+
+#include "Item.h"
+
+namespace Strates
+{
+	struct ItemStack
+	{
+		const Item* What = nullptr;
+		int Count = 0;
+		bool Empty() const { return !What || Count <= 0; }
+	};
+
+	// What someone carries: the belt (at hand) then the bag.
+	class Inventory
+	{
+	public:
+		static constexpr int kBelt = 8, kBag = 24, kSlots = kBelt + kBag;
+
+		// Adds to the stacks already there, then to empty slots. Returns how many did not fit.
+		int Add(const Item& item, int count);
+		void TakeOne(int slot);
+		void Swap(int a, int b);
+		int CountOf(const Item& item) const;
+
+		const ItemStack& At(int slot) const { return m_Slots[std::size_t(slot)]; }
+		int Selected() const { return m_Selected; }
+		void Select(int slot) { m_Selected = (slot % kBelt + kBelt) % kBelt; }
+		const ItemStack& Held() const { return At(m_Selected); }
+
+		std::string Save() const;                                       // "key:count;key:count;..."
+		void Load(const std::string& text, const ItemRegistry& items);  // unknown items are left out
+
+	private:
+		std::array<ItemStack, kSlots> m_Slots;
+		int m_Selected = 0;
+	};
+}

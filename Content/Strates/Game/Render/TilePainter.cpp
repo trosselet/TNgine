@@ -1,0 +1,363 @@
+#include "TilePainter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+
+#include <glm/glm.hpp>
+
+#include <Game/Base/Noise.h>
+
+namespace Strates
+{
+	namespace
+	{
+		using glm::vec2, glm::vec3, glm::vec4;
+
+		constexpr vec3 Rgb(int hex) { return vec3(float((hex >> 16) & 255), float((hex >> 8) & 255), float(hex & 255)) / 255.0f; }
+
+		// The canvas: repeating noise, soft brush strokes and speckles, all in 0..1 over the tile.
+		class Canvas
+		{
+		public:
+			explicit Canvas(std::uint32_t seed) : m_Seed(seed), m_Random(seed) {}
+
+			// Noise that repeats at the tile's edges: `cells` patches across.
+			float Clouds(vec2 p, int cellsX, int cellsY, std::uint32_t layer = 0) const
+			{
+				const vec2 q(p.x * float(cellsX), p.y * float(cellsY));
+				const glm::ivec2 i(glm::floor(q));
+				vec2 f = q - vec2(i);
+				f = f * f * (3.0f - 2.0f * f);
+				auto value = [&](int x, int y) { return float(HashCell((x % cellsX + cellsX) % cellsX, (y % cellsY + cellsY) % cellsY, int(layer), m_Seed) & 1023) / 1023.0f; };
+				return glm::mix(glm::mix(value(i.x, i.y), value(i.x + 1, i.y), f.x), glm::mix(value(i.x, i.y + 1), value(i.x + 1, i.y + 1), f.x), f.y);
+			}
+			float Grain(vec2 p, std::uint32_t layer = 9) const { return Clouds(p, kTileSize, kTileSize, layer); }
+
+			void Fill(const std::function<vec4(vec2)>& paint)
+			{
+				for (int y = 0; y < kTileSize; ++y)
+					for (int x = 0; x < kTileSize; ++x)
+						m_Colors[y][x] = paint(vec2(float(x) + 0.5f, float(y) + 0.5f) / float(kTileSize));
+			}
+
+			// A soft disc, wrapped around the edges.
+			void Dab(vec2 center, vec2 radius, vec4 color)
+			{
+				for (int y = 0; y < kTileSize; ++y)
+					for (int x = 0; x < kTileSize; ++x)
+					{
+						vec2 d = glm::abs(vec2(float(x) + 0.5f, float(y) + 0.5f) / float(kTileSize) - center);
+						d = glm::min(d, 1.0f - d) / radius;
+						const float cover = glm::clamp((1.0f - glm::dot(d, d)) * 2.5f, 0.0f, 1.0f) * color.a;
+						vec4& c = m_Colors[y][x];
+						c = vec4(glm::mix(vec3(c), vec3(color), cover), std::max(c.a, cover));
+					}
+			}
+
+			Random& Dice() { return m_Random; }
+			vec2 Anywhere() { return vec2(m_Random.Unit(), m_Random.Unit()); }
+
+			TilePixels Pixels() const
+			{
+				TilePixels out;
+				for (int y = 0; y < kTileSize; ++y)
+					for (int x = 0; x < kTileSize; ++x)
+					{
+						const vec4 c = glm::clamp(m_Colors[y][x], 0.0f, 1.0f) * 255.0f + 0.5f;
+						out[std::size_t(y) * kTileSize + x] = { std::uint8_t(c.r), std::uint8_t(c.g), std::uint8_t(c.b), std::uint8_t(c.a) };
+					}
+				return out;
+			}
+
+		private:
+			std::uint32_t m_Seed;
+			Random m_Random;
+			vec4 m_Colors[kTileSize][kTileSize] = {};
+		};
+
+		using Painter = std::function<void(Canvas&)>;
+
+		// Rock laid down in wavy beds: the look the game is named after.
+		Painter Beds(vec3 dark, vec3 light, int beds, float wave, float contrast)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const float bend = (c.Clouds(p, 3, 3) - 0.5f) * wave;
+					const float level = (p.y + bend) * float(beds);
+					const float bed = level - std::floor(level);
+					const int number = (int(std::floor(level)) % beds + beds) % beds;
+					const float tone = float(HashCell(number, 5, 1, 77) & 255) / 255.0f;
+					float shade = 0.5f + (tone - 0.5f) * contrast + (c.Clouds(p, 8, 5, 2) - 0.5f) * 0.35f;
+					shade -= glm::smoothstep(0.80f, 1.0f, bed) * 0.30f;   // the joint under each bed
+					shade += (1.0f - glm::smoothstep(0.0f, 0.22f, bed)) * 0.16f;
+					return vec4(glm::mix(dark, light, glm::clamp(shade, 0.0f, 1.0f)), 1.0f);
+				});
+			};
+		}
+
+		// Loose ground: clumps and a few pebbles.
+		Painter Loose(vec3 dark, vec3 light, vec3 pebble, int pebbles)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p) { return vec4(glm::mix(dark, light, c.Clouds(p, 5, 5) * 0.55f + c.Clouds(p, 13, 13, 1) * 0.3f + c.Grain(p) * 0.15f), 1.0f); });
+				for (int i = 0; i < pebbles; ++i)
+				{
+					const vec2 at = c.Anywhere();
+					const float size = 0.03f + c.Dice().Unit() * 0.035f;
+					c.Dab(at + vec2(0.0f, 0.02f), vec2(size * 1.3f, size), vec4(dark * 0.8f, 0.6f));
+					c.Dab(at, vec2(size * 1.3f, size), vec4(pebble, 0.85f));
+				}
+			};
+		}
+
+		// A mineral grown in rock: faceted shards in bunches.
+		Painter Vein(Painter rock, vec3 core, vec3 edge, int bunches)
+		{
+			return [=](Canvas& c)
+			{
+				rock(c);
+				for (int i = 0; i < bunches; ++i)
+				{
+					const vec2 at = c.Anywhere();
+					for (int k = 0; k < 4; ++k)
+					{
+						const vec2 shard = at + (c.Anywhere() - 0.5f) * 0.2f;
+						const float tall = 0.05f + c.Dice().Unit() * 0.07f;
+						c.Dab(shard + vec2(0.015f), vec2(0.045f, tall), vec4(edge * 0.45f, 0.7f));
+						c.Dab(shard, vec2(0.038f, tall), vec4(edge, 1.0f));
+						c.Dab(shard - vec2(0.01f, 0.015f), vec2(0.016f, tall * 0.6f), vec4(core, 1.0f));
+					}
+				}
+			};
+		}
+
+		// Short curved strokes over a base: moss, leaves, frost.
+		Painter Strokes(vec3 dark, vec3 light, int count, vec2 size)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p) { return vec4(glm::mix(dark, light, 0.25f + c.Clouds(p, 4, 4) * 0.4f), 1.0f); });
+				for (int i = 0; i < count; ++i) c.Dab(c.Anywhere(), size * (0.7f + c.Dice().Unit() * 0.6f), vec4(glm::mix(dark, light, c.Dice().Unit()), 0.75f));
+			};
+		}
+
+		// The side of a covered block: the cover hangs over the ground in uneven drips.
+		Painter Hanging(vec3 coverDark, vec3 coverLight, bool tinted)
+		{
+			return [=](Canvas& c)
+			{
+				Loose(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 5)(c);
+				const TilePixels ground = c.Pixels();
+				c.Fill([&](vec2 p)
+				{
+					const Pixel& g = ground[std::size_t(p.y * kTileSize) * kTileSize + std::size_t(p.x * kTileSize)];
+					const vec3 soil = vec3(g.R, g.G, g.B) / 255.0f;
+					const float reach = 0.16f + c.Clouds(vec2(p.x, 0.0f), 9, 1, 4) * 0.26f;
+					if (p.y > reach + 0.05f) return vec4(soil, 1.0f);
+					if (p.y > reach) return vec4(soil * 0.6f, 1.0f);
+					vec3 cover = glm::mix(coverDark, coverLight, 0.3f + c.Clouds(p, 10, 6, 3) * 0.6f);
+					if (tinted) cover = cover * vec3(0.45f, 0.80f, 0.68f);   // sides keep one colour: their ground is not tinted
+					return vec4(cover, 1.0f);
+				});
+			};
+		}
+
+		Painter Rings(vec3 dark, vec3 light)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const float r = glm::length(p - 0.5f) * 2.0f + (c.Clouds(p, 4, 4) - 0.5f) * 0.22f;
+					if (r > 0.98f) return vec4(dark * 0.75f, 1.0f);
+					return vec4(glm::mix(dark, light, 0.5f + 0.4f * std::sin(r * 24.0f) + (c.Grain(p) - 0.5f) * 0.15f), 1.0f);
+				});
+			};
+		}
+
+		Painter Bark(vec3 dark, vec3 light, int bands, bool across)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const vec2 q = across ? vec2(p.y, p.x) : p;   // across: rings around the trunk
+					const float bend = (c.Clouds(p, 4, 4) - 0.5f) * 0.12f;
+					const float stripe = 0.5f + 0.5f * std::sin((q.x + bend) * 6.28318f * float(bands));
+					return vec4(glm::mix(dark, light, stripe * 0.65f + c.Clouds(p, 12, 12, 1) * 0.35f), 1.0f);
+				});
+			};
+		}
+
+		Painter Planks()
+		{
+			return [](Canvas& c)
+			{
+				const vec3 dark = Rgb(0xB98468), light = Rgb(0xE9BE96);
+				c.Fill([&](vec2 p)
+				{
+					const float row = p.y * 3.0f;
+					const int board = int(row);
+					const float in = row - float(board);
+					const float grain = c.Clouds(vec2(p.x, p.y), 3, 24, std::uint32_t(board));
+					vec3 color = glm::mix(dark, light, 0.25f + 0.5f * grain + 0.12f * float(board));
+					if (in < 0.09f) color = color * 1.12f;
+					if (in > 0.91f) color = color * 0.55f;
+					const float peg = glm::length((vec2(std::fmod(p.x + float(board) * 0.37f, 1.0f), in) - vec2(0.12f, 0.5f)) * vec2(1.0f, 0.33f));
+					if (peg < 0.05f) color = dark * 0.55f;
+					return vec4(color, 1.0f);
+				});
+			};
+		}
+
+		// Stones of uneven widths, bedded like the rock they come from.
+		Painter Masonry(vec3 dark, vec3 light)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const float row = p.y * 4.0f;
+					const int course = int(row);
+					const float shift = float(HashCell(course, 1, 0, 3) & 7) / 8.0f;
+					const float along = std::fmod(p.x + shift, 1.0f) * 2.0f;
+					const float cut = 0.7f + float(HashCell(course, 2, 0, 3) & 7) * 0.08f;
+					const int stone = along < cut ? 0 : 1;
+					const float edge = std::min({ along, std::abs(along - cut), 2.0f - along, (row - float(course)) * 0.5f, (1.0f - row + float(course)) * 0.5f });
+					const float tone = float(HashCell(course, stone, 4, 3) & 255) / 255.0f;
+					vec3 color = glm::mix(dark, light, 0.25f + tone * 0.45f + c.Clouds(p, 10, 10) * 0.3f);
+					if (edge < 0.05f) color = dark * 0.6f;
+					return vec4(color, 1.0f);
+				});
+			};
+		}
+
+		// Tall blades from the bottom of the tile (not over its edge: dabs wrap around), see-through elsewhere.
+		Painter Blades(vec3 dark, vec3 light, int count, float tallest)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([](vec2) { return vec4(0.0f); });
+				for (int i = 0; i < count; ++i)
+				{
+					const float foot = 0.12f + 0.76f * (float(i) + 0.5f) / float(count), lean = (c.Dice().Unit() - 0.5f) * 0.35f;
+					const float tall = tallest * (0.55f + c.Dice().Unit() * 0.45f);
+					for (float t = 0.0f; t < 1.0f; t += 0.02f)
+						c.Dab(vec2(foot + lean * t * t, 0.965f - tall * t), vec2(0.036f * (1.15f - t), 0.03f), vec4(glm::mix(dark, light, t), 1.0f));
+				}
+			};
+		}
+
+		Painter Leaves()
+		{
+			return [](Canvas& c)
+			{
+				// Overlapping flat scales, like stacked slates; gaps let the light through.
+				c.Fill([](vec2) { return vec4(0.30f, 0.30f, 0.30f, 0.0f); });
+				for (int i = 0; i < 46; ++i)
+				{
+					const vec2 at = c.Anywhere();
+					const float tone = 0.55f + c.Dice().Unit() * 0.40f;
+					c.Dab(at + vec2(0.0f, 0.025f), vec2(0.11f, 0.06f), vec4(vec3(tone * 0.6f), 1.0f));
+					c.Dab(at, vec2(0.105f, 0.05f), vec4(vec3(tone), 1.0f));
+				}
+			};
+		}
+
+		void Bell(Canvas& c)
+		{
+			Blades(Rgb(0x2F6F6B), Rgb(0x57A892), 3, 0.62f)(c);
+			for (int i = 0; i < 3; ++i)
+			{
+				const vec2 at(0.24f + 0.26f * float(i), 0.34f + 0.12f * float((i * 2) % 3));
+				c.Dab(at, vec2(0.12f, 0.10f), vec4(Rgb(0xF2A65E), 1.0f));
+				c.Dab(at - vec2(0.0f, 0.02f), vec2(0.07f, 0.06f), vec4(Rgb(0xFFE3A6), 1.0f));
+			}
+		}
+
+		void Glass(Canvas& c)
+		{
+			c.Fill([&](vec2 p)
+			{
+				// Lead lines around four panes, of which only corners are coloured.
+				const vec2 q = glm::abs(p - 0.5f);
+				if (std::max(q.x, q.y) > 0.455f) return vec4(Rgb(0x5B5470), 1.0f);
+				if (std::abs(q.x + q.y - 0.5f) < 0.035f) return vec4(Rgb(0x7A7192), 1.0f);
+				if (q.x + q.y > 0.5f) return vec4(((p.x < 0.5f) == (p.y < 0.5f)) ? Rgb(0x8FD8CC) : Rgb(0xF3B79B), 1.0f);
+				return vec4(0.8f, 0.9f, 0.95f, 0.0f);
+			});
+		}
+
+		void Lantern(Canvas& c)
+		{
+			c.Fill([&](vec2 p)
+			{
+				const float rib = std::abs(std::fmod(p.x * 4.0f, 1.0f) - 0.5f);
+				const float glow = 1.0f - glm::length(p - vec2(0.5f, 0.6f)) * 0.7f;
+				if (p.y < 0.50f || p.y > 0.94f) return vec4(Rgb(0x6B4A5C), 1.0f);
+				return vec4(glm::mix(Rgb(0xE9873F), Rgb(0xFFF0B8), glm::clamp(glow, 0.0f, 1.0f)) * (rib > 0.42f ? 0.75f : 1.0f), 1.0f);
+			});
+		}
+
+		void Bulb(Canvas& c)
+		{
+			c.Fill([&](vec2 p)
+			{
+				const float cell = c.Clouds(p, 5, 5) * 0.6f + c.Clouds(p, 10, 10, 1) * 0.4f;
+				return vec4(glm::mix(Rgb(0x3FA6A0), Rgb(0xD9FFE4), glm::smoothstep(0.25f, 0.75f, cell)), 1.0f);
+			});
+		}
+
+		const std::unordered_map<std::string, Painter>& Painters()
+		{
+			static const Painter schist = Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.20f, 0.55f);
+			static const std::unordered_map<std::string, Painter> painters = {
+				{ "fondement", Beds(Rgb(0x15131F), Rgb(0x3A3350), 3, 0.5f, 1.0f) },
+				{ "nuitee", Beds(Rgb(0x262A44), Rgb(0x4B5478), 5, 0.24f, 0.6f) },
+				{ "schiste", schist },
+				{ "ocrelle", Beds(Rgb(0xB8783F), Rgb(0xEBBE78), 8, 0.12f, 0.7f) },
+				{ "rosepierre", Beds(Rgb(0xB86F74), Rgb(0xF0B9AE), 5, 0.16f, 0.6f) },
+				{ "bleuargile", Beds(Rgb(0x5B86A3), Rgb(0x9CC4D3), 4, 0.10f, 0.4f) },
+				{ "terreau", Loose(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 7) },
+				{ "tapis_dessus", Strokes(vec3(0.62f), vec3(0.98f), 60, vec2(0.05f, 0.09f)) },
+				{ "tapis_cote", Hanging(vec3(0.62f), vec3(0.98f), true) },
+				{ "poudrelle", Loose(Rgb(0xE79C7D), Rgb(0xFBD3B4), Rgb(0xFFF0DE), 4) },
+				{ "givrine", Strokes(Rgb(0xC3CCEA), Rgb(0xF6F8FF), 40, vec2(0.09f, 0.05f)) },
+				{ "givrine_cote", Hanging(Rgb(0xC3CCEA), Rgb(0xF6F8FF), false) },
+				{ "braisite", Vein(schist, Rgb(0xFFD27A), Rgb(0xD9492F), 3) },
+				{ "verdine", Vein(schist, Rgb(0xC9FFD9), Rgb(0x2FA27A), 3) },
+				{ "ferrane", Vein(schist, Rgb(0xF4E7DA), Rgb(0xA3887C), 4) },
+				{ "luminelle", Vein(Beds(Rgb(0x262A44), Rgb(0x4B5478), 5, 0.24f, 0.6f), Rgb(0xFFFFFF), Rgb(0x7FD6FF), 6) },
+				{ "lamellier_ecorce", Bark(Rgb(0xA98C86), Rgb(0xF0DCCB), 4, true) },
+				{ "lamellier_coupe", Rings(Rgb(0xC08C70), Rgb(0xF1CCA4)) },
+				{ "lamelles", Leaves() },
+				{ "flutier_ecorce", Bark(Rgb(0x2C5A60), Rgb(0x5E9C94), 5, false) },
+				{ "flutier_coupe", Rings(Rgb(0x2C5A60), Rgb(0x9FD0BE)) },
+				{ "bulbe", Bulb },
+				{ "frisette", Blades(vec3(0.55f), vec3(1.0f), 8, 0.92f) },
+				{ "clochelume", Bell },
+				{ "planches", Planks() },
+				{ "appareil", Masonry(Rgb(0x57506F), Rgb(0x9D95B6)) },
+				{ "vitrail", Glass },
+				{ "lampion", Lantern },
+				{ "eau", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x2E8E9E), Rgb(0x6FD0CB), c.Clouds(p, 4, 7) * 0.7f + c.Clouds(p, 9, 14, 1) * 0.3f), 0.72f); }); } },
+			};
+			return painters;
+		}
+	}
+
+	TilePixels PaintTile(const std::string& name, std::uint32_t seed)
+	{
+		std::uint32_t mixed = seed;
+		for (char letter : name) mixed = mixed * 31u + std::uint8_t(letter);
+		Canvas canvas(mixed);
+		const auto it = Painters().find(name);
+		if (it != Painters().end()) it->second(canvas);
+		else canvas.Fill([](vec2 p) { return int(p.x * 4.0f) % 2 == int(p.y * 4.0f) % 2 ? vec4(1.0f, 0.4f, 0.0f, 1.0f) : vec4(0.1f, 0.1f, 0.1f, 1.0f); });   // unknown: hard to miss
+		return canvas.Pixels();
+	}
+}

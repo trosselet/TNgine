@@ -1,0 +1,32 @@
+{
+  "format": "TNgine.Scene",
+  "version": 1,
+  "name": "Monde",
+  "entities": [
+    {
+      "id": "5100000000000000001",
+      "name": "Joueur",
+      "components": {
+        "Transform": { "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] },
+        "Camera": { "fovY": 68.0, "near": 0.08, "far": 500.0, "primary": true },
+        "Script": { "class": "PlayerScript" }
+      }
+    },
+    {
+      "id": "5100000000000000002",
+      "name": "Monde",
+      "components": {
+        "Transform": { "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] },
+        "Script": { "class": "WorldScript" }
+      }
+    },
+    {
+      "id": "5100000000000000003",
+      "name": "Interface",
+      "components": {
+        "Transform": { "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] },
+        "Script": { "class": "HudScript" }
+      }
+    }
+  ]
+}

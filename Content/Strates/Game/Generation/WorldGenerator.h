@@ -1,0 +1,65 @@
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "Feature.h"
+
+namespace Strates
+{
+	// Makes the columns of a dimension. Called from several threads at once: constant.
+	class WorldGenerator
+	{
+	public:
+		virtual ~WorldGenerator() = default;
+		virtual ColumnData Generate(ColumnPos at) const = 0;
+		// Where a new player stands (world coordinates of the feet).
+		virtual glm::vec3 SpawnPoint() const = 0;
+	};
+
+	// A kind of country: its ground, its colour and what grows there.
+	struct Biome
+	{
+		struct Growth
+		{
+			std::shared_ptr<const Feature> What;
+			float Chance = 0.0f;   // per cell of its grid
+			int Spacing = 1;       // size of that grid: one at most in each
+		};
+
+		std::string Name;
+		BlockId Cover = kAir, Soil = kAir;
+		glm::vec3 PlantColor{ 1.0f };
+		float Heat = 0.0f, Damp = 0.0f;   // the climate it is found in, -1..1
+		std::vector<Growth> Growths;
+	};
+
+	// The first dimension: terraces of coloured rock, laid in beds that show on every cliff.
+	class TerraceGenerator final : public WorldGenerator
+	{
+	public:
+		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed);
+		ColumnData Generate(ColumnPos at) const override;
+		glm::vec3 SpawnPoint() const override;
+
+		int GroundHeight(int x, int z) const;   // the highest cell of the ground, before the caves
+		const Biome& BiomeAt(int x, int z) const;
+
+	private:
+		struct Climate { float Heat, Damp; };
+		Climate ClimateAt(int x, int z) const;
+		glm::vec3 PlantColorAt(int x, int z) const;
+		BlockId RockAt(int x, int y, int z, float warp) const;
+		void CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const;
+		void PlaceVeins(ColumnBuilder& out) const;
+		void PlaceGrowths(ColumnBuilder& out, const std::vector<int>& heights) const;
+
+		std::uint32_t m_Seed;
+		Noise m_Land, m_Hills, m_Terraces, m_Warp, m_Heat, m_Damp, m_CaveA, m_CaveB;
+		std::vector<Biome> m_Biomes;
+		BlockId m_Bedrock, m_Deep, m_Water, m_Sand;
+		std::vector<BlockId> m_Beds;
+		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
+		std::vector<Vein> m_Veins;
+	};
+}

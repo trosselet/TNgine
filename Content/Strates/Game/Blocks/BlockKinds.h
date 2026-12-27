@@ -1,0 +1,82 @@
+#pragma once
+
+#include "Block.h"
+
+namespace Strates
+{
+	// Nothing: what the sky and the caves are made of.
+	class EmptyBlock final : public Block
+	{
+	public:
+		EmptyBlock();
+		Drop GetDrop() const override { return {}; }
+	};
+
+	// A full cube of matter.
+	class SolidBlock : public Block
+	{
+	public:
+		using Block::Block;
+	};
+
+	// Matter with a grain (trunks, columns): the ends face the way it was laid.
+	class PillarBlock final : public SolidBlock
+	{
+	public:
+		using SolidBlock::SolidBlock;
+		std::uint8_t PlacedMeta(Face against) const override { return std::uint8_t(static_cast<int>(against) / 2 == 1 ? 0 : static_cast<int>(against) / 2 == 0 ? 1 : 2); }
+		std::uint16_t FaceTile(int face, std::uint8_t meta) const override;
+	};
+
+	// Lets light and the eye through its holes.
+	class FoliageBlock final : public SolidBlock
+	{
+	public:
+		FoliageBlock(std::string id, std::string name);
+	};
+
+	// Seen through, without inner faces.
+	class GlassBlock final : public SolidBlock
+	{
+	public:
+		GlassBlock(std::string id, std::string name);
+	};
+
+	// Falls apart without the ground it stands on.
+	class GroundedBlock : public Block
+	{
+	public:
+		using Block::Block;
+		bool CanStay(const World& world, const glm::ivec3& at) const override;
+	};
+
+	// Small plants: crossed blades that sway.
+	class PlantBlock final : public GroundedBlock
+	{
+	public:
+		PlantBlock(std::string id, std::string name, float height = 1.0f);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+
+	private:
+		float m_Height;
+	};
+
+	// A small standing box (lanterns, pots).
+	class PropBlock final : public GroundedBlock
+	{
+	public:
+		PropBlock(std::string id, std::string name, glm::vec3 low, glm::vec3 high);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+
+	private:
+		glm::vec3 m_Low, m_High;   // in cells, 0..1
+	};
+
+	class FluidBlock final : public Block
+	{
+	public:
+		FluidBlock(std::string id, std::string name, int lightLoss);
+		Drop GetDrop() const override { return {}; }
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+	};
+}

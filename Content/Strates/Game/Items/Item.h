@@ -1,0 +1,81 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include <Game/Blocks/BlockRegistry.h>
+#include <Game/Player/BlockRay.h>
+#include <Game/Render/TileSet.h>
+
+namespace Strates
+{
+	class World;
+
+	// What an item can act on when it is used.
+	struct UseContext
+	{
+		World& Where;
+		BlockHit Target;                    // Hit false: used in the air
+		glm::vec3 BodyLow, BodyHigh;        // of who uses it: blocks are not built inside
+	};
+
+	// A kind of thing that can be carried. Shared and constant, like Block.
+	class Item
+	{
+	public:
+		static constexpr int kDefaultStack = 50;
+
+		Item(std::string key, std::string name) : m_Key(std::move(key)), m_Name(std::move(name)) {}
+		virtual ~Item() = default;
+
+		const std::string& Key() const { return m_Key; }
+		const std::string& Name() const { return m_Name; }
+		ItemId Id() const { return m_Id; }
+
+		virtual int MaxStack() const { return kDefaultStack; }
+		// The use button. True: one is spent.
+		virtual bool Use(UseContext& /*context*/) const { return false; }
+		// How much faster than the hand it breaks a block.
+		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }
+		// Its picture in the interface.
+		virtual std::vector<Pixel> Picture(const TileSet& tiles, int size) const = 0;
+
+	private:
+		friend class ItemRegistry;
+		std::string m_Key, m_Name;
+		ItemId m_Id = 0;
+	};
+
+	// A block carried in the bag, to be built with.
+	class BlockItem final : public Item
+	{
+	public:
+		explicit BlockItem(const Block& block) : Item(block.Key(), block.Name()), m_Block(block) {}
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		const Block& m_Block;
+	};
+
+	class ItemRegistry
+	{
+	public:
+		template<typename T, typename... Args>
+		const Item& Add(Args&&... args) { return Insert(std::make_unique<T>(std::forward<Args>(args)...)); }
+		// One item for each block that can be carried.
+		void AddBlocks(const BlockRegistry& blocks);
+
+		const Item* Find(std::string_view key) const;
+		const Item& Get(ItemId id) const { return *m_Items[id]; }
+		std::size_t Count() const { return m_Items.size(); }
+
+	private:
+		const Item& Insert(std::unique_ptr<Item> item);
+		std::vector<std::unique_ptr<Item>> m_Items;
+		std::unordered_map<std::string, ItemId> m_ByKey;
+	};
+}

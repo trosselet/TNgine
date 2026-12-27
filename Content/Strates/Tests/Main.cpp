@@ -1,0 +1,254 @@
+// The rules of the game, checked without a window: StratesTests returns 0 when all is well.
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+
+#include <Game/Blocks/GameBlocks.h>
+#include <Game/Meshing/SectionMesher.h>
+#include <Game/Session/GameSession.h>
+
+using namespace Strates;
+
+namespace
+{
+	int g_Failed = 0, g_Checks = 0;
+	void Check(bool good, const char* what, int line)
+	{
+		++g_Checks;
+		if (!good) { ++g_Failed; std::printf("  FAILED line %d: %s\n", line, what); }
+	}
+#define CHECK(condition) Check((condition), #condition, __LINE__)
+
+	class NoRenderer final : public IVoxelRenderer
+	{
+	public:
+		void SetTiles(const TileSet&) override {}
+		void SetSection(const glm::ivec3&, const SectionMesh& mesh) override { Vertices += mesh.VertexCount(); ++Uploads; }
+		void Clear() override {}
+		void SetView(const FrameView&) override {}
+		std::uint32_t AddPicture(const std::vector<Pixel>&, int) override { return 0; }
+		VoxelStats Stats() const override { return {}; }
+		std::size_t Vertices = 0;
+		int Uploads = 0;
+	};
+
+	struct Fixture
+	{
+		TileSet Tiles;
+		BlockRegistry Blocks;
+		ItemRegistry Items;
+		Fixture() { RegisterGameBlocks(Blocks); Blocks.Freeze(Tiles); Items.AddBlocks(Blocks); }
+	};
+
+	double Milliseconds(const std::function<void()>& work)
+	{
+		const auto start = std::chrono::steady_clock::now();
+		work();
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+	}
+
+	// A flat floor at y = 9 (feet at 10) over 3 x 3 columns, lit.
+	void Flatland(World& world, const Fixture& f)
+	{
+		for (int z = -1; z <= 1; ++z)
+			for (int x = -1; x <= 1; ++x)
+			{
+				ColumnBuilder builder({ x, z });
+				for (int y = 0; y < 10; ++y) for (int k = 0; k < kSectionSize * kSectionSize; ++k) builder.Set(k % kSectionSize, y, k / kSectionSize, f.Blocks.Find("schiste"));
+				Column& column = world.Add({ x, z });
+				column.Data = builder.Finish();
+				column.Generated = true;
+			}
+	}
+
+	std::uint8_t LightAt(const std::array<std::shared_ptr<const SectionLight>, kSectionsHigh>& light, int x, int y, int z)
+	{
+		return (*light[std::size_t(y >> kSectionBits)])[std::size_t(CellIndex(x, y & kSectionMask, z))];
+	}
+
+	void TestTiles(const Fixture& f)
+	{
+		CHECK(f.Tiles.Count() > 25);
+		const auto levels = f.Tiles.BuildAtlas();
+		CHECK(levels.size() == kTileLevels && levels.back().size() == std::size_t(kTilesPerRow * kTilesPerRow));
+	}
+
+	void TestGenerator(const Fixture& f)
+	{
+		const TerraceGenerator a(f.Blocks, 42), b(f.Blocks, 42), other(f.Blocks, 43);
+		const ColumnData first = a.Generate({ 3, -7 }), again = b.Generate({ 3, -7 });
+		bool same = true, differs = false;
+		const ColumnData elsewhere = other.Generate({ 3, -7 });
+		for (std::size_t s = 0; s < kSectionsHigh; ++s)
+		{
+			same &= first.Blocks[s]->Ids == again.Blocks[s]->Ids;
+			differs |= first.Blocks[s]->Ids != elsewhere.Blocks[s]->Ids;
+		}
+		CHECK(same);
+		CHECK(differs);
+		const glm::vec3 spawn = a.SpawnPoint();
+		CHECK(spawn.y > float(kSeaLevel));
+	}
+
+	void TestLight(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		// A roof of 21 x 21 at y = 14 and a lantern far from it.
+		for (int z = 5; z < 26; ++z) for (int x = 5; x < 26; ++x) world.SetBlock({ x, 14, z }, f.Blocks.Find("planches"));
+		world.SetBlock({ 15, 10, 15 }, f.Blocks.Find("lampion"));
+		ColumnNeighbourhood around;
+		CHECK(world.Neighbourhood({ 0, 0 }, &Column::Generated, around));
+		const auto light = BuildLight(around, f.Blocks.TraitsTable());
+		CHECK(LightAt(light, 1, 10, 1) >> 4 == kMaxLight);          // open sky
+		CHECK(LightAt(light, 4, 10, 15) >> 4 == kMaxLight);
+		CHECK(LightAt(light, 5, 10, 15) >> 4 == kMaxLight - 1);     // one step under the roof
+		CHECK(LightAt(light, 8, 10, 15) >> 4 == kMaxLight - 4);
+		CHECK((LightAt(light, 15, 10, 15) & 15) == 14);             // the lantern
+		CHECK((LightAt(light, 18, 10, 15) & 15) == 11);
+		CHECK(LightAt(light, 15, 5, 15) == 0);                      // inside the rock
+	}
+
+	void TestMesh(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		ColumnNeighbourhood around;
+		world.Neighbourhood({ 0, 0 }, &Column::Generated, around);
+		SectionMesh mesh = BuildSectionMesh(around, 0, f.Blocks);
+		CHECK(mesh.Of(RenderPass::Opaque).size() == 32u * 32u * 4u);   // only the top of the floor
+		world.SetBlock({ 10, 20, 10 }, f.Blocks.Find("ocrelle"));
+		world.Neighbourhood({ 0, 0 }, &Column::Generated, around);
+		mesh = BuildSectionMesh(around, 0, f.Blocks);
+		CHECK(mesh.Of(RenderPass::Opaque).size() == (32u * 32u + 6u) * 4u);
+	}
+
+	void TestWorldRules(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		int broken = 0;
+		world.OnBroken = [&](const glm::ivec3&, const Block&) { ++broken; };
+		const BlockId plant = f.Blocks.Find("clochelume");
+		CHECK(world.SetBlock({ 4, 10, 4 }, plant));
+		world.Break({ 4, 9, 4 });                                    // the plant loses its ground
+		CHECK(world.GetBlock({ 4, 10, 4 }) == kAir);
+		CHECK(broken == 2);
+		CHECK(!world.SetBlock({ 4000, 10, 4 }, plant));              // not loaded
+		CHECK(!world.SetBlock({ 4, kWorldHeight, 4 }, plant));
+
+		const BlockHit hit = CastBlockRay(world, { 8.5f, 13.0f, 8.5f }, { 0, -1, 0 }, 5.0f);
+		CHECK(hit.Hit && hit.Block == glm::ivec3(8, 9, 8) && hit.Side == Face::Up);
+		CHECK(std::abs(hit.Distance - 3.0f) < 0.001f);
+		CHECK(!CastBlockRay(world, { 8.5f, 18.0f, 8.5f }, { 0, -1, 0 }, 5.0f).Hit);
+	}
+
+	void TestPlayer(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		world.OnBroken = [&](const glm::ivec3&, const Block& block) { player.Bag().Add(*f.Items.Find(block.GetDrop().Item), 1); };
+		player.GetBody().Position = { 8.5f, 14.0f, 8.5f };
+		PlayerIntent still;
+		for (int i = 0; i < 120; ++i) player.Update(world, still, 1.0f / 60.0f);
+		CHECK(player.GetBody().OnGround());
+		CHECK(std::abs(player.GetBody().Position.y - 10.0f) < 0.01f);
+
+		// A wall two blocks high stops it, a jump gets it over one.
+		for (int x = 0; x < 20; ++x) { world.SetBlock({ x, 10, 4 }, f.Blocks.Find("ocrelle")); world.SetBlock({ x, 11, 4 }, f.Blocks.Find("ocrelle")); }
+		PlayerIntent ahead;
+		ahead.Walk = { 0, 1 };
+		for (int i = 0; i < 180; ++i) player.Update(world, ahead, 1.0f / 60.0f);
+		CHECK(player.GetBody().Position.z > 5.29f && player.GetBody().Position.z < 5.35f);
+		for (int x = 0; x < 20; ++x) world.SetBlock({ x, 11, 4 }, kAir);
+		ahead.Jump = true;
+		for (int i = 0; i < 120; ++i) player.Update(world, ahead, 1.0f / 60.0f);
+		CHECK(player.GetBody().Position.z < 4.0f);
+
+		// Mines the ground, then builds it back.
+		PlayerIntent mine;
+		player.Pitch = -1.5f;
+		for (int i = 0; i < 30; ++i) player.Update(world, still, 1.0f / 60.0f);
+		mine.Break = true;
+		int frames = 0;
+		while (player.Bag().Held().Empty() && ++frames < 300) player.Update(world, mine, 1.0f / 60.0f);
+		CHECK(frames > 80 && frames < 115);   // schist: 1.6 s by hand
+		CHECK(player.Bag().CountOf(*f.Items.Find("schiste")) == 1);
+	}
+
+	void TestInventory(const Fixture& f)
+	{
+		Inventory bag;
+		const Item& stone = *f.Items.Find("schiste");
+		CHECK(bag.Add(stone, 120) == 0);
+		CHECK(bag.At(0).Count == 50 && bag.At(2).Count == 20);
+		bag.Swap(0, 9);
+		bag.Swap(2, 1);
+		CHECK(bag.At(0).Empty() && bag.At(9).Count == 50 && bag.At(1).Count == 50 && bag.At(2).Count == 20);
+		CHECK(bag.Add(stone, 100000) > 0);
+		Inventory copy;
+		copy.Load(bag.Save(), f.Items);
+		CHECK(copy.Save() == bag.Save());
+	}
+
+	void TestSession()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.ViewDistance = 2;
+		options.Seed = 1234;
+		glm::ivec3 mark;
+		const auto run = [](GameSession& session, int frames) { for (int i = 0; i < frames; ++i) { session.Update({}, 1.0f / 60.0f); std::this_thread::sleep_for(std::chrono::milliseconds(2)); } };
+		NoRenderer renderer;
+		{
+			GameSession session(renderer, options, folder.string());
+			for (int i = 0; i < 4000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			run(session, 300);
+			CHECK(session.GetPlayer().GetBody().OnGround());
+			CHECK(renderer.Vertices > 1000);
+			mark = BlockAt(session.GetPlayer().GetBody().Position) + glm::ivec3(3, 6, 0);
+			CHECK(session.GetWorld().SetBlock(mark, session.Blocks().Find("vitrail")));
+			const int before = renderer.Uploads;
+			run(session, 100);
+			CHECK(renderer.Uploads > before);   // the change reached the screen
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			for (int i = 0; i < 4000 && !session.GetWorld().IsLoaded(mark); ++i) { session.Update({}, 1.0f / 60.0f); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+			CHECK(session.GetWorld().BlockAt(mark).Key() == "vitrail");   // still there after coming back
+			CHECK(session.GetPlayer().Bag().CountOf(*session.Items().Find("lampion")) == 12);
+		}
+		std::filesystem::remove_all(folder);
+	}
+
+	void Timings(const Fixture& f)
+	{
+		const TerraceGenerator generator(f.Blocks, 42);
+		ColumnNeighbourhood around;
+		const double generate = Milliseconds([&] { for (int i = 0; i < 9; ++i) around[std::size_t(i)] = generator.Generate({ i % 3 - 1, i / 3 - 1 }); }) / 9.0;
+		std::array<std::shared_ptr<const SectionLight>, kSectionsHigh> light;
+		const double lit = Milliseconds([&] { for (int i = 0; i < 10; ++i) light = BuildLight(around, f.Blocks.TraitsTable()); }) / 10.0;
+		std::size_t vertices = 0;
+		const double meshed = Milliseconds([&] { for (int s = 0; s < kSectionsHigh; ++s) vertices += BuildSectionMesh(around, s, f.Blocks).VertexCount(); });
+		std::printf("a column: made in %.2f ms, lit in %.2f ms, meshed in %.2f ms (%zu triangles)\n", generate, lit, meshed, vertices / 2);
+	}
+}
+
+int main()
+{
+	const Fixture f;
+	TestTiles(f);
+	TestGenerator(f);
+	TestLight(f);
+	TestMesh(f);
+	TestWorldRules(f);
+	TestPlayer(f);
+	TestInventory(f);
+	TestSession();
+	Timings(f);
+	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);
+	return g_Failed ? 1 : 0;
+}

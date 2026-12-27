@@ -1,0 +1,239 @@
+#include "WorldGenerator.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <Game/Render/SectionMesh.h>
+
+namespace Strates
+{
+	namespace
+	{
+		// Heights are kept for the column and a border, for slopes and for what overhangs from next door.
+		constexpr int kBorder = Feature::kReach + 1;
+		constexpr int kHeightSpan = kSectionSize + 2 * kBorder;
+		std::size_t HeightIndex(int x, int z) { return std::size_t((x + kBorder) + (z + kBorder) * kHeightSpan); }
+
+		int SlopeAt(const std::vector<int>& heights, int x, int z)
+		{
+			const int here = heights[HeightIndex(x, z)];
+			return std::max({ here - heights[HeightIndex(x - 1, z)], here - heights[HeightIndex(x + 1, z)], here - heights[HeightIndex(x, z - 1)], here - heights[HeightIndex(x, z + 1)] });
+		}
+	}
+
+	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed)
+		: m_Seed(seed), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_CaveB(seed + 8),
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle"))
+	{
+		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
+		m_Veins = {
+			{ blocks.Find("braisite"), 12, 90, 14, 14 }, { blocks.Find("verdine"), 10, 60, 9, 9 },
+			{ blocks.Find("ferrane"), 5, 48, 8, 8 }, { blocks.Find("luminelle"), 4, 26, 4, 7 },
+		};
+
+		const BlockId moss = blocks.Find("tapis"), soil = blocks.Find("terreau"), frost = blocks.Find("givrine");
+		const auto tree = std::make_shared<LayeredTree>(blocks, 7, 12), bush = std::make_shared<LayeredTree>(blocks, 5, 7);
+		const auto reed = std::make_shared<LanternReed>(blocks);
+		const auto grass = std::make_shared<Tuft>(blocks, "frisette"), bell = std::make_shared<Tuft>(blocks, "clochelume");
+		const auto cairn = std::make_shared<Cairn>(blocks, "ocrelle"), coldCairn = std::make_shared<Cairn>(blocks, "schiste");
+
+		m_Biomes.push_back({ "Prairie d'aigue", moss, soil, { 0.42f, 0.82f, 0.68f }, 0.0f, 0.1f, { { tree, 0.25f, 11 }, { grass, 0.16f, 1 }, { bell, 0.006f, 1 }, { coldCairn, 0.04f, 23 } } });
+		m_Biomes.push_back({ "Futaie de lamelliers", moss, soil, { 0.30f, 0.68f, 0.64f }, -0.1f, 0.6f, { { tree, 0.75f, 8 }, { grass, 0.08f, 1 }, { bell, 0.02f, 1 } } });
+		m_Biomes.push_back({ "Garrigue corail", moss, soil, { 0.98f, 0.66f, 0.42f }, 0.55f, -0.1f, { { bush, 0.35f, 13 }, { grass, 0.22f, 1 }, { cairn, 0.12f, 19 } } });
+		m_Biomes.push_back({ "Marais des flûtiers", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } } });
+		m_Biomes.push_back({ "Dunes de poudrelle", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } } });
+		m_Biomes.push_back({ "Landes de givre", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } } });
+	}
+
+	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const
+	{
+		return { m_Heat.Fractal(float(x) / 420.0f, float(z) / 420.0f, 2) * 1.6f, m_Damp.Fractal(float(x) / 340.0f, float(z) / 340.0f, 2) * 1.6f };
+	}
+
+	const Biome& TerraceGenerator::BiomeAt(int x, int z) const
+	{
+		const Climate climate = ClimateAt(x, z);
+		const Biome* best = &m_Biomes.front();
+		float nearest = 1e9f;
+		for (const Biome& biome : m_Biomes)
+		{
+			const float dh = climate.Heat - biome.Heat, dd = climate.Damp - biome.Damp;
+			if (dh * dh + dd * dd < nearest) { nearest = dh * dh + dd * dd; best = &biome; }
+		}
+		return *best;
+	}
+
+	glm::vec3 TerraceGenerator::PlantColorAt(int x, int z) const
+	{
+		// Every country's colour, the closest climates weighing the most: no hard border.
+		const Climate climate = ClimateAt(x, z);
+		glm::vec3 sum(0.0f);
+		float total = 0.0f;
+		for (const Biome& biome : m_Biomes)
+		{
+			const float dh = climate.Heat - biome.Heat, dd = climate.Damp - biome.Damp;
+			const float near = 1.0f / (0.004f + dh * dh + dd * dd), weight = near * near;
+			sum += biome.PlantColor * weight;
+			total += weight;
+		}
+		return sum / total;
+	}
+
+	int TerraceGenerator::GroundHeight(int x, int z) const
+	{
+		const float fx = float(x), fz = float(z);
+		const float land = m_Land.Fractal(fx / 380.0f, fz / 380.0f, 3);
+		const float hills = m_Hills.Fractal(fx / 95.0f, fz / 95.0f, 3);
+		const float rise = glm::smoothstep(-0.05f, 0.55f, land);
+		const float smooth = 45.0f + land * 26.0f + hills * (5.0f + 22.0f * rise);
+
+		// Steps: flat ground, then a short cliff. How tall a step is changes from place to place.
+		const float strength = glm::smoothstep(-0.35f, 0.25f, m_Terraces.At(fx / 210.0f, fz / 210.0f));
+		const float step = 6.0f;
+		const float level = smooth / step, base = std::floor(level);
+		const float terraced = (base + glm::smoothstep(0.62f, 0.92f, level - base)) * step;
+		return std::clamp(int(std::lround(glm::mix(smooth, terraced, strength))), 6, kWorldHeight - 24);
+	}
+
+	BlockId TerraceGenerator::RockAt(int x, int y, int z, float warp) const
+	{
+		if (y < 22 + int(warp * 3.0f)) return m_Deep;
+		const int bed = int(std::floor((float(y) + warp * 5.0f) / 4.0f));
+		(void)x; (void)z;
+		return m_Beds[std::size_t(bed) % m_Beds.size()];
+	}
+
+	ColumnData TerraceGenerator::Generate(ColumnPos at) const
+	{
+		ColumnBuilder out(at);
+		const glm::ivec3 origin = out.Origin();
+
+		std::vector<int> heights(std::size_t(kHeightSpan * kHeightSpan));
+		for (int z = -kBorder; z < kSectionSize + kBorder; ++z)
+			for (int x = -kBorder; x < kSectionSize + kBorder; ++x) heights[HeightIndex(x, z)] = GroundHeight(origin.x + x, origin.z + z);
+
+		for (int z = 0; z < kSectionSize; ++z)
+			for (int x = 0; x < kSectionSize; ++x)
+			{
+				const int wx = origin.x + x, wz = origin.z + z;
+				const int ground = heights[HeightIndex(x, z)];
+				const Biome& biome = BiomeAt(wx, wz);
+				const glm::vec3 color = PlantColorAt(wx, wz);
+				out.Tint()[std::size_t(x + z * kSectionSize)] = PackColor(color.r, color.g, color.b);
+
+				const float warp = m_Warp.Fractal(float(wx) / 70.0f, float(wz) / 70.0f, 2);
+				const bool shore = ground <= kSeaLevel + 1;
+				const int cliff = SlopeAt(heights, x, z);
+				const int depth = cliff > 2 ? 1 : 3 + int(HashCell(wx, 0, wz, m_Seed) & 1);   // cliffs show their beds
+				for (int y = 0; y <= ground; ++y)
+				{
+					BlockId block = RockAt(wx, y, wz, warp);
+					if (y == 0 || (y < 3 && (HashCell(wx, y, wz, m_Seed) & 3) > std::uint32_t(y))) block = m_Bedrock;
+					else if (y > ground - depth) block = shore ? m_Sand : y == ground ? biome.Cover : biome.Soil;
+					out.Set(x, y, z, block);
+				}
+				for (int y = ground + 1; y <= kSeaLevel; ++y) out.Set(x, y, z, m_Water);
+			}
+
+		PlaceVeins(out);
+		CarveCaves(out, heights);
+		PlaceGrowths(out, heights);
+		return out.Finish();
+	}
+
+	void TerraceGenerator::CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const
+	{
+		// Two noises near zero at once make a winding tunnel. Computed every 4 cells, then blended.
+		constexpr int kCell = 4, kAcross = kSectionSize / kCell + 1, kHigh = 72 / kCell + 1;
+		const glm::ivec3 origin = out.Origin();
+		std::vector<glm::vec2> field(std::size_t(kAcross * kAcross * kHigh));
+		auto at = [&](int x, int y, int z) -> glm::vec2& { return field[std::size_t(x + z * kAcross + y * kAcross * kAcross)]; };
+		for (int y = 0; y < kHigh; ++y)
+			for (int z = 0; z < kAcross; ++z)
+				for (int x = 0; x < kAcross; ++x)
+				{
+					const glm::vec3 p(origin.x + x * kCell, y * kCell, origin.z + z * kCell);
+					at(x, y, z) = { m_CaveA.At(p.x / 46.0f, p.y / 24.0f, p.z / 46.0f), m_CaveB.At(p.x / 46.0f, p.y / 24.0f, p.z / 46.0f) };
+				}
+
+		for (int z = 0; z < kSectionSize; ++z)
+			for (int x = 0; x < kSectionSize; ++x)
+			{
+				const int ground = heights[HeightIndex(x, z)];
+				// Under water, a roof is kept: nothing drains into the caves.
+				const int top = std::min(ground <= kSeaLevel + 2 ? ground - 5 : ground, 70);
+				for (int y = 4; y <= top; ++y)
+				{
+					const int cx = x / kCell, cy = y / kCell, cz = z / kCell;
+					const glm::vec3 f = glm::vec3(x % kCell, y % kCell, z % kCell) / float(kCell);
+					const glm::vec2 low = glm::mix(glm::mix(at(cx, cy, cz), at(cx + 1, cy, cz), f.x), glm::mix(at(cx, cy, cz + 1), at(cx + 1, cy, cz + 1), f.x), f.z);
+					const glm::vec2 high = glm::mix(glm::mix(at(cx, cy + 1, cz), at(cx + 1, cy + 1, cz), f.x), glm::mix(at(cx, cy + 1, cz + 1), at(cx + 1, cy + 1, cz + 1), f.x), f.z);
+					const glm::vec2 v = glm::mix(low, high, f.y);
+					const float width = y > ground - 6 ? 0.006f : 0.014f + 0.012f * (1.0f - float(y) / 70.0f);
+					if (v.x * v.x + v.y * v.y < width) out.Set(x, y, z, kAir);
+				}
+			}
+	}
+
+	void TerraceGenerator::PlaceVeins(ColumnBuilder& out) const
+	{
+		const ColumnPos at = out.Position();
+		Random dice((std::uint64_t(HashCell(at.X, 1, at.Z, m_Seed)) << 32) | HashCell(at.X, 2, at.Z, m_Seed));
+		for (const Vein& vein : m_Veins)
+			for (int i = 0; i < vein.Tries; ++i)
+			{
+				glm::ivec3 p(dice.Range(0, kSectionSize - 1), dice.Range(vein.Lowest, vein.Highest), dice.Range(0, kSectionSize - 1));
+				for (int k = 0; k < vein.Size; ++k)
+				{
+					const BlockId here = out.Get(p.x, p.y, p.z);
+					if (here == m_Deep || std::find(m_Beds.begin(), m_Beds.end(), here) != m_Beds.end()) out.Set(p.x, p.y, p.z, vein.Ore);
+					p += FaceNormal(dice.Range(0, kFaces - 1));
+					p = glm::clamp(p, glm::ivec3(0, 3, 0), glm::ivec3(kSectionMask, kWorldHeight - 1, kSectionMask));
+				}
+			}
+	}
+
+	void TerraceGenerator::PlaceGrowths(ColumnBuilder& out, const std::vector<int>& heights) const
+	{
+		const glm::ivec3 origin = out.Origin();
+		// Large things first, then the plants in what is left.
+		for (int pass = 0; pass < 2; ++pass)
+			for (std::size_t kind = 0; kind < m_Biomes.size(); ++kind)
+				for (std::size_t g = 0; g < m_Biomes[kind].Growths.size(); ++g)
+				{
+					const Biome::Growth& growth = m_Biomes[kind].Growths[g];
+					if ((growth.Spacing == 1) != (pass == 1)) continue;
+					const int reach = growth.Spacing == 1 ? 0 : Feature::kReach;
+					const std::uint32_t salt = m_Seed + std::uint32_t(kind * 31 + g * 7 + 100);
+					auto cell = [&](int v) { return v >= 0 ? v / growth.Spacing : -((-v + growth.Spacing - 1) / growth.Spacing); };
+					for (int cz = cell(origin.z - reach); cz <= cell(origin.z + kSectionSize - 1 + reach); ++cz)
+						for (int cx = cell(origin.x - reach); cx <= cell(origin.x + kSectionSize - 1 + reach); ++cx)
+						{
+							const std::uint32_t hash = HashCell(cx, 3, cz, salt);
+							Random dice(hash);
+							if (!dice.Chance(growth.Chance)) continue;
+							const int wx = cx * growth.Spacing + dice.Range(0, growth.Spacing - 1), wz = cz * growth.Spacing + dice.Range(0, growth.Spacing - 1);
+							const int lx = wx - origin.x, lz = wz - origin.z;
+							if (lx < -reach || lz < -reach || lx >= kSectionSize + reach || lz >= kSectionSize + reach) continue;
+							const int ground = heights[HeightIndex(lx, lz)];
+							if (ground <= kSeaLevel + 1 || SlopeAt(heights, lx, lz) > 1 || &BiomeAt(wx, wz) != &m_Biomes[kind]) continue;
+							const glm::ivec3 foot(wx, ground, wz);
+							if (out.Holds(foot) && out.GetWorld(foot) == kAir) continue;   // a cave opens there
+							growth.What->Place(out, foot, dice);
+						}
+				}
+	}
+
+	glm::vec3 TerraceGenerator::SpawnPoint() const
+	{
+		// The closest dry and flat place around the origin.
+		for (int radius = 0; radius < 1200; radius += 8)
+			for (int side = 0; side < 8; ++side)
+			{
+				static const int dx[8] = { 1, 1, 0, -1, -1, -1, 0, 1 }, dz[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+				const int x = dx[side] * radius, z = dz[side] * radius, y = GroundHeight(x, z);
+				if (y > kSeaLevel + 2 && y < 70 && GroundHeight(x + 2, z) == y && GroundHeight(x, z + 2) == y && GroundHeight(x - 2, z - 2) == y) return glm::vec3(float(x) + 0.5f, float(y + 1), float(z) + 0.5f);
+			}
+		return glm::vec3(0.5f, float(kWorldHeight - 2), 0.5f);
+	}
+}
