@@ -1,0 +1,49 @@
+#include "Recipe.h"
+
+#include <stdexcept>
+
+namespace Strates
+{
+	const Item& RecipeBook::Known(const std::string& key) const
+	{
+		const Item* item = m_Items.Find(key);
+		if (!item) throw std::runtime_error("a recipe uses an unknown item: " + key);
+		return *item;
+	}
+
+	void RecipeBook::Add(Station where, const std::string& result, int count, const std::vector<std::pair<std::string, int>>& pile)
+	{
+		Recipe recipe{ &Known(result), count, where, {} };
+		for (const auto& [key, layers] : pile) recipe.Pile.push_back({ &Known(key), layers });
+		m_Recipes.push_back(std::move(recipe));
+	}
+
+	std::vector<const Recipe*> RecipeBook::At(Station station) const
+	{
+		std::vector<const Recipe*> out;
+		for (const Recipe& recipe : m_Recipes) if (recipe.Where == station) out.push_back(&recipe);
+		if (station != Station::Hand) for (const Recipe& recipe : m_Recipes) if (recipe.Where == Station::Hand) out.push_back(&recipe);
+		return out;
+	}
+
+	bool RecipeBook::CanMake(const Recipe& recipe, const Inventory& bag)
+	{
+		for (const Layer& layer : recipe.Pile)
+		{
+			int needed = 0;   // the same thing may be in several layers
+			for (const Layer& other : recipe.Pile) if (other.What == layer.What) needed += other.Count;
+			if (bag.CountOf(*layer.What) < needed) return false;
+		}
+		return true;
+	}
+
+	bool RecipeBook::Make(const Recipe& recipe, Inventory& bag)
+	{
+		if (!CanMake(recipe, bag)) return false;
+		Inventory after = bag;
+		for (const Layer& layer : recipe.Pile) after.Take(*layer.What, layer.Count);
+		if (after.Add(*recipe.Result, recipe.Count) > 0) return false;
+		bag = after;
+		return true;
+	}
+}

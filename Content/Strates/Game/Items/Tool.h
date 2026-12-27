@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Item.h"
+
+namespace Strates
+{
+	// What the head of a tool is made of.
+	struct ToolGrade
+	{
+		int Grade = 1;            // the hardest blocks it harvests
+		float Speed = 2.0f;       // against the hand
+		int Lifetime = 60;        // blocks
+		glm::vec3 Color{ 1.0f };
+	};
+
+	// A tool: quick on one matter, worn by use. Derive from it to give one another shape.
+	class Tool : public Item
+	{
+	public:
+		Tool(std::string key, std::string name, Matter matter, const ToolGrade& grade) : Item(std::move(key), std::move(name)), m_Matter(matter), m_Grade(grade) {}
+
+		int MaxStack() const override { return 1; }
+		int Lifetime() const override { return m_Grade.Lifetime; }
+		float BreakingSpeed(const Block& block) const override { return block.GetMatter() == m_Matter ? m_Grade.Speed : 1.0f; }
+		bool Harvests(const Block& block) const override { return block.Grade() == 0 || (block.GetMatter() == m_Matter && m_Grade.Grade >= block.Grade()); }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	protected:
+		// Whether a point of the picture (-1..1, y down) is on the head.
+		virtual bool OnHead(glm::vec2 p) const = 0;
+
+	private:
+		Matter m_Matter;
+		ToolGrade m_Grade;
+	};
+
+	// For rock: a long faceted point.
+	class Burin final : public Tool
+	{
+	public:
+		Burin(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Rock, grade) {}
+	protected:
+		bool OnHead(glm::vec2 p) const override;
+	};
+
+	// For wood and leaves: a crescent.
+	class Serpe final : public Tool
+	{
+	public:
+		Serpe(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Fibre, grade) {}
+	protected:
+		bool OnHead(glm::vec2 p) const override;
+	};
+
+	// For loose ground: a wide comb.
+	class Racloir final : public Tool
+	{
+	public:
+		Racloir(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Earth, grade) {}
+	protected:
+		bool OnHead(glm::vec2 p) const override;
+	};
+
+	// Something only good for making other things.
+	class Material final : public Item
+	{
+	public:
+		enum class Shape { Shard, Rod, Plate };
+		Material(std::string key, std::string name, Shape shape, glm::vec3 color) : Item(std::move(key), std::move(name)), m_Shape(shape), m_Color(color) {}
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		Shape m_Shape;
+		glm::vec3 m_Color;
+	};
+}

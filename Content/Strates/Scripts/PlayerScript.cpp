@@ -16,6 +16,8 @@ void PlayerScript::OnUpdate(float dt)
 	Strates::IGamePlatform& platform = *services->Platform;
 	Strates::Inventory& bag = session->GetPlayer().Bag();
 
+	if (const Strates::Station opened = session->GetPlayer().TakeOpened(); opened != Strates::Station::Hand) { m_Station = opened; m_BagOpen = true; }
+
 	// ---- Who has the mouse: the game, the bag, or the desktop ----
 	if (KeyDown(Key::E) || KeyDown(Key::Tab)) { m_BagOpen = !m_BagOpen; m_Free = false; }
 	if (KeyDown(Key::Escape))
@@ -23,6 +25,7 @@ void PlayerScript::OnUpdate(float dt)
 		if (m_BagOpen) m_BagOpen = false;
 		else m_Free = true;
 	}
+	if (!m_BagOpen) m_Station = Strates::Station::Hand;
 	const bool caught = m_Free && !m_BagOpen && platform.ButtonPressed(0);
 	if (caught) m_Free = false;
 	const bool playing = !m_BagOpen && !m_Free;

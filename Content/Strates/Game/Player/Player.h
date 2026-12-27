@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <Game/Items/Inventory.h>
 
 #include "Body.h"
@@ -35,6 +37,8 @@ namespace Strates
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
 		bool Flying = false;
+		// The station whose use was just asked for, once; Hand when there is none.
+		Station TakeOpened() { return std::exchange(m_Opened, Station::Hand); }
 
 	private:
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
@@ -46,5 +50,7 @@ namespace Strates
 		glm::ivec3 m_Breaking{ 0, -1, 0 };
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
+		bool m_Using = false;
+		Station m_Opened = Station::Hand;
 	};
 }

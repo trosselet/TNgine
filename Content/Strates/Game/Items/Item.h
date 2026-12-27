@@ -40,6 +40,10 @@ namespace Strates
 		virtual bool Use(UseContext& /*context*/) const { return false; }
 		// How much faster than the hand it breaks a block.
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }
+		// Whether what it breaks leaves something.
+		virtual bool Harvests(const Block& block) const { return block.Grade() == 0; }
+		// How many blocks it breaks before it is worn out (0: never wears).
+		virtual int Lifetime() const { return 0; }
 		// Its picture in the interface.
 		virtual std::vector<Pixel> Picture(const TileSet& tiles, int size) const = 0;
 

@@ -303,6 +303,33 @@ namespace Strates
 			});
 		}
 
+		// The press: a plate sliding between two wooden posts, over the pile.
+		void PressSide(Canvas& c)
+		{
+			Planks()(c);
+			const TilePixels wood = c.Pixels();
+			c.Fill([&](vec2 p)
+			{
+				const Pixel& w = wood[std::size_t(p.y * kTileSize) * kTileSize + std::size_t(p.x * kTileSize)];
+				const vec3 plank = vec3(w.R, w.G, w.B) / 255.0f;
+				if (p.x < 0.16f || p.x > 0.84f || p.y > 0.86f) return vec4(plank * 0.8f, 1.0f);
+				if (p.y < 0.30f) return vec4(glm::mix(Rgb(0x57506F), Rgb(0x9D95B6), c.Clouds(p, 9, 5) * 0.8f) * (p.y > 0.25f ? 0.6f : 1.0f), 1.0f);
+				if (p.y < 0.50f) return vec4(std::abs(p.x - 0.5f) < 0.07f ? Rgb(0xC9B6C4) : Rgb(0x2B2036), 1.0f);
+				const int bed = int((p.y - 0.50f) / 0.12f);
+				const vec3 beds[3] = { Rgb(0xEBBE78), Rgb(0xF0B9AE), Rgb(0x9CC4D3) };
+				return vec4(beds[std::min(bed, 2)] * (0.8f + 0.2f * c.Grain(p)), 1.0f);
+			});
+		}
+
+		// The hearth: a round mouth full of embers in the masonry.
+		void HearthSide(Canvas& c)
+		{
+			Masonry(Rgb(0x57506F), Rgb(0x9D95B6))(c);
+			c.Dab(vec2(0.5f, 0.56f), vec2(0.40f, 0.36f), vec4(Rgb(0xC98A5A), 1.0f));
+			c.Dab(vec2(0.5f, 0.56f), vec2(0.32f, 0.28f), vec4(Rgb(0x2A1420), 1.0f));
+			for (int i = 0; i < 9; ++i) c.Dab(vec2(0.28f + 0.055f * float(i), 0.68f - 0.03f * float(i % 3)), vec2(0.05f, 0.05f), vec4(i % 2 ? Rgb(0xFFD27A) : Rgb(0xE9562F), 1.0f));
+		}
+
 		void Bulb(Canvas& c)
 		{
 			c.Fill([&](vec2 p)
@@ -342,6 +369,10 @@ namespace Strates
 				{ "clochelume", Bell },
 				{ "planches", Planks() },
 				{ "appareil", Masonry(Rgb(0x57506F), Rgb(0x9D95B6)) },
+				{ "presse_dessus", Beds(Rgb(0x57506F), Rgb(0x9D95B6), 2, 0.05f, 0.5f) },
+				{ "presse_cote", PressSide },
+				{ "foyer_dessus", Rings(Rgb(0x57506F), Rgb(0x9D95B6)) },
+				{ "foyer_cote", HearthSide },
 				{ "vitrail", Glass },
 				{ "lampion", Lantern },
 				{ "eau", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x2E8E9E), Rgb(0x6FD0CB), c.Clouds(p, 4, 7) * 0.7f + c.Clouds(p, 9, 14, 1) * 0.3f), 0.72f); }); } },

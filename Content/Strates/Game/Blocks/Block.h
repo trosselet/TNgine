@@ -32,6 +32,12 @@ namespace Strates
 		std::array<std::uint16_t, kFaces> Tiles = {};   // in Face order
 	};
 
+	// What a block is made of: each tool works one kind of matter.
+	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
+
+	// Where layers are assembled (Items/Recipe.h).
+	enum class Station : std::uint8_t { Hand, Press, Hearth };
+
 	// What a broken block leaves.
 	struct Drop
 	{
@@ -52,6 +58,8 @@ namespace Strates
 		BlockId Id() const { return m_Id; }
 		const BlockTraits& Traits() const { return m_Traits; }
 		float Hardness() const { return m_Hardness; }        // seconds to break by hand (< 0: never)
+		Matter GetMatter() const { return m_Matter; }
+		int Grade() const { return m_Grade; }
 
 		// ---- Description, chained at registration ----
 		Block& Tile(const std::string& all) { m_TileNames.fill(all); return *this; }
@@ -59,6 +67,8 @@ namespace Strates
 		Block& Hard(float seconds) { m_Hardness = seconds; return *this; }
 		Block& Glow(int light) { m_Traits.LightEmitted = std::uint8_t(light); return *this; }
 		Block& Tint() { m_Traits.Tinted = true; return *this; }
+		// Worked faster by the tools of its matter; from grade 1, leaves nothing without a tool of that grade.
+		Block& Of(Matter matter, int grade = 0) { m_Matter = matter; m_Grade = grade; return *this; }
 		Block& Drops(std::string item, int count = 1) { m_Drop = { std::move(item), count }; m_DropsItself = false; return *this; }
 
 		const std::array<std::string, kFaces>& TileNames() const { return m_TileNames; }
@@ -67,6 +77,8 @@ namespace Strates
 		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
 		// The meta of a block put against the face `against` of another.
 		virtual std::uint8_t PlacedMeta(Face /*against*/) const { return 0; }
+		// Opened by the use button when it is not Hand.
+		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
 		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
 		// The tile of a face for this meta (full cubes).
@@ -84,6 +96,8 @@ namespace Strates
 		Drop m_Drop;
 		bool m_DropsItself = true;
 		float m_Hardness = 1.0f;
+		Matter m_Matter = Matter::Other;
+		int m_Grade = 0;
 		BlockId m_Id = kAir;
 	};
 }

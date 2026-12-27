@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Items/GameItems.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
 
@@ -38,7 +39,8 @@ namespace
 		TileSet Tiles;
 		BlockRegistry Blocks;
 		ItemRegistry Items;
-		Fixture() { RegisterGameBlocks(Blocks); Blocks.Freeze(Tiles); Items.AddBlocks(Blocks); }
+		RecipeBook Recipes{ Items };
+		Fixture() { RegisterGameBlocks(Blocks); Blocks.Freeze(Tiles); Items.AddBlocks(Blocks); RegisterGameItems(Items); RegisterGameRecipes(Recipes); }
 	};
 
 	double Milliseconds(const std::function<void()>& work)
@@ -193,6 +195,96 @@ namespace
 		CHECK(copy.Save() == bag.Save());
 	}
 
+	void TestRecipes(const Fixture& f)
+	{
+		const auto count = [&](const Inventory& bag, const char* key) { return bag.CountOf(*f.Items.Find(key)); };
+		const auto make = [&](Inventory& bag, Station where, const char* key)
+		{
+			for (const Recipe* recipe : f.Recipes.At(where)) if (recipe->Result == f.Items.Find(key) && RecipeBook::Make(*recipe, bag)) return true;
+			return false;
+		};
+		// From bare hands to the best tool, only with what the world gives.
+		Inventory bag;
+		for (const auto& [key, number] : { std::pair("lamellier", 6), std::pair("schiste", 12), std::pair("ocrelle", 3), std::pair("bleuargile", 4) }) bag.Add(*f.Items.Find(key), number);
+		CHECK(!make(bag, Station::Hand, "presse"));
+		CHECK(make(bag, Station::Hand, "planches") && make(bag, Station::Hand, "planches") && make(bag, Station::Hand, "planches"));
+		CHECK(count(bag, "planches") == 9 && count(bag, "lamellier") == 3);
+		CHECK(make(bag, Station::Hand, "presse"));   // planks are in two of its layers
+		CHECK(count(bag, "planches") == 4 && count(bag, "schiste") == 10);
+		CHECK(make(bag, Station::Hand, "hampe") && make(bag, Station::Press, "hampe"));   // hand recipes work anywhere
+		CHECK(!make(bag, Station::Hand, "burin_ocrelle"));
+		CHECK(make(bag, Station::Press, "burin_ocrelle"));
+		CHECK(make(bag, Station::Press, "foyer") && !make(bag, Station::Press, "plaque_ferrane"));
+		bag.Add(*f.Items.Find("eclat_ferrane"), 6); bag.Add(*f.Items.Find("eclat_braisite"), 9); bag.Add(*f.Items.Find("eclat_verdine"), 6);
+		for (int i = 0; i < 3; ++i) CHECK(make(bag, Station::Hearth, "plaque_ferrane") && make(bag, Station::Hearth, "plaque_verdine"));
+		CHECK(make(bag, Station::Press, "burin_verdine"));
+		CHECK(count(bag, "eclat_braisite") == 0 && count(bag, "plaque_ferrane") == 0);
+
+		// A full bag keeps its layers.
+		Inventory full;
+		full.Add(*f.Items.Find("lamellier"), Inventory::kSlots * 50);
+		CHECK(!make(full, Station::Hand, "planches"));
+		CHECK(count(full, "lamellier") == Inventory::kSlots * 50);
+
+		// Whatever a recipe or a block needs or leaves exists, and every item has a picture.
+		for (std::size_t id = 1; id < f.Blocks.Count(); ++id)
+		{
+			const Drop drop = f.Blocks.Get(BlockId(id)).GetDrop();
+			CHECK(drop.Item.empty() || f.Items.Find(drop.Item) || f.Blocks.Get(BlockId(id)).Hardness() < 0.0f);
+		}
+		for (std::size_t id = 0; id < f.Items.Count(); ++id)
+		{
+			int painted = 0;
+			for (const Pixel& pixel : f.Items.Get(ItemId(id)).Picture(f.Tiles, 64)) painted += pixel.A > 0;
+			CHECK(painted > 100);
+		}
+	}
+
+	void TestTools(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		int broken = 0;
+		world.OnBroken = [&](const glm::ivec3&, const Block&) { ++broken; };
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		player.Pitch = -1.5f;
+		PlayerIntent mine;
+		mine.Break = true;
+		const auto breakOne = [&](const char* block)
+		{
+			world.SetBlock({ 8, 9, 8 }, f.Blocks.Find(block));
+			player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+			int frames = 0;
+			while (world.GetBlock({ 8, 9, 8 }) != kAir && ++frames < 1000) player.Update(world, mine, 1.0f / 60.0f);
+			return frames;
+		};
+		const int byHand = breakOne("ferrane");
+		CHECK(broken == 0);                       // too hard for the hand: nothing left
+		player.Bag().Add(*f.Items.Find("burin_ocrelle"), 1);
+		const int byTool = breakOne("ferrane");
+		CHECK(broken == 1 && byTool * 2 < byHand);
+		breakOne("verdine");
+		CHECK(broken == 1);                       // needs a better one
+		CHECK(player.Bag().Held().Wear == 2);
+		Inventory copy;
+		copy.Load(player.Bag().Save(), f.Items);
+		CHECK(copy.At(0).Wear == 2);
+		for (int i = 2; i < player.Bag().Held().What->Lifetime() - 1; ++i) player.Bag().WearOut(0);
+		CHECK(!player.Bag().Held().Empty() && player.Bag().WearOut(0) && player.Bag().Held().Empty());
+
+		// The use button opens a station once, whatever is held.
+		world.SetBlock({ 8, 9, 8 }, f.Blocks.Find("presse"));
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		player.Bag().Add(*f.Items.Find("schiste"), 5);
+		PlayerIntent use;
+		use.Use = true;
+		player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.TakeOpened() == Station::Press);
+		for (int i = 0; i < 40; ++i) player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.TakeOpened() == Station::Hand && player.Bag().Held().Count == 5);
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -247,6 +339,8 @@ int main()
 	TestWorldRules(f);
 	TestPlayer(f);
 	TestInventory(f);
+	TestRecipes(f);
+	TestTools(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

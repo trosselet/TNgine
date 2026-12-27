@@ -3,7 +3,7 @@
 #include <memory>
 
 #include <Game/Blocks/BlockRegistry.h>
-#include <Game/Items/Item.h>
+#include <Game/Items/Recipe.h>
 #include <Game/Player/Player.h>
 #include <Game/World/WorldStreamer.h>
 
@@ -32,6 +32,7 @@ namespace Strates
 		DayCycle& Day() { return m_Day; }
 		const BlockRegistry& Blocks() const { return m_Blocks; }
 		const ItemRegistry& Items() const { return m_Items; }
+		const RecipeBook& Recipes() const { return m_Recipes; }
 		const TileSet& Tiles() const { return m_Tiles; }
 		const WorldStreamer& Streamer() const { return *m_Streamer; }
 		std::string BiomeName() const;
@@ -42,6 +43,7 @@ namespace Strates
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
 		ItemRegistry m_Items;
+		RecipeBook m_Recipes{ m_Items };
 		std::uint32_t m_Seed = 0;
 		std::unique_ptr<WorldStorage> m_Storage;
 		std::unique_ptr<TerraceGenerator> m_Generator;

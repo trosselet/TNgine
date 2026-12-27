@@ -27,6 +27,14 @@ Options: `--monde=Name`, `--graine=123` (seed of a new world), `--vue=5` (view d
 32 blocks), `--fils=2` (worker threads), `--tour=20` (flies around and logs the frame times),
 `--photo=5` (a photo every 5 seconds), `--novsync`. Worlds are saved in `Mondes`, next to the executable.
 
+## Making things
+
+Things are made as the world is: by laying layers over one another. A few piles are made by hand (in the
+bag), the others at the layer press (`presse`) or at the hearth (`foyer`): use the block to open it. Three
+tools, each for one matter: the burin (rock), the serpe (wood and leaves), the racloir (loose ground), in
+ocrelle, ferrane or verdine. They wear out. Veins and night rock leave nothing without a good enough burin.
+Hold Left Ctrl to build against a press or a hearth instead of opening it.
+
 ## Layers
 
 - `Game/`: the rules, in plain C++ without the engine. Blocks, world, light, terrain, meshes, items,
@@ -40,6 +48,7 @@ Options: `--monde=Name`, `--graine=123` (seed of a new world), `--vue=5` (view d
 
 - A block: one line in `Game/Blocks/GameBlocks.cpp`, a painter in `TilePainter.cpp`. New behaviour: a
   class derived from `Block`.
-- An item: a class derived from `Item`.
+- An item: one line in `Game/Items/GameItems.cpp`; new behaviour: a class derived from `Item` (or `Tool`).
+- A recipe: one line in the same file, the pile from the bottom to the top.
 - Something that grows or stands on the ground: a class derived from `Feature`.
 - Another world: a class derived from `WorldGenerator`.

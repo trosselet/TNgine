@@ -89,11 +89,11 @@ namespace Strates
 		return true;
 	}
 
-	void World::Break(const glm::ivec3& at)
+	void World::Break(const glm::ivec3& at, bool wasted)
 	{
 		const Block& block = BlockAt(at);
 		if (block.Id() == kAir || !SetBlock(at, kAir)) return;
-		if (OnBroken) OnBroken(at, block);
+		if (OnBroken && !wasted) OnBroken(at, block);
 	}
 
 	bool World::Neighbourhood(ColumnPos at, bool Column::* ready, ColumnNeighbourhood& out) const

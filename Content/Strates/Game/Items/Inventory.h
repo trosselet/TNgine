@@ -11,6 +11,7 @@ namespace Strates
 	{
 		const Item* What = nullptr;
 		int Count = 0;
+		int Wear = 0;   // blocks broken with it, for what has a lifetime
 		bool Empty() const { return !What || Count <= 0; }
 	};
 
@@ -23,6 +24,10 @@ namespace Strates
 		// Adds to the stacks already there, then to empty slots. Returns how many did not fit.
 		int Add(const Item& item, int count);
 		void TakeOne(int slot);
+		// Takes from any slot, the last ones first. Returns how many were missing.
+		int Take(const Item& item, int count);
+		// One more use of a tool. True when it just broke.
+		bool WearOut(int slot);
 		void Swap(int a, int b);
 		int CountOf(const Item& item) const;
 
@@ -31,7 +36,7 @@ namespace Strates
 		void Select(int slot) { m_Selected = (slot % kBelt + kBelt) % kBelt; }
 		const ItemStack& Held() const { return At(m_Selected); }
 
-		std::string Save() const;                                       // "key:count;key:count;..."
+		std::string Save() const;                                       // "key:count[:wear];..."
 		void Load(const std::string& text, const ItemRegistry& items);  // unknown items are left out
 
 	private:

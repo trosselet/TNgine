@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <unordered_map>
@@ -32,14 +33,28 @@ public:
 		if (GetScript<WorldScript>(world)->IsLoading()) { Loading(ui); return; }
 
 		PlayerScript* player = GetScript<PlayerScript>(Find("Joueur"));
-		if (player && player->IsBagOpen()) Bag(ui, *session);
-		else { m_Carried = -1; Sight(ui, session->GetPlayer().BreakProgress()); }
-		Belt(ui, *session);
+		if (player && player->IsBagOpen())
+		{
+			UI::BoxStyle table = Pinned(0.5f, 0.5f);
+			table.Dir = UI::Direction::Row;
+			table.Gap = 12.0f;
+			ui.BeginBox("table", table);
+			Bag(ui, *session);
+			Workshop(ui, *session, player->OpenStation());
+			ui.EndBox();
+		}
+		else
+		{
+			m_Carried = -1;
+			m_Chosen = nullptr;
+			Sight(ui, session->GetPlayer().BreakProgress());
+			Belt(ui, *session);
+		}
 		Place(ui, *session);
 	}
 
 private:
-	static constexpr float kSlot = 50.0f;
+	static constexpr float kSlot = 48.0f;
 	static UI::Color Ink() { return UI::Color::Hex(0xFFF3DF); }
 	static UI::Color Plum(float alpha) { return UI::Color::Hex(0x2A2036, alpha); }
 	static UI::Color Peach() { return UI::Color::Hex(0xFFB27A); }
@@ -113,12 +128,28 @@ private:
 	{
 		if (stack.Empty()) return;
 		ui.Image(Picture(*stack.What), { 32.0f, 32.0f });
+		if (stack.What->Lifetime() > 0) { Wear(ui, stack); return; }
 		UI::BoxStyle badge = Pinned(1.0f, 1.0f);
 		badge.Pad = UI::Padding::XY(5.0f, 0.0f);
 		badge.Radius = 7.0f;
 		badge.Background = Plum(0.95f);
 		ui.BeginBox("compte", badge);
 		ui.Text(std::format("{}", stack.Count), 12.0f, Ink());
+		ui.EndBox();
+	}
+
+	// What is left of a tool: a line that shortens and reddens.
+	void Wear(UI::Context& ui, const ItemStack& stack) const
+	{
+		if (stack.Wear == 0) return;
+		const float left = 1.0f - float(stack.Wear) / float(stack.What->Lifetime());
+		UI::BoxStyle line = Pinned(0.5f, 1.0f);
+		line.Offset = { 0.0f, -5.0f };
+		line.Width = UI::Size::Fixed(4.0f + 26.0f * left);
+		line.Height = UI::Size::Fixed(3.0f);
+		line.Radius = 1.5f;
+		line.Background = UI::Color::Lerp(UI::Color::Hex(0xE9562F), UI::Color::Hex(0x7FE0B0), left);
+		ui.BeginBox("usure", line);
 		ui.EndBox();
 	}
 
@@ -157,8 +188,8 @@ private:
 	void Bag(UI::Context& ui, GameSession& session)
 	{
 		Inventory& bag = session.GetPlayer().Bag();
-		UI::BoxStyle panel = Pinned(0.5f, 0.5f);
-		panel.Pad = UI::Padding::All(22.0f);
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::All(16.0f);
 		panel.Gap = 10.0f;
 		panel.Radius = 26.0f;
 		panel.Background = Plum(0.92f);
@@ -186,6 +217,77 @@ private:
 		ui.EndBox();
 	}
 
+	// What can be made here: the results, then the pile of the chosen one, as it is laid.
+	void Workshop(UI::Context& ui, GameSession& session, Station station)
+	{
+		Inventory& bag = session.GetPlayer().Bag();
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::All(16.0f);
+		panel.Gap = 8.0f;
+		panel.Radius = 26.0f;
+		panel.Width = UI::Size::Fixed(262.0f);
+		panel.Background = Plum(0.92f);
+		ui.BeginBox("atelier", panel);
+		ui.Text(station == Station::Press ? "Presse à couches" : station == Station::Hearth ? "Foyer" : "À la main", 20.0f, Peach());
+
+		constexpr std::size_t kPerRow = 6;
+		constexpr float kSmall = 34.0f;
+		const std::vector<const Recipe*> recipes = session.Recipes().At(station);
+		if (!recipes.empty() && std::find(recipes.begin(), recipes.end(), m_Chosen) == recipes.end()) m_Chosen = recipes.front();
+		for (std::size_t i = 0; i < recipes.size(); ++i)
+		{
+			if (i % kPerRow == 0) ui.BeginRow(5.0f);
+			ui.PushID(int(i) + 500);
+			const Recipe& recipe = *recipes[i];
+			const bool possible = RecipeBook::CanMake(recipe, bag);
+			UI::BoxStyle style = SlotStyle(&recipe == m_Chosen);
+			style.Width = style.Height = UI::Size::Fixed(kSmall);
+			style.Radius = kSmall * 0.5f;
+			if (possible && &recipe != m_Chosen) style.BorderColor = UI::Color::Hex(0x7FE0B0);
+			if (ui.BeginButtonBox("recette", style).Clicked) m_Chosen = &recipe;
+			ui.Image(Picture(*recipe.Result), { 22.0f, 22.0f });
+			ui.EndBox();
+			ui.SetTooltip(recipe.Result->Name());
+			ui.PopID();
+			if (i % kPerRow == kPerRow - 1 || i + 1 == recipes.size()) ui.EndRow();
+		}
+
+		if (m_Chosen)
+		{
+			ui.Text(std::format("{} x{}", m_Chosen->Result->Name(), m_Chosen->Count), 15.0f, Ink());
+			for (std::size_t i = m_Chosen->Pile.size(); i-- > 0;)   // the top layer first
+			{
+				const Layer& layer = m_Chosen->Pile[i];
+				const int carried = bag.CountOf(*layer.What);
+				UI::BoxStyle bed;
+				bed.Dir = UI::Direction::Row;
+				bed.CrossAlign = UI::Align::Center;
+				bed.Gap = 8.0f;
+				bed.Pad = UI::Padding::XY(10.0f, 3.0f);
+				bed.Radius = 6.0f;
+				bed.Width = UI::Size::Fixed(230.0f);
+				bed.Background = carried >= layer.Count ? UI::Color::Hex(0x5A4263, 0.95f) : UI::Color::Hex(0x4A2A34, 0.8f);
+				ui.PushID(int(i) + 700);
+				ui.BeginBox("couche", bed);
+				ui.Image(Picture(*layer.What), { 20.0f, 20.0f });
+				ui.Text(std::format("{} {}", layer.Count, layer.What->Name()), 13.0f, Ink());
+				ui.Text(std::format("({})", carried), 12.0f, Ink().WithAlpha(0.6f));
+				ui.EndBox();
+				ui.PopID();
+			}
+			UI::BoxStyle button = SlotStyle(false);
+			button.Width = UI::Size::Fixed(230.0f);
+			button.Height = UI::Size::Fixed(32.0f);
+			button.Radius = 12.0f;
+			const bool possible = RecipeBook::CanMake(*m_Chosen, bag);
+			button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
+			if (ui.BeginButtonBox("assembler", button).Clicked) RecipeBook::Make(*m_Chosen, bag);
+			ui.Text("Assembler", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+			ui.EndBox();
+		}
+		ui.EndBox();
+	}
+
 	void Place(UI::Context& ui, GameSession& session) const
 	{
 		UI::BoxStyle corner = Pinned(0.0f, 1.0f);
@@ -209,6 +311,7 @@ private:
 
 	std::unordered_map<ItemId, std::uint32_t> m_Pictures;
 	const Item* m_LastHeld = nullptr;
+	const Recipe* m_Chosen = nullptr;
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
 	bool m_Details = false;

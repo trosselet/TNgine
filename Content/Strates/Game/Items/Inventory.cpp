@@ -12,7 +12,7 @@ namespace Strates
 			for (ItemStack& stack : m_Slots)
 			{
 				if (pass == 0 ? stack.What != &item || stack.Empty() : !stack.Empty()) continue;
-				if (pass == 1) stack = { &item, 0 };
+				if (pass == 1) stack = { &item, 0, 0 };
 				const int moved = std::min(count, item.MaxStack() - stack.Count);
 				stack.Count += moved;
 				count -= moved;
@@ -25,6 +25,27 @@ namespace Strates
 	{
 		ItemStack& stack = m_Slots[std::size_t(slot)];
 		if (stack.Empty() || --stack.Count <= 0) stack = {};
+	}
+
+	int Inventory::Take(const Item& item, int count)
+	{
+		for (std::size_t i = m_Slots.size(); i-- > 0 && count > 0;)
+		{
+			ItemStack& stack = m_Slots[i];
+			if (stack.What != &item) continue;
+			const int taken = std::min(count, stack.Count);
+			count -= taken;
+			if ((stack.Count -= taken) <= 0) stack = {};
+		}
+		return count;
+	}
+
+	bool Inventory::WearOut(int slot)
+	{
+		ItemStack& stack = m_Slots[std::size_t(slot)];
+		if (stack.Empty() || stack.What->Lifetime() == 0 || ++stack.Wear < stack.What->Lifetime()) return false;
+		stack = {};
+		return true;
 	}
 
 	void Inventory::Swap(int a, int b)
@@ -50,7 +71,7 @@ namespace Strates
 	std::string Inventory::Save() const
 	{
 		std::string text;
-		for (const ItemStack& stack : m_Slots) text += (stack.Empty() ? std::string("-:0") : stack.What->Key() + ":" + std::to_string(stack.Count)) + ";";
+		for (const ItemStack& stack : m_Slots) text += (stack.Empty() ? std::string("-:0") : stack.What->Key() + ":" + std::to_string(stack.Count) + (stack.Wear > 0 ? ":" + std::to_string(stack.Wear) : "")) + ";";
 		return text;
 	}
 
@@ -65,7 +86,9 @@ namespace Strates
 			if (colon == std::string::npos) continue;
 			const Item* item = items.Find(part.substr(0, colon));
 			const int count = std::atoi(part.c_str() + colon + 1);
-			if (item && count > 0) m_Slots[slot] = { item, std::min(count, item->MaxStack()) };
+			if (!item || count <= 0) continue;
+			const std::size_t second = part.find(':', colon + 1);
+			m_Slots[slot] = { item, std::min(count, item->MaxStack()), second != std::string::npos ? std::atoi(part.c_str() + second + 1) : 0 };
 		}
 	}
 }

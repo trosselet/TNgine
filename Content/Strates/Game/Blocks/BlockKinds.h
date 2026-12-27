@@ -19,6 +19,17 @@ namespace Strates
 		using Block::Block;
 	};
 
+	// A block to work at.
+	class StationBlock final : public SolidBlock
+	{
+	public:
+		StationBlock(std::string id, std::string name, Station station) : SolidBlock(std::move(id), std::move(name)), m_Station(station) {}
+		Station GetStation() const override { return m_Station; }
+
+	private:
+		Station m_Station;
+	};
+
 	// Matter with a grain (trunks, columns): the ends face the way it was laid.
 	class PillarBlock final : public SolidBlock
 	{

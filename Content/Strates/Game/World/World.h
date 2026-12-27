@@ -40,8 +40,8 @@ namespace Strates
 		// ---- Changing ----
 		// Puts a block and tells its neighbours. False when the place is not loaded.
 		bool SetBlock(const glm::ivec3& at, BlockId block, std::uint8_t meta = 0);
-		// Removes a block as if it were mined: OnBroken gets what it leaves.
-		void Break(const glm::ivec3& at);
+		// Removes a block as if it were mined: OnBroken gets what it leaves, unless it is wasted.
+		void Break(const glm::ivec3& at, bool wasted = false);
 		std::function<void(const glm::ivec3& at, const Block& block)> OnBroken;
 
 		// ---- Columns (streaming) ----

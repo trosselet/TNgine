@@ -75,7 +75,9 @@ namespace Strates
 				m_BreakProgress += dt * tool / std::max(block.Hardness(), 0.01f);
 				if (m_BreakProgress >= 1.0f)
 				{
-					world.Break(m_Target.Block);
+					const bool wasted = held.Empty() ? block.Grade() > 0 : !held.What->Harvests(block);
+					world.Break(m_Target.Block, wasted);
+					m_Bag.WearOut(m_Bag.Selected());
 					m_BreakProgress = 0.0f;
 					m_BreakWait = 0.12f;
 					m_Target = CastBlockRay(world, Eye(), Forward(), kReach);
@@ -84,7 +86,14 @@ namespace Strates
 		}
 
 		// ---- Using what is held ----
+		const bool pressed = intent.Use && !m_Using;
+		m_Using = intent.Use;
 		if (!intent.Use) m_UseWait = 0.0f;
+		else if (const Station station = m_Target.Hit ? world.BlockAt(m_Target.Block).GetStation() : Station::Hand; station != Station::Hand && !intent.Dive)
+		{
+			if (pressed) m_Opened = station;   // sinking down (Dive) builds against it instead
+			m_UseWait = 0.22f;
+		}
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
 			m_UseWait = 0.22f;

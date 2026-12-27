@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Items/GameItems.h>
 
 namespace Strates
 {
@@ -25,6 +26,8 @@ namespace Strates
 		RegisterGameBlocks(m_Blocks);
 		m_Blocks.Freeze(m_Tiles);
 		m_Items.AddBlocks(m_Blocks);
+		RegisterGameItems(m_Items);
+		RegisterGameRecipes(m_Recipes);
 		renderer.Clear();
 		renderer.SetTiles(m_Tiles);
 
