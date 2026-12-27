@@ -44,6 +44,14 @@ last hearth opened) without half of their bag. Flying (F) is for building in pea
 Shalecoats graze by day, dishwalkers measure the marshes and the dunes, driftwicks light the night.
 Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 
+## Going further
+
+- Sunken vaults: four broken posts mark a winding stair down to a room with sealed caches.
+- Callings: Delver, Keeper and Wanderer rise by digging, fighting and going far.
+- Mantles, worn with the use button, keep warmth in and blows out.
+- The Deep Bell, made around an Echo Stone from a cache, wakes the Overburden. Its plates turn blows aside
+  until it lets itself fall: jump as it lands, then strike while it is open. Its Heartbed makes the best gear.
+
 ## Layers
 
 - `Game/`: the rules, in plain C++ without the engine. Blocks, world, light, terrain, meshes, items,

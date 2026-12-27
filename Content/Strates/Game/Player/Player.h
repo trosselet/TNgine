@@ -40,6 +40,10 @@ namespace Strates
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
 		bool Flying = false;
+		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
+		ItemStack Worn;                       // a mantle
+		// The creature just called with a bell, once.
+		std::string TakeCalled() { return std::exchange(m_Called, {}); }
 		// The station whose use was just asked for, once; Hand when there is none.
 		Station TakeOpened() { return std::exchange(m_Opened, Station::Hand); }
 		Station LastOpened() const { return m_Opened; }   // not taken yet
@@ -56,6 +60,7 @@ namespace Strates
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
+		std::string m_Called;
 		Station m_Opened = Station::Hand;
 	};
 }

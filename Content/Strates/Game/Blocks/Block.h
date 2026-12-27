@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <Game/Base/Types.h>
 
@@ -10,6 +11,7 @@ namespace Strates
 {
 	class World;
 	class ShapeBuilder;
+	class Random;
 	class BlockRegistry;
 
 	enum class RenderPass : std::uint8_t { Opaque, Cutout, Translucent };
@@ -75,6 +77,8 @@ namespace Strates
 
 		// ---- Behaviour ----
 		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
+		// All that it leaves, when that depends on luck.
+		virtual std::vector<Drop> Leaves(Random& /*dice*/) const { return { GetDrop() }; }
 		// The meta of a block put against the face `against` of another.
 		virtual std::uint8_t PlacedMeta(Face /*against*/) const { return 0; }
 		// Opened by the use button when it is not Hand.

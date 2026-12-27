@@ -1,5 +1,8 @@
 #include "BlockKinds.h"
 
+#include <iterator>
+
+#include <Game/Base/Noise.h>
 #include <Game/Meshing/ShapeBuilder.h>
 #include <Game/World/World.h>
 
@@ -74,6 +77,26 @@ namespace Strates
 	void PropBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
 	{
 		shape.Box(m_Low, m_High, m_Traits.Tiles);
+	}
+
+	CacheBlock::CacheBlock(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))
+	{
+		m_Traits.FullCube = m_Traits.HidesNeighbours = false;
+		m_Traits.LightLoss = 0;
+	}
+
+	void CacheBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
+	{
+		shape.Box({ 0.125f, 0.0f, 0.125f }, { 0.875f, 0.5f, 0.875f }, m_Traits.Tiles);
+		shape.Box({ 0.0625f, 0.5f, 0.0625f }, { 0.9375f, 0.75f, 0.9375f }, m_Traits.Tiles);
+	}
+
+	std::vector<Drop> CacheBlock::Leaves(Random& dice) const
+	{
+		static const Drop finds[] = { { "eclat_ferrane", 4 }, { "eclat_braisite", 5 }, { "eclat_verdine", 3 }, { "eclat_luminelle", 3 }, { "infusion", 2 }, { "plaque_ferrane", 2 }, { "burin_ferrane", 1 }, { "vitrail", 8 } };
+		std::vector<Drop> out{ { "echo", 1 } };   // always: what the Deep Bell is made of
+		for (int i = 0; i < 2; ++i) out.push_back(finds[dice.Range(0, int(std::size(finds)) - 1)]);
+		return out;
 	}
 
 	FluidBlock::FluidBlock(std::string id, std::string name, int lightLoss) : Block(std::move(id), std::move(name))

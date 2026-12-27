@@ -50,8 +50,9 @@ public:
 			Sight(ui, session->GetPlayer().BreakProgress());
 			Belt(ui, *session);
 		}
-		if (!session->GetPlayer().Flying) Health(ui, session->GetPlayer().Health());
+		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Health(ui, session->GetPlayer().Health());
 		Fainted(ui, session->SinceFainted());
+		Tidings(ui, *session);
 		Place(ui, *session);
 	}
 
@@ -192,11 +193,11 @@ private:
 		Inventory& bag = session.GetPlayer().Bag();
 		UI::BoxStyle panel;
 		panel.Pad = UI::Padding::All(16.0f);
-		panel.Gap = 10.0f;
+		panel.Gap = 9.0f;
 		panel.Radius = 26.0f;
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("sac", panel);
-		ui.Text("Bag", 22.0f, Peach());
+		Person(ui, session);
 		for (int row = 0; row < Inventory::kSlots / Inventory::kBelt; ++row)
 		{
 			if (row == Inventory::kSlots / Inventory::kBelt - 1) ui.Text("On the belt", 14.0f, Ink().WithAlpha(0.7f));
@@ -335,6 +336,81 @@ private:
 		Pile(ui, "chaleur", vitals.Warmth(), UI::Color::Hex(0xD9492F), UI::Color::Hex(0xFFD27A));
 		if (vitals.Breath() < 99.0f) Pile(ui, "souffle", vitals.Breath(), UI::Color::Hex(0x2E8E9E), UI::Color::Hex(0xBFF1EA));
 		ui.EndBox();
+	}
+
+	// What was just learnt or found, and the great creature one faces.
+	void Tidings(UI::Context& ui, GameSession& session) const
+	{
+		const CreatureKind* kind = nullptr;
+		const Creature* great = session.Creatures().Great(&kind);
+		if (great)
+		{
+			UI::BoxStyle top = Pinned(0.5f, 0.0f);
+			top.CrossAlign = UI::Align::Center;
+			top.Gap = 4.0f;
+			ui.BeginBox("colosse", top);
+			ui.Text(kind->Name, 18.0f, Peach());
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.Gap = 3.0f;
+			ui.BeginBox("plaques", row);
+			for (int i = 0; i < 20; ++i)   // as many plates as it has left
+			{
+				UI::BoxStyle plate;
+				plate.Width = UI::Size::Fixed(14.0f);
+				plate.Height = UI::Size::Fixed(9.0f);
+				plate.Radius = 2.0f;
+				plate.Background = UI::Color::Lerp(Plum(0.7f), UI::Color::Hex(0xE9764A), std::clamp(great->Greatness() * 20.0f - float(i), 0.0f, 1.0f));
+				ui.PushID(i);
+				ui.BeginBox("plaque", plate);
+				ui.EndBox();
+				ui.PopID();
+			}
+			ui.EndBox();
+			ui.EndBox();
+		}
+		if (session.NoticeAge() < 4.0f && !session.Notice().empty())
+		{
+			const float alpha = std::min(1.0f, (4.0f - session.NoticeAge()) * 1.5f);
+			UI::BoxStyle note = Pinned(0.5f, 0.0f);
+			note.Offset = { 0.0f, great ? 52.0f : 8.0f };
+			note.Pad = UI::Padding::XY(16.0f, 7.0f);
+			note.Radius = 13.0f;
+			note.Background = Plum(0.8f * alpha);
+			ui.BeginBox("annonce", note);
+			ui.Text(session.Notice(), 15.0f, Ink().WithAlpha(alpha));
+			ui.EndBox();
+		}
+	}
+
+	// The three callings and the mantle, over the bag.
+	void Person(UI::Context& ui, GameSession& session)
+	{
+		ui.BeginRow(14.0f);
+		UI::BoxStyle peg = SlotStyle(false);
+		peg.Width = peg.Height = UI::Size::Fixed(36.0f);
+		ui.BeginBox("epaules", peg);
+		if (const ItemStack& worn = session.GetPlayer().Worn; !worn.Empty()) ui.Image(Picture(*worn.What), { 26.0f, 26.0f });
+		ui.EndBox();
+		for (int i = 0; i < kCallings; ++i)
+		{
+			const Calling calling = static_cast<Calling>(i);
+			UI::BoxStyle column;
+			column.Gap = 3.0f;
+			ui.PushID(i + 900);
+			ui.BeginBox("voie", column);
+			ui.Text(std::format("{} {}", Callings::Name(calling), session.Learnt().Rank(calling)), 13.0f, Ink());
+			UI::BoxStyle line;
+			line.Width = UI::Size::Fixed(6.0f + 84.0f * session.Learnt().Progress(calling));
+			line.Height = UI::Size::Fixed(4.0f);
+			line.Radius = 2.0f;
+			line.Background = i == 0 ? UI::Color::Hex(0xB59AE0) : i == 1 ? UI::Color::Hex(0xF08AA0) : UI::Color::Hex(0x7FE0B0);
+			ui.BeginBox("progres", line);
+			ui.EndBox();
+			ui.EndBox();
+			ui.PopID();
+		}
+		ui.EndRow();
 	}
 
 	void Fainted(UI::Context& ui, float since) const

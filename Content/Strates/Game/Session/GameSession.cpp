@@ -10,6 +10,7 @@
 
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Items/GameItems.h>
+#include <Game/Items/Mantle.h>
 
 namespace Strates
 {
@@ -42,7 +43,9 @@ namespace Strates
 
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return m_Generator->BiomeAt(x, z).Name; };
-		m_Creatures->OnFell = [this](const Drop& drop) { if (const Item* item = m_Items.Find(drop.Item)) m_Player.Bag().Add(*item, drop.Count); };
+		m_Dice = Random(FreshSeed());
+		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
+		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank)); };
 		m_Parade = options.Parade;
 		m_Camp = m_Generator->SpawnPoint();
 		m_Player.GetBody().Position = m_Camp;
@@ -56,8 +59,14 @@ namespace Strates
 
 		m_World.OnBroken = [this](const glm::ivec3&, const Block& block)
 		{
-			const Drop drop = block.GetDrop();
-			if (const Item* item = m_Items.Find(drop.Item)) m_Player.Bag().Add(*item, drop.Count);
+			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
+			for (Drop drop : block.Leaves(m_Dice))
+			{
+				if (block.Grade() > 0 && m_Dice.Chance(m_Callings.SecondFind())) drop.Count *= 2;
+				Give(drop);
+			}
+			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
+			if (block.Key() == "cache") { Tell("A sealed cache gives up what it kept"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
 		};
 		m_Streamer = std::make_unique<WorldStreamer>(m_World, *m_Generator, *m_Storage, renderer, options.ViewDistance, options.Threads);
 	}
@@ -92,6 +101,8 @@ namespace Strates
 			if (in >> at.x >> at.y >> at.z) m_Camp = at;
 		}
 		m_Player.Bag().Load(text("sac"), m_Items);
+		m_Callings.Load(text("voies"));
+		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 	}
 
 	void GameSession::Save()
@@ -102,7 +113,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z;
-		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -128,8 +139,12 @@ namespace Strates
 			}
 		}
 		m_SinceFainted += dt;
+		m_NoticeAge += dt;
+		m_Player.DigSpeed = m_Callings.DigSpeed();
+		m_Player.Pace = m_Callings.Pace();
 		m_Player.Update(m_World, Fight(intent, dt), dt);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), m_Day.Night(), dt);
+		AnswerBell();
 		Live(dt);
 		if ((m_SinceSave += dt) > kSaveEvery) Save();
 		return true;
@@ -146,7 +161,7 @@ namespace Strates
 		if (m_StrikeWait > 0.0f) return intent;
 		m_StrikeWait = 0.45f;
 		Inventory& bag = m_Player.Bag();
-		m_Creatures->Strike(*aimed, bag.Held().Empty() ? 2.0f : bag.Held().What->Strength(), m_Player.GetBody().Position);
+		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength()) * m_Callings.Force(), m_Player.GetBody().Position);
 		bag.WearOut(bag.Selected());
 		return intent;
 	}
@@ -154,6 +169,10 @@ namespace Strates
 	void GameSession::Live(float dt)
 	{
 		if (m_Player.LastOpened() == Station::Hearth) m_Camp = m_Player.GetBody().Position;
+		m_Callings.Visit(BlockAt(m_Player.GetBody().Position));
+		const auto* mantle = dynamic_cast<const Mantle*>(m_Player.Worn.What);
+		m_Player.Health().Insulation = mantle ? mantle->Insulation() : 0.0f;
+		m_Player.Health().Warding = 1.0f - (1.0f - (mantle ? mantle->Warding() : 0.0f)) * (1.0f - m_Callings.Endurance());
 		if (m_Player.Flying) return;   // flying is for building in peace
 		const Body& body = m_Player.GetBody();
 		const glm::ivec3 head = BlockAt(m_Player.Eye());
@@ -169,12 +188,45 @@ namespace Strates
 		if (m_Player.Health().Fainted()) WakeAtCamp();
 	}
 
+	void GameSession::Give(const Drop& drop)
+	{
+		const Item* item = m_Items.Find(drop.Item);
+		if (item && m_Player.Bag().Add(*item, drop.Count) > 0) Tell("The bag is full");
+	}
+
+	void GameSession::AnswerBell()
+	{
+		const CreatureKind* kind = nullptr;
+		if (const std::string called = m_Player.TakeCalled(); !called.empty())
+		{
+			kind = m_Creatures->Find(called);
+			const glm::vec3 ahead = m_Player.Forward();
+			glm::vec3 at = m_Player.GetBody().Position + glm::normalize(glm::vec3(ahead.x, 0.001f, ahead.z)) * 9.0f;
+			Body room;
+			room.Width = kind ? kind->Width : 1.0f;
+			room.Height = kind ? kind->Height : 1.0f;
+			for (int up = 0; up < 24 && room.Overlaps(m_World, at); ++up) at.y += 1.0f;
+			if (!kind || m_Creatures->Great() || room.Overlaps(m_World, at))
+			{
+				Give({ "cloche", 1 });   // not lost for nothing
+				Tell(m_Creatures->Great() ? "It is already awake" : "There is no room for what sleeps below");
+			}
+			else m_Creatures->Add(*kind, at + glm::vec3(0.0f, 0.5f, 0.0f));
+		}
+
+		kind = nullptr;
+		m_Creatures->Great(&kind);
+		if (kind && m_Facing.empty()) Tell(kind->Name + " wakes");
+		m_Facing = kind ? kind->Name : std::string();
+	}
+
 	void GameSession::WakeAtCamp()
 	{
 		// Half of what was in the bag is lost on the way; the belt stays.
 		Inventory& bag = m_Player.Bag();
 		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
 			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
+		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
 		m_Player.GetBody().Position = m_Camp;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
 		m_Player.Health().Wake();

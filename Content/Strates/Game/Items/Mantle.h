@@ -1,0 +1,37 @@
+#pragma once
+
+#include "Tool.h"
+
+namespace Strates
+{
+	// Worn on the shoulders: keeps some of the warmth in and some of the blows out.
+	class Mantle final : public Item
+	{
+	public:
+		Mantle(std::string key, std::string name, float insulation, float warding, glm::vec3 color, glm::vec3 hem)
+			: Item(std::move(key), std::move(name)), m_Insulation(insulation), m_Warding(warding), m_Color(color), m_Hem(hem) {}
+
+		float Insulation() const { return m_Insulation; }   // share of the lost warmth it saves
+		float Warding() const { return m_Warding; }         // share of a blow it takes
+		int MaxStack() const override { return 1; }
+		bool Use(UseContext& context) const override;       // puts it on
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		float m_Insulation, m_Warding;
+		glm::vec3 m_Color, m_Hem;
+	};
+
+	// Struck once, it calls something from below.
+	class Bell final : public Item
+	{
+	public:
+		Bell(std::string key, std::string name, std::string calls) : Item(std::move(key), std::move(name)), m_Calls(std::move(calls)) {}
+		int MaxStack() const override { return 5; }
+		bool Use(UseContext& context) const override { context.Called = m_Calls; return true; }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		std::string m_Calls;
+	};
+}

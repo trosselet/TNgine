@@ -24,6 +24,9 @@ namespace Strates
 		void Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const;
 
 		const CreatureKind* Find(std::string_view key) const;
+		// The great one that is there, if any, and its kind.
+		const Creature* Great(const CreatureKind** kind = nullptr) const;
+		void Dismiss(const CreatureKind& kind);
 		int CountOf(const CreatureKind& kind) const;
 		std::size_t Count() const { return m_Living.size(); }
 

@@ -397,6 +397,110 @@ namespace
 		}
 	}
 
+	void TestCallings()
+	{
+		Callings learnt;
+		int rises = 0;
+		learnt.OnRise = [&](Calling, int) { ++rises; };
+		CHECK(learnt.Rank(Calling::Delver) == 0 && learnt.DigSpeed() == 1.0f);
+		for (int i = 0; i < 100; ++i) learnt.Learn(Calling::Delver, 1.0f);
+		CHECK(learnt.Rank(Calling::Delver) == 2 && rises == 2 && learnt.DigSpeed() > 1.0f);
+		learnt.Visit({ 5, 40, 5 });
+		learnt.Visit({ 60, 40, 9 });    // the same place
+		learnt.Visit({ -5, 40, 5 });
+		CHECK(std::abs(learnt.Progress(Calling::Wanderer) - 0.5f) < 0.01f);
+		Callings copy;
+		copy.Load(learnt.Save());
+		copy.Visit({ 5, 40, 5 });
+		CHECK(copy.Save() == learnt.Save());
+		learnt.Learn(Calling::Keeper, 1e6f);
+		CHECK(learnt.Rank(Calling::Keeper) == Callings::kHighest && learnt.Progress(Calling::Keeper) == 1.0f);
+	}
+
+	void TestVaults(const Fixture& f)
+	{
+		// Somewhere within a few minutes' walk there is a vault, whole, with a cache on its floor.
+		const TerraceGenerator generator(f.Blocks, 42);
+		const BlockId cache = f.Blocks.Find("cache"), stone = f.Blocks.Find("nuitee");
+		int caches = 0, standing = 0;
+		for (int z = -6; z < 6; ++z)
+			for (int x = -6; x < 6; ++x)
+			{
+				const ColumnData column = generator.Generate({ x, z });
+				for (int y = 1; y < kWorldHeight; ++y)
+					for (int k = 0; k < kSectionSize * kSectionSize; ++k)
+					{
+						const auto at = [&](int h) { return column.Blocks[std::size_t(h >> kSectionBits)]->Ids[std::size_t(CellIndex(k % kSectionSize, h & kSectionMask, k / kSectionSize))]; };
+						if (at(y) != cache) continue;
+						++caches;
+						standing += at(y - 1) == stone && at(y + 1) == kAir;
+					}
+			}
+		std::printf("caches in 384 x 384 blocks: %d\n", caches);
+		CHECK(caches > 3 && caches < 120 && standing == caches);
+
+		Random dice(3);
+		for (int i = 0; i < 40; ++i)
+		{
+			const auto finds = f.Blocks.Get(cache).Leaves(dice);
+			CHECK(finds.size() == 3 && finds[0].Item == "echo");
+			for (const Drop& find : finds) if (!f.Items.Find(find.Item)) CHECK(false);
+		}
+	}
+
+	void TestMantlesAndBoss(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Bag().Add(*f.Items.Find("manteau_feuillet"), 1);
+		player.Bag().Add(*f.Items.Find("manteau_ferrane"), 1);
+		player.Bag().Add(*f.Items.Find("cloche"), 1);
+		PlayerIntent use;
+		use.Use = true;
+		const auto useSlot = [&](int slot) { player.Bag().Select(slot); player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); };
+		useSlot(0);
+		CHECK(player.Worn.What == f.Items.Find("manteau_feuillet") && player.Bag().CountOf(*f.Items.Find("manteau_feuillet")) == 0);
+		useSlot(1);
+		CHECK(player.Worn.What == f.Items.Find("manteau_ferrane") && player.Bag().CountOf(*f.Items.Find("manteau_feuillet")) == 1);
+		useSlot(2);
+		CHECK(player.TakeCalled() == "morterrain" && player.TakeCalled().empty() && player.Bag().CountOf(*f.Items.Find("cloche")) == 0);
+		Vitals bare, clad;
+		clad.Warding = 0.5f;
+		bare.Hurt(20.0f);
+		clad.Hurt(20.0f);
+		CHECK(bare.Vigour() == 80.0f && clad.Vigour() == 90.0f);
+
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		Drop left;
+		population.OnFell = [&](const Drop& drop) { left = drop; };
+		Vitals prey;
+		CHECK(!population.Great());
+		Creature& boss = population.Add(*population.Find("morterrain"), { 16.5f, 10.5f, 24.5f });
+		CHECK(population.Great() == &boss && boss.Greatness() == 1.0f);
+		population.Strike(boss, 10.0f, {});                       // closed: hardly felt
+		const float closed = 1.0f - boss.Greatness();
+		CHECK(closed > 0.0f && closed < 0.02f);
+		float most = 0.0f;
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f);
+		bool fell = false;
+		for (int i = 0; i < 60 * 120 && !fell; ++i)               // struck as a player would, every half second
+		{
+			population.Update(world, stand, &prey, 1.0f, 1.0f / 60.0f);
+			if (i % 30) continue;
+			const float before = boss.Greatness();
+			fell = population.Strike(boss, 8.0f, stand);
+			if (!fell) most = std::max(most, before - boss.Greatness());
+		}
+		CHECK(most > closed * 3.0f);                              // open: felt
+		CHECK(fell && left.Item == "coeur_strate" && left.Count >= 5);
+		CHECK(prey.Vigour() < 100.0f);
+		CHECK(population.CountOf(*population.Find("grisou")) >= 2);
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -455,6 +559,9 @@ int main()
 	TestTools(f);
 	TestVitals(f);
 	TestCreatures(f);
+	TestCallings();
+	TestVaults(f);
+	TestMantlesAndBoss(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

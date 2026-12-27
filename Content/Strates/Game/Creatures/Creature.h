@@ -23,6 +23,7 @@ namespace Strates
 		Vitals* Prey = nullptr;       // null: the player cannot be reached (flying)
 		float Night = 0.0f;
 		Random& Dice;
+		std::vector<std::pair<std::string, glm::vec3>>* Calls = nullptr;   // others it wants to appear
 	};
 
 	// A living thing: a body, a will (Think) and a look (Build). Derive from it, or from Walker.
@@ -41,6 +42,8 @@ namespace Strates
 
 		Body& GetBody() { return m_Body; }
 		const Body& GetBody() const { return m_Body; }
+		// What is left of a great one, 0..1; under 0 for the others.
+		virtual float Greatness() const { return -1.0f; }
 		bool Alive() const { return m_Vigour > 0.0f; }
 		float Yaw = 0.0f;
 

@@ -44,6 +44,7 @@ namespace Strates
 		blocks.Add<GlassBlock>("vitrail", "Leaded Glass").Tile("vitrail").Hard(0.3f);
 		blocks.Add<PropBlock>("lampion", "Paper Lamp", glm::vec3(0.3125f, 0.0f, 0.3125f), glm::vec3(0.6875f, 0.5625f, 0.6875f)).Tile("lampion").Hard(0.15f).Glow(14);
 
+		blocks.Add<CacheBlock>("cache", "Sealed Cache").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<FluidBlock>("eau", "Water", 2).Tile("eau").Hard(-1.0f);
 	}
 }

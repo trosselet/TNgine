@@ -11,29 +11,6 @@ namespace Strates
 	{
 		using glm::vec2, glm::vec3;
 
-		// Paints from a function giving a colour, or nothing where x < 0; dark around what is drawn.
-		std::vector<Pixel> Draw(int size, const std::function<vec3(vec2)>& color)
-		{
-			std::vector<Pixel> out(std::size_t(size) * size, Pixel{ 0, 0, 0, 0 });
-			const float edge = 2.6f / float(size);
-			for (int y = 0; y < size; ++y)
-				for (int x = 0; x < size; ++x)
-				{
-					const vec2 p = (vec2(float(x), float(y)) + 0.5f) / float(size) * 2.0f - 1.0f;
-					vec3 c = color(p);
-					if (c.x < 0.0f)
-					{
-						bool near = false;
-						for (const vec2 step : { vec2(edge, 0), vec2(-edge, 0), vec2(0, edge), vec2(0, -edge) }) near |= color(p + step).x >= 0.0f;
-						if (!near) continue;
-						c = vec3(0.13f, 0.09f, 0.17f);
-					}
-					c = glm::clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f;
-					out[std::size_t(y) * size + x] = { std::uint8_t(c.r), std::uint8_t(c.g), std::uint8_t(c.b), 255 };
-				}
-			return out;
-		}
-
 		// Along (0..1) and beside a segment; along < 0 outside.
 		vec2 OnSegment(vec2 p, vec2 a, vec2 b)
 		{
@@ -46,9 +23,31 @@ namespace Strates
 		const vec3 kNothing(-1.0f), kShaft(0.66f, 0.47f, 0.42f);
 	}
 
+	std::vector<Pixel> DrawPicture(int size, const std::function<glm::vec3(glm::vec2)>& color)
+	{
+		std::vector<Pixel> out(std::size_t(size) * size, Pixel{ 0, 0, 0, 0 });
+		const float edge = 2.6f / float(size);
+		for (int y = 0; y < size; ++y)
+			for (int x = 0; x < size; ++x)
+			{
+				const glm::vec2 p = (glm::vec2(float(x), float(y)) + 0.5f) / float(size) * 2.0f - 1.0f;
+				glm::vec3 c = color(p);
+				if (c.x < 0.0f)
+				{
+					bool near = false;
+					for (const glm::vec2 step : { glm::vec2(edge, 0), glm::vec2(-edge, 0), glm::vec2(0, edge), glm::vec2(0, -edge) }) near |= color(p + step).x >= 0.0f;
+					if (!near) continue;
+					c = glm::vec3(0.13f, 0.09f, 0.17f);
+				}
+				c = glm::clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f;
+				out[std::size_t(y) * size + x] = { std::uint8_t(c.r), std::uint8_t(c.g), std::uint8_t(c.b), 255 };
+			}
+		return out;
+	}
+
 	std::vector<Pixel> Tool::Picture(const TileSet&, int size) const
 	{
-		return Draw(size, [this](vec2 p)
+		return DrawPicture(size, [this](vec2 p)
 		{
 			if (OnHead(p)) return m_Grade.Color * (0.72f + 0.38f * std::floor(glm::fract((p.x + p.y) * 1.7f) * 3.0f) / 2.0f);   // facets
 			const vec2 shaft = OnSegment(p, { -0.78f, 0.80f }, { 0.22f, -0.20f });
@@ -84,7 +83,7 @@ namespace Strates
 
 	std::vector<Pixel> Material::Picture(const TileSet&, int size) const
 	{
-		return Draw(size, [this](vec2 p)
+		return DrawPicture(size, [this](vec2 p)
 		{
 			switch (m_Shape)
 			{

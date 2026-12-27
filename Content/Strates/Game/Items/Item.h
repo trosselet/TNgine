@@ -14,6 +14,8 @@ namespace Strates
 {
 	class World;
 	class Vitals;
+	class Inventory;
+	struct ItemStack;
 
 	// What an item can act on when it is used.
 	struct UseContext
@@ -22,6 +24,9 @@ namespace Strates
 		BlockHit Target;                    // Hit false: used in the air
 		glm::vec3 BodyLow, BodyHigh;        // of who uses it: blocks are not built inside
 		Vitals* Who = nullptr;              // who uses it
+		Inventory* Bag = nullptr;
+		ItemStack* Worn = nullptr;          // the mantle on its shoulders
+		std::string Called;                 // out: the creature it calls
 	};
 
 	// A kind of thing that can be carried. Shared and constant, like Block.

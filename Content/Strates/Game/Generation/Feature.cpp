@@ -1,5 +1,8 @@
 #include "Feature.h"
 
+#include <algorithm>
+#include <cstdlib>
+
 #include <cmath>
 
 namespace Strates
@@ -65,5 +68,44 @@ namespace Strates
 	void Tuft::Place(ColumnBuilder& out, const glm::ivec3& ground, Random&) const
 	{
 		PutIfEmpty(out, ground + glm::ivec3(0, 1, 0), m_Plant);
+	}
+
+	SunkenVault::SunkenVault(const BlockRegistry& blocks)
+		: m_Wall(blocks.Find("appareil")), m_Floor(blocks.Find("nuitee")), m_Lamp(blocks.Find("bulbe")), m_Cache(blocks.Find("cache")), m_Glass(blocks.Find("vitrail")) {}
+
+	void SunkenVault::Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const
+	{
+		constexpr int kDeep = 13, kWide = 5, kTall = 5;
+		const glm::ivec3 floor = ground - glm::ivec3(0, kDeep, 0);
+		// The room: walls of coursed shale, a lamp in each corner.
+		for (int y = 0; y <= kTall; ++y)
+			for (int z = -kWide; z <= kWide; ++z)
+				for (int x = -kWide; x <= kWide; ++x)
+				{
+					const bool wall = std::max(std::abs(x), std::abs(z)) == kWide || y == kTall;
+					out.SetWorld(floor + glm::ivec3(x, y, z), y == 0 ? m_Floor : wall ? ((x + z + y) % 5 == 0 && y == 3 ? m_Glass : m_Wall) : kAir);
+				}
+		for (int corner = 0; corner < 4; ++corner)
+			out.SetWorld(floor + glm::ivec3(corner & 1 ? 4 : -4, kTall - 1, corner & 2 ? 4 : -4), m_Lamp);
+		// The stair: eight steps a turn around a post, lined where it goes through the ground.
+		static const glm::ivec2 ring[8] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+		for (int y = 1; y <= kDeep + 3; ++y)
+		{
+			for (int z = -2; z <= 2; ++z)
+				for (int x = -2; x <= 2; ++x)
+				{
+					const bool edge = std::max(std::abs(x), std::abs(z)) == 2;
+					if (edge && (y < kTall || y > kDeep)) continue;
+					out.SetWorld(floor + glm::ivec3(x, y, z), edge ? m_Wall : kAir);
+				}
+			if (y > kDeep) continue;
+			out.SetWorld(floor + glm::ivec3(0, y, 0), m_Wall);
+			out.SetWorld(floor + glm::ivec3(ring[y % 8].x, y, ring[y % 8].y), m_Wall);
+		}
+		for (int corner = 0; corner < 4; ++corner)
+			for (int y = 1, tall = dice.Range(2, 5); y <= tall; ++y) out.SetWorld(ground + glm::ivec3(corner & 1 ? 3 : -3, y, corner & 2 ? 3 : -3), y == tall ? m_Lamp : m_Wall);
+		// One to three caches along the walls.
+		for (int i = 0, caches = dice.Range(1, 3); i < caches; ++i)
+			out.SetWorld(floor + (i == 0 ? glm::ivec3(0, 1, 4) : i == 1 ? glm::ivec3(4, 1, 0) : glm::ivec3(-4, 1, 0)), m_Cache);
 	}
 }

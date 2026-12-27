@@ -36,7 +36,7 @@ namespace Strates
 		if (glm::dot(walk, walk) > 1.0f) walk = glm::normalize(walk);
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
-		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : intent.Run ? kRunSpeed : kWalkSpeed;
+		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace;
 		const glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
 
 		glm::vec3& velocity = m_Body.Velocity;
@@ -74,7 +74,7 @@ namespace Strates
 			{
 				const ItemStack& held = m_Bag.Held();
 				const float tool = held.Empty() ? 1.0f : held.What->BreakingSpeed(block);
-				m_BreakProgress += dt * tool / std::max(block.Hardness(), 0.01f);
+				m_BreakProgress += dt * tool * DigSpeed / std::max(block.Hardness(), 0.01f);
 				if (m_BreakProgress >= 1.0f)
 				{
 					const bool wasted = held.Empty() ? block.Grade() > 0 : !held.What->Harvests(block);
@@ -99,8 +99,9 @@ namespace Strates
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
 			m_UseWait = 0.22f;
-			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals };
+			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn, {} };
 			if (m_Bag.Held().What->Use(context)) m_Bag.TakeOne(m_Bag.Selected());
+			if (!context.Called.empty()) m_Called = context.Called;
 		}
 	}
 }

@@ -51,6 +51,17 @@ namespace Strates
 		BlockId m_Stone;
 	};
 
+	// A room of the ones before, under a winding stair marked by four broken posts.
+	class SunkenVault final : public Feature
+	{
+	public:
+		explicit SunkenVault(const BlockRegistry& blocks);
+		void Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const override;
+
+	private:
+		BlockId m_Wall, m_Floor, m_Lamp, m_Cache, m_Glass;
+	};
+
 	// One small plant.
 	class Tuft final : public Feature
 	{

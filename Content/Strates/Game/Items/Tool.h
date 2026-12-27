@@ -1,9 +1,14 @@
 #pragma once
 
+#include <functional>
+
 #include "Item.h"
 
 namespace Strates
 {
+	// A picture from a function of the place (-1..1, y down): a colour, or x < 0 for nothing. Outlined.
+	std::vector<Pixel> DrawPicture(int size, const std::function<glm::vec3(glm::vec2)>& color);
+
 	// What the head of a tool is made of.
 	struct ToolGrade
 	{

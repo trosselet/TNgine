@@ -14,7 +14,9 @@ namespace Strates
 
 	void Vitals::Update(const Surroundings& around, float dt)
 	{
-		m_Warmth = glm::clamp(m_Warmth + WarmthRate(around) * dt, 0.0f, kFull);
+		float rate = WarmthRate(around);
+		if (rate < 0.0f) rate *= 1.0f - Insulation;
+		m_Warmth = glm::clamp(m_Warmth + rate * dt, 0.0f, kFull);
 		m_Breath = glm::clamp(m_Breath + (around.HeadInWater ? -7.0f : 40.0f) * dt, 0.0f, kFull);
 		float vigour = m_Warmth <= 0.0f ? -1.5f : m_Warmth > 35.0f ? 1.2f : 0.0f;
 		if (m_Breath <= 0.0f) vigour = -9.0f;
@@ -24,7 +26,7 @@ namespace Strates
 
 	void Vitals::Hurt(float amount)
 	{
-		m_Vigour = glm::max(0.0f, m_Vigour - amount);
+		m_Vigour = glm::max(0.0f, m_Vigour - amount * (1.0f - Warding));
 		m_Hurting = 1.0f;
 	}
 

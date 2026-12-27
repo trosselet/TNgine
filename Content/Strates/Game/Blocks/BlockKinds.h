@@ -83,6 +83,15 @@ namespace Strates
 		glm::vec3 m_Low, m_High;   // in cells, 0..1
 	};
 
+	// A stone box sealed long ago. Broken open, it gives what was laid inside.
+	class CacheBlock final : public GroundedBlock
+	{
+	public:
+		CacheBlock(std::string id, std::string name);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::vector<Drop> Leaves(Random& dice) const override;
+	};
+
 	class FluidBlock final : public Block
 	{
 	public:

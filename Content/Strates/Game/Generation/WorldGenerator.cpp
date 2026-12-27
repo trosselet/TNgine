@@ -43,6 +43,8 @@ namespace Strates
 		m_Biomes.push_back({ "Flutereed Marsh", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } } });
 		m_Biomes.push_back({ "Coral Dunes", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } } });
 		m_Biomes.push_back({ "Rime Heath", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } } });
+		const auto vault = std::make_shared<SunkenVault>(blocks);
+		for (Biome& biome : m_Biomes) biome.Growths.push_back({ vault, 0.55f, 73 });
 	}
 
 	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const

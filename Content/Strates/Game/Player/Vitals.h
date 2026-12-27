@@ -29,13 +29,15 @@ namespace Strates
 
 		void Update(const Surroundings& around, float dt);
 		void Hurt(float amount);
-		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount, 0.0f, kFull); }
+		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount * (1.0f - Insulation), 0.0f, kFull); }
 		void Feed(float warmth, float vigour);
 		void Land(float speed);                       // touches the ground at this speed
 		void Wake() { m_Vigour = kFull; m_Warmth = 70.0f; m_Breath = kFull; m_Hurting = 0.0f; }
 		void Restore(float vigour, float warmth) { m_Vigour = glm::clamp(vigour, 1.0f, kFull); m_Warmth = glm::clamp(warmth, 0.0f, kFull); }
 
 		static float WarmthRate(const Surroundings& around);   // a second
+
+		float Warding = 0.0f, Insulation = 0.0f;   // shares of blows and of lost warmth that are not felt
 
 	private:
 		float m_Vigour = kFull, m_Warmth = kFull, m_Breath = kFull, m_Hurting = 0.0f;

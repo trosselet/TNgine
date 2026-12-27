@@ -1,5 +1,6 @@
 #include "Bestiary.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <Game/World/World.h>
@@ -175,6 +176,85 @@ namespace Strates
 			bool m_Hunting = false;
 			float m_Grip = 0.0f;
 		};
+
+		// The Overburden: all the weight of the ground above, woken by a bell. Plates turn around a
+		// molten heart. Closed, they turn blows aside; each time it lets itself fall the ground shakes
+		// and they stay open a moment: that is when to strike.
+		class Overburden final : public Creature
+		{
+		public:
+			explicit Overburden(const Tiles& tiles) : Creature(kWhole, 2.6f, 3.4f), m_Tiles(tiles) {}
+			Drop Leaves(Random& dice) const override { return { "coeur_strate", dice.Range(5, 7) }; }
+			float Greatness() const override { return std::max(0.0f, m_Vigour / kWhole); }
+
+			void Strike(float strength, const vec3&) override
+			{
+				m_Vigour -= strength * (m_Open > 0.0f ? 1.0f : 0.2f);
+				m_Flash = m_Open > 0.0f ? 1.0f : 0.25f;
+			}
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float open = glm::clamp(m_Open * 2.0f, 0.0f, 1.0f), beat = 0.5f + 0.5f * std::sin(m_Age * (3.0f + 5.0f * (1.0f - Greatness())));
+				BodyPart heart = Part(m_Tiles.Lamp, { 0, 1.7f, 0 }, vec3(0.55f + 0.06f * beat), glm::mix(vec3(0.95f, 0.30f, 0.16f), vec3(1.0f, 0.78f, 0.35f), beat * (0.4f + 0.6f * open)), { m_Age * 0.6f, m_Age * 0.4f, 0 });
+				heart.Glow = 1.0f;
+				out.push_back(heart);
+				const vec3 beds[4] = { { 0.50f, 0.46f, 0.64f }, { 0.92f, 0.70f, 0.42f }, { 0.90f, 0.58f, 0.56f }, { 0.52f, 0.68f, 0.78f } };
+				for (int ring = 0; ring < 3; ++ring)
+					for (int i = 0; i < 6; ++i)
+					{
+						const float around = float(i) * 1.0472f + m_Age * (ring % 2 ? -0.5f : 0.7f) + float(ring) * 0.5f;
+						const float far = (ring == 1 ? 1.05f : 0.80f) + 0.75f * open;
+						out.push_back(Part(m_Tiles.Slab, { std::sin(around) * far, 0.75f + 0.95f * float(ring), std::cos(around) * far }, { 0.50f, 0.42f, 0.13f }, beds[(ring + i) % 4], { (float(ring) - 1.0f) * -0.35f + 0.5f * open, around, 0 }));
+					}
+				out.push_back(Part(m_Tiles.Slab, { 0, 3.15f + 0.4f * open, 0 }, { 0.85f, 0.14f, 0.85f }, beds[0], { 0, m_Age * 0.3f, 0 }));
+				out.push_back(Part(m_Tiles.Slab, { 0, 0.16f, 0 }, { 1.0f, 0.16f, 1.0f }, beds[0] * 0.8f, { 0, -m_Age * 0.3f, 0 }));
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float distance = glm::length(glm::vec2(toward.x, toward.z));
+				vec3& velocity = m_Body.Velocity;
+				m_Open = std::max(0.0f, m_Open - dt);
+				if (m_Rising && m_Body.OnGround() && m_Air > 0.15f)   // it falls back
+				{
+					m_Rising = false;
+					m_Open = 3.0f;
+					if (senses.Prey && distance < 6.0f && std::abs(toward.y) < 1.2f) senses.Prey->Hurt(30.0f * (1.0f - distance / 9.0f));   // a jump avoids it
+					velocity = vec3(0.0f);
+				}
+				m_Air = m_Rising ? m_Air + dt : 0.0f;
+				// At two thirds and at one third, chillcairns come to its warmth.
+				if (const int third = int(Greatness() * 3.0f); third < m_Third)
+				{
+					m_Third = third;
+					if (senses.Calls) for (int side = -1; side <= 1; side += 2) senses.Calls->push_back({ "grisou", m_Body.Position + vec3(3.0f * float(side), 1.0f, 0.0f) });
+				}
+				if (m_Rising || m_Open > 0.0f) return;
+				TurnTo(std::atan2(toward.x, toward.z), 1.5f, dt);
+				const float speed = distance > 2.2f ? 2.3f + 1.2f * (1.0f - Greatness()) : 0.0f;
+				const vec3 way = distance > 0.01f ? vec3(toward.x, 0.0f, toward.z) / distance : vec3(0.0f);
+				velocity.x += (way.x * speed - velocity.x) * std::min(1.0f, 5.0f * dt);
+				velocity.z += (way.z * speed - velocity.z) * std::min(1.0f, 5.0f * dt);
+				if (m_Body.OnGround() && senses.Where.TraitsAt(BlockAt(m_Body.Position + way * 1.8f + vec3(0.0f, 0.3f, 0.0f))).Solid) velocity.y = 9.0f;
+				if (senses.Prey && distance < 2.4f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(10.0f); m_Grip = 1.0f; }
+				if ((m_Until -= dt) <= 0.0f && m_Body.OnGround() && distance < 14.0f)
+				{
+					m_Until = 3.0f + 2.5f * Greatness();
+					m_Rising = true;
+					velocity = vec3(way.x * std::min(distance, 7.0f) * 0.9f, 13.0f, way.z * std::min(distance, 7.0f) * 0.9f);
+				}
+			}
+
+		private:
+			static constexpr float kWhole = 170.0f;
+			Tiles m_Tiles;
+			float m_Until = 3.0f, m_Open = 0.0f, m_Air = 0.0f, m_Grip = 0.0f;
+			int m_Third = 2;
+			bool m_Rising = false;
+		};
 	}
 
 	std::vector<CreatureKind> MakeBestiary(TileSet& set)
@@ -192,6 +272,8 @@ namespace Strates
 			[](const Place& p) { return p.Sky > 0.5f && p.Night > 0.6f; }, [tiles] { return std::make_unique<Lucine>(tiles); } });
 		kinds.push_back({ "grisou", "Chillcairn", 5, 0.8f, 1.3f,
 			[](const Place& p) { return p.Lamp < 0.2f && (p.Sky < 0.15f || p.Night > 0.8f); }, [tiles] { return std::make_unique<Grisou>(tiles); } });
+		kinds.push_back({ "morterrain", "The Overburden", 1, 2.6f, 3.4f,
+			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); } });   // only when called
 		return kinds;
 	}
 }

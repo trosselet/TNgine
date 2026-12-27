@@ -12,9 +12,11 @@ namespace Strates
 	void Population::Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt)
 	{
 		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.4f; TryToAppear(world, player, night); }
-		Senses senses{ world, player, prey, night, m_Dice };
+		std::vector<std::pair<std::string, glm::vec3>> calls;
+		Senses senses{ world, player, prey, night, m_Dice, &calls };
 		for (Living& living : m_Living)
 			if (world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
+		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);
 		std::erase_if(m_Living, [&](const Living& living)
 		{
 			const glm::vec3 at = living.Who->GetBody().Position;
@@ -88,6 +90,22 @@ namespace Strates
 	{
 		for (const CreatureKind& kind : m_Kinds) if (kind.Key == key) return &kind;
 		return nullptr;
+	}
+
+	const Creature* Population::Great(const CreatureKind** kind) const
+	{
+		for (const Living& living : m_Living)
+			if (living.Who->Greatness() >= 0.0f)
+			{
+				if (kind) *kind = living.Kind;
+				return living.Who.get();
+			}
+		return nullptr;
+	}
+
+	void Population::Dismiss(const CreatureKind& kind)
+	{
+		std::erase_if(m_Living, [&](const Living& living) { return living.Kind == &kind; });
 	}
 
 	int Population::CountOf(const CreatureKind& kind) const

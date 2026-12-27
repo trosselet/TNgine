@@ -6,6 +6,7 @@
 #include <Game/Creatures/Population.h>
 #include <Game/Items/Recipe.h>
 #include <Game/Player/Player.h>
+#include <Game/Progress/Callings.h>
 #include <Game/World/WorldStreamer.h>
 
 #include "DayCycle.h"
@@ -39,12 +40,19 @@ namespace Strates
 		std::string BiomeName() const;
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
+		const Callings& Learnt() const { return m_Callings; }
+		// The last thing worth telling, and for how long it has been told.
+		const std::string& Notice() const { return m_Notice; }
+		float NoticeAge() const { return m_NoticeAge; }
 
 	private:
 		void Restore(const WorldStorage::Values& values);
 		void Live(float dt);                 // warmth, breath, fainting
 		PlayerIntent Fight(PlayerIntent intent, float dt);
 		void WakeAtCamp();
+		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
+		void Give(const Drop& drop);
+		void AnswerBell();
 
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
@@ -58,6 +66,11 @@ namespace Strates
 		Player m_Player;
 		DayCycle m_Day;
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
+		Callings m_Callings;
+		Random m_Dice{ 1 };
+		std::string m_Notice;
+		float m_NoticeAge = 1e6f;
+		std::string m_Facing;                // the great creature that was there last frame
 		float m_StrikeWait = 0.0f, m_SinceFainted = 1e6f;
 		glm::vec3 m_Camp{ 0.0f };            // where one wakes up: the last hearth opened
 		bool m_Parade = false;
