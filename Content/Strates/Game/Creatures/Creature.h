@@ -53,6 +53,7 @@ namespace Strates
 	protected:
 		virtual void Think(Senses& senses, float dt) = 0;
 		virtual float Gravity() const { return 24.0f; }
+		virtual bool Ghostly() const { return false; }   // goes through everything
 
 		// A box placed in the creature's own space: z forward, then turned with it.
 		BodyPart Part(std::uint16_t tile, glm::vec3 center, glm::vec3 half, glm::vec3 color, glm::vec3 angles = glm::vec3(0.0f)) const;

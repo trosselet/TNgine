@@ -16,7 +16,8 @@ namespace Strates
 		if (m_Shoved <= 0.0f) Think(senses, dt);
 		m_Body.Velocity.y = std::max(m_Body.Velocity.y - Gravity() * dt, -40.0f);
 		if (m_Body.InFluid() && Gravity() > 0.0f) m_Body.Velocity.y = std::min(m_Body.Velocity.y + 40.0f * dt, 2.0f);   // floats
-		m_Body.Move(senses.Where, dt);
+		if (Ghostly()) m_Body.Position += m_Body.Velocity * dt;
+		else m_Body.Move(senses.Where, dt);
 	}
 
 	void Creature::Strike(float strength, const glm::vec3& from)

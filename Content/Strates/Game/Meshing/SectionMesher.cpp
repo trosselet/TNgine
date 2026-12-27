@@ -1,8 +1,11 @@
 #include "SectionMesher.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include <Game/Base/Noise.h>
+
+#include <Game/Blocks/FluidBlock.h>
 
 #include "ShapeBuilder.h"
 
@@ -18,6 +21,7 @@ namespace Strates
 		struct Workspace
 		{
 			std::array<BlockId, kPadded * kPadded * kPadded> Ids;
+			std::array<std::uint8_t, kPadded * kPadded * kPadded> Meta;
 			std::array<std::uint8_t, kPadded * kPadded * kPadded> Light;
 		};
 
@@ -29,10 +33,12 @@ namespace Strates
 				for (int z = -1; z <= kSectionSize; ++z)
 				{
 					BlockId* ids = &work.Ids[std::size_t(Padded(-1, y, z))];
+					std::uint8_t* meta = &work.Meta[std::size_t(Padded(-1, y, z))];
 					std::uint8_t* light = &work.Light[std::size_t(Padded(-1, y, z))];
 					if (worldY < 0 || worldY >= kWorldHeight)
 					{
 						std::memset(ids, 0, kPadded * sizeof(BlockId));
+						std::memset(meta, 0, kPadded);
 						std::memset(light, worldY < 0 ? 0 : kMaxLight << 4, kPadded);
 						continue;
 					}
@@ -41,6 +47,9 @@ namespace Strates
 					const int localY = worldY & kSectionMask, localZ = z & kSectionMask;
 					const ColumnData* columns = &around[std::size_t(row * 3)];
 					ids[0] = columns[0].Blocks[s]->Ids[std::size_t(CellIndex(kSectionMask, localY, localZ))];
+					meta[0] = columns[0].Blocks[s]->Meta[std::size_t(CellIndex(kSectionMask, localY, localZ))];
+					meta[kPadded - 1] = columns[2].Blocks[s]->Meta[std::size_t(CellIndex(0, localY, localZ))];
+					std::memcpy(meta + 1, &columns[1].Blocks[s]->Meta[std::size_t(CellIndex(0, localY, localZ))], kSectionSize);
 					light[0] = (*columns[0].Light[s])[std::size_t(CellIndex(kSectionMask, localY, localZ))];
 					std::memcpy(ids + 1, &columns[1].Blocks[s]->Ids[std::size_t(CellIndex(0, localY, localZ))], kSectionSize * sizeof(BlockId));
 					std::memcpy(light + 1, &(*columns[1].Light[s])[std::size_t(CellIndex(0, localY, localZ))], kSectionSize);
@@ -48,6 +57,28 @@ namespace Strates
 					light[kPadded - 1] = (*columns[2].Light[s])[std::size_t(CellIndex(0, localY, localZ))];
 				}
 			}
+		}
+
+		// The height of a fluid at the four corners of a cell: what the cells around each corner have on
+		// average, so that a slope has no steps.
+		std::array<float, 4> FluidRise(const Workspace& work, int at)
+		{
+			const BlockId fluid = work.Ids[std::size_t(at)];
+			std::array<float, 4> rise;
+			for (int corner = 0; corner < 4; ++corner)
+			{
+				const int x = corner & 1 ? kStepX : -kStepX, z = corner & 2 ? kStepZ : -kStepZ;
+				float sum = 0.0f, count = 0.0f, most = 0.0f;
+				for (const int cell : { at, at + x, at + z, at + x + z })
+				{
+					if (work.Ids[std::size_t(cell)] != fluid) continue;
+					if (work.Ids[std::size_t(cell + kStepY)] == fluid) most = 1.0f;
+					sum += std::min(FluidBlock::Level(work.Meta[std::size_t(cell)]), 0.875f);
+					count += 1.0f;
+				}
+				rise[std::size_t(corner)] = std::max(most, sum / count);
+			}
+			return rise;
 		}
 
 		// For each face and corner: the steps to the two cells beside the corner, in the layer in front.
@@ -122,7 +153,18 @@ namespace Strates
 						cell.Light = work.Light[std::size_t(at)];
 						cell.Color = color;
 						cell.Open = open;
-						cell.CoveredBySame = work.Ids[std::size_t(at + kStepY)] == id;
+						if (own.Fluid)
+						{
+							cell.Rise = FluidRise(work, at);
+							// Lit by the air around it; a fall is thin and always catches some light.
+							int sky = meta == FluidBlock::kFalling ? 15 : 0, glow = meta == FluidBlock::kFalling ? 7 : 0;
+							for (const int cellAt : { at, at + kStepX, at - kStepX, at + kStepY, at + kStepZ, at - kStepZ })
+							{
+								sky = std::max(sky, work.Light[std::size_t(cellAt)] >> 4);
+								glow = std::max(glow, work.Light[std::size_t(cellAt)] & 15);
+							}
+							cell.Light = std::uint8_t((sky << 4) | glow);
+						}
 						shape.Begin(cell, own.Pass);
 						block.BuildShape(shape, meta);
 						continue;

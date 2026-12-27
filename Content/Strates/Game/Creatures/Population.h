@@ -29,6 +29,8 @@ namespace Strates
 		// The great one that is there, if any, and its kind.
 		const Creature* Great(const CreatureKind** kind = nullptr) const;
 		void Clear() { m_Living.clear(); }
+		// Calls it for each one: the blocks they walk on, those they are in.
+		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) visit(living.Who->GetBody()); }
 		void Dismiss(const CreatureKind& kind);
 		int CountOf(const CreatureKind& kind) const;
 		std::size_t Count() const { return m_Living.size(); }

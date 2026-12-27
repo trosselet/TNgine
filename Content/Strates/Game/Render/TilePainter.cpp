@@ -354,6 +354,35 @@ namespace Strates
 			});
 		}
 
+		// Shale with a thread of light winding between its beds.
+		Painter Seams(vec3 light)
+		{
+			return [=](Canvas& c)
+			{
+				Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.10f, 0.5f)(c);
+				for (int row = 0; row < 2; ++row)
+					for (int i = 0; i < 24; ++i)
+					{
+						const float t = (float(i) + 0.5f) / 24.0f;
+						c.Dab(vec2(t, 0.28f + 0.44f * float(row) + 0.09f * std::sin(t * 6.2832f * float(row + 1))), vec2(0.045f), vec4(light, 1.0f));
+					}
+			};
+		}
+
+		// Four panes in a frame of slate.
+		Painter Panes(vec3 low, vec3 high)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const vec2 q = glm::abs(glm::fract(p * 2.0f) - 0.5f) * 2.0f;
+					if (std::max(q.x, q.y) > 0.80f) return vec4(Rgb(0x3A3350), 1.0f);
+					return vec4(glm::mix(high, low, glm::length(q) * 0.7f + 0.2f * c.Clouds(p, 6, 6)), 1.0f);
+				});
+			};
+		}
+
 		const std::unordered_map<std::string, Painter>& Painters()
 		{
 			static const Painter schist = Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.20f, 0.55f);
@@ -404,6 +433,14 @@ namespace Strates
 				{ "vitrail", Glass },
 				{ "lampion", Lantern },
 				{ "cache", [](Canvas& c) { Masonry(Rgb(0x3A3350), Rgb(0x6F6590))(c); c.Dab(vec2(0.5f), vec2(0.24f, 0.24f), vec4(Rgb(0xE9A85F), 1.0f)); c.Dab(vec2(0.5f), vec2(0.15f, 0.15f), vec4(Rgb(0x2A2036), 1.0f)); c.Dab(vec2(0.5f), vec2(0.07f, 0.07f), vec4(Rgb(0x9FF0E4), 1.0f)); } },
+				{ "chantepierre", Seams(Rgb(0x3B7F86)) },
+				{ "chantepierre_vive", Seams(Rgb(0xA8FFF0)) },
+				{ "lueur_verte", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6FD9CC), Rgb(0xD6FFF6), c.Clouds(p, 5, 5)), 1.0f); }); } },
+				{ "muette", [](Canvas& c) { Beds(Rgb(0x3A3350), Rgb(0x6F6590), 5, 0.10f, 0.5f)(c); c.Dab(vec2(0.5f), vec2(0.20f, 0.20f), vec4(Rgb(0xE9764A), 1.0f)); c.Dab(vec2(0.5f), vec2(0.12f, 0.12f), vec4(Rgb(0x2A2036), 1.0f)); } },
+				{ "muette_dessus", Rings(Rgb(0x3A3350), Rgb(0xE9764A)) },
+				{ "lampe", Panes(Rgb(0x4B5478), Rgb(0x7D88A8)) },
+				{ "lampe_vive", Panes(Rgb(0xFFC46A), Rgb(0xFFF6D8)) },
+				{ "volet", [](Canvas& c) { Planks()(c); for (int i = 0; i < 5; ++i) c.Dab(vec2(0.5f, 0.12f + 0.19f * float(i)), vec2(0.44f, 0.022f), vec4(Rgb(0x57384A), 1.0f)); } },
 				{ "ecaille", Beds(vec3(0.62f), vec3(1.0f), 4, 0.10f, 0.5f) },
 				{ "peau", Loose(vec3(0.72f), vec3(1.0f), vec3(0.62f), 5) },
 				{ "dalle", Beds(vec3(0.42f), vec3(0.95f), 6, 0.22f, 0.9f) },

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <queue>
 #include <unordered_map>
 
 #include <Game/Blocks/BlockRegistry.h>
@@ -45,6 +46,15 @@ namespace Strates
 		std::function<void(const glm::ivec3& at, const Block& block)> OnRemoved;   // every one, wasted or not
 		std::function<void(const BrokenBlock& broken, const Block& block)> OnBroken;
 
+		// ---- What happens a little later ----
+		// Block::OnWake for whatever is there then. Asked twice: the sooner one.
+		void Wake(const glm::ivec3& at, float seconds);
+		void Forget(const glm::ivec3& at) { m_Waking.erase(KeyOf(at)); }
+		void ForgetAll() { m_Waking.clear(); m_Queue = {}; }
+		void Advance(float dt);
+		std::size_t Waking() const { return m_Waking.size(); }
+		std::function<bool(const glm::ivec3& at)> Occupied;   // someone is in that cell
+
 		// ---- Columns (streaming) ----
 		Column* Find(ColumnPos at);
 		const Column* Find(ColumnPos at) const;
@@ -57,7 +67,15 @@ namespace Strates
 		void TouchMesh(const glm::ivec3& at);
 
 	private:
+		void Relight(const glm::ivec3& at, Column& column, const BlockTraits& traits);
+
+		struct Alarm { double When; glm::ivec3 At; bool operator>(const Alarm& other) const { return When > other.When; } };
+		static std::uint64_t KeyOf(const glm::ivec3& at) { return (std::uint64_t(std::uint32_t(at.x) & 0xFFFFFFFu) << 36) | (std::uint64_t(std::uint32_t(at.z) & 0xFFFFFFFu) << 8) | std::uint64_t(at.y & 0xFF); }
+
 		const BlockRegistry& m_Blocks;
 		std::unordered_map<ColumnPos, Column, ColumnPosHash> m_Columns;
+		double m_Now = 0.0;
+		std::unordered_map<std::uint64_t, double> m_Waking;   // when each cell is to wake
+		std::priority_queue<Alarm, std::vector<Alarm>, std::greater<>> m_Queue;   // also those since forgotten
 	};
 }

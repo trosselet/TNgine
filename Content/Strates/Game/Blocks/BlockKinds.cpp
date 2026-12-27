@@ -138,17 +138,4 @@ namespace Strates
 		for (int i = 0; i < 2; ++i) out.push_back(finds[dice.Range(0, int(std::size(finds)) - 1)]);
 		return out;
 	}
-
-	FluidBlock::FluidBlock(std::string id, std::string name, int lightLoss) : Block(std::move(id), std::move(name))
-	{
-		m_Traits.FullCube = m_Traits.HidesNeighbours = m_Traits.Solid = m_Traits.Targetable = false;
-		m_Traits.HidesItself = m_Traits.Replaceable = m_Traits.Fluid = true;
-		m_Traits.LightLoss = std::uint8_t(lightLoss);
-		m_Traits.Pass = RenderPass::Translucent;
-	}
-
-	void FluidBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
-	{
-		shape.Fluid(m_Traits.Tiles[0], 0.875f);
-	}
 }

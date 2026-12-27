@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include <Game/Blocks/FluidBlock.h>
 #include <Game/World/World.h>
 
 namespace Strates
@@ -49,6 +50,9 @@ namespace Strates
 		Slide(world, 1, motion.y);
 		Slide(world, 0, motion.x);
 		Slide(world, 2, motion.z);
-		m_InFluid = world.TraitsAt(BlockAt(Position + glm::vec3(0.0f, Height * 0.45f, 0.0f))).Fluid;
+		// To the waist: in thin water one stays on foot.
+		const glm::vec3 waist = Position + glm::vec3(0.0f, Height * 0.45f, 0.0f);
+		const glm::ivec3 cell = BlockAt(waist);
+		m_InFluid = world.TraitsAt(cell).Fluid && (world.TraitsAt(cell + glm::ivec3(0, 1, 0)).Fluid || world.GetMeta(cell) == 0 || waist.y - float(cell.y) < FluidBlock::Level(world.GetMeta(cell)));
 	}
 }

@@ -94,6 +94,22 @@ namespace Strates
 		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
 		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
+		// Just put there, or its meta changed (not when it comes with the land or from a save).
+		virtual void OnSet(World& /*world*/, const glm::ivec3& /*at*/) const {}
+		// The moment asked for with World::Wake has come.
+		virtual void OnWake(World& /*world*/, const glm::ivec3& /*at*/) const {}
+		// Something alive stands in its cell.
+		virtual void OnTouched(World& /*world*/, const glm::ivec3& /*at*/) const {}
+		// Answers the use button itself (OnUsed) rather than being built against.
+		virtual bool Usable() const { return false; }
+		virtual void OnUsed(World& /*world*/, const glm::ivec3& /*at*/) const {}
+
+		// ---- The hum (SignalBlocks.h) ----
+		virtual bool Carries() const { return false; }                      // passes it on to all it touches
+		virtual bool Hums(std::uint8_t /*meta*/) const { return false; }     // for those that carry: hums now
+		virtual void SetHum(World& /*world*/, const glm::ivec3& /*at*/, bool /*hums*/) const {}
+		virtual bool Emits(std::uint8_t /*meta*/, Face /*toward*/) const { return false; }   // makes it by itself
+
 		// Now and then, for the blocks that Tick (RandomTicks).
 		virtual void OnTick(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const {}
 		// The tile of a face for this meta (full cubes).

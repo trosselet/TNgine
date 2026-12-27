@@ -15,5 +15,5 @@ namespace Strates
 	};
 
 	// The first targetable block along a ray, cell after cell.
-	BlockHit CastBlockRay(const World& world, const glm::vec3& origin, const glm::vec3& direction, float reach);
+	BlockHit CastBlockRay(const World& world, const glm::vec3& origin, const glm::vec3& direction, float reach, bool stillWater = false);   // stillWater: stops there too
 }

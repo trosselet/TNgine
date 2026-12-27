@@ -70,6 +70,22 @@ world: isles on three levels in an endless dusk. Aurine is found there, and Skim
 Their vanes make a mantle that glides while the jump is held. Whoever falls off lands back in the first
 world. Each world is a `Realm`: its generator, its saves, its shelves and its map.
 
+## Water and the hum
+
+Water flows five steps from a spring, falls, and starts again where it lands; without its spring it dries
+up. A Marl Jug (hearth, blue marl) carries it. Running over coral dust, it lays blue marl down.
+
+Signals are a hum that goes through stone. Humshale, Hum Lamps and Shutters that touch hum together. A
+Knocker (use it) or a Tread Slate (walk on it) makes them hum; a Hush Stone hums up and sideways while what
+is under it does not. One that hears itself beats like a clock.
+
+A High Bell struck in the Upper Fold calls the Long Fold. Its plates turn blows away, except while it rests
+folded, after three sweeps. Its silk makes a mantle, and a needle that takes you nine blocks ahead, walls
+or not, for a little warmth.
+
+In the code: `Block::OnWake` with `World::Wake` is how a block does something a little later, `FluidBlock`
+and `SignalBlocks.h` are built on it.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 

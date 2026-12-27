@@ -58,6 +58,7 @@ namespace Strates
 		Column* column = InHeight(at) ? Find(ColumnPos::Of(at)) : nullptr;
 		if (!column || !column->Generated) return false;
 
+		const BlockTraits& former = m_Blocks.Traits(GetBlock(at));
 		SectionBlocks& cells = Writable(column->Data.Blocks[SectionOf(at)]);
 		cells.Ids[CellOf(at)] = block;
 		cells.Meta[CellOf(at)] = meta;
@@ -65,6 +66,20 @@ namespace Strates
 
 		// The exact light comes from a job in a moment; until then, a close guess from around the cell.
 		const BlockTraits& traits = m_Blocks.Traits(block);
+		if (traits.LightLoss != former.LightLoss || traits.LightEmitted != former.LightEmitted) Relight(at, *column, traits);
+		TouchMesh(at);
+		m_Blocks.Get(block).OnSet(*this, at);
+
+		for (int face = 0; face < kFaces; ++face)
+		{
+			const glm::ivec3 next = at + FaceNormal(face);
+			BlockAt(next).OnNeighbourChanged(*this, next);
+		}
+		return true;
+	}
+
+	void World::Relight(const glm::ivec3& at, Column& column, const BlockTraits& traits)
+	{
 		int sky = 0, glow = traits.LightEmitted;
 		for (int face = 0; face < kFaces; ++face)
 		{
@@ -73,20 +88,37 @@ namespace Strates
 			sky = std::max(sky, shaft ? kMaxLight : (light >> 4) - std::max<int>(1, traits.LightLoss));
 			glow = std::max(glow, (light & 15) - std::max<int>(1, traits.LightLoss));
 		}
-		Writable(column->Data.Light[SectionOf(at)])[CellOf(at)] = std::uint8_t((std::max(sky, 0) << 4) | std::max(glow, 0));
+		Writable(column.Data.Light[SectionOf(at)])[CellOf(at)] = std::uint8_t((std::max(sky, 0) << 4) | std::max(glow, 0));
 
 		// Every column its light may reach.
 		for (int dz = -kMaxLight; dz <= kMaxLight; dz += kMaxLight)
 			for (int dx = -kMaxLight; dx <= kMaxLight; dx += kMaxLight)
 				if (Column* near = Find(ColumnPos::Of(at.x + dx, at.z + dz))) near->LightDirty = near->Urgent = true;
-		TouchMesh(at);
+	}
 
-		for (int face = 0; face < kFaces; ++face)
+	void World::Wake(const glm::ivec3& at, float seconds)
+	{
+		const double when = m_Now + double(seconds);
+		const auto [it, added] = m_Waking.emplace(KeyOf(at), when);
+		if (!added && it->second <= when) return;
+		it->second = when;
+		m_Queue.push({ when, at });
+	}
+
+	void World::Advance(float dt)
+	{
+		m_Now += double(std::min(dt, 0.1f));
+		for (int left = 160; left > 0 && !m_Queue.empty() && m_Queue.top().When <= m_Now;)   // the others the next frame
 		{
-			const glm::ivec3 next = at + FaceNormal(face);
-			BlockAt(next).OnNeighbourChanged(*this, next);
+			const Alarm alarm = m_Queue.top();
+			m_Queue.pop();
+			const auto it = m_Waking.find(KeyOf(alarm.At));
+			if (it == m_Waking.end() || it->second != alarm.When) continue;   // forgotten, or sooner since
+			m_Waking.erase(it);
+			--left;
+			if (!IsLoaded(alarm.At)) Wake(alarm.At, 2.0f);   // when one comes back
+			else BlockAt(alarm.At).OnWake(*this, alarm.At);
 		}
-		return true;
 	}
 
 	void World::Break(const glm::ivec3& at, bool wasted)

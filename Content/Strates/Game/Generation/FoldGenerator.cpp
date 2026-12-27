@@ -3,13 +3,14 @@
 #include <algorithm>
 #include <cmath>
 
+#include <Game/Blocks/FluidBlock.h>
 #include <Game/Render/SectionMesh.h>
 
 namespace Strates
 {
 	FoldGenerator::FoldGenerator(const BlockRegistry& blocks, std::uint32_t seed)
 		: m_Seed(seed), m_Isles(seed + 11), m_Relief(seed + 12), m_Land(seed + 13),
-		m_Nacre(blocks.Find("nacre")), m_Deep(blocks.Find("rosepierre")), m_Ore(blocks.Find("aurine")), m_Light(blocks.Find("luminelle"))
+		m_Nacre(blocks.Find("nacre")), m_Deep(blocks.Find("rosepierre")), m_Ore(blocks.Find("aurine")), m_Light(blocks.Find("luminelle")), m_Water(blocks.Find("eau"))
 	{
 		const BlockId moss = blocks.Find("mue");
 		const auto plume = std::make_shared<Tuft>(blocks, "plumeau");
@@ -61,6 +62,26 @@ namespace Strates
 						else if (y <= slice.Bottom + 1 && dice % 31 == 1) block = m_Light;      // lamps under the isles
 						out.Set(x, y, z, y == slice.Top ? biome.Cover : block);
 					}
+				}
+			}
+
+		// Springs: the water has gone through the isle and falls to the next one, or for ever.
+		constexpr int kApart = 38;
+		for (int cz = int(std::floor(float(origin.z) / kApart)) - 1; cz <= (origin.z + kSectionSize) / kApart + 1; ++cz)
+			for (int cx = int(std::floor(float(origin.x) / kApart)) - 1; cx <= (origin.x + kSectionSize) / kApart + 1; ++cx)
+			{
+				Random dice(HashCell(cx, 9, cz, m_Seed));
+				const int wx = cx * kApart + dice.Range(0, kApart - 1), wz = cz * kApart + dice.Range(0, kApart - 1);
+				int y = GroundHeight(wx, wz);
+				if (y < 0 || !dice.Chance(0.7f) || !out.Holds({ wx, y, wz })) continue;
+				out.SetWorld({ wx, y, wz }, m_Water);
+				bool through = false;   // the belly of the isle
+				while (--y >= 0)
+				{
+					const bool empty = out.GetWorld({ wx, y, wz }) == kAir;
+					if (through && !empty) break;
+					through |= empty;
+					out.SetWorld({ wx, y, wz }, m_Water, FluidBlock::kFalling);
 				}
 			}
 

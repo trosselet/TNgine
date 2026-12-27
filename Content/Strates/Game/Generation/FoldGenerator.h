@@ -23,6 +23,6 @@ namespace Strates
 		std::uint32_t m_Seed;
 		Noise m_Isles, m_Relief, m_Land;
 		std::vector<Biome> m_Biomes;
-		BlockId m_Nacre, m_Deep, m_Ore, m_Light;
+		BlockId m_Nacre, m_Deep, m_Ore, m_Light, m_Water;
 	};
 }

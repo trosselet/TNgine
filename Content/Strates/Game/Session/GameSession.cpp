@@ -62,6 +62,14 @@ namespace Strates
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
 		const auto heard = [this](Sound sound, const glm::vec3& at) { if (m_Sounds) m_Sounds->Play(sound, at, sound <= Sound::StepEarth ? 0.35f : 0.8f, 0.92f + 0.16f * m_Dice.Unit()); };
 		m_Player.Heard = m_Creatures->Heard = heard;
+		m_World.Occupied = [this](const glm::ivec3& at)
+		{
+			bool there = false;
+			const auto look = [&](const Body& body) { there |= glm::all(glm::lessThan(body.Low(), glm::vec3(at + 1))) && glm::all(glm::greaterThan(body.High(), glm::vec3(at))); };
+			look(m_Player.GetBody());
+			m_Creatures->Each(look);
+			return there;
+		};
 		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
 		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
@@ -118,6 +126,7 @@ namespace Strates
 		for (const auto& [at, column] : m_World.Columns())
 			for (int section = 0; section < kSectionsHigh; ++section) m_Renderer.SetSection({ at.X, section, at.Z }, {});
 		m_World.Columns().clear();
+		m_World.ForgetAll();
 		m_Creatures->Clear();
 		m_Volley->Clear();
 
@@ -254,7 +263,7 @@ namespace Strates
 			m_Parade = false;
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
 			float side = -2.4f;
-			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "grisou" } : std::vector<const char*>{ "voilier", "voilier" })
+			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "grisou" } : std::vector<const char*>{ "voilier", "long_pli" })
 			{
 				m_Creatures->Add(*m_Creatures->Find(key), m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
 				side += 1.6f;
@@ -287,6 +296,11 @@ namespace Strates
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
+		if (const std::string given = m_Player.TakeGiven(); !given.empty()) Give({ given, 1 });
+		const auto touch = [this](const Body& body) { const glm::ivec3 foot = BlockAt(body.Position + glm::vec3(0.0f, 0.03f, 0.0f)); m_World.BlockAt(foot).OnTouched(m_World, foot); };
+		if (!m_Player.Flying) touch(m_Player.GetBody());
+		m_Creatures->Each(touch);
+		m_World.Advance(dt);
 		AnswerBell();
 		Live(dt);
 		Listen(dt);
@@ -354,10 +368,10 @@ namespace Strates
 			room.Width = kind ? kind->Width : 1.0f;
 			room.Height = kind ? kind->Height : 1.0f;
 			for (int up = 0; up < 24 && room.Overlaps(m_World, at); ++up) at.y += 1.0f;
-			if (!kind || m_Creatures->Great() || room.Overlaps(m_World, at))
+			if (!kind || kind->Realm != m_Here || m_Creatures->Great() || room.Overlaps(m_World, at))
 			{
-				Give({ "cloche", 1 });   // not lost for nothing
-				Tell(m_Creatures->Great() ? "It is already awake" : "There is no room for what sleeps below");
+				Give({ kind ? kind->Bell : "cloche", 1 });   // not lost for nothing
+				Tell(kind && kind->Realm != m_Here ? "Nothing here answers this bell" : m_Creatures->Great() ? "It is already awake" : "There is no room for what sleeps below");
 			}
 			else m_Creatures->Add(*kind, at + glm::vec3(0.0f, 0.5f, 0.0f));
 		}

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <Game/World/World.h>
 
 namespace Strates
@@ -313,6 +315,147 @@ namespace Strates
 			float m_Until = 4.0f;
 			bool m_Diving = false;
 		};
+
+		// The Long Fold: a ribbon of plates that swims through the air, and through stone as a needle goes
+		// through cloth. It wheels, sweeps down, and after a few sweeps folds itself up to rest: only then
+		// do blows reach what is between its plates.
+		class LongFold final : public Creature
+		{
+		public:
+			explicit LongFold(const Tiles& tiles) : Creature(kWhole, 2.0f, 2.0f), m_Tiles(tiles) {}
+			Drop Leaves(Random& dice) const override { return { "soie_pli", dice.Range(6, 8) }; }
+			float Greatness() const override { return std::max(0.0f, m_Vigour / kWhole); }
+
+			void Strike(float strength, const vec3&) override
+			{
+				m_Vigour -= strength * (m_State == State::Folded ? 1.0f : 0.25f);
+				m_Flash = m_State == State::Folded ? 1.0f : 0.25f;
+			}
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 pale(0.90f, 0.84f, 1.0f), warm(1.0f, 0.62f, 0.70f);
+				const float open = m_Folding, beat = 0.5f + 0.5f * std::sin(m_Age * 4.0f);
+				// The head: two long jaws of plates, a light between them.
+				BodyPart light = Part(m_Tiles.Lamp, { 0, 1.0f, 0.2f }, vec3(0.34f + 0.10f * open * beat), glm::mix(vec3(0.62f, 0.95f, 0.90f), vec3(1.0f, 0.70f, 0.36f), open), { m_Age, m_Age * 0.7f, 0 });
+				light.Glow = 1.0f;
+				out.push_back(light);
+				for (int side = -1; side <= 1; side += 2)
+				{
+					const float gape = 0.18f + 0.55f * open;
+					out.push_back(Part(m_Tiles.Shell, { 0, 1.0f + float(side) * (0.30f + gape * 0.5f), 0.45f }, { 0.62f, 0.10f, 1.05f }, pale, { -float(side) * gape, 0, 0 }));
+					out.push_back(Part(m_Tiles.Slab, { float(side) * 0.70f, 1.0f, -0.10f }, { 0.08f, 0.44f, 0.70f }, warm, { 0, float(side) * (0.25f + 0.5f * open), 0 }));
+				}
+				for (std::size_t i = 0; i < m_Ribbon.size(); ++i)
+				{
+					const vec3 ahead = (i ? m_Ribbon[i - 1] : m_Body.Position + vec3(0.0f, 1.0f, 0.0f)) - m_Ribbon[i];
+					const float yaw = std::atan2(ahead.x, ahead.z), pitch = -std::atan2(ahead.y, glm::length(glm::vec2(ahead.x, ahead.z)));
+					const float share = float(i) / float(m_Ribbon.size()), wide = 0.95f - 0.60f * share;
+					glm::mat4 turn = glm::rotate(glm::mat4(1.0f), yaw, vec3(0, 1, 0));
+					turn = glm::rotate(turn, pitch, vec3(1, 0, 0));
+					turn = glm::rotate(turn, 0.45f * std::sin(m_Age * 2.0f - float(i) * 0.6f), vec3(0, 0, 1));
+					BodyPart plate = Part(i % 2 ? m_Tiles.Shell : m_Tiles.Slab, vec3(0.0f), { wide, 0.09f, 0.52f }, glm::mix(i % 2 ? pale : warm, vec3(0.50f, 0.42f, 0.78f), share));
+					plate.Center = m_Ribbon[i];
+					plate.Turn = glm::mat3(turn);
+					out.push_back(plate);
+				}
+			}
+
+		protected:
+			float Gravity() const override { return 0.0f; }
+			bool Ghostly() const override { return true; }
+
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 head = m_Body.Position + vec3(0.0f, 1.0f, 0.0f), chest = senses.Player + vec3(0.0f, 0.9f, 0.0f);
+				const float hurry = 1.0f + 0.5f * (1.0f - Greatness());
+				if (m_Ribbon.empty()) m_Ribbon.assign(kPlates, head);
+				m_Until -= dt;
+				m_Grip = std::max(0.0f, m_Grip - dt);
+
+				vec3 goal = m_Goal;
+				float speed = 9.0f;
+				switch (m_State)
+				{
+				case State::Wheeling:
+				{
+					const float around = m_Age * 0.8f * hurry;
+					goal = senses.Player + vec3(std::sin(around) * 12.0f, 7.0f + 2.0f * std::sin(m_Age * 1.3f), std::cos(around) * 12.0f);
+					if (m_Until > 0.0f || !senses.Prey) break;
+					m_State = State::Sweeping;   // straight at where the player is now, and beyond
+					m_Goal = chest + glm::normalize(chest - head + vec3(0.0f, 0.001f, 0.0f)) * 9.0f;
+					m_Goal.y = std::max(m_Goal.y, senses.Player.y + 1.0f);
+					m_Until = 2.4f;
+					if (senses.Heard) senses.Heard(Sound::Rise, head);
+					break;
+				}
+				case State::Sweeping:
+					speed = 14.0f * hurry;
+					if (m_Until > 0.0f && glm::length(m_Goal - head) > 2.0f) break;
+					if (++m_Sweeps < 3) { m_State = State::Wheeling; m_Until = 2.4f / hurry; break; }
+					m_Sweeps = 0;
+					m_State = State::Folded;
+					m_Until = 5.5f;
+					break;
+				case State::Folded:
+				{
+					vec3 away = m_Body.Position - senses.Player;
+					away.y = 0.0f;
+					away = glm::length(away) > 0.1f ? glm::normalize(away) : vec3(0.0f, 0.0f, 1.0f);
+					goal = senses.Player + away * 3.4f + vec3(0.0f, 1.4f, 0.0f);
+					if (m_Until > 0.0f) break;
+					m_State = State::Wheeling;
+					m_Until = 4.0f / hurry;
+					break;
+				}
+				}
+				const vec3 gap = goal - head;
+				const vec3 wanted = gap * std::min(3.0f, speed / std::max(glm::length(gap), 0.01f));
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-(m_State == State::Sweeping ? 4.0f : 2.2f) * dt));
+				const vec3 look = m_State == State::Folded ? chest - head : m_Body.Velocity;
+				if (glm::length(glm::vec2(look.x, look.z)) > 0.3f) TurnTo(std::atan2(look.x, look.z), 5.0f, dt);
+
+				// The ribbon follows, each plate behind the one before; folded, they pile up in a zigzag.
+				m_Folding += ((m_State == State::Folded ? 1.0f : 0.0f) - m_Folding) * (1.0f - std::exp(-3.0f * dt));
+				const vec3 back(-std::sin(Yaw), 0.0f, -std::cos(Yaw)), aside(back.z, 0.0f, -back.x);
+				vec3 before = head + back * 0.6f;
+				for (std::size_t i = 0; i < m_Ribbon.size(); ++i)
+				{
+					vec3& plate = m_Ribbon[i];
+					const vec3 trail = plate - before;
+					const float length = glm::length(trail);
+					if (length > kGap) plate = before + trail / length * kGap;
+					const vec3 piled = head + back * (1.2f + 0.10f * float(i)) + aside * (i % 2 ? 0.55f : -0.55f) + vec3(0.0f, -0.8f + 0.17f * float(i), 0.0f);
+					plate += (piled - plate) * m_Folding * (1.0f - std::exp(-6.0f * dt));
+					before = plate;
+				}
+
+				if (senses.Prey && m_State != State::Folded && m_Grip <= 0.0f)
+				{
+					float harm = glm::length(chest - head) < 1.9f ? (m_State == State::Sweeping ? 22.0f : 12.0f) : 0.0f;
+					for (const vec3& plate : m_Ribbon) if (harm == 0.0f && glm::length(chest - plate) < 1.1f) harm = 9.0f;
+					if (harm > 0.0f) { senses.Prey->Hurt(harm); m_Grip = 1.3f; }
+				}
+				// Halfway, others come to its call.
+				if (!m_Called && Greatness() < 0.5f && senses.Calls)
+				{
+					m_Called = true;
+					for (int side = -1; side <= 1; side += 2) senses.Calls->push_back({ "voilier", senses.Player + vec3(6.0f * float(side), 7.0f, 0.0f) });
+				}
+			}
+
+		private:
+			enum class State { Wheeling, Sweeping, Folded };
+			static constexpr float kWhole = 230.0f, kGap = 0.95f;
+			static constexpr std::size_t kPlates = 16;
+			Tiles m_Tiles;
+			State m_State = State::Wheeling;
+			std::vector<vec3> m_Ribbon;
+			vec3 m_Goal{ 0.0f };
+			float m_Until = 4.0f, m_Grip = 0.0f, m_Folding = 0.0f;
+			int m_Sweeps = 0;
+			bool m_Called = false;
+		};
 	}
 
 	std::vector<CreatureKind> MakeBestiary(TileSet& set)
@@ -331,8 +474,9 @@ namespace Strates
 		kinds.push_back({ "grisou", "Chillcairn", 5, 0.8f, 1.3f,
 			[](const Place& p) { return p.Lamp < 0.2f && (p.Sky < 0.15f || p.Night > 0.8f); }, [tiles] { return std::make_unique<Grisou>(tiles); } });
 		kinds.push_back({ "morterrain", "The Overburden", 1, 2.6f, 3.4f,
-			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); } });   // only when called
+			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); }, 0, "cloche" });   // only when called
 		kinds.push_back({ "voilier", "Skimmer", 4, 1.0f, 1.0f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Skimmer>(tiles); }, 1 });
+		kinds.push_back({ "long_pli", "The Long Fold", 1, 2.0f, 2.0f, [](const Place&) { return false; }, [tiles] { return std::make_unique<LongFold>(tiles); }, 1, "cloche_haute" });
 		return kinds;
 	}
 }

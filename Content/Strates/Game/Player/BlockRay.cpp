@@ -7,7 +7,7 @@
 
 namespace Strates
 {
-	BlockHit CastBlockRay(const World& world, const glm::vec3& origin, const glm::vec3& direction, float reach)
+	BlockHit CastBlockRay(const World& world, const glm::vec3& origin, const glm::vec3& direction, float reach, bool stillWater)
 	{
 		glm::ivec3 cell = BlockAt(origin);
 		glm::ivec3 step;
@@ -26,7 +26,8 @@ namespace Strates
 		int through = 1;
 		while (distance <= reach)
 		{
-			if (world.TraitsAt(cell).Targetable)
+			const BlockTraits& there = world.TraitsAt(cell);
+			if (there.Targetable || (stillWater && there.Fluid && world.GetMeta(cell) == 0))
 			{
 				hit.Hit = true;
 				hit.Block = cell;

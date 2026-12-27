@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 
+#include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Creatures/Population.h>
@@ -697,7 +698,7 @@ namespace
 					const int x = k % kSectionSize, z = k / kSectionSize, ground = fold.GroundHeight(cx * kSectionSize + x, cz * kSectionSize + z);
 					const auto at = [&](int h) { return column.Blocks[std::size_t(h >> kSectionBits)]->Ids[std::size_t(CellIndex(x, h & kSectionMask, z))]; };
 					land += ground >= 0;
-					wrong += at(0) != kAir || (ground >= 0 && at(ground) == kAir);   // nothing under the isles
+					wrong += (at(0) != kAir && !f.Blocks.Traits(at(0)).Fluid) || (ground >= 0 && at(ground) == kAir);   // nothing under the isles
 					for (int y = 1; y < kWorldHeight; ++y) ores += at(y) == ore;
 				}
 			}
@@ -781,6 +782,159 @@ namespace
 		std::printf("a skimmer in 30 s takes %.0f\n", 100.0f - prey.Vigour());
 	}
 
+	// Lets what was asked for later happen.
+	void Pass(World& world, float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) world.Advance(1.0f / 60.0f); }
+
+	void TestWater(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId water = f.Blocks.Find("eau"), rock = f.Blocks.Find("schiste");
+		const auto count = [&] { int n = 0; for (int y = 0; y < 30; ++y) for (int z = -8; z < 32; ++z) for (int x = -8; x < 32; ++x) n += world.GetBlock({ x, y, z }) == water; return n; };
+		world.SetBlock({ 12, 10, 12 }, f.Blocks.Find("clochelume"));
+		world.SetBlock({ 10, 10, 10 }, water);
+		Pass(world, 4.0f);
+		CHECK(count() == 61);                                          // a diamond of five steps
+		CHECK(world.GetMeta({ 13, 10, 10 }) == 3 && world.GetMeta({ 12, 10, 12 }) == 4);
+		CHECK(world.Waking() == 0);                                    // and then it rests
+		CHECK(FluidBlock::Current(world, { 12, 10, 10 }).x > 0.9f && FluidBlock::Current(world, { 10, 10, 10 }) == glm::vec3(0.0f));
+		world.SetBlock({ 10, 10, 10 }, kAir);
+		Pass(world, 6.0f);
+		CHECK(count() == 0 && world.Waking() == 0);                    // without its spring it goes
+
+		// From the top of a pillar: down, then at full strength again.
+		for (int y = 10; y < 16; ++y) world.SetBlock({ 10, y, 10 }, rock);
+		world.SetBlock({ 10, 16, 10 }, water);
+		Pass(world, 6.0f);
+		CHECK(world.GetMeta({ 11, 16, 10 }) == 1 && world.GetMeta({ 11, 12, 10 }) == FluidBlock::kFalling && world.GetMeta({ 16, 10, 10 }) == 5);
+		CHECK(world.Waking() == 0);
+		world.SetBlock({ 11, 14, 10 }, rock);                          // a fall cut short
+		Pass(world, 6.0f);
+		CHECK(world.GetBlock({ 11, 13, 10 }) != water || world.GetMeta({ 11, 13, 10 }) == FluidBlock::kFalling || world.GetMeta({ 11, 13, 10 }) > 0);
+		world.SetBlock({ 10, 16, 10 }, kAir);
+		Pass(world, 10.0f);
+		CHECK(count() == 0 && world.Waking() == 0);
+
+		// The jug.
+		Player player;
+		player.GetBody().Position = { 4.5f, 10.0f, 4.5f };
+		player.Pitch = -1.0f;                                          // the ground ahead, -Z
+		player.Bag().Add(*f.Items.Find("cruche_pleine"), 1);
+		PlayerIntent use;
+		use.Use = true;
+		player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.TakeGiven() == "cruche" && count() == 1 && player.Bag().Held().Empty());
+		player.Update(world, {}, 1.0f / 60.0f);
+		player.Bag().Add(*f.Items.Find("cruche"), 1);
+		player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.TakeGiven() == "cruche_pleine" && count() == 0);
+
+		// The mesh of a slope: water lower and lower, never above its cell.
+		const FluidBlock& fluid = static_cast<const FluidBlock&>(f.Blocks.Get(water));
+		CHECK(fluid.Level(5) > 0.1f && fluid.Level(5) < fluid.Level(1) && fluid.Level(FluidBlock::kFalling) == 1.0f);
+	}
+
+	void TestHum(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto put = [&](int x, int y, int z, const char* key) { CHECK(world.SetBlock({ x, y, z }, f.Blocks.Find(key))); };
+		const auto is = [&](int x, int y, int z, const char* key) { return world.BlockAt({ x, y, z }).Key() == key; };
+		for (int x = 2; x < 20; ++x) put(x, 10, 5, "chantepierre");
+		put(20, 10, 5, "lampe");
+		put(20, 11, 5, "volet");
+		put(1, 10, 5, "heurtoir");
+		put(10, 11, 5, "muette");                                      // on the line: hums while the line does not
+		put(10, 12, 5, "lampe");
+		Pass(world, 1.0f);
+		CHECK(is(20, 10, 5, "lampe") && is(20, 11, 5, "volet") && is(10, 12, 5, "lampe_vive"));
+		const auto knock = [&] { world.BlockAt({ 1, 10, 5 }).OnUsed(world, { 1, 10, 5 }); Pass(world, 1.0f); };
+		knock();
+		CHECK(is(20, 10, 5, "lampe_vive") && is(20, 11, 5, "volet_ouvert") && is(10, 12, 5, "lampe") && world.GetMeta({ 7, 10, 5 }) == 1);
+		CHECK(!world.TraitsAt({ 20, 11, 5 }).Solid && world.Waking() == 0);
+		world.Occupied = [](const glm::ivec3& at) { return at == glm::ivec3(20, 11, 5); };
+		knock();
+		CHECK(is(20, 11, 5, "volet_ouvert") && is(20, 10, 5, "lampe"));   // not on someone
+		world.Occupied = nullptr;
+		Pass(world, 1.5f);
+		CHECK(is(20, 11, 5, "volet"));
+		knock();
+		world.Break({ 12, 10, 5 });                                    // cut
+		Pass(world, 1.0f);
+		CHECK(is(20, 10, 5, "lampe") && world.GetMeta({ 11, 10, 5 }) == 1 && world.GetMeta({ 13, 10, 5 }) == 0);
+
+		put(4, 10, 20, "dalle_sensible");
+		put(5, 10, 20, "lampe");
+		world.BlockAt({ 4, 10, 20 }).OnTouched(world, { 4, 10, 20 });
+		Pass(world, 0.3f);
+		CHECK(is(5, 10, 20, "lampe_vive"));
+		Pass(world, 1.5f);
+		CHECK(is(5, 10, 20, "lampe") && world.Waking() == 0);
+
+		// A hush stone that hears itself beats for ever, without weighing more and more.
+		put(10, 10, 25, "chantepierre"); put(11, 10, 25, "chantepierre"); put(11, 11, 25, "chantepierre"); put(10, 11, 25, "muette");
+		int beats = 0;
+		std::uint8_t last = 0;
+		for (int i = 0; i < 600; ++i) { world.Advance(1.0f / 60.0f); const std::uint8_t now = world.GetMeta({ 10, 11, 25 }); beats += now != last; last = now; }
+		CHECK(beats > 10 && beats < 60 && world.Waking() < 10);
+
+		// By hand, through the player.
+		Player player;
+		player.GetBody().Position = { 1.5f, 10.0f, 7.5f };
+		player.Pitch = -0.62f;
+		PlayerIntent use;
+		use.Use = true;
+		const std::uint8_t before = world.GetMeta({ 1, 10, 5 });
+		player.Update(world, use, 1.0f / 60.0f);
+		player.Update(world, use, 1.0f / 60.0f);                       // held: only once
+		CHECK(world.GetMeta({ 1, 10, 5 }) != before);
+	}
+
+	void TestLongFold(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 11);
+		population.Appearing = false;
+		population.Realm = 1;
+		Drop left;
+		population.OnFell = [&](const Drop& drop) { left = drop; };
+		Vitals prey;
+		const CreatureKind& kind = *population.Find("long_pli");
+		CHECK(kind.Bell == "cloche_haute" && population.Find("morterrain")->Bell == "cloche");
+		Creature& boss = population.Add(kind, { 16.5f, 14.0f, 24.5f });
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f);
+		bool fell = false;
+		float most = 0.0f, least = 1.0f, harm = 0.0f, seconds = 0.0f;
+		for (int i = 0; i < 60 * 240 && !fell; ++i)                    // struck within reach only
+		{
+			population.Update(world, stand, &prey, 0.35f, 1.0f / 60.0f);
+			harm += Vitals::kFull - prey.Vigour();
+			prey.Restore(Vitals::kFull, Vitals::kFull);
+			seconds += 1.0f / 60.0f;
+			if (i % 30 || glm::length(boss.GetBody().Position - stand) > 4.5f) continue;
+			const float before = boss.Greatness();
+			fell = population.Strike(boss, 9.0f, stand);
+			if (!fell) { most = std::max(most, before - boss.Greatness()); least = std::min(least, before - boss.Greatness()); }
+		}
+		std::printf("the Long Fold falls in %.0f s and takes %.0f\n", seconds, harm);
+		CHECK(fell && left.Item == "soie_pli" && left.Count >= 6);
+		CHECK(most > least * 3.0f && harm > 30.0f && harm < 900.0f);
+		CHECK(population.CountOf(*population.Find("voilier")) == 2);
+
+		// The needle: through a wall, never into it.
+		for (int y = 10; y < 14; ++y) for (int x = 0; x < 32; ++x) for (int z = 10; z < 13; ++z) world.SetBlock({ x, y, z }, f.Blocks.Find("schiste"));
+		Player player;
+		player.GetBody().Position = stand;
+		player.Bag().Add(*f.Items.Find("aiguille"), 1);
+		PlayerIntent use;
+		use.Use = true;
+		player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.GetBody().Position.z < 10.0f && !player.GetBody().Overlaps(world, player.GetBody().Position));
+		CHECK(player.Health().Warmth() == 92.0f && player.Bag().CountOf(*f.Items.Find("aiguille")) == 1);
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -852,6 +1006,9 @@ int main(int argc, char** argv)
 	TestFold(f);
 	TestTravel();
 	TestGlideAndSkimmer(f);
+	TestWater(f);
+	TestHum(f);
+	TestLongFold(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

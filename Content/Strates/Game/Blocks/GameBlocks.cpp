@@ -1,6 +1,8 @@
 #include "GameBlocks.h"
 
 #include "BlockKinds.h"
+#include "FluidBlock.h"
+#include "SignalBlocks.h"
 
 namespace Strates
 {
@@ -55,6 +57,16 @@ namespace Strates
 		blocks.Add<StationBlock>("pli", "Fold Stone", Station::Fold).Tiles("pli_dessus", "pli_cote", "pli_cote").Hard(1.6f).Glow(11).Of(Matter::Rock);
 		blocks.Add<GlassBlock>("vitrail", "Leaded Glass").Tile("vitrail").Hard(0.3f);
 		blocks.Add<PropBlock>("lampion", "Paper Lamp", glm::vec3(0.3125f, 0.0f, 0.3125f), glm::vec3(0.6875f, 0.5625f, 0.6875f)).Tile("lampion").Hard(0.15f).Glow(14);
+
+		// ---- The hum ----
+		blocks.Add<HumstoneBlock>("chantepierre", "Humshale").Tiles("chantepierre_vive", "chantepierre", "chantepierre").Hard(1.4f).Of(Matter::Rock);
+		blocks.Add<KnockerBlock>("heurtoir", "Knocker").Tiles("lueur_verte", "appareil", "appareil").Hard(0.4f).Of(Matter::Rock);
+		blocks.Add<TreadBlock>("dalle_sensible", "Tread Slate").Tile("chantepierre").Hard(0.4f).Of(Matter::Rock);
+		blocks.Add<HushBlock>("muette", "Hush Stone").Tiles("muette_dessus", "muette", "muette").Hard(1.4f).Of(Matter::Rock);
+		blocks.Add<TwinBlock>("lampe", "Hum Lamp", "lampe_vive", false).Tile("lampe").Hard(0.5f).Of(Matter::Rock);
+		blocks.Add<TwinBlock>("lampe_vive", "Hum Lamp", "lampe", true).Tile("lampe_vive").Hard(0.5f).Glow(15).Of(Matter::Rock).Drops("lampe");
+		blocks.Add<TwinBlock>("volet", "Shutter", "volet_ouvert", false).Tile("volet").Hard(0.9f).Of(Matter::Fibre);
+		blocks.Add<OpenShutter>("volet_ouvert", "Shutter", "volet").Tile("volet").Hard(0.9f).Of(Matter::Fibre).Drops("volet");
 
 		blocks.Add<CacheBlock>("cache", "Sealed Cache").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<FluidBlock>("eau", "Water", 2).Tile("eau").Hard(-1.0f);

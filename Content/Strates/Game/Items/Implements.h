@@ -1,0 +1,34 @@
+#pragma once
+
+#include "Tool.h"
+
+namespace Strates
+{
+	// Carries still water from one place to another. Taken from a wide stretch, the water closes again.
+	class Jug final : public Item
+	{
+	public:
+		Jug(std::string key, std::string name, std::string other, bool full) : Item(std::move(key), std::move(name)), m_Other(std::move(other)), m_Full(full) {}
+		int MaxStack() const override { return 1; }
+		Sound UseSound() const override { return Sound::Splash; }
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		std::string m_Other;   // the same jug, full or empty
+		bool m_Full;
+	};
+
+	// Folds the space ahead: whoever holds it comes out a little further, walls or not. It costs warmth.
+	class Needle final : public Item
+	{
+	public:
+		static constexpr float kFarthest = 9.0f, kCost = 8.0f;
+
+		using Item::Item;
+		int MaxStack() const override { return 1; }
+		Sound UseSound() const override { return Sound::Rise; }
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+	};
+}

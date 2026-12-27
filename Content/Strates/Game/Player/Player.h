@@ -46,6 +46,8 @@ namespace Strates
 		ItemStack Worn;                       // a mantle
 		// The creature just called with a bell, once.
 		std::string TakeCalled() { return std::exchange(m_Called, {}); }
+		// What using something just gave it, once: the key of an item.
+		std::string TakeGiven() { return std::exchange(m_Given, {}); }
 		// What it just threw, once; Harm 0 when nothing.
 		UseContext::Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
 		// The noise it makes, and where.
@@ -69,7 +71,7 @@ namespace Strates
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
-		std::string m_Called;
+		std::string m_Called, m_Given;
 		UseContext::Shot m_Thrown;
 		float m_Stride = 0.0f;
 		bool m_Drawing = false;             // the sling, until it is ready again

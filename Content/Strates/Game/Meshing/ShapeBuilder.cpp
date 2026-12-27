@@ -51,7 +51,7 @@ namespace Strates
 		blade(c, d);
 	}
 
-	void ShapeBuilder::Box(const glm::vec3& low, const glm::vec3& high, const std::array<std::uint16_t, kFaces>& tiles)
+	void ShapeBuilder::Box(const glm::vec3& low, const glm::vec3& high, const std::array<std::uint16_t, kFaces>& tiles, std::uint32_t flags)
 	{
 		for (int face = 0; face < kFaces; ++face)
 		{
@@ -63,13 +63,13 @@ namespace Strates
 				corners[i] = p;
 				uv[i] = face / 2 == 1 ? glm::vec2(p.x, p.z) : glm::vec2(face / 2 == 0 ? p.z : p.x, 1.0f - p.y);
 			}
-			Quad(corners, uv, Face(face), tiles[std::size_t(face)], VoxelGlows);
+			Quad(corners, uv, Face(face), tiles[std::size_t(face)], flags);
 		}
 	}
 
-	void ShapeBuilder::Fluid(std::uint16_t tile, float level)
+	void ShapeBuilder::Fluid(std::uint16_t tile)
 	{
-		const float top = m_Cell.CoveredBySame ? 1.0f : level;
+		const bool full = m_Cell.Rise == std::array<float, 4>{ 1.0f, 1.0f, 1.0f, 1.0f };
 		for (int face = 0; face < kFaces; ++face)
 		{
 			if (!m_Cell.Open[std::size_t(face)]) continue;
@@ -78,11 +78,11 @@ namespace Strates
 			for (std::size_t i = 0; i < 4; ++i)
 			{
 				glm::vec3 p(FaceCorners(face)[i]);
-				p.y *= top;
+				p.y *= m_Cell.Rise[std::size_t(p.x + 2.0f * p.z)];
 				corners[i] = p;
 				uv[i] = face / 2 == 1 ? glm::vec2(p.x, p.z) : glm::vec2(face / 2 == 0 ? p.z : p.x, 1.0f - p.y);
 			}
-			Quad(corners, uv, Face(face), tile, face == int(Face::Up) && top < 1.0f ? VoxelWaves : 0u);
+			Quad(corners, uv, Face(face), tile, face == int(Face::Up) && !full ? VoxelWaves : 0u);
 		}
 	}
 }

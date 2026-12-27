@@ -123,12 +123,4 @@ namespace Strates
 		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
 		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
 	};
-
-	class FluidBlock final : public Block
-	{
-	public:
-		FluidBlock(std::string id, std::string name, int lightLoss);
-		Drop GetDrop() const override { return {}; }
-		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
-	};
 }

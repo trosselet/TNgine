@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <Game/Blocks/FluidBlock.h>
 #include <Game/World/World.h>
 
 namespace Strates
@@ -37,7 +38,8 @@ namespace Strates
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
 		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace;
-		const glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
+		glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
+		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
 		glm::vec3& velocity = m_Body.Velocity;
 		const float grip = Flying ? 8.0f : m_Body.OnGround() ? 16.0f : swimming ? 6.0f : 4.0f;
@@ -107,16 +109,30 @@ namespace Strates
 			if (pressed) { m_Opened = station; m_OpenedAt = m_Target.Block; }   // sinking down (Dive) builds against it instead
 			m_UseWait = 0.22f;
 		}
+		else if (m_Target.Hit && !intent.Dive && world.BlockAt(m_Target.Block).Usable())
+		{
+			if (pressed)
+			{
+				world.BlockAt(m_Target.Block).OnUsed(world, m_Target.Block);
+				if (Heard) Heard(Sound::Build, glm::vec3(m_Target.Block) + 0.5f);
+			}
+			m_UseWait = 0.22f;
+		}
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
 			m_UseWait = 0.22f;
-			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn, {}, {} };
+			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
+			context.Eye = Eye();
+			context.Forward = Forward();
+			context.Moves = &m_Body;
 			const Sound noise = m_Bag.Held().What->UseSound();
 			const bool spent = m_Bag.Held().What->Use(context);
 			if (spent) m_Bag.TakeOne(m_Bag.Selected());
 			if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; m_UseWait = 0.42f; m_Drawing = true; }
 			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 			if (!context.Called.empty()) m_Called = context.Called;
+			if (!context.Given.empty()) m_Given = context.Given;
+			if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }
 		}
 	}
 }

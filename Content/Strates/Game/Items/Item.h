@@ -15,6 +15,7 @@ namespace Strates
 {
 	class World;
 	class Vitals;
+	class Body;
 	class Inventory;
 	struct ItemStack;
 
@@ -29,6 +30,10 @@ namespace Strates
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
 		std::string Called;                 // out: the creature it calls
 		struct Shot { float Harm = 0.0f, Speed = 0.0f; glm::vec3 Color{ 1.0f }; } Thrown;   // out: what it throws (Harm > 0)
+		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };
+		Body* Moves = nullptr;              // the body of who uses it
+		std::string Given;                  // out: what comes in its place, an item
+		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
 	};
 
 	// A kind of thing that can be carried. Shared and constant, like Block.
