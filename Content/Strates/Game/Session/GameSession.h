@@ -8,6 +8,8 @@
 #include <Game/Creatures/Population.h>
 #include <Game/Items/Recipe.h>
 #include <Game/Player/Player.h>
+#include <Game/Creatures/Volley.h>
+#include <Game/Progress/Atlas.h>
 #include <Game/Progress/Callings.h>
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
@@ -23,7 +25,7 @@ namespace Strates
 	class GameSession
 	{
 	public:
-		GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder);
+		GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder, ISounds* sounds = nullptr);
 		~GameSession();   // saves
 
 		// False while the ground under the player is still loading: nothing moves.
@@ -45,6 +47,8 @@ namespace Strates
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
 		const Weather& Sky() const { return *m_Weather; }
+		const Atlas& Map() const { return m_Atlas; }
+		const glm::vec3& Camp() const { return m_Camp; }
 		// What is kept on the shelf that stands there.
 		Inventory& ShelfAt(const glm::ivec3& at) { return m_Shelves[{ at.x, at.y, at.z }]; }
 		const Callings& Learnt() const { return m_Callings; }
@@ -60,6 +64,8 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		void Listen(float dt);               // blows felt, wind, rain, music
+
 		std::string SaveShelves() const;
 		void LoadShelves(const std::string& text);
 
@@ -79,6 +85,11 @@ namespace Strates
 		std::unique_ptr<Weather> m_Weather;
 		RandomTicks m_Ticks{ 1 };
 		bool m_Storm = false;
+		std::unique_ptr<Volley> m_Volley;
+		Atlas m_Atlas;
+		ISounds* m_Sounds = nullptr;
+		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
+		int m_NotesLeft = 0, m_Degree = 0;
 		Callings m_Callings;
 		Random m_Dice{ 1 };
 		std::string m_Notice;

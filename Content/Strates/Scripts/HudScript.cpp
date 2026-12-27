@@ -57,6 +57,7 @@ public:
 			m_Chosen = nullptr;
 			Sight(ui, session->GetPlayer().BreakProgress());
 			Belt(ui, *session);
+			if (player && player->IsMapOpen()) Map(ui, *session);
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Health(ui, session->GetPlayer().Health());
 		Fainted(ui, session->SinceFainted());
@@ -259,6 +260,74 @@ private:
 			}
 			ui.EndRow();
 		}
+		ui.EndBox();
+	}
+
+	// The land already seen, around the player: runs of squares of the same colour.
+	void Map(UI::Context& ui, GameSession& session) const
+	{
+		constexpr int kWide = 44, kHigh = 28;
+		constexpr float kSquare = 11.0f;
+		const glm::vec3 at = session.GetPlayer().GetBody().Position;
+		const int left = Atlas::SquareOf(at.x) - kWide / 2, top = Atlas::SquareOf(at.z) - kHigh / 2;
+		UI::BoxStyle panel = Pinned(0.5f, 0.5f);
+		panel.Pad = UI::Padding::All(14.0f);
+		panel.Radius = 20.0f;
+		panel.Gap = 8.0f;
+		panel.Background = Plum(0.90f);
+		ui.BeginBox("carte", panel);
+		UI::BoxStyle land;
+		land.Width = UI::Size::Fixed(kSquare * float(kWide));
+		land.Height = UI::Size::Fixed(kSquare * float(kHigh));
+		ui.BeginBox("terres", land);
+		for (int z = 0; z < kHigh; ++z)
+		{
+			ui.PushID(z + 2000);
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.Height = UI::Size::Fixed(kSquare);
+			ui.BeginBox("rang", row);
+			for (int x = 0; x < kWide;)
+			{
+				const glm::vec3* color = session.Map().Find(left + x, top + z);
+				const int from = x;
+				for (++x; x < kWide; ++x)
+				{
+					const glm::vec3* next = session.Map().Find(left + x, top + z);
+					if ((next == nullptr) != (color == nullptr) || (next && *next != *color)) break;
+				}
+				UI::BoxStyle run;
+				run.Width = UI::Size::Fixed(kSquare * float(x - from));
+				run.Height = UI::Size::Fixed(kSquare);
+				if (color) run.Background = UI::Color{ color->r, color->g, color->b, 1.0f };
+				ui.PushID(from);
+				ui.BeginBox("terre", run);
+				ui.EndBox();
+				ui.PopID();
+			}
+			ui.EndBox();
+			ui.PopID();
+		}
+		const auto mark = [&](const char* id, glm::vec3 where, float size, UI::Color color)
+		{
+			const float x = (where.x / float(Atlas::kSquare) - float(left)) * kSquare, y = (where.z / float(Atlas::kSquare) - float(top)) * kSquare;
+			if (x < 0.0f || y < 0.0f || x > kSquare * float(kWide) || y > kSquare * float(kHigh)) return;
+			UI::BoxStyle dot = Pinned(0.0f, 0.0f);
+			dot.Offset = { x - size * 0.5f, y - size * 0.5f };
+			dot.Width = dot.Height = UI::Size::Fixed(size);
+			dot.Radius = size * 0.5f;
+			dot.Background = color;
+			dot.BorderWidth = 1.5f;
+			dot.BorderColor = Plum(1.0f);
+			ui.BeginBox(id, dot);
+			ui.EndBox();
+		};
+		mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
+		const float yaw = session.GetPlayer().Yaw;
+		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 6.0f, Ink());
+		mark("moi", at, 11.0f, Ink());
+		ui.EndBox();
+		ui.Text("North is up. Red: your camp.", 13.0f, Ink().WithAlpha(0.75f));
 		ui.EndBox();
 	}
 

@@ -9,6 +9,7 @@
 #include <Game/Blocks/BlockRegistry.h>
 #include <Game/Player/BlockRay.h>
 #include <Game/Render/TileSet.h>
+#include <Game/Sound/Sounds.h>
 
 namespace Strates
 {
@@ -27,6 +28,7 @@ namespace Strates
 		Inventory* Bag = nullptr;
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
 		std::string Called;                 // out: the creature it calls
+		struct Shot { float Harm = 0.0f, Speed = 0.0f; glm::vec3 Color{ 1.0f }; } Thrown;   // out: what it throws (Harm > 0)
 	};
 
 	// A kind of thing that can be carried. Shared and constant, like Block.
@@ -45,6 +47,7 @@ namespace Strates
 		virtual int MaxStack() const { return kDefaultStack; }
 		// The use button. True: one is spent.
 		virtual bool Use(UseContext& /*context*/) const { return false; }
+		virtual Sound UseSound() const { return Sound::Build; }
 		// How much faster than the hand it breaks a block.
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }
 		// Whether what it breaks leaves something.

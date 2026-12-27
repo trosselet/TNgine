@@ -1,6 +1,7 @@
 #include "GameItems.h"
 
 #include "Mantle.h"
+#include "Sling.h"
 #include "Tool.h"
 
 namespace Strates
@@ -29,6 +30,8 @@ namespace Strates
 		items.Add<Material>("plaque_verdine", "Verdine Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.82f, 0.62f));
 		items.Add<Material>("coeur_strate", "Heartbed", Material::Shape::Plate, glm::vec3(1.0f, 0.52f, 0.34f));
 		items.Add<Material>("echo", "Echo Stone", Material::Shape::Drop, glm::vec3(0.60f, 0.58f, 0.86f));
+		items.Add<Sling>("fronde", "Shard Sling", 1.0f, 180, glm::vec3(0.80f, 0.60f, 0.50f));
+		items.Add<Sling>("fronde_coeur", "Heartbed Sling", 1.8f, 900, glm::vec3(1.0f, 0.55f, 0.36f));
 		items.Add<Bell>("cloche", "Deep Bell", "morterrain");
 		items.Add<Mantle>("manteau_feuillet", "Flake Mantle", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
 		items.Add<Mantle>("manteau_ferrane", "Ferrane Mantle", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
@@ -68,6 +71,8 @@ namespace Strates
 		book.Add(Station::Hand, "manteau_feuillet", 1, { { "lamelles", 4 }, { "feuillet", 6 } });
 		book.Add(Station::Press, "manteau_ferrane", 1, { { "manteau_feuillet", 1 }, { "plaque_ferrane", 5 } });
 		book.Add(Station::Press, "manteau_coeur", 1, { { "manteau_ferrane", 1 }, { "plaque_verdine", 2 }, { "coeur_strate", 4 } });
+		book.Add(Station::Press, "fronde", 1, { { "hampe", 2 }, { "feuillet", 1 }, { "hampe", 1 } });
+		book.Add(Station::Press, "fronde_coeur", 1, { { "fronde", 1 }, { "coeur_strate", 2 } });
 		book.Add(Station::Press, "cloche", 1, { { "plaque_ferrane", 2 }, { "echo", 1 }, { "eclat_luminelle", 3 } });
 		book.Add(Station::Press, "rangement", 1, { { "planches", 3 }, { "hampe", 2 }, { "planches", 3 } });
 		book.Add(Station::Press, "foyer", 1, { { "bleuargile", 2 }, { "schiste", 6 }, { "bleuargile", 2 } });

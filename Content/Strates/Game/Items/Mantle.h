@@ -28,6 +28,7 @@ namespace Strates
 	public:
 		Bell(std::string key, std::string name, std::string calls) : Item(std::move(key), std::move(name)), m_Calls(std::move(calls)) {}
 		int MaxStack() const override { return 5; }
+		Sound UseSound() const override { return Sound::Bell; }
 		bool Use(UseContext& context) const override { context.Called = m_Calls; return true; }
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 

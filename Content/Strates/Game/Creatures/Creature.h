@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <Game/Player/Vitals.h>
 #include <Game/Render/BodyPart.h>
 #include <Game/Render/TileSet.h>
+#include <Game/Sound/Sounds.h>
 
 namespace Strates
 {
@@ -24,6 +26,7 @@ namespace Strates
 		float Night = 0.0f;
 		Random& Dice;
 		std::vector<std::pair<std::string, glm::vec3>>* Calls = nullptr;   // others it wants to appear
+		std::function<void(Sound, const glm::vec3&)> Heard;                // the noise it makes
 	};
 
 	// A living thing: a body, a will (Think) and a look (Build). Derive from it, or from Walker.

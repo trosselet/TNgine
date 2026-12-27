@@ -222,6 +222,7 @@ namespace Strates
 				{
 					m_Rising = false;
 					m_Open = 3.0f;
+					if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position);
 					if (senses.Prey && distance < 6.0f && std::abs(toward.y) < 1.2f) senses.Prey->Hurt(30.0f * (1.0f - distance / 9.0f));   // a jump avoids it
 					velocity = vec3(0.0f);
 				}

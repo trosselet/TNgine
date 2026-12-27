@@ -6,6 +6,7 @@
 
 #include "GamePlatform.h"
 #include "Photo.h"
+#include "SoundPlayer.h"
 #include "VoxelRenderer.h"
 
 namespace Strates
@@ -29,6 +30,7 @@ namespace Strates
 		GameServices m_Services;
 		std::unique_ptr<GamePlatform> m_Platform;
 		std::unique_ptr<VoxelRenderer> m_Voxels;
+		std::unique_ptr<SoundPlayer> m_Sounds;
 
 		// F2 (the world alone), or every few seconds with --photo (the interface too).
 		std::unique_ptr<Photo> m_Photo;

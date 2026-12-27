@@ -13,7 +13,7 @@ namespace Strates
 	{
 		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.4f; TryToAppear(world, player, night); }
 		std::vector<std::pair<std::string, glm::vec3>> calls;
-		Senses senses{ world, player, prey, night, m_Dice, &calls };
+		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard };
 		for (Living& living : m_Living)
 			if (world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
 		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);

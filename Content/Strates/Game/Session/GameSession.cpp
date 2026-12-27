@@ -24,7 +24,7 @@ namespace Strates
 		std::uint32_t FreshSeed() { return std::uint32_t(std::chrono::system_clock::now().time_since_epoch().count() / 1000) | 1u; }
 	}
 
-	GameSession::GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder) : m_World(m_Blocks)
+	GameSession::GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder, ISounds* sounds) : m_World(m_Blocks)
 	{
 		RegisterGameBlocks(m_Blocks);
 		m_Blocks.Freeze(m_Tiles);
@@ -41,6 +41,8 @@ namespace Strates
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
 		m_Generator = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
 
+		m_Sounds = sounds;
+		m_Volley = std::make_unique<Volley>(m_Tiles);
 		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
 		m_Storm = options.Storm;
 		m_Ticks = RandomTicks(FreshSeed());
@@ -52,10 +54,21 @@ namespace Strates
 			return true;
 		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
+		const auto heard = [this](Sound sound, const glm::vec3& at) { if (m_Sounds) m_Sounds->Play(sound, at, sound <= Sound::StepEarth ? 0.35f : 0.8f, 0.92f + 0.16f * m_Dice.Unit()); };
+		m_Player.Heard = m_Creatures->Heard = heard;
+		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
+		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
+		m_Atlas.ColorAt = [this](int x, int z)
+		{
+			const int height = m_Generator->GroundHeight(x, z);
+			if (height < kSeaLevel) return glm::vec3(0.22f, 0.44f, 0.56f) * (1.0f - 0.03f * float(std::min(kSeaLevel - height, 16)));
+			// One bed out of two darker, and lighter with the height: cliffs show as lines.
+			return glm::min(m_Generator->BiomeAt(x, z).PlantColor * (0.62f + 0.012f * float(height - kSeaLevel)) * (height / 6 % 2 ? 1.0f : 0.86f), glm::vec3(1.0f));
+		};
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return m_Generator->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
 		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
-		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank)); };
+		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank)); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
 		m_Camp = m_Generator->SpawnPoint();
 		m_Player.GetBody().Position = m_Camp;
@@ -113,6 +126,7 @@ namespace Strates
 		m_Player.Bag().Load(text("sac"), m_Items);
 		m_Callings.Load(text("voies"));
 		LoadShelves(text("rangements"));
+		m_Atlas.Load(text("carte"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 	}
 
@@ -124,7 +138,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z;
-		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "rangements", SaveShelves() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "rangements", SaveShelves() }, { "carte", m_Atlas.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -154,12 +168,17 @@ namespace Strates
 		m_Player.DigSpeed = m_Callings.DigSpeed();
 		m_Player.Pace = m_Callings.Pace();
 		m_Player.Update(m_World, Fight(intent, dt), dt);
+		if (const UseContext::Shot shot = m_Player.TakeThrown(); shot.Harm > 0.0f)
+			m_Volley->Throw(m_Player.Eye() + m_Player.Forward() * 0.4f - glm::vec3(0.0f, 0.12f, 0.0f), m_Player.Forward() * shot.Speed + glm::vec3(0.0f, 1.0f, 0.0f), shot.Harm * m_Callings.Force(), shot.Color);
+		m_Volley->Update(m_World, *m_Creatures, dt);
+		m_Atlas.Update(m_Player.GetBody().Position);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), m_Day.Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, m_Generator->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
 		AnswerBell();
 		Live(dt);
+		Listen(dt);
 		if ((m_SinceSave += dt) > kSaveEvery) Save();
 		return true;
 	}
@@ -174,8 +193,10 @@ namespace Strates
 		intent.Break = false;   // not the block behind it
 		if (m_StrikeWait > 0.0f) return intent;
 		m_StrikeWait = 0.45f;
+		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		Inventory& bag = m_Player.Bag();
 		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength()) * m_Callings.Force(), m_Player.GetBody().Position);
+		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
 		return intent;
 	}
@@ -255,6 +276,35 @@ namespace Strates
 		}
 	}
 
+	void GameSession::Listen(float dt)
+	{
+		if (!m_Sounds) return;
+		const float hurting = m_Player.Health().Hurting();
+		if (hurting > m_Hurting + 0.01f) m_Sounds->PlayHere(Sound::Hurt, 0.7f, 0.95f + 0.1f * m_Dice.Unit());
+		m_Hurting = hurting;
+
+		// Under a roof, the outside is faint and dull.
+		const glm::ivec3 head = BlockAt(m_Player.Eye());
+		const float open = float(m_World.GetLight(head) >> 4) / float(kMaxLight);
+		const bool under = m_World.TraitsAt(head).Fluid;
+		const float fall = m_Weather->Strength(), height = glm::clamp((m_Player.Eye().y - float(kSeaLevel)) / 60.0f, 0.0f, 1.0f);
+		const bool rain = m_Weather->Kind() == Fall::Rain;
+		const float wind = (0.05f + 0.12f * height + (rain ? 0.05f : m_Weather->Kind() == Fall::Spores ? 0.0f : 0.22f) * fall) * (0.15f + 0.85f * open);
+		m_Sounds->Around(under ? 0.02f : wind, rain && !under ? 0.30f * fall * (0.25f + 0.75f * open) : 0.0f, under ? 1.0f : 0.75f * (1.0f - open));
+
+		// Now and then a few notes, never the same: a walk on five degrees, lower at night.
+		if (m_NotesLeft == 0 && (m_NextPhrase -= dt) <= 0.0f) { m_NotesLeft = m_Dice.Range(5, 11); m_NextNote = 0.0f; m_NextPhrase = 35.0f + 50.0f * m_Dice.Unit(); }
+		if (m_NotesLeft > 0 && (m_NextNote -= dt) <= 0.0f)
+		{
+			static const float degrees[] = { 0.0f, 2.0f, 3.0f, 7.0f, 10.0f };   // semitones
+			m_Degree = std::clamp(m_Degree + m_Dice.Range(-2, 2), 0, 9);
+			const float semitones = degrees[m_Degree % 5] + 12.0f * float(m_Degree / 5) - (m_Day.Night() > 0.5f ? 5.0f : 0.0f);
+			m_Sounds->PlayHere(Sound::Note, 0.16f, std::exp2(semitones / 12.0f));
+			m_NextNote = m_Dice.Chance(0.3f) ? 0.9f : 0.45f;
+			--m_NotesLeft;
+		}
+	}
+
 	void GameSession::WakeAtCamp()
 	{
 		// Half of what was in the bag is lost on the way; the belt stays.
@@ -290,6 +340,7 @@ namespace Strates
 		view.TargetHigh = view.TargetLow + 1.0f;
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
+		m_Volley->Build(view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;
 	}

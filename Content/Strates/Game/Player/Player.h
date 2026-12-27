@@ -45,6 +45,10 @@ namespace Strates
 		ItemStack Worn;                       // a mantle
 		// The creature just called with a bell, once.
 		std::string TakeCalled() { return std::exchange(m_Called, {}); }
+		// What it just threw, once; Harm 0 when nothing.
+		UseContext::Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
+		// The noise it makes, and where.
+		std::function<void(Sound, const glm::vec3&)> Heard;
 		// The station whose use was just asked for, once; Hand when there is none.
 		Station TakeOpened() { return std::exchange(m_Opened, Station::Hand); }
 		Station LastOpened() const { return m_Opened; }   // not taken yet
@@ -65,6 +69,10 @@ namespace Strates
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
 		std::string m_Called;
+		UseContext::Shot m_Thrown;
+		float m_Stride = 0.0f;
+		bool m_Drawing = false;             // the sling, until it is ready again
+		bool m_Wet = false;
 		Station m_Opened = Station::Hand;
 		glm::ivec3 m_OpenedAt{ 0 };
 	};

@@ -615,6 +615,73 @@ namespace
 			}
 	}
 
+	void TestSounds()
+	{
+		for (std::size_t i = 0; i < kSounds; ++i)
+		{
+			const std::vector<float> samples = MakeSound(static_cast<Sound>(i), 16000);
+			float loudest = 0.0f, sum = 0.0f;
+			for (const float s : samples) { loudest = std::max(loudest, std::abs(s)); sum += s; }
+			CHECK(samples.size() > 1600 && loudest > 0.5f && loudest <= 1.0f);
+			CHECK(std::abs(sum / float(samples.size())) < 0.05f);
+			if (static_cast<Sound>(i) >= Sound::Wind) CHECK(std::abs(samples.front() - samples.back()) < 0.35f);
+			else CHECK(std::abs(samples.back()) < 0.01f);              // no click at the end
+		}
+	}
+
+	void TestSling(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 3);
+		creatures.Appearing = false;
+		Volley volley(tiles);
+		int onCreature = 0, onWall = 0, noises = 0;
+		volley.OnHit = [&](const glm::vec3&, bool creature) { ++(creature ? onCreature : onWall); };
+		Player player;
+		player.Heard = [&](Sound sound, const glm::vec3&) { noises += sound == Sound::Throw; };
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Pitch = 0.05f;
+		player.Bag().Add(*f.Items.Find("fronde"), 1);
+		player.Bag().Add(*f.Items.Find("eclat_ferrane"), 3);
+		Creature& target = creatures.Add(*creatures.Find("arpenteur"), { 16.5f, 10.0f, 6.5f });
+		(void)target;
+		PlayerIntent shoot;
+		shoot.Use = true;
+		int thrown = 0;
+		for (int i = 0; i < 240; ++i)
+		{
+			player.Update(world, shoot, 1.0f / 60.0f);
+			if (const UseContext::Shot shot = player.TakeThrown(); shot.Harm > 0.0f) { ++thrown; volley.Throw(player.Eye(), player.Forward() * shot.Speed, shot.Harm, shot.Color); }
+			volley.Update(world, creatures, 1.0f / 60.0f);             // the target stands still
+		}
+		CHECK(thrown == 3 && noises == 3 && onCreature == 3 && volley.Count() == 0);
+		CHECK(player.Bag().Held().What == f.Items.Find("fronde") && player.Bag().Held().Wear == 3);
+		CHECK(player.Bag().CountOf(*f.Items.Find("eclat_ferrane")) == 0);
+		volley.Throw({ 5.5f, 12.0f, 5.5f }, { 0.0f, -20.0f, 0.0f }, 5.0f, glm::vec3(1.0f));
+		for (int i = 0; i < 60; ++i) volley.Update(world, creatures, 1.0f / 60.0f);
+		CHECK(onWall == 1 && volley.Count() == 0);
+	}
+
+	void TestAtlas()
+	{
+		Atlas atlas;
+		int asked = 0;
+		atlas.ColorAt = [&](int x, int) { ++asked; return glm::vec3(x < 0 ? 0.2f : 0.8f); };
+		atlas.Update({ 0.0f, 50.0f, 0.0f });
+		CHECK(asked == Atlas::kPerUpdate && atlas.Count() > 60);
+		for (int i = 0; i < 60; ++i) atlas.Update({ 0.0f, 50.0f, 0.0f });
+		CHECK(asked == int(atlas.Count()));                            // once each
+		CHECK(atlas.Find(-1, 0) && atlas.Find(-1, 0)->x == 0.2f && atlas.Find(0, 0)->x == 0.8f && !atlas.Find(20, 0));
+		Atlas copy;
+		copy.ColorAt = atlas.ColorAt;
+		copy.Load(atlas.Save());
+		CHECK(copy.Count() == atlas.Count() && copy.Save() == atlas.Save() && !copy.Find(0, 0));
+		for (int i = 0; i < 60; ++i) copy.Update({ 0.0f, 50.0f, 0.0f });
+		CHECK(copy.Find(0, 0));
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -680,6 +747,9 @@ int main(int argc, char** argv)
 	TestCrops(f);
 	TestShelves(f);
 	TestWeather(f);
+	TestSounds();
+	TestSling(f);
+	TestAtlas();
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

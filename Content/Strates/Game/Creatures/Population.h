@@ -13,6 +13,7 @@ namespace Strates
 
 		std::function<const std::string&(int x, int z)> CountryAt;
 		std::function<void(const Drop&)> OnFell;              // what one that fell leaves
+		std::function<void(Sound, const glm::vec3&)> Heard;
 		bool Appearing = true;                                // new ones come by themselves
 
 		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);

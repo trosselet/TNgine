@@ -1,7 +1,7 @@
 // Strates: the executable. Opens the window with TNgine and plays the scene Assets/Scenes/Monde.tscene,
 // whose scripts (Scripts/) are the game.
 //
-//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--storm] [--measure=30]
+//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--storm] [--silent] [--measure=30]
 //           (and the engine's own: --novsync, --validation...)
 
 #include <cstdlib>
@@ -13,6 +13,13 @@
 #include <Platform/OS/PlatformUtils.h>
 
 #include "StratesLayer.h"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
 
 using namespace TNgine;
 
@@ -32,6 +39,7 @@ namespace
 		explicit StratesApp(const ApplicationSpecification& spec) : Application(spec)
 		{
 			if (!IsValid()) return;
+			ComeFirst();
 			MountAssets(spec.EnableHotReload);
 
 			const std::vector<std::string>& args = spec.CommandLineArgs;
@@ -49,12 +57,22 @@ namespace
 			const float tour = float(std::atof(Option(args, "tour").c_str()));
 			options.Tour = tour > 0.0f;
 			const float measure = float(std::atof(Option(args, "measure").c_str()));   // like a tour, but someone plays
+			options.Silent = std::find(args.begin(), args.end(), "--silent") != args.end();
 			options.Storm = std::find(args.begin(), args.end(), "--storm") != args.end();
 			options.Parade = std::find(args.begin(), args.end(), "--parade") != args.end();
 			PushLayer<Strates::StratesLayer>(std::move(settings), std::move(options), std::max(tour, measure), float(std::atof(Option(args, "photo").c_str())));
 		}
 
 	private:
+		// The thread of the frames goes before the background work of other programs: without this, one of
+		// them may hold it for 20 ms, a whole missed frame.
+		static void ComeFirst()
+		{
+#ifdef _WIN32
+			SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+#endif
+		}
+
 		// "Strates://": the game's own assets, from the sources while developing, else next to the executable.
 		static void MountAssets(bool live)
 		{

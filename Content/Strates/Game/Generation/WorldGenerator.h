@@ -17,10 +17,10 @@ namespace Strates
 		virtual glm::vec3 SpawnPoint() const = 0;
 	};
 
-	// A kind of country: its ground, its colour and what grows there.
 	// What the sky of a country lets fall.
 	enum class Fall : std::uint8_t { Rain, Dust, Rime, Spores };
 
+	// A kind of country: its ground, its colour and what grows there.
 	struct Biome
 	{
 		struct Growth

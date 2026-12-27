@@ -54,6 +54,15 @@ namespace Strates
 		const float fall = -velocity.y;
 		m_Body.Move(world, dt);
 		if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(fall);
+		// Steps, and the water it goes into.
+		m_Stride += m_Body.OnGround() && !Flying ? glm::length(glm::vec2(velocity.x, velocity.z)) * dt : 0.0f;
+		if (m_Stride > 2.1f)
+		{
+			m_Stride = 0.0f;
+			if (Heard) Heard(StepOn(world.BlockAt(BlockAt(m_Body.Position - glm::vec3(0.0f, 0.1f, 0.0f))).GetMatter()), m_Body.Position);
+		}
+		if (m_Body.InFluid() && !m_Wet && fall > 2.0f && Heard) Heard(Sound::Splash, m_Body.Position);
+		m_Wet = m_Body.InFluid();
 		// Out of the water onto the bank.
 		if (swimming && intent.Jump && !m_Body.InFluid()) velocity.y = std::max(velocity.y, 6.0f);
 	}
@@ -90,7 +99,8 @@ namespace Strates
 		// ---- Using what is held ----
 		const bool pressed = intent.Use && !m_Using;
 		m_Using = intent.Use;
-		if (!intent.Use) m_UseWait = 0.0f;
+		m_Drawing = m_Drawing && m_UseWait > 0.0f;
+		if (!intent.Use) { if (!m_Drawing) m_UseWait = 0.0f; }   // as quick as one clicks, but for the sling
 		else if (const Station station = m_Target.Hit ? world.BlockAt(m_Target.Block).GetStation() : Station::Hand; station != Station::Hand && !intent.Dive)
 		{
 			if (pressed) { m_Opened = station; m_OpenedAt = m_Target.Block; }   // sinking down (Dive) builds against it instead
@@ -99,8 +109,12 @@ namespace Strates
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
 			m_UseWait = 0.22f;
-			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn, {} };
-			if (m_Bag.Held().What->Use(context)) m_Bag.TakeOne(m_Bag.Selected());
+			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn, {}, {} };
+			const Sound noise = m_Bag.Held().What->UseSound();
+			const bool spent = m_Bag.Held().What->Use(context);
+			if (spent) m_Bag.TakeOne(m_Bag.Selected());
+			if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; m_UseWait = 0.42f; m_Drawing = true; }
+			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 			if (!context.Called.empty()) m_Called = context.Called;
 		}
 	}

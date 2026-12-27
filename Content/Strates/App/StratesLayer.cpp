@@ -29,6 +29,9 @@ namespace Strates
 		m_Platform = std::make_unique<GamePlatform>(app);
 		m_Voxels = std::make_unique<VoxelRenderer>(app.GetDevice(), app.GetShaderLibrary());
 		m_Photo = std::make_unique<Photo>(app.GetDevice(), app.GetShaderLibrary());
+		if (m_Services.Options.Silent) app.GetAudio().SetMuted(true);
+		m_Sounds = std::make_unique<SoundPlayer>(app.GetAudio());
+		m_Services.Sounds = m_Sounds.get();
 		m_Services.Renderer = m_Voxels.get();
 		m_Services.Platform = m_Platform.get();
 		GetScene().GetRegistry().ctx().insert_or_assign(m_Services);
@@ -38,6 +41,7 @@ namespace Strates
 	void StratesLayer::OnDetach()
 	{
 		GameLayer::OnDetach();   // the scripts save and stop first
+		m_Sounds.reset();
 		m_Photo.reset();
 		m_Voxels.reset();
 		m_Platform.reset();

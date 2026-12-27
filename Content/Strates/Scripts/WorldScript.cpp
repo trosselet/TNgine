@@ -19,7 +19,7 @@ void WorldScript::OnCreate()
 		LogError("Strates needs its own executable (Strates.exe): this program does not lend it a renderer");
 		return;
 	}
-	m_Session = std::make_unique<Strates::GameSession>(*services->Renderer, services->Options, services->Platform->SaveFolder());
+	m_Session = std::make_unique<Strates::GameSession>(*services->Renderer, services->Options, services->Platform->SaveFolder(), services->Sounds);
 	Log("world \"{}\" opened, {} kinds of blocks", services->Options.World, m_Session->Blocks().Count());
 }
 

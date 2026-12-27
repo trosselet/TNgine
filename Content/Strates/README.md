@@ -60,7 +60,10 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;
   what falls chills or warms, unless one has a roof.
 
-Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather.
+Also: the map (M) draws itself where one has been; the Shard Sling throws the shards of the veins; every
+sound is computed at the start (`Game/Sound`), none is a file.
+
+Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 
 ## Layers
