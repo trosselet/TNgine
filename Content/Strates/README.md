@@ -106,6 +106,18 @@ its back. A Creaser folds away when struck and opens behind you.
 A reliquary always holds a trinket. Use one to wear it, three at a time; click it in the bag to take it off, and
 point at it to read what it does: jump again in the air, climb walls, dart, reach further, dig faster...
 
+## Lines, brews and the Undersong
+
+A Drift Line is thrown with the use button; when the float goes under, use it again. What bites depends on the
+place: warm or cold country, night, the Upper Fold, or water below the ground, where the Blindfins are.
+
+A Steeping Urn turns flasks, a catch and something from the land into brews. Each works for a while; the time
+left is shown in the corner.
+
+The Blind Bell is only answered far below the ground. The Undersong cannot be harmed while its three voices
+sing: silence them and it falls for a few seconds. Jump over the waves it sends along the floor. Its Hollow
+Voices make a horn that strikes all around, and a mantle.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 

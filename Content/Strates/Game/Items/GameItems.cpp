@@ -1,5 +1,6 @@
 #include "GameItems.h"
 
+#include "Brew.h"
 #include "Implements.h"
 #include "Mantle.h"
 #include "Sling.h"
@@ -45,6 +46,31 @@ namespace Strates
 		items.Add<Material>("soie_pli", "Foldsilk", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.78f));
 		items.Add<Mantle>("manteau_pli", "Foldsilk Mantle", 0.70f, 0.55f, glm::vec3(0.92f, 0.56f, 0.70f), glm::vec3(0.84f, 0.80f, 1.0f), true);
 		items.Add<Bell>("cloche_haute", "High Bell", "long_pli");
+
+		// ---- From the water ----
+		items.Add<DriftLine>("ligne", "Drift Line");
+		items.Add<Food>("raie_schiste", "Shale Skate", Material::Shape::Plate, glm::vec3(0.56f, 0.52f, 0.72f), 10.0f, 2.0f);
+		items.Add<Food>("corallin", "Coral Dart", Material::Shape::Shard, glm::vec3(1.0f, 0.56f, 0.46f), 12.0f, 2.0f);
+		items.Add<Food>("givrelle", "Rimefin", Material::Shape::Shard, glm::vec3(0.72f, 0.88f, 1.0f), 4.0f, 8.0f);
+		items.Add<Material>("anguille", "Glimmer Eel", Material::Shape::Rod, glm::vec3(0.56f, 0.96f, 0.80f));
+		items.Add<Material>("aveugline", "Blindfin", Material::Shape::Drop, glm::vec3(0.94f, 0.86f, 0.90f));
+		items.Add<Material>("voilefin", "Veilfin", Material::Shape::Plate, glm::vec3(0.92f, 0.76f, 1.0f));
+		items.Add<Food>("filet_grille", "Seared Fillet", Material::Shape::Plate, glm::vec3(0.90f, 0.60f, 0.42f), 45.0f, 14.0f);
+
+		// ---- Brews ----
+		items.Add<Material>("fiole", "Empty Flask", Material::Shape::Drop, glm::vec3(0.80f, 0.90f, 0.96f));
+		items.Add<Brew>("breuvage_foulee", "Brew of Long Strides", "quicker on your feet", Boons{ .Pace = 0.35f }, 120.0f, glm::vec3(1.0f, 0.78f, 0.36f));
+		items.Add<Brew>("breuvage_plume", "Brew of Lightness", "one more jump, and soft falls", Boons{ .Leaps = 1, .Glides = true, .Ballast = 1.0f }, 90.0f, glm::vec3(0.84f, 0.74f, 1.0f));
+		items.Add<Brew>("breuvage_pierre", "Brew of Warm Stone", "the cold and the blows hurt less", Boons{ .Insulation = 0.85f, .Warding = 0.30f }, 180.0f, glm::vec3(0.96f, 0.50f, 0.34f));
+		items.Add<Brew>("breuvage_abime", "Brew of the Deep", "no need to breathe, and quicker digging", Boons{ .Dig = 0.40f, .Lungs = 1.0f }, 150.0f, glm::vec3(0.36f, 0.70f, 0.90f));
+		items.Add<Brew>("breuvage_baume", "Mending Brew", "vigour comes back", Boons{ .Mends = 4.5f }, 12.0f, glm::vec3(0.96f, 0.50f, 0.66f));
+		items.Add<Brew>("breuvage_ardeur", "Brew of Ardour", "strikes half as hard again", Boons{ .Force = 0.50f }, 75.0f, glm::vec3(0.92f, 0.30f, 0.30f));
+
+		// ---- From the Undersong ----
+		items.Add<Bell>("cloche_aveugle", "Blind Bell", "sous_chant");
+		items.Add<Material>("voix_creuse", "Hollow Voice", Material::Shape::Drop, glm::vec3(0.46f, 0.76f, 0.88f));
+		items.Add<Horn>("corne", "Undersong Horn", 9.0f, 7.0f);
+		items.Add<Mantle>("manteau_creux", "Hollow Mantle", 0.60f, 0.62f, glm::vec3(0.30f, 0.36f, 0.60f), glm::vec3(0.56f, 0.90f, 0.94f));
 
 		// ---- Trinkets: only found, in reliquaries ----
 		items.Add<Trinket>("perle_rebond", "Rebound Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
@@ -116,6 +142,19 @@ namespace Strates
 		book.Add(Station::Press, "lampion", 3, { { "hampe", 1 }, { "eclat_luminelle", 1 }, { "lamelles", 1 } });
 
 		for (const char* stone : { "schiste", "ocrelle", "rosepierre", "appareil", "nacre", "planches" }) book.Add(Station::Press, std::string("couche_") + stone, 8, { { stone, 2 } });
+		book.Add(Station::Press, "ligne", 1, { { "hampe", 3 }, { "lamelles", 3 }, { "eclat_ferrane", 1 } });
+		book.Add(Station::Press, "infusoir", 1, { { "bleuargile", 4 }, { "plaque_ferrane", 1 }, { "appareil", 4 } });
+		book.Add(Station::Press, "cloche_aveugle", 1, { { "plaque_verdine", 2 }, { "echo", 1 }, { "aveugline", 3 } });
+		book.Add(Station::Press, "corne", 1, { { "voix_creuse", 3 }, { "plaque_ferrane", 2 } });
+		book.Add(Station::Press, "manteau_creux", 1, { { "manteau_ferrane", 1 }, { "voix_creuse", 4 } });
+
+		// ---- At the urn: something to carry it, something from the water, something from the land ----
+		book.Add(Station::Still, "breuvage_foulee", 2, { { "fiole", 2 }, { "corallin", 1 }, { "epi_thermelle", 2 } });
+		book.Add(Station::Still, "breuvage_plume", 2, { { "fiole", 2 }, { "voilefin", 1 }, { "plume", 1 } });
+		book.Add(Station::Still, "breuvage_pierre", 2, { { "fiole", 2 }, { "raie_schiste", 1 }, { "eclat_braisite", 2 } });
+		book.Add(Station::Still, "breuvage_abime", 2, { { "fiole", 2 }, { "aveugline", 1 }, { "gousse_perlune", 1 } });
+		book.Add(Station::Still, "breuvage_baume", 2, { { "fiole", 2 }, { "givrelle", 1 }, { "clochelume", 2 } });
+		book.Add(Station::Still, "breuvage_ardeur", 2, { { "fiole", 2 }, { "anguille", 1 }, { "eclat_verdine", 1 } });
 
 		// ---- With a Pedlar: a few of these each day (GameSession::Offers) ----
 		book.Add(Station::Trade, "echo", 1, { { "eclat_ferrane", 12 }, { "nectar", 3 } });
@@ -139,6 +178,8 @@ namespace Strates
 		book.Add(Station::Hearth, "plaque_aurine", 1, { { "eclat_braisite", 2 }, { "eclat_aurine", 3 } });
 		book.Add(Station::Hearth, "cruche", 1, { { "eclat_braisite", 1 }, { "bleuargile", 4 } });
 		book.Add(Station::Hearth, "vitrail", 4, { { "eclat_braisite", 1 }, { "poudrelle", 4 } });
+		book.Add(Station::Hearth, "fiole", 4, { { "eclat_braisite", 1 }, { "poudrelle", 2 } });
+		for (const char* fish : { "raie_schiste", "corallin", "givrelle" }) book.Add(Station::Hearth, "filet_grille", 2, { { "eclat_braisite", 1 }, { fish, 2 } });
 		book.Add(Station::Hearth, "feuillete", 2, { { "eclat_braisite", 1 }, { "feuillet", 3 } });
 		book.Add(Station::Hearth, "galette", 2, { { "eclat_braisite", 1 }, { "epi_thermelle", 4 } });
 		book.Add(Station::Hearth, "infusion", 1, { { "eclat_braisite", 1 }, { "clochelume", 2 }, { "nectar", 1 } });

@@ -24,6 +24,8 @@ namespace Strates
 		Creature* Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach) const;
 		// A blow; gives what it leaves when it falls. True when it did.
 		bool Strike(Creature& who, float strength, const glm::vec3& from);
+		// A blow to each one that near, but for friends.
+		void StrikeAround(const glm::vec3& center, float wide, float strength);
 		Creature& Add(const CreatureKind& kind, const glm::vec3& at);
 		void Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const;
 

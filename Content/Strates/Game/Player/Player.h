@@ -3,6 +3,7 @@
 #include <functional>
 #include <utility>
 
+#include <Game/Items/Brew.h>
 #include <Game/Items/Trinket.h>
 
 #include "Body.h"
@@ -50,6 +51,7 @@ namespace Strates
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle
 		Trinket::Set Trinkets;                // and what hangs with it
+		Draughts Drunk;                       // and what it drank
 		Boons Helped;                         // what those are worth
 		// Something it just learnt about what it used, once.
 		std::string TakeTold() { return std::exchange(m_Told, {}); }
@@ -59,6 +61,8 @@ namespace Strates
 		std::string TakeGiven() { return std::exchange(m_Given, {}); }
 		// What it just threw, once; Harm 0 when nothing.
 		UseContext::Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
+		UseContext::Ring TakeWave() { return std::exchange(m_Wave, {}); }
+		bool TakeLine() { return std::exchange(m_Line, false); }   // its line was thrown or pulled, once
 		// The noise it makes, and where.
 		std::function<void(Sound, const glm::vec3&)> Heard;
 		// The station whose use was just asked for, once; Hand when there is none.
@@ -83,6 +87,8 @@ namespace Strates
 		bool m_Using = false;
 		std::string m_Called, m_Given, m_Told;
 		UseContext::Shot m_Thrown;
+		UseContext::Ring m_Wave;
+		bool m_Line = false;
 		float m_Stride = 0.0f;
 		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
 		int m_Blocked = 0;

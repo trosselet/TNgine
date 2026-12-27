@@ -53,6 +53,7 @@ namespace Strates
 		blocks.Add<SolidBlock>("appareil", "Coursed Shale").Tile("appareil").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<StationBlock>("presse", "Layer Press", Station::Press).Tiles("presse_dessus", "presse_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("foyer", "Hearth", Station::Hearth).Tiles("foyer_dessus", "foyer_cote", "appareil").Hard(1.8f).Glow(9).Of(Matter::Rock);
+		blocks.Add<StationBlock>("infusoir", "Steeping Urn", Station::Still).Tiles("infusoir_dessus", "infusoir", "appareil").Hard(1.6f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("rangement", "Shelf Stack", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("pli", "Fold Stone", Station::Fold).Tiles("pli_dessus", "pli_cote", "pli_cote").Hard(1.6f).Glow(11).Of(Matter::Rock);
 		blocks.Add<GlassBlock>("vitrail", "Leaded Glass").Tile("vitrail").Hard(0.3f);

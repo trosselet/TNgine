@@ -18,6 +18,7 @@ namespace Strates
 	class Vitals;
 	class Body;
 	class Inventory;
+	class Draughts;
 	struct ItemStack;
 
 	// What an item can act on when it is used.
@@ -31,6 +32,9 @@ namespace Strates
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
 		std::array<ItemStack, 3>* Trinkets = nullptr;   // what else it wears (Trinket.h)
 		std::string Told;                   // out: something to say about it
+		Draughts* Drunk = nullptr;          // the brews at work in it
+		bool Line = false;                  // out: throws its line, or takes it back
+		struct Ring { float Harm = 0.0f, Wide = 0.0f; } Wave;   // out: strikes all around, that far
 		std::string Called;                 // out: the creature it calls
 		struct Shot { float Harm = 0.0f, Speed = 0.0f; glm::vec3 Color{ 1.0f }; } Thrown;   // out: what it throws (Harm > 0)
 		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };

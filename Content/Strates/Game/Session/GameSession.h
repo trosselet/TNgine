@@ -16,6 +16,7 @@
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
 
+#include "Angling.h"
 #include "DayCycle.h"
 #include "GameServices.h"
 #include "Weather.h"
@@ -60,6 +61,7 @@ namespace Strates
 		std::string BiomeName() const;
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
+		Angling& Line() { return m_Angling; }
 		const Weather& Sky() const { return *m_Weather; }
 		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
@@ -82,6 +84,8 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		void Fish(float dt);
+		glm::vec3 Hand() const;              // where the line is held
 		void Ward(const PlayerIntent& intent);   // the reliquaries: who keeps them, and when they give way
 		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.
 		PlayerIntent Meet(PlayerIntent intent);
@@ -116,6 +120,8 @@ namespace Strates
 		RandomTicks m_Ticks{ 1 };
 		bool m_Storm = false;
 		std::unique_ptr<Volley> m_Volley;
+		Angling m_Angling{ 1 };
+		std::uint16_t m_LineTile = 0;
 		ISounds* m_Sounds = nullptr;
 		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
 		int m_NotesLeft = 0, m_Degree = 0;

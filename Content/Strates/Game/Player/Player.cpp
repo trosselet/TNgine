@@ -63,7 +63,7 @@ namespace Strates
 		{
 			if (intent.Jump && m_Body.OnGround()) velocity.y = Riding() ? 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
-			if (Glides && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
+			if ((Glides || Helped.Glides) && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
 			if (!Riding()) Soar(world, intent, ahead, walk.y > 0.1f, dt);
 		}
 		m_JumpHeld = intent.Jump;
@@ -160,6 +160,7 @@ namespace Strates
 			m_UseWait = 0.22f;
 			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
 			context.Trinkets = &Trinkets;
+			context.Drunk = &Drunk;
 			context.Eye = Eye();
 			context.Forward = Forward();
 			context.Moves = &m_Body;
@@ -170,6 +171,8 @@ namespace Strates
 			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 			if (!context.Called.empty()) m_Called = context.Called;
 			if (!context.Given.empty()) m_Given = context.Given;
+			m_Line |= context.Line && pressed;
+			if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
 			if (!context.Told.empty()) m_Told = context.Told;
 			if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }
 		}

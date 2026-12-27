@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/BlockKinds.h>
@@ -1165,6 +1166,107 @@ namespace
 		}
 	}
 
+	void TestAngling(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (int z = 4; z < 14; ++z) for (int x = 10; x < 22; ++x) for (int y = 7; y < 10; ++y) world.SetBlock({ x, y, z }, f.Blocks.Find("eau"));
+		const glm::vec3 hand(16.5f, 11.5f, 17.5f), ahead = glm::normalize(glm::vec3(0.0f, -0.1f, -1.0f));
+		Angling line(7);
+		int caught = 0, early = 0;
+		for (int turn = 0; turn < 6; ++turn)
+		{
+			line.Throw(hand, ahead);
+			for (int i = 0; i < 60 * 16 && !line.Bites(); ++i) line.Update(world, hand, 1.0f / 60.0f);
+			CHECK(line.Floats() && line.Bites());
+			caught += !line.Pull({}).empty();
+			CHECK(!line.IsOut());
+			line.Throw(hand, ahead);                                   // too early: nothing
+			for (int i = 0; i < 90; ++i) line.Update(world, hand, 1.0f / 60.0f);
+			early += !line.Pull({}).empty();
+		}
+		CHECK(caught == 6 && early == 0);
+		line.Throw(hand, -ahead);                                      // on dry ground, nothing ever bites
+		bool bit = false;
+		for (int i = 0; i < 60 * 30; ++i) { line.Update(world, hand, 1.0f / 60.0f); bit |= line.Bites(); }
+		CHECK(line.IsOut() && !line.Floats() && !bit);
+		line.Update(world, hand + glm::vec3(0.0f, 0.0f, -40.0f), 1.0f / 60.0f);
+		CHECK(!line.IsOut());
+		// Each place has its own, and all of them exist.
+		Random dice(2);
+		std::map<std::string, int> above, under, cold;
+		for (int i = 0; i < 400; ++i) { ++above[Angling::Catch({ true, false, 0, 0 }, dice)]; ++under[Angling::Catch({ false, true, 0, 0 }, dice)]; ++cold[Angling::Catch({ false, false, -0.6f, 0 }, dice)]; }
+		CHECK(above["voilefin"] > 200 && under["aveugline"] > 200 && cold["givrelle"] > 150 && above.count("aveugline") == 0);
+		for (const auto* all : { &above, &under, &cold }) for (const auto& [key, count] : *all) if (count && !f.Items.Find(key)) CHECK(false);
+	}
+
+	void TestBrews(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Bag().Add(*f.Items.Find("breuvage_foulee"), 2);
+		player.Bag().Add(*f.Items.Find("breuvage_plume"), 1);
+		PlayerIntent use;
+		use.Use = true;
+		const auto drink = [&](int slot) { player.Bag().Select(slot); for (int i = 0; i < 60; ++i) player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); };
+		drink(0);
+		CHECK(player.Drunk.All().size() == 1 && player.Drunk.Sum().Pace > 0.3f && !player.TakeTold().empty());
+		player.Drunk.Update(50.0f);
+		drink(0);                                                      // the same: its time again, not twice its worth
+		CHECK(player.Drunk.All().size() == 1 && player.Drunk.All()[0].Left > 119.0f && player.Drunk.Sum().Pace < 0.4f);
+		drink(1);
+		CHECK(player.Drunk.Sum().Leaps == 1 && player.Drunk.Sum().Glides && player.Bag().IsEmpty());
+		Draughts again;
+		again.Load(player.Drunk.Save(), f.Items);
+		CHECK(again.All().size() == 2 && again.Save() == player.Drunk.Save());
+		player.Drunk.Update(100.0f);
+		CHECK(player.Drunk.All().size() == 1);
+		player.Drunk.Update(100.0f);
+		CHECK(player.Drunk.All().empty() && player.Drunk.Sum().Pace == 0.0f);
+	}
+
+	void TestUndersong(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		Drop left;
+		population.OnFell = [&](const Drop& drop) { if (drop.Item == "voix_creuse") left = drop; };
+		const CreatureKind& voice = *population.Find("choriste");
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f);
+		Creature& boss = population.Add(*population.Find("sous_chant"), { 16.5f, 11.0f, 22.5f });
+		population.Update(world, stand, nullptr, 0.0f, 1.0f / 60.0f);
+		CHECK(population.CountOf(voice) == 3);
+		boss.Strike(50.0f, stand);
+		CHECK(boss.Greatness() == 1.0f);                               // its voices keep it
+		// Standing still, the waves hurt.
+		Vitals still;
+		for (int i = 0; i < 60 * 9; ++i) population.Update(world, stand, &still, 0.0f, 1.0f / 60.0f);
+		CHECK(still.Vigour() < 90.0f);
+		population.StrikeAround(stand, 12.0f, 40.0f);
+		for (int i = 0; i < 60; ++i) population.Update(world, stand, nullptr, 0.0f, 1.0f / 60.0f);
+		CHECK(population.CountOf(voice) == 0 && boss.GetBody().Position.y < 10.1f);   // silent, it falls
+		boss.Strike(50.0f, stand);
+		CHECK(boss.Greatness() < 0.85f);
+		for (int i = 0; i < 60 * 8; ++i) population.Update(world, stand, nullptr, 0.0f, 1.0f / 60.0f);
+		CHECK(population.CountOf(voice) == 3 && boss.GetBody().Position.y > 11.0f);   // and sings again
+		int blows = 0;
+		bool fell = false;
+		for (int i = 0; i < 60 * 180 && !fell; ++i)
+		{
+			population.Update(world, stand, nullptr, 0.0f, 1.0f / 60.0f);
+			if (i % 30 == 0) { ++blows; fell = population.Strike(boss, 9.0f, stand); if (!fell) population.StrikeAround(stand, 12.0f, 3.0f); }
+		}
+		CHECK(fell && left.Count >= 5 && blows > 20);
+		for (int i = 0; i < 3; ++i) population.Update(world, stand, nullptr, 0.0f, 1.0f / 60.0f);
+		CHECK(population.Count() == 0);                                // its voices go with it
+		CHECK(population.Find("sous_chant")->Highest < float(kSeaLevel));
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -1333,6 +1435,9 @@ int main(int argc, char** argv)
 	TestRuins(f);
 	TestTrinkets(f);
 	TestWard(f);
+	TestAngling(f);
+	TestBrews(f);
+	TestUndersong(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

@@ -96,6 +96,12 @@ namespace Strates
 		return true;
 	}
 
+	void Population::StrikeAround(const glm::vec3& center, float wide, float strength)
+	{
+		for (const Living& living : m_Living)
+			if (living.Who->Alive() && !living.Who->IsFriend() && glm::length(living.Who->GetBody().Position - center) < wide) Strike(*living.Who, strength, center);
+	}
+
 	void Population::Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const
 	{
 		for (const Living& living : m_Living)

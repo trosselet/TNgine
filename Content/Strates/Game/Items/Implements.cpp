@@ -90,4 +90,35 @@ namespace Strates
 			return vec3(-1.0f);
 		});
 	}
+
+	std::vector<Pixel> DriftLine::Picture(const TileSet&, int size) const
+	{
+		return DrawPicture(size, [](vec2 p)
+		{
+			// A bent haft, the line falling from its end, and the float.
+			const float along = (p.x - p.y) * 0.5f + 0.5f, bend = p.x + p.y + 0.55f * along * along - 0.10f;
+			if (along > 0.02f && along < 0.92f && std::abs(bend) < 0.13f - 0.06f * along) return vec3(0.80f, 0.60f, 0.50f) * (glm::fract(along * 4.0f) < 0.2f ? 0.7f : 1.0f);
+			if (glm::length((p - vec2(0.62f, 0.50f)) / vec2(0.16f, 0.20f)) < 1.0f) return p.y < 0.48f ? vec3(1.0f, 0.92f, 0.76f) : vec3(1.0f, 0.46f, 0.40f);
+			if (std::abs(p.x - 0.62f) < 0.035f && p.y > -0.90f && p.y < 0.40f) return vec3(0.95f, 0.90f, 0.82f);
+			return vec3(-1.0f);
+		});
+	}
+
+	std::vector<Pixel> Horn::Picture(const TileSet&, int size) const
+	{
+		return DrawPicture(size, [](vec2 p)
+		{
+			// Rings, wider and wider, on a curve.
+			for (int i = 8; i >= 0; --i)
+			{
+				const float t = float(i) / 8.0f;
+				const vec2 at(-0.70f + 1.15f * t, 0.45f - 0.95f * t * t + 0.35f * std::sin(t * 3.14f));
+				const float r = glm::length(p - at) / (0.12f + 0.32f * t);
+				if (r > 1.0f) continue;
+				if (i == 8 && r < 0.62f) return vec3(0.16f, 0.13f, 0.24f);
+				return (i % 2 ? vec3(0.52f, 0.78f, 0.86f) : vec3(0.36f, 0.42f, 0.66f)) * (1.1f - 0.3f * r);
+			}
+			return vec3(-1.0f);
+		});
+	}
 }

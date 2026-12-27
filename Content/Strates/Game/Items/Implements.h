@@ -31,4 +31,28 @@ namespace Strates
 		bool Use(UseContext& context) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 	};
+
+	// Thrown in the water, and pulled when something bites (Session/Angling).
+	class DriftLine final : public Item
+	{
+	public:
+		using Item::Item;
+		int MaxStack() const override { return 1; }
+		int Lifetime() const override { return 90; }
+		bool Use(UseContext& context) const override { context.Line = true; return false; }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+	};
+
+	// One note from below, that throws back all there is around.
+	class Horn final : public Item
+	{
+	public:
+		Horn(std::string key, std::string name, float force, float wide) : Item(std::move(key), std::move(name)), m_Force(force), m_Wide(wide) {}
+		int MaxStack() const override { return 1; }
+		bool Use(UseContext& context) const override { context.Wave = { m_Force, m_Wide }; context.Pause = 5.0f; return false; }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		float m_Force, m_Wide;
+	};
 }

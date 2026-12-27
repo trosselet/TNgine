@@ -11,6 +11,9 @@ namespace Strates
 	{
 		Leaps += other.Leaps;
 		Climbs |= other.Climbs;
+		Glides |= other.Glides;
+		Warding = 1.0f - (1.0f - Warding) * (1.0f - other.Warding);
+		Mends += other.Mends;
 		Slips |= other.Slips;
 		Reach += other.Reach;
 		Dig += other.Dig;

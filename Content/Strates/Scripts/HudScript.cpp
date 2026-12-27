@@ -60,6 +60,7 @@ public:
 			if (player && player->IsMapOpen()) Map(ui, *session);
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Health(ui, session->GetPlayer().Health());
+		Drunk(ui, *session);
 		Fainted(ui, session->SinceFainted());
 		Tidings(ui, *session);
 		Place(ui, *session);
@@ -342,7 +343,7 @@ private:
 		panel.Width = UI::Size::Fixed(262.0f);
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("atelier", panel);
-		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : station == Station::Trade ? "Pedlar" : "By hand", 20.0f, Peach());
+		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : station == Station::Still ? "Steeping Urn" : station == Station::Trade ? "Pedlar" : "By hand", 20.0f, Peach());
 
 		constexpr std::size_t kPerRow = 6;
 		constexpr float kSmall = 34.0f;
@@ -468,6 +469,33 @@ private:
 		Pile(ui, "vigueur", vitals.Vigour(), UI::Color::Hex(0xA83A5C), UI::Color::Hex(0xF08AA0));
 		Pile(ui, "chaleur", vitals.Warmth(), UI::Color::Hex(0xD9492F), UI::Color::Hex(0xFFD27A));
 		if (vitals.Breath() < 99.0f) Pile(ui, "souffle", vitals.Breath(), UI::Color::Hex(0x2E8E9E), UI::Color::Hex(0xBFF1EA));
+		ui.EndBox();
+	}
+
+	// The brews at work, and for how long.
+	void Drunk(UI::Context& ui, GameSession& session)
+	{
+		if (session.GetPlayer().Drunk.All().empty()) return;
+		UI::BoxStyle column = Pinned(0.0f, 0.0f);
+		column.Gap = 6.0f;
+		ui.BeginBox("breuvages", column);
+		for (const Draughts::Draught& one : session.GetPlayer().Drunk.All())
+		{
+			ui.PushID(int(one.What->Id()) + 2000);
+			UI::BoxStyle style;
+			style.Dir = UI::Direction::Row;
+			style.CrossAlign = UI::Align::Center;
+			style.Gap = 8.0f;
+			style.Pad = UI::Padding::XY(10.0f, 5.0f);
+			style.Radius = 14.0f;
+			style.Background = Plum(0.55f);
+			ui.BeginBox("breuvage", style);
+			ui.Image(Picture(*one.What), { 24.0f, 24.0f });
+			const int left = int(std::ceil(one.Left));
+			ui.Text(std::format("{}:{:02}", left / 60, left % 60), 14.0f, Ink());
+			ui.EndBox();
+			ui.PopID();
+		}
 		ui.EndBox();
 	}
 

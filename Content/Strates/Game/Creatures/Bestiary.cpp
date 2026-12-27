@@ -642,6 +642,160 @@ namespace Strates
 			float m_Wait = 0.0f, m_Unfolding = 0.0f, m_Angry = 0.0f, m_Bite = 0.4f;
 		};
 
+		// What the Undersong and its voices share: it is out of reach while one still sings.
+		struct Choir { int Singing = 0; bool Led = false; };
+
+		// One voice: a hanging stone that circles whoever is near its centre.
+		class Chorister final : public Creature
+		{
+		public:
+			Chorister(const Tiles& tiles, std::shared_ptr<Choir> choir) : Creature(11.0f, 0.7f, 1.2f), m_Tiles(tiles), m_Choir(std::move(choir)), m_Turn(float(m_Choir->Singing++) * 2.094f) {}
+			~Chorister() override { --m_Choir->Singing; }
+			Drop Leaves(Random&) const override { return { "eclat_luminelle", 1 }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float hum = 0.5f + 0.5f * std::sin(m_Age * 6.0f + m_Turn);
+				out.push_back(Part(m_Tiles.Slab, { 0, 0.62f, 0 }, { 0.30f, 0.48f, 0.11f }, { 0.48f, 0.56f, 0.78f }, { 0.12f * std::sin(m_Age * 2.0f), 0, 0.08f * std::sin(m_Age * 1.7f + m_Turn) }));
+				for (int i = 0; i < 3; ++i)
+				{
+					BodyPart slit = Part(m_Tiles.Lamp, { 0, 0.40f + 0.22f * float(i), 0.12f }, { 0.20f - 0.04f * float(i), 0.022f + 0.02f * hum, 0.02f }, glm::mix(vec3(0.40f, 0.90f, 0.94f), vec3(1.0f, 0.90f, 0.70f), hum));
+					slit.Glow = 1.0f;
+					out.push_back(slit);
+				}
+			}
+
+		protected:
+			float Gravity() const override { return 0.0f; }
+			void Think(Senses& senses, float dt) override
+			{
+				if (!m_Choir->Led) { m_Vigour = 0.0f; return; }   // nothing left to sing
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float around = m_Age * 1.15f + m_Turn, far = 3.1f + 1.3f * std::sin(m_Age * 0.9f + m_Turn);
+				const vec3 goal = senses.Player + vec3(std::sin(around) * far, 0.35f + 0.3f * std::sin(m_Age * 1.6f + m_Turn), std::cos(around) * far);
+				const vec3 gap = goal - m_Body.Position;
+				const vec3 wanted = gap * std::min(2.5f, 5.5f / std::max(glm::length(gap), 0.01f));
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-4.0f * dt));
+				TurnTo(std::atan2(toward.x, toward.z), 6.0f, dt);
+				if (senses.Prey && (m_Rest -= dt) <= 0.0f && glm::length(toward) < 1.5f) { senses.Prey->Hurt(5.0f); m_Rest = 1.5f; }
+			}
+
+		private:
+			Tiles m_Tiles;
+			std::shared_ptr<Choir> m_Choir;
+			float m_Turn, m_Rest = 1.0f;
+		};
+
+		// Great one of the deep: a mouth of rings that hangs in the dark and sings waves along the floor,
+		// to be jumped over. Its three voices keep it from harm; once they are silent it falls, for a while.
+		class Undersong final : public Creature
+		{
+		public:
+			Undersong(const Tiles& tiles, std::shared_ptr<Choir> choir) : Creature(kWhole, 1.7f, 1.7f), m_Tiles(tiles), m_Choir(std::move(choir)) { m_Choir->Led = true; }
+			~Undersong() override { m_Choir->Led = false; }
+			Drop Leaves(Random& dice) const override { return { "voix_creuse", dice.Range(5, 7) }; }
+			float Greatness() const override { return std::max(0.0f, m_Vigour / kWhole); }
+
+			void Strike(float strength, const vec3&) override
+			{
+				if (m_Down <= 0.0f) { m_Flash = 0.15f; return; }   // not a scratch
+				m_Vigour -= strength;
+				m_Flash = 1.0f;
+			}
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const bool down = m_Down > 0.0f;
+				const float sing = glm::clamp(1.0f - m_Until / 0.8f, 0.0f, 1.0f);   // opens before each wave
+				for (int ring = 0; ring < 4; ++ring)
+					for (int i = 0; i < 6; ++i)
+					{
+						const float around = float(i) * 1.0472f + (down ? 0.0f : m_Age * (ring % 2 ? 0.8f : -0.6f)) + float(ring) * 0.4f;
+						const float far = (0.38f + 0.16f * float(ring)) * (1.0f + 0.35f * sing);
+						out.push_back(Part(m_Tiles.Shell, { std::sin(around) * far, 0.30f + 0.36f * float(ring) - (down ? 0.10f * float(ring) : 0.0f), std::cos(around) * far }, { 0.26f, 0.13f, 0.06f }, glm::mix(vec3(0.24f, 0.28f, 0.50f), vec3(0.46f, 0.72f, 0.82f), float(ring) / 3.0f), { down ? 0.5f : -0.25f * float(ring), around, 0 }));
+					}
+				BodyPart heart = Part(m_Tiles.Lamp, { 0, 0.75f, 0 }, vec3(0.24f + 0.10f * sing), down ? vec3(1.0f, 0.50f, 0.56f) : vec3(0.50f, 0.95f, 0.96f), { m_Age, m_Age * 0.7f, 0 });
+				heart.Glow = 1.0f;
+				out.push_back(heart);
+				for (const Wave& wave : m_Waves)
+					for (int i = 0; i < kPieces; ++i)
+					{
+						const float around = float(i) * 6.2831853f / float(kPieces);
+						BodyPart piece = Part(m_Tiles.Lamp, vec3(0.0f), { wave.Wide * 3.14159f / float(kPieces) * 0.8f, 0.10f, 0.05f }, glm::mix(vec3(0.50f, 0.95f, 0.96f), vec3(0.30f, 0.34f, 0.60f), wave.Wide / kFar));
+						piece.Center = wave.From + vec3(std::sin(around) * wave.Wide, 0.14f, std::cos(around) * wave.Wide);
+						piece.Turn = glm::mat3(glm::rotate(glm::mat4(1.0f), around, vec3(0, 1, 0)));
+						piece.Glow = 1.0f;
+						out.push_back(piece);
+					}
+			}
+
+		protected:
+			float Gravity() const override { return m_Down > 0.0f ? 20.0f : 0.0f; }
+
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float distance = glm::length(glm::vec2(toward.x, toward.z));
+				// The waves go on whatever becomes of it.
+				for (Wave& wave : m_Waves)
+				{
+					const float before = wave.Wide;
+					wave.Wide += kSpeed * dt;
+					const float away = glm::length(glm::vec2(senses.Player.x - wave.From.x, senses.Player.z - wave.From.z)), up = senses.Player.y - wave.From.y;
+					if (senses.Prey && before < away && wave.Wide >= away && up > -1.0f && up < 0.45f) senses.Prey->Hurt(16.0f);
+				}
+				std::erase_if(m_Waves, [](const Wave& wave) { return wave.Wide > kFar; });
+
+				if (m_Down > 0.0f)
+				{
+					m_Body.Velocity.x = m_Body.Velocity.z = 0.0f;
+					if ((m_Down -= dt) > 0.0f) return;
+					Call(senses);
+					return;
+				}
+				if (!m_Called) { Call(senses); return; }
+				if (m_Choir->Singing <= 0 && (m_Hush += dt) > 0.3f)   // the voices have been silenced
+				{
+					m_Down = 6.5f;
+					m_Hush = 0.0f;
+					if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position);
+					return;
+				}
+				// Hangs over the floor of whoever woke it, not far.
+				int drop = 0;
+				const glm::ivec3 under = BlockAt(senses.Player + vec3(0.0f, 0.05f, 0.0f));
+				while (drop < 8 && !senses.Where.TraitsAt(under - glm::ivec3(0, drop + 1, 0)).Solid) ++drop;
+				const float floor = float(under.y - drop);
+				vec3 wanted(0.0f, glm::clamp((floor + 1.9f + 0.25f * std::sin(m_Age * 1.5f) - m_Body.Position.y) * 2.0f, -4.0f, 4.0f), 0.0f);
+				if (distance > 7.0f) { wanted.x = toward.x / distance * 2.6f; wanted.z = toward.z / distance * 2.6f; }
+				else if (distance < 3.5f && distance > 0.01f) { wanted.x = -toward.x / distance * 1.8f; wanted.z = -toward.z / distance * 1.8f; }
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-3.0f * dt));
+				TurnTo(std::atan2(toward.x, toward.z), 2.0f, dt);
+				if ((m_Until -= dt) <= 0.0f)
+				{
+					m_Until = 2.1f + 1.5f * Greatness();
+					m_Waves.push_back({ vec3(m_Body.Position.x, floor, m_Body.Position.z), 0.5f });
+					if (senses.Heard) senses.Heard(Sound::Bell, m_Body.Position);
+				}
+			}
+
+		private:
+			void Call(Senses& senses)
+			{
+				m_Called = true;
+				if (senses.Calls) for (int i = 0; i < 3; ++i) senses.Calls->push_back({ "choriste", m_Body.Position + vec3(1.3f * std::sin(float(i) * 2.094f), 0.2f, 1.3f * std::cos(float(i) * 2.094f)) });
+			}
+
+			struct Wave { vec3 From; float Wide; };
+			static constexpr float kWhole = 260.0f, kSpeed = 7.5f, kFar = 13.0f;
+			static constexpr int kPieces = 28;
+			Tiles m_Tiles;
+			std::shared_ptr<Choir> m_Choir;
+			std::vector<Wave> m_Waves;
+			float m_Until = 3.0f, m_Down = 0.0f, m_Hush = 0.0f;
+			bool m_Called = false;
+		};
+
 		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
 		// whoever comes near. Blows do nothing to it.
 		class Pedlar final : public Walker
@@ -714,6 +868,9 @@ namespace Strates
 		kinds.push_back({ "veilleur", "Coursewarden", 0, 0.95f, 1.9f, [](const Place&) { return false; }, [tiles] { return std::make_unique<Coursewarden>(tiles); } });   // only around a reliquary
 		kinds.push_back({ "esquille", "Splinterling", 3, 0.5f, 0.5f, [](const Place& p) { return p.Sky < 0.1f && p.Lamp < 0.6f; }, [tiles] { return std::make_unique<Splinterling>(tiles); }, 0, "", 0.5f });
 		kinds.push_back({ "plieuse", "Creaser", 2, 0.7f, 1.5f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Creaser>(tiles); }, 1, "", 0.4f });
+		const auto choir = std::make_shared<Choir>();
+		kinds.push_back({ "sous_chant", "The Undersong", 1, 1.7f, 1.7f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Undersong>(tiles, choir); }, 0, "cloche_aveugle", 1.0f, float(kSeaLevel - 6) });
+		kinds.push_back({ "choriste", "Chorister", 3, 0.7f, 1.2f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Chorister>(tiles, choir); } });
 		return kinds;
 	}
 }
