@@ -215,6 +215,22 @@ bool TNgine::Platform::OpenWithDefaultApp(const std::string& path)
 #endif
 }
 
+void TNgine::Platform::ShowError(const std::string& title, const std::string& text)
+{
+#if defined(TNGINE_OS_WINDOWS)
+	auto widen = [](const std::string& utf8)
+	{
+		const int size = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
+		std::wstring wide(static_cast<size_t>(std::max(size, 1)), L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, wide.data(), size);
+		return wide;
+	};
+	MessageBoxW(nullptr, widen(text).c_str(), widen(title).c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+#else
+	std::fprintf(stderr, "%s\n\n%s\n", title.c_str(), text.c_str());
+#endif
+}
+
 bool TNgine::Platform::MoveToTrash(const std::string& path)
 {
 #if defined(TNGINE_OS_WINDOWS)

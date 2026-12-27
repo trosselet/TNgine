@@ -66,6 +66,7 @@ namespace TNgine
 			textFont.GetKerning = [font](uint32 left, uint32 right) { return font->GetKerning(left, right); };
 			m_Renderer->SetTextFont(std::move(textFont));
 		}
+		m_Runtime.GetPhysics().MaxStepTime = app.GetRenderQuality().PhysicsTime;
 		m_Prefabs.SetContext(GetSerializerContext());
 
 		ScriptHostCallbacks host;
@@ -171,6 +172,7 @@ namespace TNgine
 	{
 		RHIDevice& device = Application::Get().GetDevice();
 		SceneRenderSettings settings;   // the scene's primary camera
+		Application::Get().GetRenderQuality().Apply(settings);
 		m_Renderer->Render(m_Scene, cmd, nullptr, device.GetSwapchainExtent(), settings);
 	}
 

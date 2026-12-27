@@ -8,11 +8,13 @@
 #include "Foliage.h"
 #include "Water.h"
 #include "ReflectionProbes.h"
+#include "RenderQuality.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -197,6 +199,10 @@ SceneRenderer::SceneRenderer(RHIDevice& device, ShaderLibrary& shaders) : m_Devi
 	m_TonemapPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
 	post.DebugName = "Scene FXAA";
 	m_FxaaPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/fxaa.frag");
+	post.DebugName = "Scene Upscale";
+	post.DepthFormat = RHIFormat::Unknown;
+	m_UpscalePipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/upscale.frag");
+	post.DepthFormat = kDepthFormat;
 	post.DebugName = "Scene Tone Mapping (HDR capture)";
 	post.ColorFormats = { kHdrFormat };
 	m_TonemapHdrPipeline = shaders.CreatePipeline(post, "Shaders://Engine/fullscreen.vert", "Shaders://Engine/tonemap.frag");
@@ -451,7 +457,7 @@ uint32 SceneRenderer::UpdateExposure(RHICommandList& cmd, const SceneEnvironment
 	return m_Exposure[m_ExposureIndex]->GetBindlessIndex();
 }
 
-void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment)
+void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment, uint32 levels)
 {
 	TNGINE_GPU_SCOPE(cmd, "Bloom");
 
@@ -459,9 +465,10 @@ void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& env
 	constants.Sampler = m_PostSampler->GetBindlessIndex();
 	constants.Threshold = environment.BloomThreshold;
 
+	const size_t count = std::min<size_t>(m_BloomChain.size(), std::max(levels, 1u));
 	// Down: HDR -> level 0 (soft threshold, anti-firefly average) -> level 1 -> ...
 	RHITexture* source = m_SceneColor;
-	for (size_t i = 0; i < m_BloomChain.size(); ++i)
+	for (size_t i = 0; i < count; ++i)
 	{
 		RenderingInfo pass;
 		pass.Colors[0].Texture = m_BloomChain[i].get();
@@ -479,7 +486,7 @@ void SceneRenderer::RenderBloom(RHICommandList& cmd, const SceneEnvironment& env
 	}
 
 	// Up: each level adds a tent-filtered copy of the smaller one; level 0 ends up with all of them.
-	for (size_t i = m_BloomChain.size() - 1; i-- > 0;)
+	for (size_t i = count - 1; i-- > 0;)
 	{
 		RHITexture* smaller = m_BloomChain[i + 1].get();
 		RenderingInfo pass;
@@ -590,12 +597,17 @@ void SceneRenderer::UpdateFoliage(Scene& scene)
 	}
 }
 
-void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target, Extent2D size, const SceneRenderSettings& settings)
+void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target, Extent2D targetSize, const SceneRenderSettings& settings)
 {
 	TNGINE_PROFILE("Scene render");
 	m_Stats = {};
 	const float seconds = static_cast<float>(std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(), 3600.0));   // the wind blows in the editor too
 	Terrain::UpdateMeshes(scene, &m_Device);   // sculpted or loaded terrains: their meshes again
+
+	// A smaller picture, enlarged at the end (not for captures: their pixels are read as they are).
+	const bool scaled = settings.RenderScale < 0.999f && !settings.CaptureHdr && !settings.SingleFrame && m_PostSampler &&
+		m_UpscalePipeline && m_UpscalePipeline->IsValid() && targetSize.Width > 0 && targetSize.Height > 0;
+	const Extent2D size = scaled ? ScaledSize(targetSize, settings.RenderScale) : targetSize;
 
 	if (size.Width == 0 || size.Height == 0)
 	{
@@ -616,7 +628,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	glm::mat4 view(1.0f);
 	glm::mat4 projection(1.0f);
 	glm::vec3 cameraPosition(0.0f, 0.0f, 0.0f);
-	const float aspect = static_cast<float>(size.Width) / static_cast<float>(size.Height);
+	const float aspect = static_cast<float>(targetSize.Width) / static_cast<float>(targetSize.Height);
 
 	if (settings.OverrideCamera)
 	{
@@ -650,14 +662,14 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	const bool pictured = viewMode == SceneViewMode::Lit || viewMode == SceneViewMode::Unlit || viewMode == SceneViewMode::LightingOnly;
 	const bool wireframe = viewMode == SceneViewMode::Wireframe && m_WireframePipeline && m_WireframePipeline->IsValid();
 	const bool overdraw = viewMode == SceneViewMode::Overdraw && m_OverdrawPipeline && m_OverdrawPipeline->IsValid();
-	frameData.Debug = glm::uvec4(static_cast<uint32>(viewMode), 0u, 0u, 0u);
+	frameData.Debug = glm::uvec4(static_cast<uint32>(viewMode), settings.SoftShadows ? 0u : 1u, 0u, 0u);
 
 	// Temporal anti-aliasing: this frame a fraction of a pixel aside of the others.
-	const bool temporal = pictured && settings.AntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
+	const bool temporal = pictured && settings.AntiAliasing && settings.TemporalAntiAliasing && !settings.SingleFrame && scene.GetEnvironment().Smoothing == AntiAliasing::Temporal &&
 		m_TaaPipeline && m_TaaPipeline->IsValid() && m_VelocityPipeline && m_VelocityPipeline->IsValid() && m_PointSampler && m_PostSampler;
 	glm::vec2 jitter(0.0f);   // pixels, right and down
 	// Reflections of the scene: read from the previous frame's picture.
-	const bool reflecting = pictured && !settings.SingleFrame && scene.GetEnvironment().SceneReflections && scene.GetEnvironment().ReflectionIntensity > 0.0f &&
+	const bool reflecting = pictured && !settings.SingleFrame && settings.SceneReflections && scene.GetEnvironment().SceneReflections && scene.GetEnvironment().ReflectionIntensity > 0.0f &&
 		projection[2][3] != 0.0f && m_PointSampler && m_PostSampler;   // (an orthographic view has no distance to divide by)
 	if (temporal || reflecting)
 	{
@@ -824,7 +836,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		uint32 Object;
 		uint32 Pass = 0;          // 0 culled, 1 two-sided (solid / cut-out); see-through ones go to `blended`
 		bool Mask = false;        // cut-out: alpha-tested shadows
-		float Distance = 0.0f;    // to the camera (see-through: drawn far to near)
+		float Distance = 0.0f;    // to the camera (see-through: drawn far to near; solid: near to far with FrontToBack)
 		glm::vec3 Center = glm::vec3(0.0f);   // world bounding sphere (culling, spot / point shadows skip what they cannot reach)
 		float Radius = 0.0f;
 		bool InView = true;       // in the camera's frustum
@@ -940,13 +952,46 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		}
 		else
 		{
+			draw.Distance = std::max(glm::length(draw.Center - cameraPosition) - draw.Radius, 0.0f);
 			draws.push_back(draw);
 		}
 		m_Objects.push_back(object);
 	}
 
 	// Group by pipeline, then mesh: fewer binds. See-through ones: far to near.
-	std::sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) { return a.Pass != b.Pass ? a.Pass < b.Pass : a.MeshAsset < b.MeshAsset; });
+	if (settings.FrontToBack)
+	{
+		// Copies of a mesh stay together (one instanced draw), the mesh with the nearest copy in view first.
+		std::unordered_map<const Mesh*, float> nearest;
+		for (const Draw& draw : draws)
+		{
+			const float distance = draw.InView ? draw.Distance : std::numeric_limits<float>::max();
+			const auto [it, added] = nearest.try_emplace(draw.MeshAsset, distance);
+			if (!added) it->second = std::min(it->second, distance);
+		}
+		struct Order { float Nearest; uint32 Index; };
+		std::vector<Order> order(draws.size());
+		for (size_t i = 0; i < draws.size(); ++i) order[i] = { nearest[draws[i].MeshAsset], static_cast<uint32>(i) };
+		std::sort(order.begin(), order.end(), [&](const Order& x, const Order& y)
+		{
+			const Draw& a = draws[x.Index];
+			const Draw& b = draws[y.Index];
+			if (a.Pass != b.Pass) return a.Pass < b.Pass;
+			if (x.Nearest != y.Nearest) return x.Nearest < y.Nearest;
+			if (a.MeshAsset != b.MeshAsset) return a.MeshAsset < b.MeshAsset;
+			if (a.InView != b.InView) return a.InView;   // those drawn next to each other: longer batches
+			if (a.Distance != b.Distance) return a.Distance < b.Distance;
+			return x.Index < y.Index;
+		});
+		std::vector<Draw> sorted;
+		sorted.reserve(draws.size());
+		for (const Order& entry : order) sorted.push_back(draws[entry.Index]);
+		draws.swap(sorted);
+	}
+	else
+	{
+		std::sort(draws.begin(), draws.end(), [](const Draw& a, const Draw& b) { return a.Pass != b.Pass ? a.Pass < b.Pass : a.MeshAsset < b.MeshAsset; });
+	}
 	std::sort(blended.begin(), blended.end(), [](const Draw& a, const Draw& b) { return a.Distance > b.Distance; });
 
 	// Objects stored in draw order: a run of the same mesh is one instanced draw (object index +
@@ -1911,7 +1956,7 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	cmd.EndDebugLabel();
 
 	// ---- Ambient occlusion: from the depth, at half resolution, then blurred ----
-	const bool occlusion = (pictured || viewMode == SceneViewMode::AmbientOcclusion) && environment.AmbientOcclusion && environment.OcclusionIntensity > 0.0f && m_Occlusion && m_OcclusionBlurred &&
+	const bool occlusion = ((pictured && settings.AmbientOcclusion) || viewMode == SceneViewMode::AmbientOcclusion) && environment.AmbientOcclusion && environment.OcclusionIntensity > 0.0f && m_Occlusion && m_OcclusionBlurred &&
 		m_PointSampler && frame.Frame && m_OcclusionPipeline && m_OcclusionPipeline->IsValid() && m_OcclusionBlurPipeline && m_OcclusionBlurPipeline->IsValid();
 	if (occlusion)
 	{
@@ -2027,11 +2072,11 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 
 	// ---- Bloom ----
-	const bool bloom = pictured && environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
+	const bool bloom = pictured && settings.BloomLevels > 0 && environment.Bloom && environment.BloomIntensity > 0.0f && !m_BloomChain.empty() && m_PostSampler &&
 		m_BloomDownPipeline && m_BloomDownPipeline->IsValid() && m_BloomUpPipeline && m_BloomUpPipeline->IsValid();
 	if (bloom)
 	{
-		RenderBloom(cmd, environment);
+		RenderBloom(cmd, environment, settings.BloomLevels);
 	}
 
 	const uint32 autoExposure = pictured ? UpdateExposure(cmd, environment) : 0u;
@@ -2097,8 +2142,23 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 		++m_Stats.PostPasses;
 	}
 
+	if (!scaled)
+	{
+		m_ScaledOutput.reset();
+	}
+	else if (!m_ScaledOutput || m_ScaledOutput->GetWidth() != size.Width || m_ScaledOutput->GetHeight() != size.Height)
+	{
+		TextureDesc desc;
+		desc.Width = size.Width;
+		desc.Height = size.Height;
+		desc.Format = m_Device.GetSwapchainFormat();
+		desc.Usage = TextureUsage::RenderTarget | TextureUsage::Sampled;
+		desc.DebugName = "Scene Scaled Output";
+		m_ScaledOutput = m_Device.CreateTexture(desc);
+	}
+
 	RenderingInfo output;
-	output.Colors[0].Texture = target;
+	output.Colors[0].Texture = scaled ? m_ScaledOutput.get() : target;
 	output.Colors[0].Load = LoadOp::DontCare;   // every pixel is written
 	output.Depth.Texture = m_Depth.get();
 	output.Depth.Load = LoadOp::Load;
@@ -2154,6 +2214,24 @@ void SceneRenderer::Render(Scene& scene, RHICommandList& cmd, RHITexture* target
 	}
 
 	cmd.EndRendering();
+	if (scaled && m_ScaledOutput)
+	{
+		// Enlarged onto the target (the interface is drawn after, at full size).
+		RenderingInfo upscale;
+		upscale.Colors[0].Texture = target;
+		upscale.Colors[0].Load = LoadOp::DontCare;
+		cmd.BeginRendering(upscale);
+		cmd.BindPipeline(m_UpscalePipeline->Get());
+		PostConstants constants{};
+		constants.Source = m_ScaledOutput->GetBindlessIndex();
+		constants.Sampler = m_PostSampler->GetBindlessIndex();
+		constants.TexelSize = { 1.0f / static_cast<float>(size.Width), 1.0f / static_cast<float>(size.Height) };
+		constants.Sharpen = 0.25f;
+		cmd.PushConstants(constants);
+		cmd.Draw(3);
+		cmd.EndRendering();
+		++m_Stats.PostPasses;
+	}
 	cmd.EndDebugLabel();
 	if (reflecting)
 	{

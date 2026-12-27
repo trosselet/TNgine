@@ -30,12 +30,20 @@ namespace TNgine::Vulkan
 
 		Scope<RHIDevice> CreateVulkanDevice(const RHIDeviceDesc& desc)
 		{
-			auto device = std::make_unique<VulkanDevice>();
-			if (!device->Initialize(desc))
+			try
 			{
-				return nullptr;
+				auto device = std::make_unique<VulkanDevice>();
+				if (device->Initialize(desc))
+				{
+					return device;
+				}
 			}
-			return device;
+			catch (const std::exception& e)
+			{
+				// The loader itself (vulkan-1.dll) is opened by the constructor: no driver, no loader.
+				CLOG_ERROR("[Vulkan] not available: {}", e.what());
+			}
+			return nullptr;
 		}
 	}
 
@@ -267,10 +275,11 @@ bool VulkanDevice::PickPhysicalDevice()
 		const vk::raii::PhysicalDevice& device = devices[i];
 		const vk::PhysicalDeviceProperties props = device.getProperties();
 		const auto extensions = device.enumerateDeviceExtensionProperties();
+		const std::string version = VersionString(props.apiVersion);
 
 		auto reject = [&](const char* reason)
 		{
-			CLOG_INFO("[Vulkan] skipping GPU '{}': {}", props.deviceName.data(), reason);
+			CLOG_WARN("[Vulkan] GPU '{}' (its driver gives Vulkan {}) cannot be used: {}", props.deviceName.data(), version, reason);
 		};
 
 		if (props.apiVersion < VK_API_VERSION_1_2)
@@ -302,11 +311,21 @@ bool VulkanDevice::PickPhysicalDevice()
 
 		// Bindless resources (descriptor indexing, core 1.2 but optional features).
 		const auto& v12 = features.get<vk::PhysicalDeviceVulkan12Features>();
-		if (!v12.descriptorIndexing || !v12.runtimeDescriptorArray || !v12.descriptorBindingPartiallyBound ||
-			!v12.descriptorBindingSampledImageUpdateAfterBind || !v12.descriptorBindingUpdateUnusedWhilePending ||
-			!v12.shaderSampledImageArrayNonUniformIndexing || !v12.descriptorBindingStorageBufferUpdateAfterBind)
+		std::string missing;
+		auto need = [&](vk::Bool32 available, const char* name)
 		{
-			reject("descriptor indexing (bindless) not supported");
+			if (!available) missing += (missing.empty() ? "" : ", ") + std::string(name);
+		};
+		need(v12.descriptorIndexing, "descriptorIndexing");
+		need(v12.runtimeDescriptorArray, "runtimeDescriptorArray");
+		need(v12.descriptorBindingPartiallyBound, "descriptorBindingPartiallyBound");
+		need(v12.descriptorBindingSampledImageUpdateAfterBind, "descriptorBindingSampledImageUpdateAfterBind");
+		need(v12.descriptorBindingUpdateUnusedWhilePending, "descriptorBindingUpdateUnusedWhilePending");
+		need(v12.shaderSampledImageArrayNonUniformIndexing, "shaderSampledImageArrayNonUniformIndexing");
+		need(v12.descriptorBindingStorageBufferUpdateAfterBind, "descriptorBindingStorageBufferUpdateAfterBind");
+		if (!missing.empty())
+		{
+			reject(("bindless not supported, missing " + missing).c_str());
 			continue;
 		}
 

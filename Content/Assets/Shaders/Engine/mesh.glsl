@@ -31,7 +31,7 @@ struct FrameData
     mat4 previousViewProjection;   // the previous frame's (without jitter)
     uvec4 reflections;             // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
     vec4 reflectionParams;         // x, y: distance = y / (depth - x), z: the rays' length in metres
-    uvec4 debug;                   // x: view mode (SceneViewMode; 0: lit)
+    uvec4 debug;                   // x: view mode (SceneViewMode; 0: lit), y: 1 = cheaper sun shadow filter
     uvec4 probes;                  // x: reflection probe buffer, y: probes, z: sampler
 };
 

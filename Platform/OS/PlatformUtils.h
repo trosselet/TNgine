@@ -28,6 +28,10 @@ namespace TNgine::Platform
 	// editor, an image in the viewer...). Does not wait. False when it could not be started.
 	bool OpenWithDefaultApp(const std::string& path);
 
+	// Tells the user about an error that keeps the program from running: a message box on Windows
+	// (a program started from the Explorer has no console), stderr elsewhere. Waits for OK.
+	void ShowError(const std::string& title, const std::string& text);
+
 	// Moves a file to the recycle bin / trash (recoverable), instead of deleting it for good.
 	// False when the platform has no trash or the move failed (the file is then left alone).
 	bool MoveToTrash(const std::string& path);

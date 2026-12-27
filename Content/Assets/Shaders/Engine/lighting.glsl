@@ -142,10 +142,21 @@ float ShadowFactor(FrameData frame, vec3 position, vec3 geometricNormal, vec3 L)
 
         // 3x3 taps of hardware PCF (each tap filters 2x2 comparisons): soft, stable edges.
         float lit = 0.0;
-        for (int y = -1; y <= 1; ++y)
-            for (int x = -1; x <= 1; ++x)
-                lit += SampleShadow(frame.shadow.x, frame.shadow.y, vec3(uv + vec2(x, y) * texel, clip.z));
-        lit /= 9.0;
+        if (frame.debug.y != 0u)
+        {
+            // 2x2 taps (SceneRenderSettings::SoftShadows off).
+            for (int y = 0; y < 2; ++y)
+                for (int x = 0; x < 2; ++x)
+                    lit += SampleShadow(frame.shadow.x, frame.shadow.y, vec3(uv + (vec2(x, y) - 0.5) * texel, clip.z));
+            lit *= 0.25;
+        }
+        else
+        {
+            for (int y = -1; y <= 1; ++y)
+                for (int x = -1; x <= 1; ++x)
+                    lit += SampleShadow(frame.shadow.x, frame.shadow.y, vec3(uv + vec2(x, y) * texel, clip.z));
+            lit /= 9.0;
+        }
 
         // Fade out towards the shadow distance instead of a hard edge.
         float distanceFade = smoothstep(0.85, 1.0, depth / frame.cascadeSplits[cascades - 1u]);

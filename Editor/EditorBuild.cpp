@@ -114,6 +114,10 @@ bool EditorLayer::BuildGame(const std::string& gameName, bool run, bool reveal)
 		if (fs::is_directory(from, ec)) CopyTree(from, out / "Assets" / sub, error);
 	}
 
+	// The textures already compressed (they are found by their content): the first start of the game
+	// does not spend seconds on it, which small processors feel most.
+	if (error.empty() && fs::is_directory(exeDir / "Cache" / "Textures", ec)) CopyTree(exeDir / "Cache" / "Textures", out / "Cache" / "Textures", error);
+
 	// What the player starts with.
 	if (error.empty())
 	{
@@ -124,6 +128,7 @@ bool EditorLayer::BuildGame(const std::string& gameName, bool run, bool reveal)
 		config["width"] = 1280;
 		config["height"] = 720;
 		config["showFps"] = m_BuildShowFps;
+		config["quality"] = "auto";
 		std::ofstream file(out / "game.json", std::ios::binary | std::ios::trunc);
 		file << config.dump(2) << '\n';
 		if (!file) error = "cannot write game.json";

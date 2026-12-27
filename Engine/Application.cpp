@@ -1,5 +1,6 @@
 #include <Render/Texture/TextureCompression.h>
 #include "Application.h"
+#include <Core/Logging/LogHistory.h>
 #include <Core/Utils/Profiler.h>
 #include "InputActions.h"
 
@@ -7,6 +8,7 @@
 #include <UI/Native/UIRenderer.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 
@@ -44,6 +46,8 @@ namespace TNgine
 				else if (arg == "--validation")                 spec.EnableValidation = true;
 				else if (arg == "--no-validation")              spec.EnableValidation = false;
 				else if (arg == "--no-hot-reload")              spec.EnableHotReload = false;
+				else if (arg.rfind("--quality=", 0) == 0)       spec.Quality = QualityLevelFromString(arg.substr(10), spec.Quality);
+				else if (arg.rfind("--render-scale=", 0) == 0)  spec.RenderScale = static_cast<float32>(std::atof(arg.c_str() + 15));
 			}
 		}
 	}
@@ -59,7 +63,27 @@ TNgine::Application::Application(const ApplicationSpecification& spec) : m_Speci
 	if (!Init())
 	{
 		CLOG_ERROR("Application initialization failed");
+		ReportStartupFailure();
 	}
+}
+
+void TNgine::Application::ReportStartupFailure() const
+{
+	// What the log says about it: the last warnings and errors.
+	std::vector<Core::LogEntry> entries;
+	Core::LogHistory::Instance().Snapshot(entries);
+	std::vector<std::string> reasons;
+	for (const Core::LogEntry& entry : entries)
+	{
+		if (entry.Level >= Core::LogLevel::Warning && entry.Message.rfind("[Audio]", 0) != 0) reasons.push_back(entry.Message);
+	}
+	constexpr size_t kMost = 6;
+	std::string text = "The engine could not start.\n\n";
+	for (size_t i = reasons.size() > kMost ? reasons.size() - kMost : 0; i < reasons.size(); ++i) text += "- " + reasons[i] + "\n";
+	text += "\nThe graphics card needs a driver with Vulkan 1.2, dynamic rendering and descriptor indexing (any Vulkan 1.3 driver has the first two). "
+		"Install the newest driver from its maker (Intel, AMD, NVIDIA) rather than the one from Windows Update, then restart.\n\nLog: "
+		+ (Platform::GetExecutableDirectory() / "TNgine.log").String();
+	Platform::ShowError(m_Specification.Name, text);
 }
 
 TNgine::Application::~Application()
@@ -118,6 +142,10 @@ bool TNgine::Application::Init()
 	{
 		return false;
 	}
+
+	m_Quality = RenderQuality::Get(ResolveQuality(m_Specification.Quality, m_Device->GetAdapterInfo()));
+	if (m_Specification.RenderScale > 0.0f) m_Quality.RenderScale = std::clamp(m_Specification.RenderScale, kSmallestRenderScale, 1.0f);
+	CLOG_INFO("Render quality: {} (3D at {:.0f}% of the size)", ToString(m_Quality.Level), m_Quality.RenderScale * 100.0f);
 
 	// ---- Shaders + hot reload ----
 	ShaderCompiler::SetCacheDirectory(exeDir / "Cache" / "Shaders");

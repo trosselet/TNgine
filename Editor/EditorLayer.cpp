@@ -425,6 +425,7 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 	SceneRenderSettings settings;
 	settings.ClearColor = { m_ClearColor[0], m_ClearColor[1], m_ClearColor[2], 1.0f };
 	settings.AntiAliasing = m_AntiAliasing;
+	Application::Get().GetRenderQuality().Apply(settings);
 
 	// Previews for the content browser: one per frame, before the scene.
 	if (m_Thumbnails && m_Docked) m_Thumbnails->Render(cmd);
@@ -480,6 +481,7 @@ void EditorLayer::OnRender(RHICommandList& cmd)
 			SceneRenderSettings gameSettings;
 			gameSettings.ClearColor = settings.ClearColor;
 			gameSettings.AntiAliasing = m_AntiAliasing;
+			Application::Get().GetRenderQuality().Apply(gameSettings);
 			if (m_GameTexture) m_GameRenderer->Render(m_Scene, cmd, m_GameTexture.get(), gameSize, gameSettings);
 		}
 	}

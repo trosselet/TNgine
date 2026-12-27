@@ -2,9 +2,10 @@
 // "Build game" ships, next to the content, the script module and a game.json:
 //
 //   { "title": "My Game", "startScene": "Scenes://Level1.tscene", "scripts": "SandboxScripts",
-//     "width": 1280, "height": 720, "showFps": false }
+//     "width": 1280, "height": 720, "showFps": false, "quality": "auto", "renderScale": 0.75 }
 //
-//   TNginePlayer [scene] [--scripts <module>] [--fps]     (the command line wins over game.json)
+//   TNginePlayer [scene] [--scripts <module>] [--fps] [--quality=auto|low|medium|high] [--render-scale=0.75]
+//   (the command line wins over game.json; no renderScale: the quality's own)
 
 #include <fstream>
 
@@ -23,6 +24,8 @@ namespace
 		std::string Title = "TNgine Game";
 		GameSettings Game;
 		uint32 Width = 1280, Height = 720;
+		QualityLevel Quality = QualityLevel::Auto;
+		float32 RenderScale = 0.0f;   // 0: the quality's own
 	};
 
 	PlayerConfig ReadConfig(const std::vector<std::string>& args)
@@ -44,6 +47,8 @@ namespace
 				config.Game.ShowFps = json.value("showFps", false);
 				config.Width = json.value("width", config.Width);
 				config.Height = json.value("height", config.Height);
+				config.Quality = QualityLevelFromString(json.value("quality", std::string("auto")));
+				config.RenderScale = json.value("renderScale", 0.0f);
 			}
 			catch (const std::exception& e)
 			{
@@ -81,6 +86,8 @@ TNgine::Application* TNgine::CreateApplication(int argc, char** argv)
 	spec.Window.Width = config.Width;
 	spec.Window.Height = config.Height;
 	spec.EnableHotReload = false;
+	spec.Quality = config.Quality;
+	spec.RenderScale = config.RenderScale;
 	spec.CommandLineArgs = args;
 	return new PlayerApp(spec, std::move(config.Game));
 }

@@ -10,6 +10,7 @@
 #include <Platform/Window/IWindow.h>
 #include <RHI/RHI.h>
 #include <Render/Shaders/ShaderLibrary.h>
+#include <Scene/RenderQuality.h>
 
 #include "Layer.h"
 
@@ -34,6 +35,11 @@ namespace TNgine
 		Backend GraphicsAPI = Backend::Auto;
 
 		bool VSync = true;
+
+		// How much the 3D picture may cost (Scene/RenderQuality.h). Auto: by the graphics card.
+		// On the command line: --quality=low, --render-scale=0.6
+		QualityLevel Quality = QualityLevel::Auto;
+		float32 RenderScale = 0.0f;   // 0: the quality level's own
 
 #if defined(TNGINE_DEBUG)
 		bool EnableValidation = true;
@@ -109,6 +115,8 @@ namespace TNgine
 		ShaderLibrary& GetShaderLibrary() { return *m_ShaderLibrary; }
 		EventBus& GetEventBus() { return m_EventBus; }
 		AudioEngine& GetAudio() { return *m_Audio; }
+		// What the scenes are drawn with (never Auto): give it to SceneRenderSettings with Apply().
+		const RenderQuality& GetRenderQuality() const { return m_Quality; }
 
 		// nullptr when ApplicationSpecification::EnableEngineUI is false.
 		UI::Context* GetUI() { return m_UIContext.get(); }
@@ -127,6 +135,7 @@ namespace TNgine
 	private:
 		float m_NavHeld[4] = { -1.0f, -1.0f, -1.0f, -1.0f };   // how long each menu direction is held (gamepad)
 		bool Init();
+		void ReportStartupFailure() const;
 		void Shutdown();
 		void MountContent();
 		void PushLayerInternal(std::unique_ptr<Layer> layer, bool overlay);
@@ -136,6 +145,7 @@ namespace TNgine
 
 	private:
 		ApplicationSpecification m_Specification;
+		RenderQuality m_Quality;
 
 		EventBus m_EventBus;
 		std::unique_ptr<IWindow> m_Window;

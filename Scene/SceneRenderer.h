@@ -50,6 +50,16 @@ namespace TNgine
 		// again only when its light or something it reaches changes.
 		bool LocalShadows = true;
 		uint32 LocalShadowResolution = 512;
+		bool SoftShadows = true;          // sun shadows: 3x3 filtered taps (false: 2x2, for slow graphics cards)
+
+		// What it costs (RenderQuality.h sets these for a kind of computer). They only take away from
+		// what the scene asks for (SceneEnvironment).
+		float RenderScale = 1.0f;         // the 3D picture is drawn at this part of the size (0.5..1), then enlarged
+		bool AmbientOcclusion = true;
+		bool SceneReflections = true;
+		bool TemporalAntiAliasing = true; // false: a scene that asks for it gets FXAA
+		uint32 BloomLevels = 6;           // at most (each one is half the size of the one before)
+		bool FrontToBack = false;         // solid objects nearest first: fewer pixels drawn over
 
 		bool AntiAliasing = true;         // as the scene says (SceneEnvironment::Smoothing); false: none
 		bool SingleFrame = false;         // a picture on its own (thumbnails): FXAA in place of the temporal one
@@ -177,7 +187,7 @@ namespace TNgine
 			glm::mat4 PreviousViewProjection;   // the previous frame's (without jitter)
 			glm::uvec4 Reflections;     // the previous frame: x: picture (0: no reflections of the scene), y: depth, z: point, w: linear sampler
 			glm::vec4 ReflectionParams; // x, y: distance = y / (depth - x), z: the rays' length in metres
-			glm::uvec4 Debug;           // x: view mode
+			glm::uvec4 Debug;           // x: view mode, y: 1 = cheaper sun shadow filter
 			glm::uvec4 Probes;          // x: probe buffer, y: probes, z: sampler
 		};
 
@@ -337,7 +347,7 @@ namespace TNgine
 		void EnsureHdr(Extent2D size);
 		void UpdateSky(const SceneEnvironment& environment, FrameResources& frame, FrameData& frameData);
 		uint32 UpdateExposure(RHICommandList& cmd, const SceneEnvironment& environment);   // -> its texture (0: off)
-		void RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment);
+		void RenderBloom(RHICommandList& cmd, const SceneEnvironment& environment, uint32 levels);
 		void EnsureShadowMap(uint32 resolution);
 		void EnsureObjectCapacity(FrameResources& frame, uint32 count);
 
@@ -369,6 +379,8 @@ namespace TNgine
 		};
 		std::vector<ProbeData> m_ProbeData;
 		Ref<ReloadablePipeline> m_FxaaPipeline;
+		Ref<ReloadablePipeline> m_UpscalePipeline;      // the finished smaller picture onto the target
+		Ref<RHITexture> m_ScaledOutput;                 // that picture (RenderScale under 1)
 		// Temporal anti-aliasing: the picture of the previous frames and this one's, in turn.
 		Ref<ReloadablePipeline> m_VelocityPipeline;
 		Ref<ReloadablePipeline> m_TaaPipeline;

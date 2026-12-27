@@ -72,7 +72,17 @@ Opening the folder in Visual Studio, CLion or VS Code picks up `CMakePresets.jso
 | `F10` / `F11` | borderless / fullscreen (press again for windowed) |
 | `Esc` | quit |
 
-Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `--no-validation`, `--no-hot-reload`.
+Command line: `--vulkan`, `--d3d12`, `--opengl`, `--novsync`, `--validation`, `--no-validation`, `--no-hot-reload`, `--quality=auto|low|medium|high`, `--render-scale=0.75`.
+
+**Render quality.** `auto` (the default) picks from the graphics card: `low` for older Intel HD Graphics and software rendering, `medium` for other integrated cards, `high` for the rest.
+
+| Quality | 3D size | Sun shadows | Left out |
+|---------|---------|-------------|----------|
+| `low` | 75%, sharpened to the window's size | 2 cascades of 1024 | soft shadows, ambient occlusion, scene reflections, TAA (FXAA instead) |
+| `medium` | 100% | 3 cascades of 1024 | scene reflections |
+| `high` | 100% | 4 cascades of 2048 | nothing |
+
+The interface is always drawn at the window's full size. When the engine cannot start (no driver, or a missing Vulkan feature), a message box gives the reason and the path of `TNgine.log`.
 
 ## Shader hot reload
 
@@ -711,7 +721,7 @@ TNginePlayer Physics                      # Scenes://Physics.tscene with the San
 TNginePlayer Level1 --scripts MyScripts --fps
 ```
 
-A `game.json` next to the executable gives the defaults: `{ "title", "startScene", "scripts", "width", "height", "showFps" }`.
+A `game.json` next to the executable gives the defaults: `{ "title", "startScene", "scripts", "width", "height", "showFps", "quality", "renderScale" }`.
 
 **Build game.** The editor's **Build** button (edit mode) writes a folder that runs on its own, `Builds/<Game name>/` next to the editor:
 * the player, named after the game (`PhysicsDemo.exe`);
