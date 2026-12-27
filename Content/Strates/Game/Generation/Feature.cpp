@@ -87,6 +87,10 @@ namespace Strates
 				}
 		for (int corner = 0; corner < 4; ++corner)
 			out.SetWorld(floor + glm::ivec3(corner & 1 ? 4 : -4, kTall - 1, corner & 2 ? 4 : -4), m_Lamp);
+		// No tree over the way in.
+		for (int y = 1; y <= 14; ++y)
+			for (int z = -3; z <= 3; ++z)
+				for (int x = -3; x <= 3; ++x) out.SetWorld(ground + glm::ivec3(x, y, z), kAir);
 		// The stair: eight steps a turn around a post, lined where it goes through the ground.
 		static const glm::ivec2 ring[8] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
 		for (int y = 1; y <= kDeep + 3; ++y)

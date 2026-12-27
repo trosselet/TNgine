@@ -27,6 +27,7 @@ namespace Strates
 		bool Targetable = true;       // can be aimed at
 		bool Replaceable = false;     // building there takes its place (tufts, water)
 		bool Fluid = false;
+		bool Ticks = false;           // changes by itself, a little at a time (OnTick)
 		bool Tinted = false;          // coloured by the climate
 		std::uint8_t LightLoss = kMaxLight;   // light lost going through it
 		std::uint8_t LightEmitted = 0;
@@ -38,13 +39,21 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth };
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf };   // Shelf: things are kept there
 
 	// What a broken block leaves.
 	struct Drop
 	{
 		std::string Item;   // empty: nothing
 		int Count = 1;
+	};
+
+	// A block that has just been broken: its cell is already empty.
+	struct BrokenBlock
+	{
+		const World& Where;
+		glm::ivec3 At;
+		std::uint8_t Meta = 0;
 	};
 
 	// A kind of block. One shared, constant instance per kind: what differs from cell to cell is in the
@@ -77,14 +86,16 @@ namespace Strates
 
 		// ---- Behaviour ----
 		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
-		// All that it leaves, when that depends on luck.
-		virtual std::vector<Drop> Leaves(Random& /*dice*/) const { return { GetDrop() }; }
+		// All that it leaves, when that depends on luck or on where it was.
+		virtual std::vector<Drop> Leaves(const BrokenBlock& /*broken*/, Random& /*dice*/) const { return { GetDrop() }; }
 		// The meta of a block put against the face `against` of another.
 		virtual std::uint8_t PlacedMeta(Face /*against*/) const { return 0; }
 		// Opened by the use button when it is not Hand.
 		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
 		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
+		// Now and then, for the blocks that Tick (RandomTicks).
+		virtual void OnTick(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const {}
 		// The tile of a face for this meta (full cubes).
 		virtual std::uint16_t FaceTile(int face, std::uint8_t /*meta*/) const { return m_Traits.Tiles[std::size_t(face)]; }
 		// The mesh of a block that is not a full cube.

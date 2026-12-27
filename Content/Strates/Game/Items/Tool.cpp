@@ -76,8 +76,11 @@ namespace Strates
 
 	bool Food::Use(UseContext& context) const
 	{
-		if (!context.Who || (context.Who->Warmth() > Vitals::kFull - 2.0f && context.Who->Vigour() > Vitals::kFull - 2.0f)) return false;   // not wasted
+		constexpr float kEnough = Vitals::kFull - 2.0f;
+		if (!context.Who) return false;
+		if (context.Who->Warmth() > kEnough && context.Who->Vigour() > kEnough && (m_Breath <= 0.0f || context.Who->Breath() > kEnough)) return false;   // not wasted
 		context.Who->Feed(m_Warmth, m_Vigour);
+		context.Who->Breathe(m_Breath);
 		return true;
 	}
 

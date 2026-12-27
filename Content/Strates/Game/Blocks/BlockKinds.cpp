@@ -1,5 +1,6 @@
 #include "BlockKinds.h"
 
+#include <algorithm>
 #include <iterator>
 
 #include <Game/Base/Noise.h>
@@ -68,6 +69,45 @@ namespace Strates
 		shape.Cross(m_Traits.Tiles[0], m_Height);
 	}
 
+	std::vector<Drop> SeedingPlant::Leaves(const BrokenBlock&, Random& dice) const
+	{
+		std::vector<Drop> out{ GetDrop() };
+		if (dice.Chance(m_Chance)) out.push_back({ m_Seed, 1 });
+		return out;
+	}
+
+	namespace { constexpr const char* kSoil = "terreau"; }
+
+	CropBlock::CropBlock(std::string id, std::string name, std::string yield, bool wantsDark)
+		: PlantBlock(std::move(id), std::move(name)), m_Yield(std::move(yield)), m_WantsDark(wantsDark)
+	{
+		m_Traits.Replaceable = false;
+		m_Traits.Ticks = true;
+	}
+
+	void CropBlock::BuildShape(ShapeBuilder& shape, std::uint8_t meta) const
+	{
+		const Face look = meta >= kRipe ? Face::East : meta == 0 ? Face::Up : Face::Down;
+		shape.Cross(m_Traits.Tiles[std::size_t(look)], 0.45f + 0.17f * float(std::min<int>(meta, kRipe)));
+	}
+
+	bool CropBlock::CanStay(const World& world, const glm::ivec3& at) const { return world.BlockAt(at - glm::ivec3(0, 1, 0)).Key() == kSoil; }
+
+	void CropBlock::OnTick(World& world, const glm::ivec3& at, Random&) const
+	{
+		const int light = world.GetLight(at), sky = light >> 4, lamp = light & 15, meta = world.GetMeta(at);
+		if (meta >= kRipe || (m_WantsDark ? std::max(sky, lamp) > 7 : sky < 10 && lamp < 8)) return;
+		world.SetBlock(at, Id(), std::uint8_t(meta + 1));
+	}
+
+	std::vector<Drop> CropBlock::Leaves(const BrokenBlock& broken, Random& dice) const
+	{
+		if (broken.Meta < kRipe) return { { Key(), 1 } };
+		int beds = 0;
+		while (beds < kDeepest && broken.Where.BlockAt(broken.At - glm::ivec3(0, beds + 1, 0)).Key() == kSoil) ++beds;
+		return { { m_Yield, 1 + beds }, { Key(), dice.Range(1, 2) } };
+	}
+
 	PropBlock::PropBlock(std::string id, std::string name, glm::vec3 low, glm::vec3 high) : GroundedBlock(std::move(id), std::move(name)), m_Low(low), m_High(high)
 	{
 		m_Traits.FullCube = m_Traits.HidesNeighbours = m_Traits.Solid = false;
@@ -91,9 +131,9 @@ namespace Strates
 		shape.Box({ 0.0625f, 0.5f, 0.0625f }, { 0.9375f, 0.75f, 0.9375f }, m_Traits.Tiles);
 	}
 
-	std::vector<Drop> CacheBlock::Leaves(Random& dice) const
+	std::vector<Drop> CacheBlock::Leaves(const BrokenBlock&, Random& dice) const
 	{
-		static const Drop finds[] = { { "eclat_ferrane", 4 }, { "eclat_braisite", 5 }, { "eclat_verdine", 3 }, { "eclat_luminelle", 3 }, { "infusion", 2 }, { "plaque_ferrane", 2 }, { "burin_ferrane", 1 }, { "vitrail", 8 } };
+		static const Drop finds[] = { { "eclat_ferrane", 4 }, { "eclat_braisite", 5 }, { "eclat_verdine", 3 }, { "eclat_luminelle", 3 }, { "infusion", 2 }, { "plaque_ferrane", 2 }, { "burin_ferrane", 1 }, { "vitrail", 8 }, { "perlune", 3 }, { "perlune", 3 } };
 		std::vector<Drop> out{ { "echo", 1 } };   // always: what the Deep Bell is made of
 		for (int i = 0; i < 2; ++i) out.push_back(finds[dice.Range(0, int(std::size(finds)) - 1)]);
 		return out;

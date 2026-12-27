@@ -12,6 +12,7 @@ namespace Strates
 		float Lamp = 0.0f;        // light of lamps and hearths there, 0..1
 		bool Sheltered = false;   // no open sky
 		bool InWater = false, HeadInWater = false;
+		float Weather = 0.0f;     // warmth that what falls gives or takes, a second
 	};
 
 	// What keeps someone going. Nobody starves in Strates: they grow cold. Warmth goes at night, in the
@@ -31,6 +32,7 @@ namespace Strates
 		void Hurt(float amount);
 		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount * (1.0f - Insulation), 0.0f, kFull); }
 		void Feed(float warmth, float vigour);
+		void Breathe(float amount) { m_Breath = glm::min(kFull, m_Breath + amount); }
 		void Land(float speed);                       // touches the ground at this speed
 		void Wake() { m_Vigour = kFull; m_Warmth = 70.0f; m_Breath = kFull; m_Hurting = 0.0f; }
 		void Restore(float vigour, float warmth) { m_Vigour = glm::clamp(vigour, 1.0f, kFull); m_Warmth = glm::clamp(warmth, 0.0f, kFull); }

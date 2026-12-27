@@ -52,6 +52,17 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 - The Deep Bell, made around an Echo Stone from a cache, wakes the Overburden. Its plates turn blows aside
   until it lets itself fall: jump as it lands, then strike while it is open. Its Heartbed makes the best gear.
 
+## Settling down
+
+- Shelf Stacks keep things: a click sends a stack to the other side. They cannot be broken while full.
+- Crops: Thermel (its seeds hide in Frizzgrass) wants light, Duskpod (found in sealed caches) wants the dark.
+  Sow on bare Plum Loam; up to three layers of loam under the plant, each gives one more.
+- Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;
+  what falls chills or warms, unless one has a roof.
+
+Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather.
+`StratesTests --find=cache --seed=42` tells where blocks are.
+
 ## Layers
 
 - `Game/`: the rules, in plain C++ without the engine. Blocks, world, light, terrain, meshes, items,

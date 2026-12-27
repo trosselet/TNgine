@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 
+#include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Creatures/Population.h>
 #include <Game/Items/GameItems.h>
@@ -132,7 +133,7 @@ namespace
 		World world(f.Blocks);
 		Flatland(world, f);
 		int broken = 0;
-		world.OnBroken = [&](const glm::ivec3&, const Block&) { ++broken; };
+		world.OnBroken = [&](const BrokenBlock&, const Block&) { ++broken; };
 		const BlockId plant = f.Blocks.Find("clochelume");
 		CHECK(world.SetBlock({ 4, 10, 4 }, plant));
 		world.Break({ 4, 9, 4 });                                    // the plant loses its ground
@@ -152,7 +153,7 @@ namespace
 		World world(f.Blocks);
 		Flatland(world, f);
 		Player player;
-		world.OnBroken = [&](const glm::ivec3&, const Block& block) { player.Bag().Add(*f.Items.Find(block.GetDrop().Item), 1); };
+		world.OnBroken = [&](const BrokenBlock&, const Block& block) { player.Bag().Add(*f.Items.Find(block.GetDrop().Item), 1); };
 		player.GetBody().Position = { 8.5f, 14.0f, 8.5f };
 		PlayerIntent still;
 		for (int i = 0; i < 120; ++i) player.Update(world, still, 1.0f / 60.0f);
@@ -247,7 +248,7 @@ namespace
 		Flatland(world, f);
 		Player player;
 		int broken = 0;
-		world.OnBroken = [&](const glm::ivec3&, const Block&) { ++broken; };
+		world.OnBroken = [&](const BrokenBlock&, const Block&) { ++broken; };
 		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
 		player.Pitch = -1.5f;
 		PlayerIntent mine;
@@ -440,9 +441,10 @@ namespace
 		CHECK(caches > 3 && caches < 120 && standing == caches);
 
 		Random dice(3);
+		const World empty(f.Blocks);
 		for (int i = 0; i < 40; ++i)
 		{
-			const auto finds = f.Blocks.Get(cache).Leaves(dice);
+			const auto finds = f.Blocks.Get(cache).Leaves({ empty, glm::ivec3(0) }, dice);
 			CHECK(finds.size() == 3 && finds[0].Item == "echo");
 			for (const Drop& find : finds) if (!f.Items.Find(find.Item)) CHECK(false);
 		}
@@ -501,6 +503,118 @@ namespace
 		CHECK(population.CountOf(*population.Find("grisou")) >= 2);
 	}
 
+	void TestCrops(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (auto& [at, column] : world.Columns()) column.Lit = true;
+		std::vector<Drop> left;
+		Random dice(5);
+		world.OnBroken = [&](const BrokenBlock& broken, const Block& block) { left = block.Leaves(broken, dice); };
+		const BlockId loam = f.Blocks.Find("terreau"), crop = f.Blocks.Find("thermelle"), dusk = f.Blocks.Find("perlune");
+		const auto sow = [&](const glm::ivec3& at, int beds, BlockId what) { for (int i = 1; i <= beds; ++i) world.SetBlock(at - glm::ivec3(0, i, 0), loam); world.SetBlock(at, what); };
+		CHECK(!f.Blocks.Get(crop).CanStay(world, { 3, 10, 3 }));      // not on rock
+		sow({ 3, 10, 3 }, 3, crop);
+		sow({ 6, 10, 3 }, 1, crop);
+		sow({ 9, 10, 3 }, 1, dusk);
+		world.Break({ 6, 10, 3 });                                     // too early: only what was sown
+		CHECK(left.size() == 1 && left[0].Item == "thermelle");
+		world.SetBlock({ 6, 10, 3 }, crop);
+		RandomTicks ticks(4);
+		for (int i = 0; i < 60 * 60 * 25 && world.GetMeta({ 6, 10, 3 }) + world.GetMeta({ 3, 10, 3 }) < 6; ++i) ticks.Update(world, { 5, 10, 5 }, 2.0f, 1.0f / 60.0f);
+		CHECK(world.GetMeta({ 3, 10, 3 }) == CropBlock::kRipe && world.GetMeta({ 6, 10, 3 }) == CropBlock::kRipe);
+		CHECK(world.GetBlock({ 9, 10, 3 }) == dusk && world.GetMeta({ 9, 10, 3 }) == 0);   // it waits for the dark
+		world.Break({ 3, 10, 3 });
+		CHECK(left.size() == 2 && left[0].Item == "epi_thermelle" && left[0].Count == 4);
+		world.Break({ 6, 10, 3 });
+		CHECK(left[0].Count == 2);                                     // a thin bed gives less
+		for (const char* key : { "epi_thermelle", "gousse_perlune", "galette", "rangement" }) CHECK(f.Items.Find(key));
+	}
+
+	void TestShelves(const Fixture& f)
+	{
+		Inventory bag, shelf;
+		const Item& chisel = *f.Items.Find("burin_ocrelle");
+		bag.Add(chisel, 1);
+		bag.WearOut(0);
+		bag.Add(*f.Items.Find("schiste"), 60);
+		bag.Hand(0, shelf);
+		bag.Hand(1, shelf);
+		CHECK(shelf.At(0).What == &chisel && shelf.At(0).Wear == 1 && bag.At(0).Empty());
+		CHECK(shelf.CountOf(*f.Items.Find("schiste")) == 50 && bag.CountOf(*f.Items.Find("schiste")) == 10);
+		Inventory full;
+		full.Add(*f.Items.Find("planches"), 50 * Inventory::kSlots);
+		shelf.Hand(1, full);
+		CHECK(shelf.At(1).Count == 50 && !shelf.IsEmpty() && Inventory().IsEmpty());   // no room: it stays
+
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		player.Pitch = -1.5f;
+		player.Keeps = [](const glm::ivec3&) { return true; };
+		PlayerIntent mine;
+		mine.Break = true;
+		for (int i = 0; i < 600; ++i) player.Update(world, mine, 1.0f / 60.0f);
+		CHECK(world.GetBlock({ 8, 9, 8 }) != kAir);
+		world.SetBlock({ 8, 9, 8 }, f.Blocks.Find("rangement"));
+		PlayerIntent use;
+		use.Use = true;
+		player.Update(world, {}, 1.0f / 60.0f);
+		player.Update(world, use, 1.0f / 60.0f);
+		CHECK(player.TakeOpened() == Station::Shelf && player.OpenedAt() == glm::ivec3(8, 9, 8));
+	}
+
+	void TestWeather(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (auto& [at, column] : world.Columns()) column.Data.Light.fill(UniformLight(true));
+		TileSet tiles;
+		Weather weather(tiles, 7);
+		int wet = 0;
+		constexpr int kSteps = 20000;                                  // 20 days
+		for (int i = 0; i < kSteps; ++i) { weather.Update(float(i) * 0.001f, Fall::Rain, false, 1.2f); wet += weather.Strength() > 0.5f; }
+		std::printf("it rains %d%% of the time\n", wet * 100 / kSteps);
+		CHECK(wet > kSteps / 20 && wet < kSteps / 2);
+		for (int i = 0; i < 100; ++i) weather.Update(1.0f, Fall::Rime, true, 0.2f);
+		CHECK(weather.Kind() == Fall::Rime && weather.Strength() == 1.0f && weather.WarmthRate() < 0.0f);
+		FrameView view;
+		view.Eye = { 16.0f, 20.0f, 16.0f };
+		const float far = view.ViewDistance;
+		weather.Apply(world, view);
+		CHECK(view.Bodies.size() > 100 && view.Bodies.size() <= 300 && view.ViewDistance < far);
+		for (const BodyPart& part : view.Bodies) if (glm::length(part.Center - view.Eye) > 16.0f) CHECK(false);
+		for (auto& [at, column] : world.Columns()) column.Data.Light.fill(UniformLight(false));
+		FrameView inside;
+		inside.Eye = view.Eye;
+		weather.Apply(world, inside);
+		CHECK(inside.Bodies.empty());                                  // not under a roof
+		Surroundings open, roof;
+		open.Weather = roof.Weather = weather.WarmthRate();
+		roof.Sheltered = true;
+		CHECK(Vitals::WarmthRate(open) < Vitals::WarmthRate(roof));
+	}
+
+	// StratesTests --find=block --seed=N: where the nearest ones are, to go and look at them.
+	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed)
+	{
+		const TerraceGenerator generator(f.Blocks, seed);
+		const BlockId wanted = f.Blocks.Find(key);
+		for (int z = -5; z < 5; ++z)
+			for (int x = -5; x < 5; ++x)
+			{
+				const ColumnData column = generator.Generate({ x, z });
+				for (int s = 0; s < kSectionsHigh; ++s)
+					for (int cell = 0; cell < kSectionVolume; ++cell)
+						if (column.Blocks[std::size_t(s)]->Ids[std::size_t(cell)] == wanted)
+						{
+							const int bx = x * kSectionSize + (cell & kSectionMask), bz = z * kSectionSize + ((cell >> kSectionBits) & kSectionMask);
+							std::printf("%d %d %d (%s)\n", bx, s * kSectionSize + (cell >> (2 * kSectionBits)), bz, generator.BiomeAt(bx, bz).Name.c_str());
+						}
+			}
+	}
+
 	void TestSession()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests";
@@ -545,9 +659,10 @@ namespace
 	}
 }
 
-int main()
+int main(int argc, char** argv)
 {
 	const Fixture f;
+	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7))); return 0; }
 	TestTiles(f);
 	TestGenerator(f);
 	TestLight(f);
@@ -562,6 +677,9 @@ int main()
 	TestCallings();
 	TestVaults(f);
 	TestMantlesAndBoss(f);
+	TestCrops(f);
+	TestShelves(f);
+	TestWeather(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

@@ -18,6 +18,9 @@ namespace Strates
 	};
 
 	// A kind of country: its ground, its colour and what grows there.
+	// What the sky of a country lets fall.
+	enum class Fall : std::uint8_t { Rain, Dust, Rime, Spores };
+
 	struct Biome
 	{
 		struct Growth
@@ -32,6 +35,7 @@ namespace Strates
 		glm::vec3 PlantColor{ 1.0f };
 		float Heat = 0.0f, Damp = 0.0f;   // the climate it is found in, -1..1
 		std::vector<Growth> Growths;
+		Fall Weather = Fall::Rain;
 	};
 
 	// The first dimension: terraces of coloured rock, laid in beds that show on every cliff.

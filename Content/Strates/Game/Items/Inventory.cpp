@@ -61,6 +61,20 @@ namespace Strates
 		else std::swap(from, to);
 	}
 
+	void Inventory::Hand(int slot, Inventory& to)
+	{
+		ItemStack& stack = m_Slots[std::size_t(slot)];
+		if (stack.Empty()) return;
+		if (stack.What->Lifetime() > 0)   // keeps its wear
+		{
+			for (ItemStack& other : to.m_Slots) if (other.Empty()) { std::swap(stack, other); return; }
+			return;
+		}
+		if ((stack.Count = to.Add(*stack.What, stack.Count)) <= 0) stack = {};
+	}
+
+	bool Inventory::IsEmpty() const { return std::all_of(m_Slots.begin(), m_Slots.end(), [](const ItemStack& stack) { return stack.Empty(); }); }
+
 	int Inventory::CountOf(const Item& item) const
 	{
 		int count = 0;

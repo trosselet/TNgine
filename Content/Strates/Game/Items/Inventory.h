@@ -29,6 +29,9 @@ namespace Strates
 		// One more use of a tool. True when it just broke.
 		bool WearOut(int slot);
 		void Swap(int a, int b);
+		// Hands a whole stack over; what does not fit stays.
+		void Hand(int slot, Inventory& to);
+		bool IsEmpty() const;
 		int CountOf(const Item& item) const;
 
 		const ItemStack& At(int slot) const { return m_Slots[std::size_t(slot)]; }

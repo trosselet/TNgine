@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <utility>
 
 #include <Game/Items/Inventory.h>
@@ -47,6 +48,9 @@ namespace Strates
 		// The station whose use was just asked for, once; Hand when there is none.
 		Station TakeOpened() { return std::exchange(m_Opened, Station::Hand); }
 		Station LastOpened() const { return m_Opened; }   // not taken yet
+		const glm::ivec3& OpenedAt() const { return m_OpenedAt; }
+		// Blocks that are not to be broken now (a shelf with things on it).
+		std::function<bool(const glm::ivec3& at)> Keeps;
 
 	private:
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
@@ -62,5 +66,6 @@ namespace Strates
 		bool m_Using = false;
 		std::string m_Called;
 		Station m_Opened = Station::Hand;
+		glm::ivec3 m_OpenedAt{ 0 };
 	};
 }

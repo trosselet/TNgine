@@ -9,6 +9,7 @@ namespace Strates
 		float rate = -0.05f - 0.16f * around.Night * (around.Sheltered ? 0.35f : 1.0f);
 		if (around.Heat < -0.3f) rate -= 0.18f * (around.Sheltered ? 0.5f : 1.0f);
 		if (around.Heat > 0.4f && around.Night < 0.3f) rate += 0.05f;   // warm countries by day cost nothing
+		if (!around.Sheltered) rate += around.Weather;
 		return rate;
 	}
 

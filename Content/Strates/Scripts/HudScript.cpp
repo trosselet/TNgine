@@ -30,7 +30,13 @@ public:
 		GameSession* session = Session();
 		if (!session || Services()->Options.Tour) return;
 		const Entity world = Find("Monde");
-		if (GetScript<WorldScript>(world)->IsLoading()) { Loading(ui); return; }
+		if (GetScript<WorldScript>(world)->IsLoading())
+		{
+			// Every picture now: making one while playing would be felt.
+			for (std::size_t id = 0; id < session->Items().Count(); ++id) Picture(session->Items().Get(ItemId(id)));
+			Loading(ui);
+			return;
+		}
 
 		PlayerScript* player = GetScript<PlayerScript>(Find("Joueur"));
 		if (player && player->IsBagOpen())
@@ -39,8 +45,10 @@ public:
 			table.Dir = UI::Direction::Row;
 			table.Gap = 12.0f;
 			ui.BeginBox("table", table);
-			Bag(ui, *session);
-			Workshop(ui, *session, player->OpenStation());
+			Inventory* shelf = player->OpenStation() == Station::Shelf ? &session->ShelfAt(player->OpenedAt()) : nullptr;
+			Bag(ui, *session, shelf);
+			if (shelf) Shelf(ui, *session, *shelf);
+			else Workshop(ui, *session, player->OpenStation());
 			ui.EndBox();
 		}
 		else
@@ -187,8 +195,8 @@ private:
 		}
 	}
 
-	// Click a stack, then where it goes.
-	void Bag(UI::Context& ui, GameSession& session)
+	// Click a stack, then where it goes; with a shelf open, a click puts it there.
+	void Bag(UI::Context& ui, GameSession& session, Inventory* shelf)
 	{
 		Inventory& bag = session.GetPlayer().Bag();
 		UI::BoxStyle panel;
@@ -212,8 +220,42 @@ private:
 				if (!bag.At(slot).Empty()) ui.SetTooltip(bag.At(slot).What->Name());
 				ui.PopID();
 				if (!clicked) continue;
+				if (shelf) { bag.Hand(slot, *shelf); continue; }
 				if (m_Carried < 0) { if (!bag.At(slot).Empty()) m_Carried = slot; }
 				else { bag.Swap(m_Carried, slot); m_Carried = -1; }
+			}
+			ui.EndRow();
+		}
+		ui.EndBox();
+	}
+
+	// What is kept on a shelf. A click sends a stack to the other side.
+	void Shelf(UI::Context& ui, GameSession& session, Inventory& kept)
+	{
+		constexpr int kAcross = 4;
+		constexpr float kSmall = 42.0f;
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::All(16.0f);
+		panel.Gap = 6.0f;
+		panel.Radius = 26.0f;
+		panel.Background = Plum(0.92f);
+		ui.BeginBox("rangement", panel);
+		ui.Text("Shelf Stack", 20.0f, Peach());
+		for (int row = 0; row < Inventory::kSlots / kAcross; ++row)
+		{
+			ui.BeginRow(6.0f);
+			for (int slot = row * kAcross; slot < (row + 1) * kAcross; ++slot)
+			{
+				ui.PushID(slot + 1200);
+				UI::BoxStyle style = SlotStyle(false);
+				style.Width = style.Height = UI::Size::Fixed(kSmall);
+				style.Radius = kSmall * 0.5f;
+				const bool clicked = ui.BeginButtonBox("galet", style).Clicked;
+				Contents(ui, kept.At(slot));
+				ui.EndBox();
+				if (!kept.At(slot).Empty()) ui.SetTooltip(kept.At(slot).What->Name());
+				ui.PopID();
+				if (clicked) kept.Hand(slot, session.GetPlayer().Bag());
 			}
 			ui.EndRow();
 		}
@@ -437,7 +479,7 @@ private:
 		corner.Gap = 2.0f;
 		ui.BeginBox("lieu", corner);
 		ui.Text(session.BiomeName(), 16.0f, Ink());
-		ui.Text(std::format("Day {}, {}", session.Day().Day, session.Day().Clock()), 13.0f, Ink().WithAlpha(0.75f));
+		ui.Text(std::format("Day {}, {}, {}", session.Day().Day, session.Day().Clock(), session.Sky().Name()), 13.0f, Ink().WithAlpha(0.75f));
 		if (m_Details)
 		{
 			const VoxelStats stats = Services()->Renderer->Stats();

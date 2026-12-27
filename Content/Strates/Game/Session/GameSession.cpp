@@ -41,6 +41,16 @@ namespace Strates
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
 		m_Generator = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
 
+		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
+		m_Storm = options.Storm;
+		m_Ticks = RandomTicks(FreshSeed());
+		m_Player.Keeps = [this](const glm::ivec3& at)
+		{
+			const auto shelf = m_Shelves.find({ at.x, at.y, at.z });
+			if (shelf == m_Shelves.end() || shelf->second.IsEmpty()) return false;
+			Tell("Empty the shelves first");
+			return true;
+		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return m_Generator->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
@@ -57,10 +67,10 @@ namespace Strates
 		}
 		else Restore(values);
 
-		m_World.OnBroken = [this](const glm::ivec3&, const Block& block)
+		m_World.OnBroken = [this](const BrokenBlock& broken, const Block& block)
 		{
 			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
-			for (Drop drop : block.Leaves(m_Dice))
+			for (Drop drop : block.Leaves(broken, m_Dice))
 			{
 				if (block.Grade() > 0 && m_Dice.Chance(m_Callings.SecondFind())) drop.Count *= 2;
 				Give(drop);
@@ -102,6 +112,7 @@ namespace Strates
 		}
 		m_Player.Bag().Load(text("sac"), m_Items);
 		m_Callings.Load(text("voies"));
+		LoadShelves(text("rangements"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 	}
 
@@ -113,7 +124,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z;
-		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		m_Storage->SaveValues({ { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "rangements", SaveShelves() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -144,6 +155,9 @@ namespace Strates
 		m_Player.Pace = m_Callings.Pace();
 		m_Player.Update(m_World, Fight(intent, dt), dt);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), m_Day.Night(), dt);
+		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
+		m_Weather->Update(float(m_Day.Day) + m_Day.Time, m_Generator->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
+		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
 		AnswerBell();
 		Live(dt);
 		if ((m_SinceSave += dt) > kSaveEvery) Save();
@@ -182,6 +196,7 @@ namespace Strates
 		around.Heat = m_Generator->BiomeAt(head.x, head.z).Heat;
 		around.Lamp = float(light & 15) / 15.0f;
 		around.Sheltered = (light >> 4) < 12;
+		around.Weather = m_Weather->WarmthRate();
 		around.InWater = body.InFluid();
 		around.HeadInWater = m_World.TraitsAt(head).Fluid;
 		m_Player.Health().Update(around, dt);
@@ -220,6 +235,26 @@ namespace Strates
 		m_Facing = kind ? kind->Name : std::string();
 	}
 
+	// "x y z bag|x y z bag|..."; empty ones are not worth writing.
+	std::string GameSession::SaveShelves() const
+	{
+		std::string text;
+		for (const auto& [at, kept] : m_Shelves)
+			if (!kept.IsEmpty()) text += std::to_string(at[0]) + " " + std::to_string(at[1]) + " " + std::to_string(at[2]) + " " + kept.Save() + "|";
+		return text;
+	}
+
+	void GameSession::LoadShelves(const std::string& text)
+	{
+		std::istringstream shelves(text);
+		for (std::string shelf; std::getline(shelves, shelf, '|');)
+		{
+			std::istringstream in(shelf);
+			std::array<int, 3> at;
+			if (std::string kept; in >> at[0] >> at[1] >> at[2] >> kept) m_Shelves[at].Load(kept, m_Items);
+		}
+	}
+
 	void GameSession::WakeAtCamp()
 	{
 		// Half of what was in the bag is lost on the way; the belt stays.
@@ -255,6 +290,7 @@ namespace Strates
 		view.TargetHigh = view.TargetLow + 1.0f;
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
+		m_Weather->Apply(m_World, view);
 		return view;
 	}
 

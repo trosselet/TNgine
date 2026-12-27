@@ -84,11 +84,11 @@ namespace Strates
 	class Food final : public Material
 	{
 	public:
-		Food(std::string key, std::string name, Shape shape, glm::vec3 color, float warmth, float vigour)
-			: Material(std::move(key), std::move(name), shape, color), m_Warmth(warmth), m_Vigour(vigour) {}
+		Food(std::string key, std::string name, Shape shape, glm::vec3 color, float warmth, float vigour, float breath = 0.0f)
+			: Material(std::move(key), std::move(name), shape, color), m_Warmth(warmth), m_Vigour(vigour), m_Breath(breath) {}
 		bool Use(UseContext& context) const override;
 
 	private:
-		float m_Warmth, m_Vigour;
+		float m_Warmth, m_Vigour, m_Breath;
 	};
 }

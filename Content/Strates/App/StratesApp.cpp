@@ -1,7 +1,7 @@
 // Strates: the executable. Opens the window with TNgine and plays the scene Assets/Scenes/Monde.tscene,
 // whose scripts (Scripts/) are the game.
 //
-//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade]
+//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--storm] [--measure=30]
 //           (and the engine's own: --novsync, --validation...)
 
 #include <cstdlib>
@@ -48,8 +48,10 @@ namespace
 			if (const std::string value = Option(args, "threads", "fils"); !value.empty()) options.Threads = std::clamp(std::atoi(value.c_str()), 1, 8);
 			const float tour = float(std::atof(Option(args, "tour").c_str()));
 			options.Tour = tour > 0.0f;
+			const float measure = float(std::atof(Option(args, "measure").c_str()));   // like a tour, but someone plays
+			options.Storm = std::find(args.begin(), args.end(), "--storm") != args.end();
 			options.Parade = std::find(args.begin(), args.end(), "--parade") != args.end();
-			PushLayer<Strates::StratesLayer>(std::move(settings), std::move(options), tour, float(std::atof(Option(args, "photo").c_str())));
+			PushLayer<Strates::StratesLayer>(std::move(settings), std::move(options), std::max(tour, measure), float(std::atof(Option(args, "photo").c_str())));
 		}
 
 	private:

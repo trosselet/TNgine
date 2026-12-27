@@ -30,6 +30,7 @@ namespace Strates
 		int Threads = 2;
 		bool Tour = false;          // the camera flies by itself (measurements)
 		bool Parade = false;               // one creature of each kind waits in front of the player
+		bool Storm = false;         // the weather is always at its strongest
 		std::string World = "Monde 1";
 		std::uint32_t Seed = 0;     // 0: chosen when the world is made
 	};

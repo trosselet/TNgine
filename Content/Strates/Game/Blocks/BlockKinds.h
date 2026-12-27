@@ -62,7 +62,7 @@ namespace Strates
 	};
 
 	// Small plants: crossed blades that sway.
-	class PlantBlock final : public GroundedBlock
+	class PlantBlock : public GroundedBlock
 	{
 	public:
 		PlantBlock(std::string id, std::string name, float height = 1.0f);
@@ -70,6 +70,38 @@ namespace Strates
 
 	private:
 		float m_Height;
+	};
+
+	// A wild plant that sometimes also leaves something to sow.
+	class SeedingPlant final : public PlantBlock
+	{
+	public:
+		SeedingPlant(std::string id, std::string name, float height, std::string seed, float chance)
+			: PlantBlock(std::move(id), std::move(name), height), m_Seed(std::move(seed)), m_Chance(chance) {}
+		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
+
+	private:
+		std::string m_Seed;
+		float m_Chance;
+	};
+
+	// Sown on bare loam. It feeds on the depth of the bed: each layer of loam under it, up to three, gives
+	// one more when it is ripe. Some crops want light, others the dark.
+	// Tiles: top young, bottom growing, side ripe.
+	class CropBlock final : public PlantBlock
+	{
+	public:
+		static constexpr int kRipe = 3, kDeepest = 3;
+
+		CropBlock(std::string id, std::string name, std::string yield, bool wantsDark);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		bool CanStay(const World& world, const glm::ivec3& at) const override;
+		void OnTick(World& world, const glm::ivec3& at, Random& dice) const override;
+		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
+
+	private:
+		std::string m_Yield;
+		bool m_WantsDark;
 	};
 
 	// A small standing box (lanterns, pots).
@@ -89,7 +121,7 @@ namespace Strates
 	public:
 		CacheBlock(std::string id, std::string name);
 		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
-		std::vector<Drop> Leaves(Random& dice) const override;
+		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
 	};
 
 	class FluidBlock final : public Block

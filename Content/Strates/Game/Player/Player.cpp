@@ -70,7 +70,7 @@ namespace Strates
 		{
 			m_Breaking = m_Target.Block;
 			const Block& block = world.BlockAt(m_Target.Block);
-			if (block.Hardness() >= 0.0f)
+			if (block.Hardness() >= 0.0f && !(Keeps && Keeps(m_Target.Block)))
 			{
 				const ItemStack& held = m_Bag.Held();
 				const float tool = held.Empty() ? 1.0f : held.What->BreakingSpeed(block);
@@ -93,7 +93,7 @@ namespace Strates
 		if (!intent.Use) m_UseWait = 0.0f;
 		else if (const Station station = m_Target.Hit ? world.BlockAt(m_Target.Block).GetStation() : Station::Hand; station != Station::Hand && !intent.Dive)
 		{
-			if (pressed) m_Opened = station;   // sinking down (Dive) builds against it instead
+			if (pressed) { m_Opened = station; m_OpenedAt = m_Target.Block; }   // sinking down (Dive) builds against it instead
 			m_UseWait = 0.22f;
 		}
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())

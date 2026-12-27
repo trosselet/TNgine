@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <map>
 #include <memory>
 
 #include <Game/Blocks/BlockRegistry.h>
@@ -7,10 +9,12 @@
 #include <Game/Items/Recipe.h>
 #include <Game/Player/Player.h>
 #include <Game/Progress/Callings.h>
+#include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
 
 #include "DayCycle.h"
 #include "GameServices.h"
+#include "Weather.h"
 
 namespace Strates
 {
@@ -40,6 +44,9 @@ namespace Strates
 		std::string BiomeName() const;
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
+		const Weather& Sky() const { return *m_Weather; }
+		// What is kept on the shelf that stands there.
+		Inventory& ShelfAt(const glm::ivec3& at) { return m_Shelves[{ at.x, at.y, at.z }]; }
 		const Callings& Learnt() const { return m_Callings; }
 		// The last thing worth telling, and for how long it has been told.
 		const std::string& Notice() const { return m_Notice; }
@@ -53,6 +60,8 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		std::string SaveShelves() const;
+		void LoadShelves(const std::string& text);
 
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
@@ -66,6 +75,10 @@ namespace Strates
 		Player m_Player;
 		DayCycle m_Day;
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
+		std::map<std::array<int, 3>, Inventory> m_Shelves;
+		std::unique_ptr<Weather> m_Weather;
+		RandomTicks m_Ticks{ 1 };
+		bool m_Storm = false;
 		Callings m_Callings;
 		Random m_Dice{ 1 };
 		std::string m_Notice;

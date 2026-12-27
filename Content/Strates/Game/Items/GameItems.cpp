@@ -37,6 +37,9 @@ namespace Strates
 		items.Add<Food>("nectar", "Dishwalker Nectar", Material::Shape::Drop, glm::vec3(1.0f, 0.66f, 0.28f), 16.0f, 2.0f);
 		items.Add<Food>("feuillete", "Hot Flakebread", Material::Shape::Plate, glm::vec3(0.93f, 0.68f, 0.34f), 40.0f, 8.0f);
 		items.Add<Food>("infusion", "Glowbell Infusion", Material::Shape::Drop, glm::vec3(0.52f, 0.62f, 0.95f), 45.0f, 30.0f);
+		items.Add<Material>("epi_thermelle", "Thermel Ear", Material::Shape::Shard, glm::vec3(0.98f, 0.62f, 0.34f));
+		items.Add<Food>("galette", "Layered Flatcake", Material::Shape::Plate, glm::vec3(0.96f, 0.56f, 0.38f), 60.0f, 20.0f);
+		items.Add<Food>("gousse_perlune", "Ripe Duskpod", Material::Shape::Drop, glm::vec3(0.72f, 0.66f, 0.96f), 4.0f, 0.0f, 70.0f);   // air for divers
 		for (const Head& head : kHeads)
 		{
 			const std::string key = head.Key, name = head.Name;
@@ -66,6 +69,7 @@ namespace Strates
 		book.Add(Station::Press, "manteau_ferrane", 1, { { "manteau_feuillet", 1 }, { "plaque_ferrane", 5 } });
 		book.Add(Station::Press, "manteau_coeur", 1, { { "manteau_ferrane", 1 }, { "plaque_verdine", 2 }, { "coeur_strate", 4 } });
 		book.Add(Station::Press, "cloche", 1, { { "plaque_ferrane", 2 }, { "echo", 1 }, { "eclat_luminelle", 3 } });
+		book.Add(Station::Press, "rangement", 1, { { "planches", 3 }, { "hampe", 2 }, { "planches", 3 } });
 		book.Add(Station::Press, "foyer", 1, { { "bleuargile", 2 }, { "schiste", 6 }, { "bleuargile", 2 } });
 		book.Add(Station::Press, "appareil", 4, { { "schiste", 2 }, { "poudrelle", 1 }, { "schiste", 2 } });
 		book.Add(Station::Press, "lampion", 2, { { "hampe", 1 }, { "bulbe", 1 }, { "lamelles", 1 } });
@@ -76,6 +80,7 @@ namespace Strates
 		book.Add(Station::Hearth, "plaque_verdine", 1, { { "eclat_braisite", 2 }, { "plaque_ferrane", 1 }, { "eclat_verdine", 2 } });
 		book.Add(Station::Hearth, "vitrail", 4, { { "eclat_braisite", 1 }, { "poudrelle", 4 } });
 		book.Add(Station::Hearth, "feuillete", 2, { { "eclat_braisite", 1 }, { "feuillet", 3 } });
+		book.Add(Station::Hearth, "galette", 2, { { "eclat_braisite", 1 }, { "epi_thermelle", 4 } });
 		book.Add(Station::Hearth, "infusion", 1, { { "eclat_braisite", 1 }, { "clochelume", 2 }, { "nectar", 1 } });
 	}
 }

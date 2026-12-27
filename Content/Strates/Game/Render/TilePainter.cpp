@@ -268,6 +268,21 @@ namespace Strates
 			};
 		}
 
+		// A crop: blades, and its fruits when there are some.
+		Painter Crop(vec3 dark, vec3 light, int blades, float tall, vec3 fruit, int fruits, vec2 size)
+		{
+			return [=](Canvas& c)
+			{
+				Blades(dark, light, blades, tall)(c);
+				for (int i = 0; i < fruits; ++i)
+				{
+					const vec2 at(0.16f + 0.68f * (float(i) + 0.5f) / float(fruits), 0.20f + 0.16f * float((i * 2) % 3));
+					c.Dab(at, size, vec4(fruit * 0.75f, 1.0f));
+					c.Dab(at - size * 0.15f, size * 0.68f, vec4(fruit, 1.0f));
+					c.Dab(at - size * 0.3f, size * 0.25f, vec4(glm::min(fruit * 1.35f, vec3(1.0f)), 1.0f));
+				}
+			};
+		}
 		void Bell(Canvas& c)
 		{
 			Blades(Rgb(0x2F6F6B), Rgb(0x57A892), 3, 0.62f)(c);
@@ -367,6 +382,13 @@ namespace Strates
 				{ "bulbe", Bulb },
 				{ "frisette", Blades(vec3(0.55f), vec3(1.0f), 8, 0.92f) },
 				{ "clochelume", Bell },
+				{ "thermelle_jeune", Crop(Rgb(0x3E7F62), Rgb(0x9BE0A4), 4, 0.50f, vec3(0.0f), 0, vec2(0.0f)) },
+				{ "thermelle_verte", Crop(Rgb(0x3E7F62), Rgb(0xC9E08A), 6, 0.80f, Rgb(0xB9C96A), 3, vec2(0.05f, 0.09f)) },
+				{ "thermelle_mure", Crop(Rgb(0x8A5A3A), Rgb(0xF2B25E), 6, 0.85f, Rgb(0xF07A3C), 5, vec2(0.065f, 0.13f)) },
+				{ "perlune_jeune", Crop(Rgb(0x3A3560), Rgb(0x8E86C8), 3, 0.40f, vec3(0.0f), 0, vec2(0.0f)) },
+				{ "perlune_verte", Crop(Rgb(0x3A3560), Rgb(0x9C94D8), 4, 0.65f, Rgb(0x6F68A8), 2, vec2(0.08f, 0.08f)) },
+				{ "perlune_mure", Crop(Rgb(0x3A3560), Rgb(0xA79FE6), 4, 0.75f, Rgb(0xC9BFFF), 3, vec2(0.115f, 0.115f)) },
+				{ "rangement_cote", [](Canvas& c) { Planks()(c); for (int shelf = 0; shelf < 3; ++shelf) { const float y = 0.20f + 0.30f * float(shelf); c.Dab(vec2(0.5f, y), vec2(0.40f, 0.10f), vec4(Rgb(0x3A2436), 1.0f)); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.24f + 0.17f * float(i), y + 0.02f), vec2(0.06f, 0.07f), vec4(Rgb((i + shelf) % 3 == 0 ? 0xE9A85F : (i + shelf) % 3 == 1 ? 0x7F9FC0 : 0xB58AA8), 1.0f)); } } },
 				{ "planches", Planks() },
 				{ "appareil", Masonry(Rgb(0x57506F), Rgb(0x9D95B6)) },
 				{ "presse_dessus", Beds(Rgb(0x57506F), Rgb(0x9D95B6), 2, 0.05f, 0.5f) },

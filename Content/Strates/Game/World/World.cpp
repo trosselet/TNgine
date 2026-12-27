@@ -92,8 +92,9 @@ namespace Strates
 	void World::Break(const glm::ivec3& at, bool wasted)
 	{
 		const Block& block = BlockAt(at);
+		const std::uint8_t meta = GetMeta(at);
 		if (block.Id() == kAir || !SetBlock(at, kAir)) return;
-		if (OnBroken && !wasted) OnBroken(at, block);
+		if (OnBroken && !wasted) OnBroken({ *this, at, meta }, block);
 	}
 
 	bool World::Neighbourhood(ColumnPos at, bool Column::* ready, ColumnNeighbourhood& out) const
