@@ -1,9 +1,14 @@
 #pragma once
 
+#include <array>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <vector>
 
 #include "Feature.h"
+#include "Hamlet.h"
 
 namespace Strates
 {
@@ -38,6 +43,12 @@ namespace Strates
 		virtual glm::vec3 SpawnPoint() const = 0;
 		virtual int GroundHeight(int x, int z) const = 0;   // the highest cell of the ground; under 0: none
 		virtual const Biome& BiomeAt(int x, int z) const = 0;
+		// The middle of the hamlet of a square (Hamlet::kSpacing), on the ground, if there is one.
+		virtual std::optional<glm::ivec3> HamletIn(int, int) const { return {}; }
+		// Its houses, on the ground: none where the land does not allow it.
+		std::optional<glm::ivec3> HouseOf(const glm::ivec3& hamlet, int house) const;
+		// The nearest hamlet of the nine squares around, and its square.
+		std::optional<glm::ivec3> NearestHamlet(const glm::vec3& at, glm::ivec2* square = nullptr) const;
 	};
 
 	// The first dimension: terraces of coloured rock, laid in beds that show on every cliff.
@@ -50,6 +61,7 @@ namespace Strates
 
 		int GroundHeight(int x, int z) const override;   // before the caves
 		const Biome& BiomeAt(int x, int z) const override;
+		std::optional<glm::ivec3> HamletIn(int squareX, int squareZ) const override;
 
 	private:
 		struct Climate { float Heat, Damp; };
@@ -59,6 +71,8 @@ namespace Strates
 		void CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const;
 		void PlaceVeins(ColumnBuilder& out) const;
 		void PlaceGrowths(ColumnBuilder& out, const std::vector<int>& heights) const;
+		void PlaceHamlets(ColumnBuilder& out) const;
+		std::vector<glm::ivec3> HamletsNear(const glm::ivec3& origin) const;
 
 		std::uint32_t m_Seed;
 		Noise m_Land, m_Hills, m_Terraces, m_Warp, m_Heat, m_Damp, m_CaveA, m_CaveB;
@@ -67,5 +81,9 @@ namespace Strates
 		std::vector<BlockId> m_Beds;
 		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
 		std::vector<Vein> m_Veins;
+		std::unique_ptr<Feature> m_Commons;
+		std::array<std::unique_ptr<Feature>, 4> m_Houses;   // by the side of the door
+		mutable std::mutex m_HamletsLock;                    // asked from every thread
+		mutable std::map<std::pair<int, int>, std::optional<glm::ivec3>> m_Hamlets;
 	};
 }

@@ -12,6 +12,7 @@
 #include <Game/Creatures/Volley.h>
 #include <Game/Progress/Atlas.h>
 #include <Game/Progress/Callings.h>
+#include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
@@ -61,6 +62,15 @@ namespace Strates
 		std::string BiomeName() const;
 		Population& Creatures() { return *m_Creatures; }
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
+		// Who is being talked to, and what they ask.
+		const Giver& Talking() const { return m_Talking; }
+		Errands& Asked() { return m_Errands; }
+		// Ends the errand of who is being talked to, when it is done, and gives the thanks.
+		bool FinishErrand();
+		std::string Describe(const Errand& errand) const;
+		// The middle of a hamlet, by its square.
+		std::optional<glm::ivec3> HamletIn(glm::ivec2 square) const { return m_Realms[0].Land->HamletIn(square.x, square.y); }
+		std::optional<glm::ivec3> NearestHamlet() const { return Here().Land->NearestHamlet(m_Player.GetBody().Position); }
 		Angling& Line() { return m_Angling; }
 		const Weather& Sky() const { return *m_Weather; }
 		const Atlas& Map() const { return Here().Map; }
@@ -84,6 +94,7 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		void Settle(float dt);               // the Tierfolk of the hamlet nearby
 		void Fish(float dt);
 		glm::vec3 Hand() const;              // where the line is held
 		void Ward(const PlayerIntent& intent);   // the reliquaries: who keeps them, and when they give way
@@ -126,6 +137,9 @@ namespace Strates
 		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
 		int m_NotesLeft = 0, m_Degree = 0;
 		Callings m_Callings;
+		Errands m_Errands;
+		Giver m_Talking;
+		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };
 		std::string m_Notice;
 		float m_NoticeAge = 1e6f;

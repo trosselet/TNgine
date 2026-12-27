@@ -43,7 +43,7 @@ namespace Strates
 	bool Inventory::WearOut(int slot)
 	{
 		ItemStack& stack = m_Slots[std::size_t(slot)];
-		if (stack.Empty() || stack.What->Lifetime() == 0 || ++stack.Wear < stack.What->Lifetime()) return false;
+		if (stack.Empty() || stack.What->Lifetime() == 0 || ++stack.Wear < stack.Lifetime()) return false;
 		stack = {};
 		return true;
 	}
@@ -85,7 +85,7 @@ namespace Strates
 	std::string Inventory::Save() const
 	{
 		std::string text;
-		for (const ItemStack& stack : m_Slots) text += (stack.Empty() ? std::string("-:0") : stack.What->Key() + ":" + std::to_string(stack.Count) + (stack.Wear > 0 ? ":" + std::to_string(stack.Wear) : "")) + ";";
+		for (const ItemStack& stack : m_Slots) text += (stack.Empty() ? std::string("-:0") : stack.What->Key() + ":" + std::to_string(stack.Count) + (stack.Wear > 0 || stack.Temper > 0 ? ":" + std::to_string(stack.Wear) : "") + (stack.Temper > 0 ? ":" + std::to_string(stack.Temper) : "")) + ";";
 		return text;
 	}
 
@@ -102,7 +102,8 @@ namespace Strates
 			const int count = std::atoi(part.c_str() + colon + 1);
 			if (!item || count <= 0) continue;
 			const std::size_t second = part.find(':', colon + 1);
-			m_Slots[slot] = { item, std::min(count, item->MaxStack()), second != std::string::npos ? std::atoi(part.c_str() + second + 1) : 0 };
+			const std::size_t third = second != std::string::npos ? part.find(':', second + 1) : std::string::npos;
+			m_Slots[slot] = { item, std::min(count, item->MaxStack()), second != std::string::npos ? std::atoi(part.c_str() + second + 1) : 0, third != std::string::npos ? std::clamp(std::atoi(part.c_str() + third + 1), 0, 5) : 0 };
 		}
 	}
 }

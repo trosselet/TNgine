@@ -15,6 +15,7 @@ namespace Strates
 
 		std::function<const std::string&(int x, int z)> CountryAt;
 		std::function<void(const Drop&)> OnFell;              // what one that fell leaves
+		std::function<void(const CreatureKind&)> OnDown;      // which kind it was
 		std::function<void(Sound, const glm::vec3&)> Heard;
 		bool Appearing = true;                                // new ones come by themselves
 		int Realm = 0;                                        // only the kinds of this world appear
@@ -44,6 +45,8 @@ namespace Strates
 		// Calls it for each one: the blocks they walk on, those they are in.
 		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden) visit(living.Who->GetBody()); }
 		void Dismiss(const CreatureKind& kind);
+		// Whether this one of a hamlet is about.
+		bool IsAbout(const glm::vec3& home) const { return std::any_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
 		// Those bound to a reliquary.
 		int Keepers() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->Bound; })); }
 		void DismissKeepers() { std::erase_if(m_Living, [](const Living& living) { return living.Who->Bound; }); }

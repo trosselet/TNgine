@@ -11,6 +11,7 @@
 #include <Game/Creatures/Population.h>
 #include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
+#include <Game/Items/Tempering.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
 
@@ -618,6 +619,8 @@ namespace
 							std::printf("%d %d %d (%s)\n", bx, s * kSectionSize + (cell >> (2 * kSectionBits)), bz, generator.BiomeAt(bx, bz).Name.c_str());
 						}
 			}
+		for (int z = -2; z < 2; ++z) for (int x = -2; x < 2; ++x)
+			if (const auto hamlet = generator.HamletIn(x, z)) std::printf("hamlet %d %d %d (%s)\n", hamlet->x, hamlet->y, hamlet->z, generator.BiomeAt(hamlet->x, hamlet->z).Name.c_str());
 	}
 
 	void TestSounds()
@@ -1267,6 +1270,176 @@ namespace
 		CHECK(population.Find("sous_chant")->Highest < float(kSeaLevel));
 	}
 
+	void TestHamlets(const Fixture& f)
+	{
+		const TerraceGenerator land(f.Blocks, 42), again(f.Blocks, 42);
+		int found = 0;
+		glm::ivec3 middle(0);
+		for (int z = -3; z < 3; ++z)
+			for (int x = -3; x < 3; ++x)
+			{
+				const auto hamlet = land.HamletIn(x, z);
+				CHECK(hamlet == again.HamletIn(x, z));
+				if (!hamlet) continue;
+				++found;
+				middle = *hamlet;
+				CHECK(hamlet->y > kSeaLevel && land.GroundHeight(hamlet->x, hamlet->z) == hamlet->y);
+				glm::ivec2 square(0);
+				CHECK(land.NearestHamlet(glm::vec3(*hamlet), &square) == hamlet && square == glm::ivec2(x, z));
+			}
+		std::printf("  hamlets: %d of 36 squares\n", found);
+		CHECK(found >= 12);
+		CHECK(!FoldGenerator(f.Blocks, 42).HamletIn(0, 0));
+		// What is built, whichever column it falls in.
+		std::map<std::pair<int, int>, ColumnData> columns;
+		const auto at = [&](glm::ivec3 where)
+		{
+			const std::pair column{ where.x >> kSectionBits, where.z >> kSectionBits };
+			if (!columns.contains(column)) columns.emplace(column, land.Generate({ column.first, column.second }));
+			return columns.at(column).Blocks[std::size_t(where.y >> kSectionBits)]->Ids[std::size_t(CellIndex(where.x & kSectionMask, where.y & kSectionMask, where.z & kSectionMask))];
+		};
+		CHECK(at(middle + glm::ivec3(0, 1, 0)) == f.Blocks.Find("foyer") && at(middle + glm::ivec3(2, 1, 0)) == f.Blocks.Find("trempoir"));
+		int houses = 0;
+		for (int house = 0; house < Hamlet::kHouses; ++house)
+		{
+			const auto foot = land.HouseOf(middle, house);
+			if (!foot) continue;
+			++houses;
+			int presses = 0, doors = 0, glass = 0;
+			for (int y = 1; y < 9; ++y)
+				for (int z = -4; z <= 4; ++z)
+					for (int x = -4; x <= 4; ++x)
+					{
+						const BlockId block = at(*foot + glm::ivec3(x, y, z));
+						presses += block == f.Blocks.Find("presse");
+						glass += block == f.Blocks.Find("vitrail");
+						if (y == 1 && std::max(std::abs(x), std::abs(z)) == 3 && std::min(std::abs(x), std::abs(z)) == 0) doors += block == kAir;
+					}
+			CHECK(presses == 1 && doors == 1 && glass >= 6);
+		}
+		CHECK(houses >= 5);
+	}
+
+	void TestErrands(const Fixture& f)
+	{
+		TileSet tiles;
+		const Population population(MakeBestiary(tiles), 9);
+		Errands errands(7);
+		errands.IsHamlet = [](glm::ivec2 square) { return square == glm::ivec2(1, 0); };
+		int kinds[4] = {}, unknown = 0;
+		const auto check = [&](const Errand& errand)
+		{
+			++kinds[int(errand.What)];
+			if (errand.What == Errand::Kind::Bring) unknown += !f.Items.Find(errand.Of);
+			if (errand.What == Errand::Kind::Cull) unknown += !population.Find(errand.Of);
+			if (errand.What == Errand::Kind::Carry) unknown += errand.To != glm::ivec2(1, 0);
+			unknown += errand.Thanks.size() != 2 || errand.Count < 1;
+			for (const Drop& thanks : errand.Thanks) unknown += !f.Items.Find(thanks.Item) || thanks.Count < 1;
+		};
+		Inventory bag;
+		// Someone helped again and again, with whatever is asked.
+		const Giver one{ 0, 0, 2 };
+		for (int turn = 0; turn < 60; ++turn)
+		{
+			const Errand asked = errands.AskedBy(one);
+			check(asked);
+			CHECK(errands.Take(one) && !errands.Take(one) && !errands.Finish(one, bag, f.Items));
+			if (asked.What == Errand::Kind::Bring) bag.Add(*f.Items.Find(asked.Of), asked.Count);
+			for (int i = 0; i < asked.Count; ++i) { errands.Fell(asked.Of); errands.Opened(); }
+			CHECK(!errands.Reach({ 5, 5 }));
+			if (asked.What == Errand::Kind::Carry) CHECK(errands.Reach({ 1, 0 }) == one);
+			CHECK(errands.Finish(one, bag, f.Items).has_value() && bag.IsEmpty() && !errands.Find(one));
+		}
+		CHECK(errands.Helped() == 60 && unknown == 0);
+		CHECK(kinds[0] > 10 && kinds[1] > 5 && kinds[2] > 0 && kinds[3] > 3);
+		// Three at most, and all of it is kept.
+		for (int who = 0; who < 3; ++who) CHECK(errands.Take({ -2, 3, who }));
+		CHECK(!errands.Take({ -2, 3, 4 }));
+		Errands copy(7);
+		copy.IsHamlet = errands.IsHamlet;
+		copy.Load(errands.Save());
+		CHECK(copy.Save() == errands.Save() && copy.All().size() == 3 && copy.Helped() == 60 && copy.AskedBy(one).Of == errands.AskedBy(one).Of);
+		copy.Drop({ -2, 3, 1 });
+		CHECK(copy.All().size() == 2 && copy.Take({ -2, 3, 4 }));
+		copy.Load("");
+		CHECK(copy.All().empty() && copy.Helped() == 0);
+	}
+
+	void TestTempering(const Fixture& f)
+	{
+		Inventory bag;
+		const Item& tool = *f.Items.Find("serpe_verdine");
+		bag.Add(tool, 1);
+		bag.Add(*f.Items.Find("plaque_ferrane"), 40);
+		CHECK(!Tempering::Do(bag, 0, f.Items));                        // no salt
+		bag.Add(*f.Items.Find("sel_trempe"), 16);
+		bag.WearOut(0);
+		for (int i = 0; i < Tempering::kMost; ++i) CHECK(Tempering::Do(bag, 0, f.Items));
+		CHECK(!Tempering::Do(bag, 0, f.Items) && !Tempering::Do(bag, 1, f.Items));
+		CHECK(bag.At(0).Temper == 5 && bag.At(0).Wear == 0 && bag.At(0).Power() > 1.7f && bag.At(0).Lifetime() > 2 * tool.Lifetime());
+		CHECK(bag.CountOf(*f.Items.Find("sel_trempe")) == 1 && bag.CountOf(*f.Items.Find("plaque_ferrane")) == 25);
+		Inventory copy;
+		copy.Load(bag.Save(), f.Items);
+		CHECK(copy.At(0).Temper == 5 && copy.Save() == bag.Save());
+		for (int i = 0; i < tool.Lifetime(); ++i) bag.WearOut(0);
+		CHECK(!bag.At(0).Empty());                                     // it would have broken before
+	}
+
+	// Among them: they are home, they ask, and the thanks come.
+	void TestTierfolk()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_hamlet";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Hamlet";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		{
+			GameSession session(renderer, options, folder.string());
+			const auto wait = [&] { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+			wait();
+			session.Creatures().Appearing = false;
+			std::optional<glm::ivec3> hamlet;
+			glm::ivec2 square(0);
+			for (int i = 0; i < 9 && !hamlet; ++i) hamlet = session.HamletIn(square = { i % 3 - 1, i / 3 - 1 });
+			CHECK(hamlet.has_value());
+			if (!hamlet) return;
+			session.Travel(0, glm::vec3(*hamlet) + glm::vec3(0.5f, 1.2f, 2.5f), false);
+			wait();
+			const CreatureKind& kind = *session.Creatures().Find("tierfolk");
+			for (int i = 0; i < 60 * 15 && session.Creatures().CountOf(kind) < 5; ++i) { session.Update({}, 1.0f / 60.0f); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+			const int home = session.Creatures().CountOf(kind);
+			CHECK(home >= 5);
+			for (int i = 0; i < 200; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(session.Creatures().CountOf(kind) == home);          // no more than one for each house
+			// Face to face with one of them.
+			Player& player = session.GetPlayer();
+			Creature& near = session.Creatures().Add(kind, player.GetBody().Position + glm::vec3(0.0f, 0.0f, -1.8f));
+			near.House = 0;
+			near.Home = glm::vec3(*hamlet);
+			player.Yaw = 0.0f;
+			player.Pitch = -0.35f;
+			PlayerIntent use;
+			use.Use = true;
+			session.Update(use, 1.0f / 60.0f);
+			CHECK(player.TakeOpened() == Station::Errand && session.Talking() == (Giver{ square.x, square.y, 0 }));
+			Errands& errands = session.Asked();
+			CHECK(!session.FinishErrand() && errands.Take(session.Talking()));
+			const Errand asked = errands.AskedBy(session.Talking());
+			CHECK(!session.Describe(asked).empty());
+			if (asked.What == Errand::Kind::Bring) player.Bag().Add(*session.Items().Find(asked.Of), asked.Count);
+			for (int i = 0; i < asked.Count; ++i) { errands.Fell(asked.Of); errands.Opened(); }
+			if (asked.What == Errand::Kind::Carry) errands.Reach(asked.To);
+			CHECK(session.FinishErrand() && player.Bag().CountOf(*session.Items().Find("sel_trempe")) >= 1);
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			CHECK(session.Asked().Helped() == 1);
+		}
+		std::filesystem::remove_all(folder);
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -1438,6 +1611,10 @@ int main(int argc, char** argv)
 	TestAngling(f);
 	TestBrews(f);
 	TestUndersong(f);
+	TestHamlets(f);
+	TestErrands(f);
+	TestTempering(f);
+	TestTierfolk();
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

@@ -796,6 +796,61 @@ namespace Strates
 			bool m_Called = false;
 		};
 
+		// One of the Tierfolk: small, wide, under a stack of flat hats. Never far from its house.
+		class Tierfolk final : public Walker
+		{
+		public:
+			Tierfolk(const Tiles& tiles, int look) : Walker(40.0f, 0.7f, 1.5f), m_Tiles(tiles), m_Look(look) { m_Pace = 1.0f; }
+			Drop Leaves(Random&) const override { return {}; }
+			Station Opens() const override { return Station::Errand; }
+			void Strike(float, const vec3&) override { m_Flash = 0.4f; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				static const vec3 cloths[6] = { { 0.86f, 0.52f, 0.44f }, { 0.36f, 0.56f, 0.66f }, { 0.82f, 0.66f, 0.36f }, { 0.52f, 0.42f, 0.66f }, { 0.44f, 0.66f, 0.50f }, { 0.78f, 0.46f, 0.60f } };
+				const vec3 cloth = cloths[m_Look % 6], trim = cloths[(m_Look + 2) % 6], skin(0.70f, 0.84f, 0.80f);
+				const float step = std::sin(Stride() * 6.0f), nod = m_Near ? 0.03f * std::sin(m_Age * 5.0f) : 0.0f;
+				for (int side = -1; side <= 1; side += 2)
+				{
+					const float s = float(side);
+					out.push_back(Part(m_Tiles.Skin, { 0.13f * s, 0.10f, step * 0.11f * s }, { 0.09f, 0.10f, 0.12f }, trim * 0.6f));
+					out.push_back(Part(m_Tiles.Skin, { 0.35f * s, 0.56f, 0.08f - step * 0.08f * s }, { 0.055f, 0.17f, 0.07f }, cloth * 0.85f, { m_Near && side > 0 ? -1.1f + 0.3f * std::sin(m_Age * 4.0f) : step * 0.3f * s, 0, 0.15f * s }));
+				}
+				out.push_back(Part(m_Tiles.Shell, { 0, 0.34f, 0 }, { 0.32f, 0.16f, 0.27f }, cloth));
+				out.push_back(Part(m_Tiles.Shell, { 0, 0.62f, 0 }, { 0.26f, 0.15f, 0.22f }, glm::mix(cloth, trim, 0.35f)));
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.94f + nod, 0.03f }, { 0.23f, 0.17f, 0.20f }, skin));
+				for (int side = -1; side <= 1; side += 2)
+				{
+					BodyPart eye = Part(m_Tiles.Lamp, { 0.10f * float(side), 0.96f + nod, 0.235f }, { 0.032f, std::fmod(m_Age + float(m_Look), 4.0f) < 0.12f ? 0.004f : 0.05f, 0.012f }, { 0.20f, 0.16f, 0.30f });
+					out.push_back(eye);
+				}
+				for (int hat = 0; hat < 2 + m_Look % 3; ++hat)
+				{
+					const float up = float(hat);
+					out.push_back(Part(m_Tiles.Slab, { 0.02f * std::sin(up * 2.0f + float(m_Look)), 1.16f + nod + 0.11f * up, 0 }, { 0.36f - 0.08f * up, 0.045f, 0.34f - 0.08f * up }, hat % 2 ? cloth * 1.1f : trim, { 0, 0.4f * up, 0 }));
+				}
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position, home = Home - m_Body.Position;
+				m_Near = glm::length(toward) < 4.0f;
+				if (m_Near)
+				{
+					TurnTo(std::atan2(toward.x, toward.z), 4.0f, dt);
+					m_Body.Velocity.x = m_Body.Velocity.z = 0.0f;
+				}
+				else if (House >= 0 && glm::length(glm::vec2(home.x, home.z)) > 9.0f) Go(senses.Where, std::atan2(home.x, home.z), 1.8f, dt);
+				else Walker::Think(senses, dt);
+			}
+
+		private:
+			Tiles m_Tiles;
+			int m_Look;
+			bool m_Near = false;
+		};
+
 		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
 		// whoever comes near. Blows do nothing to it.
 		class Pedlar final : public Walker
@@ -864,13 +919,14 @@ namespace Strates
 			[](const Place&) { return false; }, [tiles] { return std::make_unique<Overburden>(tiles); }, 0, "cloche" });   // only when called
 		kinds.push_back({ "voilier", "Skimmer", 4, 1.0f, 1.0f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Skimmer>(tiles); }, 1 });
 		kinds.push_back({ "long_pli", "The Long Fold", 1, 2.0f, 2.0f, [](const Place&) { return false; }, [tiles] { return std::make_unique<LongFold>(tiles); }, 1, "cloche_haute" });
-		kinds.push_back({ "colporteur", "Pedlar", 1, 0.8f, 2.0f, open, [tiles] { return std::make_unique<Pedlar>(tiles); }, 0, "", 0.04f });
+		kinds.push_back({ "colporteur", "Trader", 1, 0.8f, 2.0f, open, [tiles] { return std::make_unique<Pedlar>(tiles); }, 0, "", 0.04f });
 		kinds.push_back({ "veilleur", "Coursewarden", 0, 0.95f, 1.9f, [](const Place&) { return false; }, [tiles] { return std::make_unique<Coursewarden>(tiles); } });   // only around a reliquary
 		kinds.push_back({ "esquille", "Splinterling", 3, 0.5f, 0.5f, [](const Place& p) { return p.Sky < 0.1f && p.Lamp < 0.6f; }, [tiles] { return std::make_unique<Splinterling>(tiles); }, 0, "", 0.5f });
 		kinds.push_back({ "plieuse", "Creaser", 2, 0.7f, 1.5f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Creaser>(tiles); }, 1, "", 0.4f });
 		const auto choir = std::make_shared<Choir>();
 		kinds.push_back({ "sous_chant", "The Undersong", 1, 1.7f, 1.7f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Undersong>(tiles, choir); }, 0, "cloche_aveugle", 1.0f, float(kSeaLevel - 6) });
 		kinds.push_back({ "choriste", "Chorister", 3, 0.7f, 1.2f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Chorister>(tiles, choir); } });
+		kinds.push_back({ "tierfolk", "Tierfolk", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Tierfolk>(tiles, n++); } });   // in their hamlets (GameSession::Settle)
 		return kinds;
 	}
 }

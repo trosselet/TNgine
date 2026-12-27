@@ -122,7 +122,7 @@ namespace Strates
 			if (block.Hardness() >= 0.0f && !(Keeps && Keeps(m_Target.Block)))
 			{
 				const ItemStack& held = m_Bag.Held();
-				const float tool = held.Empty() ? 1.0f : held.What->BreakingSpeed(block);
+				const float with = held.Empty() ? 1.0f : held.What->BreakingSpeed(block), tool = with > 1.0f ? with * held.Power() : with;
 				m_BreakProgress += dt * tool * DigSpeed / std::max(block.Hardness(), 0.01f);
 				if (m_BreakProgress >= 1.0f)
 				{

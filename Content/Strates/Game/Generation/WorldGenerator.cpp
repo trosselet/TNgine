@@ -45,6 +45,9 @@ namespace Strates
 		m_Biomes.push_back({ "Flutereed Marsh", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } }, Fall::Spores });
 		m_Biomes.push_back({ "Coral Dunes", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } }, Fall::Dust });
 		m_Biomes.push_back({ "Rime Heath", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } }, Fall::Rime });
+		m_Commons = std::make_unique<Commons>(blocks);
+		const glm::ivec2 doors[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+		for (std::size_t i = 0; i < 4; ++i) m_Houses[i] = std::make_unique<TierHouse>(blocks, doors[i]);
 		const auto vault = std::make_shared<SunkenVault>(blocks);
 		const auto belfry = std::make_shared<BrokenBelfry>(blocks);
 		const auto well = std::make_shared<DrownedWell>(blocks);
@@ -149,6 +152,7 @@ namespace Strates
 		PlaceVeins(out);
 		CarveCaves(out, heights);
 		PlaceGrowths(out, heights);
+		PlaceHamlets(out);
 		return out.Finish();
 	}
 
@@ -208,6 +212,7 @@ namespace Strates
 	{
 		const glm::ivec3 origin = out.Origin();
 		// Large things first, then the plants in what is left.
+		const std::vector<glm::ivec3> hamlets = HamletsNear(origin);
 		for (int pass = 0; pass < 2; ++pass)
 			for (std::size_t kind = 0; kind < m_Biomes.size(); ++kind)
 				for (std::size_t g = 0; g < m_Biomes[kind].Growths.size(); ++g)
@@ -224,6 +229,7 @@ namespace Strates
 							Random dice(hash);
 							if (!dice.Chance(growth.Chance)) continue;
 							const int wx = cx * growth.Spacing + dice.Range(0, growth.Spacing - 1), wz = cz * growth.Spacing + dice.Range(0, growth.Spacing - 1);
+							if (pass == 0 && std::any_of(hamlets.begin(), hamlets.end(), [&](const glm::ivec3& h) { return std::max(std::abs(h.x - wx), std::abs(h.z - wz)) < Hamlet::kWide; })) continue;
 							const int lx = wx - origin.x, lz = wz - origin.z;
 							if (lx < -reach || lz < -reach || lx >= kSectionSize + reach || lz >= kSectionSize + reach) continue;
 							const int ground = heights[HeightIndex(lx, lz)];
@@ -233,6 +239,91 @@ namespace Strates
 							growth.What->Place(out, foot, dice);
 						}
 				}
+	}
+
+	std::optional<glm::ivec3> WorldGenerator::HouseOf(const glm::ivec3& hamlet, int house) const
+	{
+		const glm::ivec2 spot = Hamlet::Spot(house);
+		const int x = hamlet.x + spot.x, z = hamlet.z + spot.y, y = GroundHeight(x, z);
+		if (y <= kSeaLevel || std::abs(y - hamlet.y) > 5) return {};
+		return glm::ivec3(x, y, z);
+	}
+
+	std::optional<glm::ivec3> WorldGenerator::NearestHamlet(const glm::vec3& at, glm::ivec2* square) const
+	{
+		const glm::ivec2 mine(int(std::floor(at.x / float(Hamlet::kSpacing))), int(std::floor(at.z / float(Hamlet::kSpacing))));
+		std::optional<glm::ivec3> best;
+		float nearest = 1e12f;
+		for (int z = -1; z <= 1; ++z)
+			for (int x = -1; x <= 1; ++x)
+			{
+				const auto hamlet = HamletIn(mine.x + x, mine.y + z);
+				if (!hamlet) continue;
+				const float far = glm::length(glm::vec2(float(hamlet->x) - at.x, float(hamlet->z) - at.z));
+				if (far >= nearest) continue;
+				nearest = far;
+				best = hamlet;
+				if (square) *square = mine + glm::ivec2(x, z);
+			}
+		return best;
+	}
+
+	std::optional<glm::ivec3> TerraceGenerator::HamletIn(int squareX, int squareZ) const
+	{
+		{
+			const std::lock_guard lock(m_HamletsLock);
+			if (const auto known = m_Hamlets.find({ squareX, squareZ }); known != m_Hamlets.end()) return known->second;
+		}
+		std::optional<glm::ivec3> found;
+		Random dice(HashCell(squareX, 21, squareZ, m_Seed));
+		if (dice.Chance(0.85f))
+			for (int i = 0; i < 40 && !found; ++i)   // the first dry and rather flat place
+			{
+				const int x = squareX * Hamlet::kSpacing + dice.Range(30, Hamlet::kSpacing - 30), z = squareZ * Hamlet::kSpacing + dice.Range(30, Hamlet::kSpacing - 30);
+				const int y = GroundHeight(x, z);
+				if (y <= kSeaLevel + 1 || y > 75) continue;
+				int houses = 0;
+				for (int house = 0; house < Hamlet::kHouses; ++house) houses += HouseOf({ x, y, z }, house).has_value();
+				if (houses >= 5) found = glm::ivec3(x, y, z);
+			}
+		const std::lock_guard lock(m_HamletsLock);
+		return m_Hamlets.emplace(std::pair{ squareX, squareZ }, found).first->second;
+	}
+
+	std::vector<glm::ivec3> TerraceGenerator::HamletsNear(const glm::ivec3& origin) const
+	{
+		constexpr int kFar = Hamlet::kWide + Feature::kReach + 2;
+		const auto square = [](int v) { return int(std::floor(float(v) / float(Hamlet::kSpacing))); };
+		std::vector<glm::ivec3> near;
+		for (int z = square(origin.z - kFar); z <= square(origin.z + kSectionSize + kFar); ++z)
+			for (int x = square(origin.x - kFar); x <= square(origin.x + kSectionSize + kFar); ++x)
+				if (const auto hamlet = HamletIn(x, z)) near.push_back(*hamlet);
+		return near;
+	}
+
+	void TerraceGenerator::PlaceHamlets(ColumnBuilder& out) const
+	{
+		const glm::ivec3 origin = out.Origin();
+		const auto touches = [&](const glm::ivec3& foot)
+		{
+			const int x = foot.x - origin.x, z = foot.z - origin.z;
+			return x >= -Feature::kReach && z >= -Feature::kReach && x < kSectionSize + Feature::kReach && z < kSectionSize + Feature::kReach;
+		};
+		for (const glm::ivec3& hamlet : HamletsNear(origin))
+		{
+			Random dice(HashCell(hamlet.x, 22, hamlet.z, m_Seed));
+			if (touches(hamlet)) m_Commons->Place(out, hamlet, dice);
+			for (int house = 0; house < Hamlet::kHouses; ++house)
+			{
+				const glm::ivec2 spot = Hamlet::Spot(house);
+				if (!touches(hamlet + glm::ivec3(spot.x, 0, spot.y))) continue;
+				const auto foot = HouseOf(hamlet, house);
+				if (!foot) continue;
+				const int side = std::abs(spot.x) > std::abs(spot.y) ? (spot.x > 0 ? 1 : 0) : (spot.y > 0 ? 3 : 2);
+				Random own(HashCell(foot->x, 23, foot->z, m_Seed));
+				m_Houses[std::size_t(side)]->Place(out, *foot, own);
+			}
+		}
 	}
 
 	glm::vec3 TerraceGenerator::SpawnPoint() const

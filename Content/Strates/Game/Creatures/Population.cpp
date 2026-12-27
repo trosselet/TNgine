@@ -93,6 +93,7 @@ namespace Strates
 		who.Strike(strength, from);
 		if (who.Alive()) return false;
 		if (OnFell) OnFell(who.Leaves(m_Dice));
+		if (const CreatureKind* kind = KindOf(who); kind && OnDown) OnDown(*kind);
 		return true;
 	}
 

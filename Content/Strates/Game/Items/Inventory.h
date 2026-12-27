@@ -12,7 +12,10 @@ namespace Strates
 		const Item* What = nullptr;
 		int Count = 0;
 		int Wear = 0;   // blocks broken with it, for what has a lifetime
+		int Temper = 0;   // times it was tempered (Tempering.h)
 		bool Empty() const { return !What || Count <= 0; }
+		int Lifetime() const { return What ? What->Lifetime() * (4 + Temper) / 4 : 0; }
+		float Power() const { return 1.0f + 0.15f * float(Temper); }   // of its blows and of its work
 	};
 
 	// What someone carries: the belt (at hand) then the bag.
@@ -28,6 +31,7 @@ namespace Strates
 		int Take(const Item& item, int count);
 		// One more use of a tool. True when it just broke.
 		bool WearOut(int slot);
+		void Harden(int slot) { ItemStack& stack = m_Slots[std::size_t(slot)]; ++stack.Temper; stack.Wear = 0; }
 		void Swap(int a, int b);
 		// Hands a whole stack over; what does not fit stays.
 		void Hand(int slot, Inventory& to);
@@ -39,7 +43,7 @@ namespace Strates
 		void Select(int slot) { m_Selected = (slot % kBelt + kBelt) % kBelt; }
 		const ItemStack& Held() const { return At(m_Selected); }
 
-		std::string Save() const;                                       // "key:count[:wear];..."
+		std::string Save() const;                                       // "key:count[:wear[:temper]];..."
 		void Load(const std::string& text, const ItemRegistry& items);  // unknown items are left out
 
 	private:

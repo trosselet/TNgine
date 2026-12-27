@@ -15,90 +15,91 @@ namespace Strates
 
 		// The materials of the tools, from the first.
 		const Head kHeads[] = {
-			{ "ocrelle", "Ochrite", { 1, 2.6f, 70, { 0.90f, 0.68f, 0.40f } }, "ocrelle" },
-			{ "ferrane", "Ferrane", { 2, 4.2f, 240, { 0.80f, 0.72f, 0.70f } }, "plaque_ferrane" },
-			{ "verdine", "Verdine", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
-			{ "coeur", "Heartbed", { 4, 9.0f, 1800, { 1.0f, 0.55f, 0.36f } }, "coeur_strate" },
+			{ "ocrelle", "Stone", { 1, 2.6f, 70, { 0.90f, 0.68f, 0.40f } }, "ocrelle" },
+			{ "ferrane", "Iron", { 2, 4.2f, 240, { 0.80f, 0.72f, 0.70f } }, "plaque_ferrane" },
+			{ "verdine", "Jade", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
+			{ "coeur", "Heart Stone", { 4, 9.0f, 1800, { 1.0f, 0.55f, 0.36f } }, "coeur_strate" },
 		};
 	}
 
 	void RegisterGameItems(ItemRegistry& items)
 	{
-		items.Add<Material>("hampe", "Haft", Material::Shape::Rod, glm::vec3(0.80f, 0.60f, 0.50f));
-		items.Add<Material>("eclat_braisite", "Cinderite Shard", Material::Shape::Shard, glm::vec3(0.92f, 0.42f, 0.24f));
-		items.Add<Material>("eclat_ferrane", "Ferrane Shard", Material::Shape::Shard, glm::vec3(0.72f, 0.62f, 0.57f));
-		items.Add<Material>("eclat_verdine", "Verdine Shard", Material::Shape::Shard, glm::vec3(0.30f, 0.76f, 0.56f));
-		items.Add<Material>("eclat_luminelle", "Luminel Shard", Material::Shape::Shard, glm::vec3(0.60f, 0.88f, 1.00f));
-		items.Add<Material>("plaque_ferrane", "Ferrane Plate", Material::Shape::Plate, glm::vec3(0.80f, 0.72f, 0.70f));
-		items.Add<Material>("plaque_verdine", "Verdine Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.82f, 0.62f));
-		items.Add<Material>("coeur_strate", "Heartbed", Material::Shape::Plate, glm::vec3(1.0f, 0.52f, 0.34f));
+		items.Add<Material>("hampe", "Stick", Material::Shape::Rod, glm::vec3(0.80f, 0.60f, 0.50f));
+		items.Add<Material>("eclat_braisite", "Coal", Material::Shape::Shard, glm::vec3(0.92f, 0.42f, 0.24f));
+		items.Add<Material>("eclat_ferrane", "Raw Iron", Material::Shape::Shard, glm::vec3(0.72f, 0.62f, 0.57f));
+		items.Add<Material>("eclat_verdine", "Raw Jade", Material::Shape::Shard, glm::vec3(0.30f, 0.76f, 0.56f));
+		items.Add<Material>("eclat_luminelle", "Glow Shard", Material::Shape::Shard, glm::vec3(0.60f, 0.88f, 1.00f));
+		items.Add<Material>("plaque_ferrane", "Iron Plate", Material::Shape::Plate, glm::vec3(0.80f, 0.72f, 0.70f));
+		items.Add<Material>("plaque_verdine", "Jade Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.82f, 0.62f));
+		items.Add<Material>("coeur_strate", "Heart Stone", Material::Shape::Plate, glm::vec3(1.0f, 0.52f, 0.34f));
 		items.Add<Material>("echo", "Echo Stone", Material::Shape::Drop, glm::vec3(0.60f, 0.58f, 0.86f));
-		items.Add<Sling>("fronde", "Shard Sling", 1.0f, 180, glm::vec3(0.80f, 0.60f, 0.50f));
-		items.Add<Sling>("fronde_coeur", "Heartbed Sling", 1.8f, 900, glm::vec3(1.0f, 0.55f, 0.36f));
+		items.Add<Sling>("fronde", "Sling", 1.0f, 180, glm::vec3(0.80f, 0.60f, 0.50f));
+		items.Add<Sling>("fronde_coeur", "Heart Stone Sling", 1.8f, 900, glm::vec3(1.0f, 0.55f, 0.36f));
 		items.Add<Bell>("cloche", "Deep Bell", "morterrain");
-		items.Add<Mantle>("manteau_feuillet", "Flake Mantle", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
-		items.Add<Mantle>("manteau_ferrane", "Ferrane Mantle", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
-		items.Add<Mantle>("manteau_coeur", "Heartbed Mantle", 0.60f, 0.48f, glm::vec3(0.44f, 0.28f, 0.44f), glm::vec3(1.0f, 0.56f, 0.32f));
-		items.Add<Material>("eclat_aurine", "Aurine Shard", Material::Shape::Shard, glm::vec3(1.0f, 0.84f, 0.42f));
-		items.Add<Material>("plaque_aurine", "Aurine Plate", Material::Shape::Plate, glm::vec3(1.0f, 0.86f, 0.50f));
-		items.Add<Material>("plume", "Skimmer Vane", Material::Shape::Shard, glm::vec3(0.86f, 0.78f, 1.0f));
-		items.Add<Mantle>("manteau_plume", "Vane Mantle", 0.45f, 0.38f, glm::vec3(0.78f, 0.70f, 0.96f), glm::vec3(1.0f, 0.88f, 0.58f), true);
-		items.Add<Material>("soie_pli", "Foldsilk", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.78f));
-		items.Add<Mantle>("manteau_pli", "Foldsilk Mantle", 0.70f, 0.55f, glm::vec3(0.92f, 0.56f, 0.70f), glm::vec3(0.84f, 0.80f, 1.0f), true);
+		items.Add<Mantle>("manteau_feuillet", "Light Coat", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
+		items.Add<Mantle>("manteau_ferrane", "Iron Coat", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
+		items.Add<Mantle>("manteau_coeur", "Heart Stone Coat", 0.60f, 0.48f, glm::vec3(0.44f, 0.28f, 0.44f), glm::vec3(1.0f, 0.56f, 0.32f));
+		items.Add<Material>("eclat_aurine", "Raw Gold", Material::Shape::Shard, glm::vec3(1.0f, 0.84f, 0.42f));
+		items.Add<Material>("plaque_aurine", "Gold Plate", Material::Shape::Plate, glm::vec3(1.0f, 0.86f, 0.50f));
+		items.Add<Material>("plume", "Skimmer Feather", Material::Shape::Shard, glm::vec3(0.86f, 0.78f, 1.0f));
+		items.Add<Mantle>("manteau_plume", "Feather Coat", 0.45f, 0.38f, glm::vec3(0.78f, 0.70f, 0.96f), glm::vec3(1.0f, 0.88f, 0.58f), true);
+		items.Add<Material>("soie_pli", "Fold Silk", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.78f));
+		items.Add<Mantle>("manteau_pli", "Silk Coat", 0.70f, 0.55f, glm::vec3(0.92f, 0.56f, 0.70f), glm::vec3(0.84f, 0.80f, 1.0f), true);
 		items.Add<Bell>("cloche_haute", "High Bell", "long_pli");
 
 		// ---- From the water ----
-		items.Add<DriftLine>("ligne", "Drift Line");
-		items.Add<Food>("raie_schiste", "Shale Skate", Material::Shape::Plate, glm::vec3(0.56f, 0.52f, 0.72f), 10.0f, 2.0f);
-		items.Add<Food>("corallin", "Coral Dart", Material::Shape::Shard, glm::vec3(1.0f, 0.56f, 0.46f), 12.0f, 2.0f);
-		items.Add<Food>("givrelle", "Rimefin", Material::Shape::Shard, glm::vec3(0.72f, 0.88f, 1.0f), 4.0f, 8.0f);
-		items.Add<Material>("anguille", "Glimmer Eel", Material::Shape::Rod, glm::vec3(0.56f, 0.96f, 0.80f));
-		items.Add<Material>("aveugline", "Blindfin", Material::Shape::Drop, glm::vec3(0.94f, 0.86f, 0.90f));
-		items.Add<Material>("voilefin", "Veilfin", Material::Shape::Plate, glm::vec3(0.92f, 0.76f, 1.0f));
-		items.Add<Food>("filet_grille", "Seared Fillet", Material::Shape::Plate, glm::vec3(0.90f, 0.60f, 0.42f), 45.0f, 14.0f);
+		items.Add<DriftLine>("ligne", "Fishing Line");
+		items.Add<Food>("raie_schiste", "Flat Fish", Material::Shape::Plate, glm::vec3(0.56f, 0.52f, 0.72f), 10.0f, 2.0f);
+		items.Add<Food>("corallin", "Coral Fish", Material::Shape::Shard, glm::vec3(1.0f, 0.56f, 0.46f), 12.0f, 2.0f);
+		items.Add<Food>("givrelle", "Ice Fish", Material::Shape::Shard, glm::vec3(0.72f, 0.88f, 1.0f), 4.0f, 8.0f);
+		items.Add<Material>("anguille", "Glowing Eel", Material::Shape::Rod, glm::vec3(0.56f, 0.96f, 0.80f));
+		items.Add<Material>("aveugline", "Cave Fish", Material::Shape::Drop, glm::vec3(0.94f, 0.86f, 0.90f));
+		items.Add<Material>("voilefin", "Sky Fish", Material::Shape::Plate, glm::vec3(0.92f, 0.76f, 1.0f));
+		items.Add<Food>("filet_grille", "Cooked Fish", Material::Shape::Plate, glm::vec3(0.90f, 0.60f, 0.42f), 45.0f, 14.0f);
 
 		// ---- Brews ----
-		items.Add<Material>("fiole", "Empty Flask", Material::Shape::Drop, glm::vec3(0.80f, 0.90f, 0.96f));
-		items.Add<Brew>("breuvage_foulee", "Brew of Long Strides", "quicker on your feet", Boons{ .Pace = 0.35f }, 120.0f, glm::vec3(1.0f, 0.78f, 0.36f));
-		items.Add<Brew>("breuvage_plume", "Brew of Lightness", "one more jump, and soft falls", Boons{ .Leaps = 1, .Glides = true, .Ballast = 1.0f }, 90.0f, glm::vec3(0.84f, 0.74f, 1.0f));
-		items.Add<Brew>("breuvage_pierre", "Brew of Warm Stone", "the cold and the blows hurt less", Boons{ .Insulation = 0.85f, .Warding = 0.30f }, 180.0f, glm::vec3(0.96f, 0.50f, 0.34f));
-		items.Add<Brew>("breuvage_abime", "Brew of the Deep", "no need to breathe, and quicker digging", Boons{ .Dig = 0.40f, .Lungs = 1.0f }, 150.0f, glm::vec3(0.36f, 0.70f, 0.90f));
-		items.Add<Brew>("breuvage_baume", "Mending Brew", "vigour comes back", Boons{ .Mends = 4.5f }, 12.0f, glm::vec3(0.96f, 0.50f, 0.66f));
-		items.Add<Brew>("breuvage_ardeur", "Brew of Ardour", "strikes half as hard again", Boons{ .Force = 0.50f }, 75.0f, glm::vec3(0.92f, 0.30f, 0.30f));
+		items.Add<Material>("fiole", "Empty Bottle", Material::Shape::Drop, glm::vec3(0.80f, 0.90f, 0.96f));
+		items.Add<Brew>("breuvage_foulee", "Speed Potion", "quicker on your feet", Boons{ .Pace = 0.35f }, 120.0f, glm::vec3(1.0f, 0.78f, 0.36f));
+		items.Add<Brew>("breuvage_plume", "Lightness Potion", "one more jump, and soft falls", Boons{ .Leaps = 1, .Glides = true, .Ballast = 1.0f }, 90.0f, glm::vec3(0.84f, 0.74f, 1.0f));
+		items.Add<Brew>("breuvage_pierre", "Shield Potion", "the cold and the blows hurt less", Boons{ .Insulation = 0.85f, .Warding = 0.30f }, 180.0f, glm::vec3(0.96f, 0.50f, 0.34f));
+		items.Add<Brew>("breuvage_abime", "Diver Potion", "no need to breathe, and quicker digging", Boons{ .Dig = 0.40f, .Lungs = 1.0f }, 150.0f, glm::vec3(0.36f, 0.70f, 0.90f));
+		items.Add<Brew>("breuvage_baume", "Healing Potion", "vigour comes back", Boons{ .Mends = 4.5f }, 12.0f, glm::vec3(0.96f, 0.50f, 0.66f));
+		items.Add<Brew>("breuvage_ardeur", "Strength Potion", "strikes half as hard again", Boons{ .Force = 0.50f }, 75.0f, glm::vec3(0.92f, 0.30f, 0.30f));
 
 		// ---- From the Undersong ----
 		items.Add<Bell>("cloche_aveugle", "Blind Bell", "sous_chant");
 		items.Add<Material>("voix_creuse", "Hollow Voice", Material::Shape::Drop, glm::vec3(0.46f, 0.76f, 0.88f));
 		items.Add<Horn>("corne", "Undersong Horn", 9.0f, 7.0f);
-		items.Add<Mantle>("manteau_creux", "Hollow Mantle", 0.60f, 0.62f, glm::vec3(0.30f, 0.36f, 0.60f), glm::vec3(0.56f, 0.90f, 0.94f));
+		items.Add<Mantle>("manteau_creux", "Hollow Coat", 0.60f, 0.62f, glm::vec3(0.30f, 0.36f, 0.60f), glm::vec3(0.56f, 0.90f, 0.94f));
+		items.Add<Material>("sel_trempe", "Upgrade Salt", Material::Shape::Shard, glm::vec3(1.0f, 0.90f, 0.72f));
 
 		// ---- Trinkets: only found, in reliquaries ----
-		items.Add<Trinket>("perle_rebond", "Rebound Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
-		items.Add<Trinket>("crampon", "Bed Crampon", "hold the jump against a wall to climb", Boons{ .Climbs = true }, Trinket::Shape::Fang, glm::vec3(0.72f, 0.66f, 0.84f));
-		items.Add<Trinket>("ruban", "Slip Ribbon", "Ctrl in the air darts forward", Boons{ .Slips = true, .Pace = 0.05f }, Trinket::Shape::Ring, glm::vec3(0.98f, 0.56f, 0.70f));
+		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
+		items.Add<Trinket>("crampon", "Climbing Hook", "hold the jump against a wall to climb", Boons{ .Climbs = true }, Trinket::Shape::Fang, glm::vec3(0.72f, 0.66f, 0.84f));
+		items.Add<Trinket>("ruban", "Dash Ribbon", "Ctrl in the air darts forward", Boons{ .Slips = true, .Pace = 0.05f }, Trinket::Shape::Ring, glm::vec3(0.98f, 0.56f, 0.70f));
 		items.Add<Trinket>("longue_main", "Long Hand", "reaches two blocks further", Boons{ .Reach = 2.0f }, Trinket::Shape::Fang, glm::vec3(0.94f, 0.78f, 0.56f));
-		items.Add<Trinket>("bague_foreuse", "Delving Ring", "digs a third faster", Boons{ .Dig = 0.35f }, Trinket::Shape::Ring, glm::vec3(0.90f, 0.66f, 0.30f));
-		items.Add<Trinket>("croc_strate", "Bed Fang", "strikes a quarter harder", Boons{ .Force = 0.25f }, Trinket::Shape::Fang, glm::vec3(0.96f, 0.46f, 0.38f));
-		items.Add<Trinket>("braise_cousue", "Sewn Ember", "keeps a good part of the warmth in", Boons{ .Insulation = 0.4f }, Trinket::Shape::Bead, glm::vec3(1.0f, 0.56f, 0.28f));
-		items.Add<Trinket>("poumon_nacre", "Nacre Lung", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
-		items.Add<Trinket>("lest_plume", "Vane Ballast", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
+		items.Add<Trinket>("bague_foreuse", "Digging Ring", "digs a third faster", Boons{ .Dig = 0.35f }, Trinket::Shape::Ring, glm::vec3(0.90f, 0.66f, 0.30f));
+		items.Add<Trinket>("croc_strate", "Strength Fang", "strikes a quarter harder", Boons{ .Force = 0.25f }, Trinket::Shape::Fang, glm::vec3(0.96f, 0.46f, 0.38f));
+		items.Add<Trinket>("braise_cousue", "Warm Ember", "keeps a good part of the warmth in", Boons{ .Insulation = 0.4f }, Trinket::Shape::Bead, glm::vec3(1.0f, 0.56f, 0.28f));
+		items.Add<Trinket>("poumon_nacre", "Breath Shell", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
+		items.Add<Trinket>("lest_plume", "Soft Landing Ring", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
 
 		items.Add<Needle>("aiguille", "Fold Needle");
-		items.Add<Jug>("cruche", "Marl Jug", "cruche_pleine", false);
-		items.Add<Jug>("cruche_pleine", "Full Marl Jug", "cruche", true);
-		items.Add<Food>("feuillet", "Tender Flake", Material::Shape::Plate, glm::vec3(0.90f, 0.62f, 0.56f), 8.0f, 0.0f);
-		items.Add<Food>("nectar", "Dishwalker Nectar", Material::Shape::Drop, glm::vec3(1.0f, 0.66f, 0.28f), 16.0f, 2.0f);
-		items.Add<Food>("feuillete", "Hot Flakebread", Material::Shape::Plate, glm::vec3(0.93f, 0.68f, 0.34f), 40.0f, 8.0f);
-		items.Add<Food>("infusion", "Glowbell Infusion", Material::Shape::Drop, glm::vec3(0.52f, 0.62f, 0.95f), 45.0f, 30.0f);
-		items.Add<Material>("epi_thermelle", "Thermel Ear", Material::Shape::Shard, glm::vec3(0.98f, 0.62f, 0.34f));
-		items.Add<Food>("galette", "Layered Flatcake", Material::Shape::Plate, glm::vec3(0.96f, 0.56f, 0.38f), 60.0f, 20.0f);
-		items.Add<Food>("gousse_perlune", "Ripe Duskpod", Material::Shape::Drop, glm::vec3(0.72f, 0.66f, 0.96f), 4.0f, 0.0f, 70.0f);   // air for divers
+		items.Add<Jug>("cruche", "Clay Jug", "cruche_pleine", false);
+		items.Add<Jug>("cruche_pleine", "Water Jug", "cruche", true);
+		items.Add<Food>("feuillet", "Soft Flake", Material::Shape::Plate, glm::vec3(0.90f, 0.62f, 0.56f), 8.0f, 0.0f);
+		items.Add<Food>("nectar", "Nectar", Material::Shape::Drop, glm::vec3(1.0f, 0.66f, 0.28f), 16.0f, 2.0f);
+		items.Add<Food>("feuillete", "Cooked Flake", Material::Shape::Plate, glm::vec3(0.93f, 0.68f, 0.34f), 40.0f, 8.0f);
+		items.Add<Food>("infusion", "Flower Tea", Material::Shape::Drop, glm::vec3(0.52f, 0.62f, 0.95f), 45.0f, 30.0f);
+		items.Add<Material>("epi_thermelle", "Grain", Material::Shape::Shard, glm::vec3(0.98f, 0.62f, 0.34f));
+		items.Add<Food>("galette", "Flat Bread", Material::Shape::Plate, glm::vec3(0.96f, 0.56f, 0.38f), 60.0f, 20.0f);
+		items.Add<Food>("gousse_perlune", "Night Bean", Material::Shape::Drop, glm::vec3(0.72f, 0.66f, 0.96f), 4.0f, 0.0f, 70.0f);   // air for divers
 		for (const Head& head : kHeads)
 		{
 			const std::string key = head.Key, name = head.Name;
-			items.Add<Burin>("burin_" + key, name + " Chisel", head.Grade);
-			items.Add<Serpe>("serpe_" + key, name + " Billhook", head.Grade);
-			items.Add<Racloir>("racloir_" + key, name + " Rake", head.Grade);
+			items.Add<Burin>("burin_" + key, name + " Pickaxe", head.Grade);
+			items.Add<Serpe>("serpe_" + key, name + " Axe", head.Grade);
+			items.Add<Racloir>("racloir_" + key, name + " Shovel", head.Grade);
 		}
 	}
 
@@ -142,6 +143,7 @@ namespace Strates
 		book.Add(Station::Press, "lampion", 3, { { "hampe", 1 }, { "eclat_luminelle", 1 }, { "lamelles", 1 } });
 
 		for (const char* stone : { "schiste", "ocrelle", "rosepierre", "appareil", "nacre", "planches" }) book.Add(Station::Press, std::string("couche_") + stone, 8, { { stone, 2 } });
+		book.Add(Station::Press, "trempoir", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 }, { "appareil", 4 } });
 		book.Add(Station::Press, "ligne", 1, { { "hampe", 3 }, { "lamelles", 3 }, { "eclat_ferrane", 1 } });
 		book.Add(Station::Press, "infusoir", 1, { { "bleuargile", 4 }, { "plaque_ferrane", 1 }, { "appareil", 4 } });
 		book.Add(Station::Press, "cloche_aveugle", 1, { { "plaque_verdine", 2 }, { "echo", 1 }, { "aveugline", 3 } });
@@ -180,6 +182,7 @@ namespace Strates
 		book.Add(Station::Hearth, "vitrail", 4, { { "eclat_braisite", 1 }, { "poudrelle", 4 } });
 		book.Add(Station::Hearth, "fiole", 4, { { "eclat_braisite", 1 }, { "poudrelle", 2 } });
 		for (const char* fish : { "raie_schiste", "corallin", "givrelle" }) book.Add(Station::Hearth, "filet_grille", 2, { { "eclat_braisite", 1 }, { fish, 2 } });
+		book.Add(Station::Hearth, "sel_trempe", 1, { { "eclat_braisite", 2 }, { "echo", 1 }, { "eclat_luminelle", 3 } });
 		book.Add(Station::Hearth, "feuillete", 2, { { "eclat_braisite", 1 }, { "feuillet", 3 } });
 		book.Add(Station::Hearth, "galette", 2, { { "eclat_braisite", 1 }, { "epi_thermelle", 4 } });
 		book.Add(Station::Hearth, "infusion", 1, { { "eclat_braisite", 1 }, { "clochelume", 2 }, { "nectar", 1 } });

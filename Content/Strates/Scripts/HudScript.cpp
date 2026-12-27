@@ -3,6 +3,8 @@
 #include <format>
 #include <unordered_map>
 
+#include <Game/Items/Tempering.h>
+
 #include "PlayerScript.h"
 #include "WorldScript.h"
 
@@ -48,6 +50,8 @@ public:
 			Inventory* shelf = player->OpenStation() == Station::Shelf ? &session->ShelfAt(player->OpenedAt()) : nullptr;
 			Bag(ui, *session, shelf);
 			if (shelf) Shelf(ui, *session, *shelf);
+			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
+			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
 			else Workshop(ui, *session, player->OpenStation());
 			ui.EndBox();
 		}
@@ -61,6 +65,7 @@ public:
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Health(ui, session->GetPlayer().Health());
 		Drunk(ui, *session);
+		Duties(ui, *session);
 		Fainted(ui, session->SinceFainted());
 		Tidings(ui, *session);
 		Place(ui, *session);
@@ -155,7 +160,7 @@ private:
 	void Wear(UI::Context& ui, const ItemStack& stack) const
 	{
 		if (stack.Wear == 0) return;
-		const float left = 1.0f - float(stack.Wear) / float(stack.What->Lifetime());
+		const float left = 1.0f - float(stack.Wear) / float(stack.Lifetime());
 		UI::BoxStyle line = Pinned(0.5f, 1.0f);
 		line.Offset = { 0.0f, -5.0f };
 		line.Width = UI::Size::Fixed(4.0f + 26.0f * left);
@@ -192,7 +197,7 @@ private:
 			name.Radius = 12.0f;
 			name.Background = Plum(0.8f * std::min(1.0f, m_NameTime * 2.0f));
 			ui.BeginBox("nom", name);
-			ui.Text(bag.Held().What->Name(), 16.0f, Ink().WithAlpha(std::min(1.0f, m_NameTime * 2.0f)));
+			ui.Text(TitleOf(bag.Held()), 16.0f, Ink().WithAlpha(std::min(1.0f, m_NameTime * 2.0f)));
 			ui.EndBox();
 		}
 	}
@@ -219,7 +224,7 @@ private:
 				const bool clicked = ui.BeginButtonBox("galet", SlotStyle(slot == m_Carried)).Clicked;
 				Contents(ui, bag.At(slot));
 				ui.EndBox();
-				if (!bag.At(slot).Empty()) ui.SetTooltip(bag.At(slot).What->Name());
+				if (!bag.At(slot).Empty()) ui.SetTooltip(TitleOf(bag.At(slot)));
 				ui.PopID();
 				if (!clicked) continue;
 				if (shelf) { bag.Hand(slot, *shelf); continue; }
@@ -242,7 +247,7 @@ private:
 		panel.Radius = 26.0f;
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("rangement", panel);
-		ui.Text("Shelf Stack", 20.0f, Peach());
+		ui.Text("Chest", 20.0f, Peach());
 		for (int row = 0; row < Inventory::kSlots / kAcross; ++row)
 		{
 			ui.BeginRow(6.0f);
@@ -255,7 +260,7 @@ private:
 				const bool clicked = ui.BeginButtonBox("galet", style).Clicked;
 				Contents(ui, kept.At(slot));
 				ui.EndBox();
-				if (!kept.At(slot).Empty()) ui.SetTooltip(kept.At(slot).What->Name());
+				if (!kept.At(slot).Empty()) ui.SetTooltip(TitleOf(kept.At(slot)));
 				ui.PopID();
 				if (clicked) kept.Hand(slot, session.GetPlayer().Bag());
 			}
@@ -323,12 +328,22 @@ private:
 			ui.BeginBox(id, dot);
 			ui.EndBox();
 		};
+		if (const auto hamlet = session.NearestHamlet()) mark("hameau", glm::vec3(*hamlet), 10.0f, UI::Color::Hex(0xFFD27A));
+		if (session.WhichRealm() == 0)
+			for (std::size_t i = 0; i < session.Asked().All().size(); ++i)   // where the errands lead
+			{
+				const Errands::Taken& taken = session.Asked().All()[i];
+				const bool going = taken.What.What == Errand::Kind::Carry && taken.Done == 0;
+				ui.PushID(int(i) + 3000);
+				if (const auto there = session.HamletIn(going ? taken.What.To : taken.From.Square())) mark("service", glm::vec3(*there), 7.0f, UI::Color::Hex(0x7FE0B0));
+				ui.PopID();
+			}
 		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
 		const float yaw = session.GetPlayer().Yaw;
 		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 6.0f, Ink());
 		mark("moi", at, 11.0f, Ink());
 		ui.EndBox();
-		ui.Text("North is up. Red: your camp.", 13.0f, Ink().WithAlpha(0.75f));
+		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands.", 13.0f, Ink().WithAlpha(0.75f));
 		ui.EndBox();
 	}
 
@@ -343,7 +358,7 @@ private:
 		panel.Width = UI::Size::Fixed(262.0f);
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("atelier", panel);
-		ui.Text(station == Station::Press ? "Layer Press" : station == Station::Hearth ? "Hearth" : station == Station::Still ? "Steeping Urn" : station == Station::Trade ? "Pedlar" : "By hand", 20.0f, Peach());
+		ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
 
 		constexpr std::size_t kPerRow = 6;
 		constexpr float kSmall = 34.0f;
@@ -419,7 +434,7 @@ private:
 			const bool possible = RecipeBook::CanMake(*m_Chosen, bag);
 			button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
 			if (ui.BeginButtonBox("assembler", button).Clicked) RecipeBook::Make(*m_Chosen, bag);
-			ui.Text(station == Station::Trade ? "Trade" : "Assemble", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+			ui.Text(station == Station::Trade ? "Trade" : "Craft", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
 			ui.EndBox();
 		}
 		ui.EndBox();
@@ -469,6 +484,134 @@ private:
 		Pile(ui, "vigueur", vitals.Vigour(), UI::Color::Hex(0xA83A5C), UI::Color::Hex(0xF08AA0));
 		Pile(ui, "chaleur", vitals.Warmth(), UI::Color::Hex(0xD9492F), UI::Color::Hex(0xFFD27A));
 		if (vitals.Breath() < 99.0f) Pile(ui, "souffle", vitals.Breath(), UI::Color::Hex(0x2E8E9E), UI::Color::Hex(0xBFF1EA));
+		ui.EndBox();
+	}
+
+	// The frame of what stands beside the bag.
+	void OpenPanel(UI::Context& ui, const std::string& title) const
+	{
+		UI::BoxStyle panel;
+		panel.Pad = UI::Padding::All(16.0f);
+		panel.Gap = 9.0f;
+		panel.Radius = 26.0f;
+		panel.Width = UI::Size::Fixed(262.0f);
+		panel.Background = Plum(0.92f);
+		ui.BeginBox("atelier", panel);
+		ui.Text(title, 20.0f, Peach());
+	}
+
+	// An item, how many of it, and how many are there.
+	void Bed(UI::Context& ui, int id, const Item& item, int count, int carried)   // carried < 0: not said
+	{
+		UI::BoxStyle bed;
+		bed.Dir = UI::Direction::Row;
+		bed.CrossAlign = UI::Align::Center;
+		bed.Gap = 8.0f;
+		bed.Pad = UI::Padding::XY(10.0f, 3.0f);
+		bed.Radius = 6.0f;
+		bed.Width = UI::Size::Fixed(230.0f);
+		bed.Background = carried < 0 || carried >= count ? UI::Color::Hex(0x5A4263, 0.95f) : UI::Color::Hex(0x4A2A34, 0.8f);
+		ui.PushID(id);
+		ui.BeginBox("couche", bed);
+		ui.Image(Picture(item), { 20.0f, 20.0f });
+		ui.Text(std::format("{} {}", count, item.Name()), 13.0f, Ink());
+		if (carried >= 0) ui.Text(std::format("({})", carried), 12.0f, Ink().WithAlpha(0.6f));
+		ui.EndBox();
+		ui.PopID();
+	}
+
+	bool Button(UI::Context& ui, const char* id, const char* text, bool possible) const
+	{
+		UI::BoxStyle button = SlotStyle(false);
+		button.Width = UI::Size::Fixed(230.0f);
+		button.Height = UI::Size::Fixed(32.0f);
+		button.Radius = 12.0f;
+		button.Background = possible ? UI::Color::Hex(0xC96F4A) : Plum(0.6f);
+		const bool clicked = ui.BeginButtonBox(id, button).Clicked;
+		ui.Text(text, 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+		ui.EndBox();
+		return clicked && possible;
+	}
+
+	// One of the Tierfolk: what it asks, how far that is, and its thanks.
+	void Talk(UI::Context& ui, GameSession& session)
+	{
+		static const char* const greetings[] = { "Mind the step.", "You came from up there?", "The fire is for everyone.", "My roof leaks. Yours too?", "We count beds, not years.", "Quiet day. Good day." };
+		const Giver who = session.Talking();
+		Errands& errands = session.Asked();
+		Inventory& bag = session.GetPlayer().Bag();
+		const Errands::Taken* taken = errands.Find(who);
+		const Errand errand = errands.AskedBy(who);
+		OpenPanel(ui, Errands::NameOf(who) + " of the Tierfolk");
+		ui.Text(greetings[std::size_t(who.Who) % std::size(greetings)], 13.0f, Ink().WithAlpha(0.7f));
+		ui.Text(session.Describe(errand), 14.0f, Ink());
+		if (taken) ui.Text(std::format("{} of {}", errands.Progress(*taken, bag, session.Items()), errand.Count), 13.0f, UI::Color::Hex(0x7FE0B0));
+		ui.Text("Reward", 13.0f, Ink().WithAlpha(0.7f));
+		for (std::size_t i = 0; i < errand.Thanks.size(); ++i)
+			if (const Item* item = session.Items().Find(errand.Thanks[i].Item)) Bed(ui, int(i) + 700, *item, errand.Thanks[i].Count, -1);
+		if (!taken)
+		{
+			const bool room = int(errands.All().size()) < Errands::kMost;
+			if (Button(ui, "accepter", room ? "I will do it" : "Three errands already", room)) errands.Take(who);
+		}
+		else
+		{
+			const bool done = errands.IsDone(*taken, bag, session.Items());
+			if (Button(ui, "rendre", done ? "It is done" : "Not done yet", done)) session.FinishErrand();
+			else if (!done && Button(ui, "renoncer", "Give it up", true)) errands.Drop(who);
+		}
+		ui.EndBox();
+	}
+
+	// What is held, tempered once more.
+	void Temper(UI::Context& ui, GameSession& session)
+	{
+		Inventory& bag = session.GetPlayer().Bag();
+		const ItemStack held = bag.Held();
+		OpenPanel(ui, "Upgrade Stone");
+		if (held.Empty() || held.What->Lifetime() == 0)
+		{
+			ui.Text("Hold a tool or a sling, then come back.", 13.0f, Ink().WithAlpha(0.8f));
+			ui.EndBox();
+			return;
+		}
+		ui.Text(TitleOf(held), 15.0f, Ink());
+		if (held.Temper >= Tempering::kMost) ui.Text("It cannot be upgraded any further.", 13.0f, Ink().WithAlpha(0.8f));
+		else
+		{
+			ItemStack after = held;
+			++after.Temper;
+			ui.Text(std::format("Power {:.0f}% > {:.0f}%", held.Power() * 100.0f, after.Power() * 100.0f), 13.0f, UI::Color::Hex(0x7FE0B0));
+			ui.Text(std::format("Lasts {} > {}", held.Lifetime(), after.Lifetime()), 13.0f, UI::Color::Hex(0x7FE0B0));
+			const Item& salt = *session.Items().Find(Tempering::Salt());
+			const Item& plate = *session.Items().Find(Tempering::Plate());
+			Bed(ui, 700, salt, Tempering::Salts(held.Temper), bag.CountOf(salt));
+			Bed(ui, 701, plate, Tempering::Plates(held.Temper), bag.CountOf(plate));
+			if (Button(ui, "tremper", "Upgrade", Tempering::CanTemper(bag, bag.Selected(), session.Items()))) Tempering::Do(bag, bag.Selected(), session.Items());
+		}
+		ui.EndBox();
+	}
+
+	static std::string TitleOf(const ItemStack& stack) { return stack.Temper > 0 ? std::format("{} +{}", stack.What->Name(), stack.Temper) : stack.What->Name(); }
+
+	// The errands under way, in a corner.
+	void Duties(UI::Context& ui, GameSession& session) const
+	{
+		const Errands& errands = session.Asked();
+		if (errands.All().empty()) return;
+		UI::BoxStyle column = Pinned(0.0f, 0.0f);
+		column.Offset = { 0.0f, 36.0f * float(session.GetPlayer().Drunk.All().size()) };
+		column.Pad = UI::Padding::XY(12.0f, 7.0f);
+		column.Radius = 14.0f;
+		column.Gap = 3.0f;
+		column.Background = Plum(0.45f);
+		ui.BeginBox("services", column);
+		for (const Errands::Taken& taken : errands.All())
+		{
+			const int progress = errands.Progress(taken, session.GetPlayer().Bag(), session.Items());
+			const bool done = progress >= taken.What.Count;
+			ui.Text(done ? "Go back to " + Errands::NameOf(taken.From) : taken.What.Count > 1 ? std::format("{} ({})", session.Describe(taken.What), progress) : session.Describe(taken.What), 13.0f, done ? UI::Color::Hex(0x7FE0B0) : Ink().WithAlpha(0.9f));
+		}
 		ui.EndBox();
 	}
 

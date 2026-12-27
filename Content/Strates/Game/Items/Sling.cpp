@@ -21,7 +21,7 @@ namespace Strates
 			{
 				if (context.Bag->At(slot).Empty() || context.Bag->At(slot).What->Key() != shard.Key) continue;
 				context.Bag->TakeOne(slot);
-				context.Thrown = { shard.Harm * m_Force, 26.0f, shard.Color };
+				context.Thrown = { shard.Harm * m_Force * context.Bag->Held().Power(), 26.0f, shard.Color };
 				context.Bag->WearOut(context.Bag->Selected());
 				return false;   // the sling stays
 			}

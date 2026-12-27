@@ -49,6 +49,8 @@ namespace Strates
 		m_Realms[1].Land = std::make_unique<FoldGenerator>(m_Blocks, m_Seed);
 
 		m_Sounds = sounds;
+		m_Errands = Errands(m_Seed);
+		m_Errands.IsHamlet = [this](glm::ivec2 square) { return HamletIn(square).has_value(); };
 		m_Volley = std::make_unique<Volley>(m_Tiles);
 		m_LineTile = m_Tiles.Index("lueur");
 		m_Angling = Angling(FreshSeed());
@@ -59,7 +61,7 @@ namespace Strates
 		{
 			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
 			if (shelf == Here().Shelves.end() || shelf->second.IsEmpty()) return false;
-			Tell("Empty the shelves first");
+			Tell("Empty the chest first");
 			return true;
 		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
@@ -90,6 +92,7 @@ namespace Strates
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return Here().Land->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
 		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
+		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank)); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
 		m_Camp = m_Realms[0].Land->SpawnPoint();
@@ -111,7 +114,8 @@ namespace Strates
 				Give(drop);
 			}
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
-			if (block.Key() == "cache" || block.Key() == "reliquaire_ouvert") { Tell(block.Key() == "cache" ? "A sealed cache gives up what it kept" : "The reliquary gives up what it kept"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
+			if (block.Key() == "reliquaire_ouvert") m_Errands.Opened();
+			if (block.Key() == "cache" || block.Key() == "reliquaire_ouvert") { Tell(block.Key() == "cache" ? "The sealed chest is open" : "The guarded chest is open"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
 		};
 		m_Creatures->Realm = m_Here;
 		StartStreaming();
@@ -243,6 +247,7 @@ namespace Strates
 		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 		m_Player.Drunk.Load(text("breuvages"), m_Items);
+		m_Errands.Load(text("services"));
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
@@ -259,7 +264,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -319,6 +324,7 @@ namespace Strates
 			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.8f, 0.6f);
 		}
 		Fish(dt);
+		Settle(dt);
 		Here().Map.Update(m_Player.GetBody().Position);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
@@ -351,7 +357,7 @@ namespace Strates
 		m_StrikeWait = 0.45f;
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		Inventory& bag = m_Player.Bag();
-		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength()) * m_Callings.Force() * (1.0f + m_Player.Helped.Force), m_Player.GetBody().Position);
+		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * m_Callings.Force() * (1.0f + m_Player.Helped.Force), m_Player.GetBody().Position);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
 		return intent;
@@ -411,6 +417,12 @@ namespace Strates
 		if (!met || met == m_Creatures->Ridden) return intent;
 		const CreatureKind* kind = m_Creatures->KindOf(*met);
 		const ItemStack& held = m_Player.Bag().Held();
+		if (met->Opens() == Station::Errand)
+		{
+			const glm::ivec2 square(int(std::floor(met->Home.x / float(Hamlet::kSpacing))), int(std::floor(met->Home.z / float(Hamlet::kSpacing))));
+			m_Talking = { square.x, square.y, met->House };
+			if (const auto from = m_Errands.Reach(square)) Tell("The parcel from " + Errands::NameOf(*from) + " is delivered");
+		}
 		if (met->Opens() != Station::Hand) m_Player.Open(met->Opens(), BlockAt(met->GetBody().Position));
 		else if (met->IsFriend())
 		{
@@ -452,6 +464,59 @@ namespace Strates
 	{
 		const Item* item = m_Items.Find(drop.Item);
 		if (item && m_Player.Bag().Add(*item, drop.Count) > 0) Tell("The bag is full");
+	}
+
+	void GameSession::Settle(float dt)
+	{
+		if ((m_NextSettle -= dt) > 0.0f) return;
+		m_NextSettle = 1.0f;
+		const auto hamlet = NearestHamlet();
+		if (!hamlet || glm::length(glm::vec3(*hamlet) - m_Player.GetBody().Position) > 60.0f) return;
+		const CreatureKind& kind = *m_Creatures->Find("tierfolk");
+		Body room;
+		room.Width = kind.Width;
+		room.Height = kind.Height;
+		for (int house = 0; house < Hamlet::kHouses; ++house)
+		{
+			if (!Here().Land->HouseOf(*hamlet, house)) continue;
+			const glm::ivec2 spot = Hamlet::Spot(house);   // between the house and the hearth
+			const int x = hamlet->x + spot.x * 8 / Hamlet::kRing, z = hamlet->z + spot.y * 8 / Hamlet::kRing;
+			glm::vec3 home(float(x) + 0.5f, float(Here().Land->GroundHeight(x, z) + 1), float(z) + 0.5f);
+			if (m_Creatures->IsAbout(home) || !m_World.IsLoaded(BlockAt(home))) continue;
+			glm::vec3 at = home + glm::vec3(0.0f, 0.05f, 0.0f);
+			for (int up = 0; up < 12 && room.Overlaps(m_World, at); ++up) at.y += 1.0f;
+			Creature& who = m_Creatures->Add(kind, at);
+			who.House = house;
+			who.Home = home;
+		}
+	}
+
+	bool GameSession::FinishErrand()
+	{
+		const auto thanks = m_Errands.Finish(m_Talking, m_Player.Bag(), m_Items);
+		if (!thanks) return false;
+		for (const Drop& drop : *thanks) Give(drop);
+		m_Callings.Learn(Calling::Wanderer, 10.0f);
+		if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f, 1.2f);
+		return true;
+	}
+
+	std::string GameSession::Describe(const Errand& errand) const
+	{
+		const std::string times = " x" + std::to_string(errand.Count);
+		switch (errand.What)
+		{
+		case Errand::Kind::Bring: { const Item* item = m_Items.Find(errand.Of); return "Bring " + (item ? item->Name() : errand.Of) + times; }
+		case Errand::Kind::Cull: { const CreatureKind* kind = m_Creatures->Find(errand.Of); return "Bring down " + (kind ? kind->Name : errand.Of) + times; }
+		case Errand::Kind::Open: return "Open a Guarded Chest";
+		case Errand::Kind::Carry: break;
+		}
+		const auto there = HamletIn(errand.To);
+		if (!there || m_Here != 0) return "Carry a parcel to another hamlet";
+		const glm::vec3 way = glm::vec3(*there) - m_Player.GetBody().Position;
+		static const char* const winds[] = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+		const int wind = int(std::lround(std::atan2(way.x, -way.z) / 0.7853982f)) & 7;
+		return "Carry a parcel " + std::to_string(int(glm::length(glm::vec2(way.x, way.z)))) + " blocks " + winds[wind];
 	}
 
 	glm::vec3 GameSession::Hand() const
@@ -499,7 +564,7 @@ namespace Strates
 			{
 				m_World.SetBlock(*m_Warded, m_Blocks.Find("reliquaire_ouvert"));
 				if (m_Sounds) m_Sounds->Play(Sound::Bell, kept, 0.7f, 1.5f);
-				Tell("The ward gives way: break it open");
+				Tell("The chest is unlocked: break it open");
 				m_Warded.reset();
 			}
 		}
@@ -507,8 +572,8 @@ namespace Strates
 		const bool asked = m_Player.LastOpened() == Station::Ward;
 		if (asked) m_Player.TakeOpened();
 		if (!asked && !(intent.Break && target.Hit && m_World.BlockAt(target.Block).GetStation() == Station::Ward)) return;
-		if (m_Warded) { Tell("Its keepers still stand"); return; }
-		if (m_Player.Flying) { Tell("The ward only answers those who walk"); return; }
+		if (m_Warded) { Tell("Its guards still stand"); return; }
+		if (m_Player.Flying) { Tell("It only opens to those who walk"); return; }
 
 		// Who keeps it depends on where it lies.
 		const glm::ivec3 seal = asked ? m_Player.OpenedAt() : target.Block;
@@ -535,7 +600,7 @@ namespace Strates
 		}
 		m_Warded = seal;
 		if (m_Sounds) m_Sounds->Play(Sound::Slam, glm::vec3(seal) + 0.5f, 0.9f, 0.8f);
-		Tell("Those who keep it wake");
+		Tell("Its guards wake up");
 	}
 
 	void GameSession::AnswerBell()
