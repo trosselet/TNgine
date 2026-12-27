@@ -42,6 +42,9 @@ namespace Strates
 		// Calls it for each one: the blocks they walk on, those they are in.
 		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden) visit(living.Who->GetBody()); }
 		void Dismiss(const CreatureKind& kind);
+		// Those bound to a reliquary.
+		int Keepers() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->Bound; })); }
+		void DismissKeepers() { std::erase_if(m_Living, [](const Living& living) { return living.Who->Bound; }); }
 		int CountOf(const CreatureKind& kind) const;
 		std::size_t Count() const { return m_Living.size(); }
 

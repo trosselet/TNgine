@@ -64,7 +64,10 @@ namespace Strates
 			if (intent.Jump && m_Body.OnGround()) velocity.y = Riding() ? 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 			if (Glides && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
+			if (!Riding()) Soar(world, intent, ahead, walk.y > 0.1f, dt);
 		}
+		m_JumpHeld = intent.Jump;
+		m_DiveHeld = intent.Dive;
 		const float fall = -velocity.y;
 		m_Body.Move(world, dt);
 		m_EyeLag = Ease(m_EyeLag + m_Body.TakeClimbed(), 0.0f, 12.0f, dt);
@@ -84,9 +87,29 @@ namespace Strates
 		if (swimming && intent.Jump && !m_Body.InFluid()) velocity.y = std::max(velocity.y, 6.0f);
 	}
 
+	void Player::Soar(const World& world, const PlayerIntent& intent, const glm::vec3& ahead, bool pushing, float dt)
+	{
+		glm::vec3& velocity = m_Body.Velocity;
+		m_SlipWait = std::max(0.0f, m_SlipWait - dt);
+		if (m_Body.OnGround()) { m_Leapt = 0; return; }
+		if (intent.Jump && !m_JumpHeld && m_Leapt < Helped.Leaps)
+		{
+			++m_Leapt;
+			velocity.y = kJumpSpeed;
+			if (Heard) Heard(Sound::Throw, m_Body.Position);
+		}
+		if (Helped.Slips && intent.Dive && !m_DiveHeld && m_SlipWait <= 0.0f)
+		{
+			m_SlipWait = 1.0f;
+			velocity = ahead * 17.0f + glm::vec3(0.0f, 2.5f, 0.0f);
+			if (Heard) Heard(Sound::Throw, m_Body.Position);
+		}
+		if (Helped.Climbs && intent.Jump && pushing && velocity.y < 3.2f && m_Body.Overlaps(world, m_Body.Position + ahead * 0.12f)) velocity.y = 3.2f;
+	}
+
 	void Player::Work(World& world, const PlayerIntent& intent, float dt)
 	{
-		m_Target = CastBlockRay(world, Eye(), Forward(), kReach);
+		m_Target = CastBlockRay(world, Eye(), Forward(), kReach + Helped.Reach);
 		m_UseWait = std::max(0.0f, m_UseWait - dt);
 		m_BreakWait = std::max(0.0f, m_BreakWait - dt);
 
@@ -108,7 +131,7 @@ namespace Strates
 					m_Bag.WearOut(m_Bag.Selected());
 					m_BreakProgress = 0.0f;
 					m_BreakWait = 0.12f;
-					m_Target = CastBlockRay(world, Eye(), Forward(), kReach);
+					m_Target = CastBlockRay(world, Eye(), Forward(), kReach + Helped.Reach);
 				}
 			}
 		}
@@ -136,6 +159,7 @@ namespace Strates
 		{
 			m_UseWait = 0.22f;
 			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
+			context.Trinkets = &Trinkets;
 			context.Eye = Eye();
 			context.Forward = Forward();
 			context.Moves = &m_Body;
@@ -146,6 +170,7 @@ namespace Strates
 			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 			if (!context.Called.empty()) m_Called = context.Called;
 			if (!context.Given.empty()) m_Given = context.Given;
+			if (!context.Told.empty()) m_Told = context.Told;
 			if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }
 		}
 	}

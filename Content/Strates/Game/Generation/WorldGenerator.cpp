@@ -5,6 +5,8 @@
 
 #include <Game/Render/SectionMesh.h>
 
+#include "Ruins.h"
+
 namespace Strates
 {
 	namespace
@@ -44,7 +46,14 @@ namespace Strates
 		m_Biomes.push_back({ "Coral Dunes", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } }, Fall::Dust });
 		m_Biomes.push_back({ "Rime Heath", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } }, Fall::Rime });
 		const auto vault = std::make_shared<SunkenVault>(blocks);
-		for (Biome& biome : m_Biomes) biome.Growths.push_back({ vault, 0.55f, 73 });
+		const auto belfry = std::make_shared<BrokenBelfry>(blocks);
+		const auto well = std::make_shared<DrownedWell>(blocks);
+		for (Biome& biome : m_Biomes)
+		{
+			biome.Growths.push_back({ vault, 0.55f, 73 });
+			biome.Growths.push_back({ belfry, 0.60f, 113 });
+			biome.Growths.push_back({ well, 0.60f, 131 });
+		}
 	}
 
 	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const

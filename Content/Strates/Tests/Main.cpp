@@ -8,6 +8,7 @@
 #include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Creatures/Population.h>
+#include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
@@ -598,9 +599,11 @@ namespace
 	}
 
 	// StratesTests --find=block --seed=N: where the nearest ones are, to go and look at them.
-	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed)
+	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed, bool above)
 	{
-		const TerraceGenerator generator(f.Blocks, seed);
+		const TerraceGenerator terraces(f.Blocks, seed);
+		const FoldGenerator fold(f.Blocks, seed);
+		const WorldGenerator& generator = above ? static_cast<const WorldGenerator&>(fold) : terraces;
 		const BlockId wanted = f.Blocks.Find(key);
 		for (int z = -5; z < 5; ++z)
 			for (int x = -5; x < 5; ++x)
@@ -970,6 +973,198 @@ namespace
 		CHECK(f.Blocks.Get(layer).Leaves({ world, { 25, 10, 24 }, 3 }, dice)[0].Count == 4);
 	}
 
+	void TestRuins(const Fixture& f)
+	{
+		// Reliquaries are found in both worlds, each on a floor, with room above.
+		const TerraceGenerator terraces(f.Blocks, 42);
+		const FoldGenerator fold(f.Blocks, 42);
+		const BlockId seal = f.Blocks.Find("reliquaire");
+		int high = 0, deep = 0, up = 0, standing = 0;
+		for (int realm = 0; realm < 2; ++realm)
+			for (int z = -8; z < 8; ++z)
+				for (int x = -8; x < 8; ++x)
+				{
+					const ColumnData column = realm ? fold.Generate({ x, z }) : terraces.Generate({ x, z });
+					for (int y = 1; y < kWorldHeight - 1; ++y)
+						for (int k = 0; k < kSectionSize * kSectionSize; ++k)
+						{
+							const auto at = [&](int h) { return column.Blocks[std::size_t(h >> kSectionBits)]->Ids[std::size_t(CellIndex(k % kSectionSize, h & kSectionMask, k / kSectionSize))]; };
+							if (at(y) != seal) continue;
+							(realm ? up : y < kSeaLevel - 6 ? deep : high) += 1;
+							standing += f.Blocks.Traits(at(y - 1)).Solid && at(y + 1) == kAir;
+						}
+				}
+		std::printf("reliquaries in 512 x 512 blocks: %d in towers, %d in wells, %d in the Upper Fold\n", high, deep, up);
+		CHECK(high >= 2 && deep >= 2 && up >= 4 && high + deep + up < 120 && standing == high + deep + up);
+
+		// The steps of a belfry lead to its platform.
+		ColumnBuilder out({ 0, 0 });
+		for (int z = 0; z < kSectionSize; ++z) for (int x = 0; x < kSectionSize; ++x) out.Set(x, 20, z, f.Blocks.Find("schiste"));
+		Random dice(5);
+		BrokenBelfry(f.Blocks).Place(out, { 16, 20, 16 }, dice);
+		World world(f.Blocks);
+		Column& tower = world.Add({ 0, 0 });
+		tower.Data = out.Finish();
+		tower.Generated = true;
+		Player player;
+		player.GetBody().Position = { 17.5f, 21.0f, 11.0f };
+		const glm::vec2 way[] = { { 17.5f, 13.8f }, { 19.2f, 13.9f }, { 19.4f, 18.6f }, { 18.2f, 19.4f }, { 14.4f, 19.4f }, { 13.5f, 18.2f }, { 13.5f, 14.4f }, { 14.6f, 13.5f }, { 18.5f, 13.6f }, { 18.4f, 15.5f } };
+		for (const glm::vec2& next : way)
+			for (int i = 0; i < 240; ++i)
+			{
+				const glm::vec2 gap = next - glm::vec2(player.GetBody().Position.x, player.GetBody().Position.z);
+				if (glm::length(gap) < 0.12f) break;
+				player.Yaw = std::atan2(-gap.x, -gap.y);
+				PlayerIntent walk;
+				walk.Walk = { 0.0f, std::min(1.0f, glm::length(gap) * 2.0f) };
+				player.Update(world, walk, 1.0f / 60.0f);
+			}
+		std::printf("belfry climbed to %.2f\n", player.GetBody().Position.y);
+		CHECK(std::abs(player.GetBody().Position.y - 31.0f) < 0.05f);
+	}
+
+	void TestTrinkets(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto wear = [&](Player& player, std::initializer_list<const char*> keys)
+		{
+			std::size_t i = 0;
+			for (const char* key : keys) player.Trinkets[i++] = { f.Items.Find(key), 1, 0 };
+			player.Helped = Trinket::Sum(player.Trinkets);
+		};
+		// Used, one is put on; a fourth takes the place of the first.
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			const char* keys[] = { "perle_rebond", "crampon", "ruban", "longue_main" };
+			for (const char* key : keys) { CHECK(f.Items.Find(key) != nullptr); player.Bag().Add(*f.Items.Find(key), 1); }
+			PlayerIntent use;
+			use.Use = true;
+			for (int slot = 0; slot < 4; ++slot) { player.Bag().Select(slot); player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); CHECK(!player.TakeTold().empty()); }
+			CHECK(player.Trinkets[0].What == f.Items.Find("crampon") && player.Trinkets[2].What == f.Items.Find("longue_main"));
+			CHECK(player.Bag().CountOf(*f.Items.Find("perle_rebond")) == 1 && player.Bag().CountOf(*f.Items.Find("crampon")) == 0);
+			CHECK(Trinket::Sum(player.Trinkets).Climbs && Trinket::Sum(player.Trinkets).Reach == 2.0f && Trinket::Sum(player.Trinkets).Leaps == 0);
+		}
+		// A second jump goes higher; a third is not given.
+		const auto highest = [&](bool bead)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			if (bead) wear(player, { "perle_rebond" });
+			float top = 0.0f;
+			for (int i = 0; i < 200; ++i)
+			{
+				PlayerIntent jump;
+				jump.Jump = i >= 5 && i % 18 < 9;
+				if (i > 60) jump.Jump = false;
+				player.Update(world, jump, 1.0f / 60.0f);
+				top = std::max(top, player.GetBody().Position.y - 10.0f);
+			}
+			return top;
+		};
+		const float once = highest(false), twice = highest(true);
+		CHECK(once > 1.1f && once < 1.6f && twice > once + 0.8f && twice < 3.0f);
+		// Up a wall five high, then over it.
+		for (int y = 10; y < 15; ++y) for (int x = 12; x < 21; ++x) world.SetBlock({ x, y, 12 }, f.Blocks.Find("schiste"));
+		for (const bool crampon : { false, true })
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 14.5f };
+			if (crampon) wear(player, { "crampon" });
+			PlayerIntent climb;
+			climb.Jump = true;
+			climb.Walk = { 0, 1 };
+			float top = 0.0f;
+			for (int i = 0; i < 180; ++i) { player.Update(world, climb, 1.0f / 60.0f); top = std::max(top, player.GetBody().Position.y); }
+			CHECK(crampon ? top > 15.0f && player.GetBody().Position.z < 12.0f : top < 12.0f);
+		}
+		// The ribbon goes further than a jump.
+		const auto far = [&](bool ribbon)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 26.5f };
+			if (ribbon) wear(player, { "ruban" });
+			for (int i = 0; i < 60; ++i) { PlayerIntent go; go.Walk = { 0, 1 }; go.Jump = i == 5; go.Dive = i > 15; player.Update(world, go, 1.0f / 60.0f); }
+			return 26.5f - player.GetBody().Position.z;
+		};
+		CHECK(far(true) > far(false) + 1.5f);
+		Vitals bare, helped;
+		helped.Lungs = 0.67f;
+		helped.Ballast = 0.8f;
+		bare.Land(20.0f);
+		helped.Land(20.0f);
+		CHECK(bare.Vigour() < 60.0f && helped.Vigour() > 90.0f);
+	}
+
+	void TestWard(const Fixture& f)
+	{
+		// The Coursewarden: its front is a wall, its back is not.
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		int back = 0, front = 0;
+		for (const bool behind : { false, true })
+		{
+			Creature& warden = population.Add(*population.Find("veilleur"), { 16.5f, 10.0f, 16.5f });
+			warden.Yaw = 0.0f;   // towards +z
+			int& blows = behind ? back : front;
+			while (warden.Alive() && blows < 100) { warden.Strike(5.0f, { 16.5f, 10.0f, behind ? 14.0f : 19.0f }); ++blows; }
+		}
+		CHECK(back <= 4 && front >= 12);
+
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_ward";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Ward";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			Population& creatures = session.Creatures();
+			creatures.Appearing = false;
+			Player& player = session.GetPlayer();
+			const glm::ivec3 at = BlockAt(player.GetBody().Position);
+			for (int y = -1; y < 9; ++y) for (int z = -8; z <= 8; ++z) for (int x = -8; x <= 8; ++x) session.GetWorld().SetBlock(at + glm::ivec3(x, y, z), y < 0 ? session.Blocks().Find("schiste") : kAir);
+			const glm::ivec3 seal = at + glm::ivec3(0, 1, -3);
+			session.GetWorld().SetBlock(seal, session.Blocks().Find("reliquaire"));
+			player.Yaw = player.Pitch = 0.0f;
+			for (int i = 0; i < 20; ++i) session.Update({}, 1.0f / 60.0f);
+			PlayerIntent use;
+			use.Use = true;
+			session.Update(use, 1.0f / 60.0f);
+			CHECK(creatures.Keepers() == 3 && player.LastOpened() == Station::Hand);
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(session.GetWorld().GetBlock(seal) == session.Blocks().Find("reliquaire"));   // while they stand
+			session.Update(use, 1.0f / 60.0f);
+			CHECK(creatures.Keepers() == 3);                           // not a second time
+			creatures.DismissKeepers();
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(session.GetWorld().GetBlock(seal) == session.Blocks().Find("reliquaire_ouvert"));
+			int before = 0, after = 0;
+			const auto count = [&] { int sum = 0; for (int i = 0; i < Inventory::kSlots; ++i) sum += dynamic_cast<const Trinket*>(player.Bag().At(i).What) != nullptr; return sum; };
+			before = count();
+			session.GetWorld().Break(seal, false);
+			after = count();
+			CHECK(before == 0 && after == 1);
+			player.Trinkets[0] = { session.Items().Find("lest_plume"), 1, 0 };
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			CHECK(session.GetPlayer().Trinkets[0].What == session.Items().Find("lest_plume") && session.GetPlayer().Trinkets[1].Empty());
+		}
+		std::filesystem::remove_all(folder);
+		Random dice(4);
+		const World empty(f.Blocks);
+		for (int i = 0; i < 60; ++i)
+		{
+			const auto finds = f.Blocks.Get(f.Blocks.Find("reliquaire_ouvert")).Leaves({ empty, glm::ivec3(0) }, dice);
+			if (finds.size() != 4 || !dynamic_cast<const Trinket*>(f.Items.Find(finds.back().Item))) CHECK(false);
+		}
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -1106,7 +1301,7 @@ namespace
 int main(int argc, char** argv)
 {
 	const Fixture f;
-	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7))); return 0; }
+	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3); return 0; }
 	TestTiles(f);
 	TestGenerator(f);
 	TestLight(f);
@@ -1135,6 +1330,9 @@ int main(int argc, char** argv)
 	TestLongFold(f);
 	TestLayers(f);
 	TestFriends();
+	TestRuins(f);
+	TestTrinkets(f);
+	TestWard(f);
 	TestSession();
 	Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);

@@ -3,7 +3,7 @@
 #include <functional>
 #include <utility>
 
-#include <Game/Items/Inventory.h>
+#include <Game/Items/Trinket.h>
 
 #include "Body.h"
 #include "BlockRay.h"
@@ -49,6 +49,10 @@ namespace Strates
 		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle
+		Trinket::Set Trinkets;                // and what hangs with it
+		Boons Helped;                         // what those are worth
+		// Something it just learnt about what it used, once.
+		std::string TakeTold() { return std::exchange(m_Told, {}); }
 		// The creature just called with a bell, once.
 		std::string TakeCalled() { return std::exchange(m_Called, {}); }
 		// What using something just gave it, once: the key of an item.
@@ -66,6 +70,7 @@ namespace Strates
 
 	private:
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
+		void Soar(const World& world, const PlayerIntent& intent, const glm::vec3& ahead, bool pushing, float dt);   // what trinkets do in the air
 		void Work(World& world, const PlayerIntent& intent, float dt);
 
 		Body m_Body;
@@ -76,13 +81,16 @@ namespace Strates
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
-		std::string m_Called, m_Given;
+		std::string m_Called, m_Given, m_Told;
 		UseContext::Shot m_Thrown;
 		float m_Stride = 0.0f;
 		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
 		int m_Blocked = 0;
 		bool m_Drawing = false;             // the sling, until it is ready again
 		bool m_Wet = false;
+		int m_Leapt = 0;                    // jumps in the air since the ground
+		bool m_JumpHeld = false, m_DiveHeld = false;
+		float m_SlipWait = 0.0f;
 		Station m_Opened = Station::Hand;
 		glm::ivec3 m_OpenedAt{ 0 };
 	};

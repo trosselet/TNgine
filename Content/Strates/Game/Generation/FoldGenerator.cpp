@@ -6,6 +6,8 @@
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Render/SectionMesh.h>
 
+#include "Ruins.h"
+
 namespace Strates
 {
 	FoldGenerator::FoldGenerator(const BlockRegistry& blocks, std::uint32_t seed)
@@ -18,6 +20,8 @@ namespace Strates
 		const auto cairn = std::make_shared<Cairn>(blocks, "nacre");
 		m_Biomes.push_back({ "Upper Fold", moss, m_Nacre, { 0.80f, 0.70f, 0.95f }, 0.0f, 0.0f, { { cairn, 0.20f, 19 }, { plume, 0.10f, 1 } }, Fall::Spores });
 		m_Biomes.push_back({ "Hanging Reedbeds", moss, m_Nacre, { 0.62f, 0.86f, 0.90f }, 0.2f, 0.5f, { { reed, 0.45f, 8 }, { plume, 0.22f, 1 } }, Fall::Spores });
+		const auto shrine = std::make_shared<FoldShrine>(blocks);
+		for (Biome& biome : m_Biomes) biome.Growths.push_back({ shrine, 0.80f, 67 });
 	}
 
 	const Biome& FoldGenerator::BiomeAt(int x, int z) const { return m_Biomes[m_Land.Fractal(float(x) / 240.0f, float(z) / 240.0f, 2) > 0.05f ? 1 : 0]; }

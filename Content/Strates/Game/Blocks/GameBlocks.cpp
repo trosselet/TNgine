@@ -78,6 +78,8 @@ namespace Strates
 		blocks.Add<OpenShutter>("volet_ouvert", "Shutter", "volet").Tile("volet").Hard(0.9f).Of(Matter::Fibre).Drops("volet");
 
 		blocks.Add<CacheBlock>("cache", "Sealed Cache").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
+		blocks.Add<StationBlock>("reliquaire", "Warded Reliquary", Station::Ward).Tiles("reliquaire_dessus", "reliquaire", "appareil").Hard(-1.0f).Glow(8);
+		blocks.Add<OpenReliquary>("reliquaire_ouvert", "Reliquary").Tiles("reliquaire_dessus", "cache", "appareil").Hard(0.8f).Glow(10).Of(Matter::Rock);
 		blocks.Add<FluidBlock>("eau", "Water", 2).Tile("eau").Hard(-1.0f);
 	}
 }

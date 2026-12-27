@@ -433,6 +433,8 @@ namespace Strates
 				{ "vitrail", Glass },
 				{ "lampion", Lantern },
 				{ "cache", [](Canvas& c) { Masonry(Rgb(0x3A3350), Rgb(0x6F6590))(c); c.Dab(vec2(0.5f), vec2(0.24f, 0.24f), vec4(Rgb(0xE9A85F), 1.0f)); c.Dab(vec2(0.5f), vec2(0.15f, 0.15f), vec4(Rgb(0x2A2036), 1.0f)); c.Dab(vec2(0.5f), vec2(0.07f, 0.07f), vec4(Rgb(0x9FF0E4), 1.0f)); } },
+				{ "reliquaire", [](Canvas& c) { Masonry(Rgb(0x3A3350), Rgb(0x6F6590))(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.26f + 0.24f * float(i)), vec2(0.36f - 0.07f * float(i), 0.055f), vec4(Rgb(i == 1 ? 0xF08AA0 : 0xE9A85F), 1.0f)); } },
+				{ "reliquaire_dessus", [](Canvas& c) { Rings(Rgb(0x3A3350), Rgb(0x8E86A8))(c); c.Dab(vec2(0.5f), vec2(0.17f, 0.17f), vec4(Rgb(0xF08AA0), 1.0f)); c.Dab(vec2(0.5f), vec2(0.08f, 0.08f), vec4(Rgb(0xFFE6C0), 1.0f)); } },
 				{ "marqueterie", [](Canvas& c)
 					{
 						// Lozenges of every bed, one within the other.

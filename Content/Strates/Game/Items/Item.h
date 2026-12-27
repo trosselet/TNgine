@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -28,6 +29,8 @@ namespace Strates
 		Vitals* Who = nullptr;              // who uses it
 		Inventory* Bag = nullptr;
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
+		std::array<ItemStack, 3>* Trinkets = nullptr;   // what else it wears (Trinket.h)
+		std::string Told;                   // out: something to say about it
 		std::string Called;                 // out: the creature it calls
 		struct Shot { float Harm = 0.0f, Speed = 0.0f; glm::vec3 Color{ 1.0f }; } Thrown;   // out: what it throws (Harm > 0)
 		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };

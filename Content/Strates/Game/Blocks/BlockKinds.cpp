@@ -150,4 +150,12 @@ namespace Strates
 		for (int i = 0; i < 2; ++i) out.push_back(finds[dice.Range(0, int(std::size(finds)) - 1)]);
 		return out;
 	}
+
+	std::vector<Drop> OpenReliquary::Leaves(const BrokenBlock& broken, Random& dice) const
+	{
+		static const char* const trinkets[] = { "perle_rebond", "crampon", "ruban", "longue_main", "bague_foreuse", "croc_strate", "braise_cousue", "poumon_nacre", "lest_plume" };
+		std::vector<Drop> out = CacheBlock::Leaves(broken, dice);
+		out.push_back({ trinkets[dice.Range(0, int(std::size(trinkets)) - 1)], 1 });
+		return out;
+	}
 }

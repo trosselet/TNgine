@@ -40,6 +40,7 @@ namespace Strates
 		static float WarmthRate(const Surroundings& around);   // a second
 
 		float Warding = 0.0f, Insulation = 0.0f;   // shares of blows and of lost warmth that are not felt
+		float Lungs = 0.0f, Ballast = 0.0f;        // the same, of breath and of falls
 
 	private:
 		float m_Vigour = kFull, m_Warmth = kFull, m_Breath = kFull, m_Hurting = 0.0f;

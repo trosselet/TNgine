@@ -462,6 +462,186 @@ namespace Strates
 			bool m_Called = false;
 		};
 
+		// Keeps what the ones before sealed: rings of coursed stone around a light. Its front is a wall;
+		// it winds up for a while before it slams.
+		class Coursewarden final : public Walker
+		{
+		public:
+			explicit Coursewarden(const Tiles& tiles) : Walker(24.0f, 0.95f, 1.9f), m_Tiles(tiles) { m_Pace = 0.8f; }
+			Drop Leaves(Random& dice) const override { return { "eclat_ferrane", dice.Range(2, 4) }; }
+
+			void Strike(float strength, const vec3& from) override
+			{
+				vec3 toward = from - m_Body.Position;
+				toward.y = 0.0f;
+				const bool front = glm::dot(toward, vec3(std::sin(Yaw), 0.0f, std::cos(Yaw))) > 0.35f * glm::length(toward);
+				const vec3 before = m_Body.Velocity;
+				Creature::Strike(strength * (front && m_Winding <= 0.0f ? 0.35f : 1.4f), from);
+				if (front) { m_Shoved = 0.0f; m_Flash = 0.35f; }
+				m_Body.Velocity = front ? before : m_Body.Velocity * 0.5f;   // heavy
+			}
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 stone(0.60f, 0.56f, 0.72f);
+				const float step = std::sin(Stride() * 4.0f), raised = m_Winding > 0.0f ? 1.0f - m_Winding / kWind : 0.0f;
+				for (int side = -1; side <= 1; side += 2)
+				{
+					const float s = float(side);
+					out.push_back(Part(m_Tiles.Slab, { 0.22f * s, 0.16f + std::max(0.0f, step * s) * 0.08f, step * 0.16f * s }, { 0.15f, 0.16f, 0.18f }, stone * 0.8f));
+					// Two slabs for hands, joined into a wall unless it is about to strike.
+					out.push_back(Part(m_Tiles.Slab, { (0.25f + 0.30f * raised) * s, 0.95f + 1.05f * raised, 0.52f - 0.30f * raised }, { 0.23f, 0.40f, 0.08f }, stone * 1.15f, { -1.2f * raised, 0, 0.3f * raised * s }));
+				}
+				for (int ring = 0; ring < 4; ++ring)
+				{
+					const float turn = 0.785f * float(ring) + std::sin(m_Age * 0.8f + float(ring)) * 0.12f;
+					out.push_back(Part(m_Tiles.Shell, { 0, 0.52f + 0.29f * float(ring), 0 }, { 0.38f - 0.04f * float(ring), 0.12f, 0.30f - 0.03f * float(ring) }, glm::mix(stone, vec3(0.90f, 0.62f, 0.50f), float(ring) * 0.2f), { 0, ring % 2 ? turn - 0.785f : 0.0f, 0 }));
+				}
+				BodyPart heart = Part(m_Tiles.Lamp, { 0, 1.10f, -0.26f }, { 0.12f, 0.16f, 0.08f }, { 0.96f, 0.50f, 0.60f });   // on its back
+				heart.Glow = 1.0f;
+				out.push_back(heart);
+				BodyPart eye = Part(m_Tiles.Lamp, { 0, 1.62f, 0.0f }, vec3(0.13f), { 1.0f, 0.80f - 0.4f * raised, 0.50f - 0.3f * raised }, { m_Age, m_Age, 0 });
+				eye.Glow = 1.0f;
+				out.push_back(eye);
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float distance = glm::length(toward), yaw = std::atan2(toward.x, toward.z);
+				m_Rest -= dt;
+				if (m_Winding > 0.0f)
+				{
+					Go(senses.Where, Yaw, 0.0f, dt);
+					if ((m_Winding -= dt) > 0.0f) return;
+					m_Rest = 1.3f;
+					if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position);
+					// Only what is before it: one can step aside.
+					if (senses.Prey && distance < 2.9f && glm::dot(glm::normalize(toward + vec3(0.0f, 1e-3f, 0.0f)), vec3(std::sin(Yaw), 0.0f, std::cos(Yaw))) > 0.5f) senses.Prey->Hurt(19.0f);
+					return;
+				}
+				if (!senses.Prey || distance > 20.0f) { Walker::Think(senses, dt); return; }
+				Go(senses.Where, yaw, distance > 1.8f && m_Rest < 0.7f ? 2.5f : 0.0f, dt);
+				if (distance < 2.3f && m_Rest <= 0.0f) m_Winding = kWind;
+			}
+
+		private:
+			static constexpr float kWind = 0.75f;   // seconds, hands up
+			Tiles m_Tiles;
+			float m_Winding = 0.0f, m_Rest = 1.0f;
+		};
+
+		// Splinters of luminel that fly as one, in short straight darts, and scatter when struck.
+		class Splinterling final : public Creature
+		{
+		public:
+			explicit Splinterling(const Tiles& tiles) : Creature(6.0f, 0.5f, 0.5f), m_Tiles(tiles) {}
+			Drop Leaves(Random& dice) const override { return { "eclat_luminelle", dice.Range(1, 2) }; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float wide = 0.18f + 0.35f * m_Flash + (m_Darting ? -0.08f : 0.03f * std::sin(m_Age * 3.0f));
+				for (int i = 0; i < 6; ++i)
+				{
+					const float turn = m_Age * (m_Darting ? 9.0f : 2.2f) + float(i) * 1.047f;
+					BodyPart part = Part(m_Tiles.Lamp, { std::sin(turn) * wide, 0.25f + std::cos(turn) * wide, 0.06f * float(i % 3) }, { 0.035f, 0.035f, 0.15f }, glm::mix(vec3(0.50f, 0.80f, 1.0f), vec3(0.86f, 0.62f, 1.0f), float(i % 3) * 0.5f), { 0.3f * std::sin(turn), 0.3f * std::cos(turn), turn });
+					part.Glow = 0.8f;
+					out.push_back(part);
+				}
+			}
+
+		protected:
+			float Gravity() const override { return 0.0f; }
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player + vec3(0.0f, 1.0f, 0.0f) - m_Body.Position;
+				const float distance = glm::length(toward);
+				vec3 wanted(0.0f);
+				if ((m_Until -= dt) <= 0.0f)
+				{
+					const bool hunts = senses.Prey && distance < 13.0f;
+					m_Darting = !m_Darting && hunts;
+					m_Until = m_Darting ? 0.55f : 0.8f + 0.9f * senses.Dice.Unit();
+					m_Way = m_Darting ? toward / std::max(distance, 0.01f) : glm::normalize(vec3(senses.Dice.Unit() - 0.5f, (senses.Dice.Unit() - 0.5f) * 0.6f + (hunts ? 0.15f : 0.0f), senses.Dice.Unit() - 0.5f) + vec3(1e-4f));
+				}
+				wanted = m_Way * (m_Darting ? 9.0f : 1.5f);
+				if (m_Darting && senses.Prey && distance < 0.95f) { senses.Prey->Hurt(4.0f); m_Darting = false; m_Way = -m_Way; m_Until = 1.0f; }
+				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-(m_Darting ? 12.0f : 3.0f) * dt));
+				if (distance < 13.0f) TurnTo(std::atan2(toward.x, toward.z), 6.0f, dt);
+			}
+
+		private:
+			Tiles m_Tiles;
+			vec3 m_Way{ 0.0f };
+			float m_Until = 1.0f;
+			bool m_Darting = false;
+		};
+
+		// A sheet folded into something that walks. Struck, it folds away and opens behind who struck it.
+		class Creaser final : public Walker
+		{
+		public:
+			explicit Creaser(const Tiles& tiles) : Walker(16.0f, 0.7f, 1.5f), m_Tiles(tiles) { m_Pace = 1.4f; }
+			Drop Leaves(Random& dice) const override { return dice.Chance(0.3f) ? Drop{ "soie_pli", 1 } : Drop{ "eclat_aurine", dice.Range(1, 2) }; }
+			void Strike(float strength, const vec3& from) override { Creature::Strike(strength, from); m_Angry = 12.0f; if (m_Wait <= 0.0f) m_Folding = true; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const float open = 1.0f - std::max(0.0f, m_Unfolding) / kUnfold, step = std::sin(Stride() * 5.0f);
+				const vec3 light(0.97f, 0.88f, 0.94f), dark(0.70f, 0.52f, 0.78f);
+				for (int side = -1; side <= 1; side += 2)
+				{
+					const float s = float(side);
+					for (int leg = 0; leg < 2; ++leg)
+						out.push_back(Part(m_Tiles.Shell, { 0.20f * s * open, 0.32f, 0.22f - 0.44f * float(leg) + step * 0.12f * s * (leg ? -1.0f : 1.0f) }, { 0.015f, 0.34f, 0.10f }, dark, { step * 0.3f * s * (leg ? -1.0f : 1.0f), 0, 0.25f * s }));
+					// Two leaves for a back, two for wings of paper.
+					out.push_back(Part(m_Tiles.Shell, { 0.17f * s * open, 0.80f, 0 }, { 0.24f * open + 0.01f, 0.018f, 0.42f }, side > 0 ? light : light * 0.88f, { 0, 0, -0.75f * s * open }));
+					out.push_back(Part(m_Tiles.Shell, { 0.34f * s * open, 1.05f + 0.05f * std::sin(m_Age * 3.0f), -0.15f }, { 0.26f * open + 0.01f, 0.014f, 0.24f }, m_Angry > 0.0f ? vec3(1.0f, 0.62f, 0.60f) : dark * 1.2f, { 0.2f, 0, 0.9f * s * open }));
+				}
+				out.push_back(Part(m_Tiles.Shell, { 0, 1.12f, 0.42f }, { 0.05f, 0.20f, 0.12f }, light, { 0.6f, 0, 0 }));
+				out.push_back(Part(m_Tiles.Shell, { 0, 1.28f, 0.62f }, { 0.04f, 0.06f, 0.20f }, dark, { 0.25f, 0, 0 }));
+				BodyPart eye = Part(m_Tiles.Lamp, { 0, 1.32f, 0.56f }, { 0.055f, 0.025f, 0.03f }, { 1.0f, 0.90f, 0.55f });
+				eye.Glow = 1.0f;
+				out.push_back(eye);
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				m_Wait -= dt;
+				m_Unfolding -= dt;
+				m_Angry -= dt;
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float distance = glm::length(toward), yaw = std::atan2(toward.x, toward.z);
+				if (m_Folding)
+				{
+					m_Folding = false;
+					const vec3 there = senses.Player + vec3(std::sin(yaw), 0.1f, std::cos(yaw)) * 2.4f;
+					const glm::ivec3 under = BlockAt(there - vec3(0.0f, 0.6f, 0.0f));
+					if (senses.Where.IsLoaded(under) && senses.Where.TraitsAt(under).Solid && !m_Body.Overlaps(senses.Where, there))
+					{
+						m_Body.Position = there;
+						m_Body.Velocity = vec3(0.0f);
+						m_Unfolding = kUnfold;
+						m_Wait = 2.5f;
+						if (senses.Heard) senses.Heard(Sound::Throw, there);
+					}
+				}
+				if (m_Unfolding > 0.0f) return;
+				if (Bound) m_Angry = 1.0f;
+				if (m_Angry <= 0.0f || !senses.Prey || distance > 22.0f) { Walker::Think(senses, dt); return; }
+				Go(senses.Where, yaw, distance > 1.3f ? 4.3f : 0.0f, dt);
+				if (distance < 1.8f && (m_Bite -= dt) <= 0.0f) { senses.Prey->Hurt(10.0f); m_Bite = 1.1f; }
+			}
+
+		private:
+			static constexpr float kUnfold = 0.4f;
+			Tiles m_Tiles;
+			bool m_Folding = false;
+			float m_Wait = 0.0f, m_Unfolding = 0.0f, m_Angry = 0.0f, m_Bite = 0.4f;
+		};
+
 		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
 		// whoever comes near. Blows do nothing to it.
 		class Pedlar final : public Walker
@@ -531,6 +711,9 @@ namespace Strates
 		kinds.push_back({ "voilier", "Skimmer", 4, 1.0f, 1.0f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Skimmer>(tiles); }, 1 });
 		kinds.push_back({ "long_pli", "The Long Fold", 1, 2.0f, 2.0f, [](const Place&) { return false; }, [tiles] { return std::make_unique<LongFold>(tiles); }, 1, "cloche_haute" });
 		kinds.push_back({ "colporteur", "Pedlar", 1, 0.8f, 2.0f, open, [tiles] { return std::make_unique<Pedlar>(tiles); }, 0, "", 0.04f });
+		kinds.push_back({ "veilleur", "Coursewarden", 0, 0.95f, 1.9f, [](const Place&) { return false; }, [tiles] { return std::make_unique<Coursewarden>(tiles); } });   // only around a reliquary
+		kinds.push_back({ "esquille", "Splinterling", 3, 0.5f, 0.5f, [](const Place& p) { return p.Sky < 0.1f && p.Lamp < 0.6f; }, [tiles] { return std::make_unique<Splinterling>(tiles); }, 0, "", 0.5f });
+		kinds.push_back({ "plieuse", "Creaser", 2, 0.7f, 1.5f, [](const Place& p) { return p.Sky > 0.5f; }, [tiles] { return std::make_unique<Creaser>(tiles); }, 1, "", 0.4f });
 		return kinds;
 	}
 }

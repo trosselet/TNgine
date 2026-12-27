@@ -61,6 +61,7 @@ namespace Strates
 		virtual float Greatness() const { return -1.0f; }
 		bool Alive() const { return m_Vigour > 0.0f; }
 		float Yaw = 0.0f;
+		bool Bound = false;   // keeps a reliquary: it stays there, and hunts whoever woke it
 
 	protected:
 		virtual void Think(Senses& senses, float dt) = 0;

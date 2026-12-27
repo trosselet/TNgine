@@ -525,6 +525,19 @@ private:
 		ui.BeginBox("epaules", peg);
 		if (const ItemStack& worn = session.GetPlayer().Worn; !worn.Empty()) ui.Image(Picture(*worn.What), { 26.0f, 26.0f });
 		ui.EndBox();
+		Player& player = session.GetPlayer();
+		for (std::size_t i = 0; i < player.Trinkets.size(); ++i)   // a click takes one off
+		{
+			ItemStack& worn = player.Trinkets[i];
+			const auto* trinket = dynamic_cast<const Trinket*>(worn.What);
+			ui.PushID(int(i) + 950);
+			const bool clicked = ui.BeginButtonBox("parure", peg).Clicked;
+			if (trinket) ui.Image(Picture(*trinket), { 26.0f, 26.0f });
+			ui.EndBox();
+			if (trinket) ui.SetTooltip(trinket->Name() + ": " + trinket->Told());
+			ui.PopID();
+			if (clicked && trinket && player.Bag().Add(*trinket, 1) == 0) worn = {};
+		}
 		for (int i = 0; i < kCallings; ++i)
 		{
 			const Calling calling = static_cast<Calling>(i);

@@ -108,7 +108,7 @@ namespace Strates
 				Give(drop);
 			}
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
-			if (block.Key() == "cache") { Tell("A sealed cache gives up what it kept"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
+			if (block.Key() == "cache" || block.Key() == "reliquaire_ouvert") { Tell(block.Key() == "cache" ? "A sealed cache gives up what it kept" : "The reliquary gives up what it kept"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
 		};
 		m_Creatures->Realm = m_Here;
 		StartStreaming();
@@ -128,6 +128,8 @@ namespace Strates
 			for (int section = 0; section < kSectionsHigh; ++section) m_Renderer.SetSection({ at.X, section, at.Z }, {});
 		m_World.Columns().clear();
 		m_World.ForgetAll();
+		m_Creatures->DismissKeepers();
+		m_Warded.reset();
 		m_Creatures->Clear();
 		m_Volley->Clear();
 
@@ -236,18 +238,23 @@ namespace Strates
 		m_Realms[0].Map.Load(text("carte"));
 		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
+		std::istringstream trinkets(text("parures"));
+		std::size_t place = 0;
+		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
+			if (const auto* trinket = dynamic_cast<const Trinket*>(m_Items.Find(key))) m_Player.Trinkets[place++] = { trinket, 1, 0 };
 	}
 
 	void GameSession::Save()
 	{
-		std::ostringstream player, hour, health, camp, friends;
+		std::ostringstream player, hour, health, camp, friends, trinkets;
+		for (const ItemStack& worn : m_Player.Trinkets) if (!worn.Empty()) trinkets << worn.What->Key() << ' ';
 		m_Creatures->EachFriend([&](const Creature&, const CreatureKind& kind) { friends << kind.Key << ' '; });
 		const glm::vec3 at = m_Player.GetBody().Position;
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -277,8 +284,9 @@ namespace Strates
 		}
 		m_SinceFainted += dt;
 		m_NoticeAge += dt;
-		m_Player.DigSpeed = m_Callings.DigSpeed();
-		m_Player.Pace = m_Callings.Pace();
+		const Boons& helped = m_Player.Helped = Trinket::Sum(m_Player.Trinkets);
+		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);
+		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
 		m_Player.Update(m_World, Meet(Fight(intent, dt)), dt);
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Fold)
@@ -296,18 +304,20 @@ namespace Strates
 			return false;
 		}
 		if (const UseContext::Shot shot = m_Player.TakeThrown(); shot.Harm > 0.0f)
-			m_Volley->Throw(m_Player.Eye() + m_Player.Forward() * 0.4f - glm::vec3(0.0f, 0.12f, 0.0f), m_Player.Forward() * shot.Speed + glm::vec3(0.0f, 1.0f, 0.0f), shot.Harm * m_Callings.Force(), shot.Color);
+			m_Volley->Throw(m_Player.Eye() + m_Player.Forward() * 0.4f - glm::vec3(0.0f, 0.12f, 0.0f), m_Player.Forward() * shot.Speed + glm::vec3(0.0f, 1.0f, 0.0f), shot.Harm * m_Callings.Force() * (1.0f + helped.Force), shot.Color);
 		m_Volley->Update(m_World, *m_Creatures, dt);
 		Here().Map.Update(m_Player.GetBody().Position);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
+		if (const std::string told = m_Player.TakeTold(); !told.empty()) Tell(told);
 		if (const std::string given = m_Player.TakeGiven(); !given.empty()) Give({ given, 1 });
 		const auto touch = [this](const Body& body) { const glm::ivec3 foot = BlockAt(body.Position + glm::vec3(0.0f, 0.03f, 0.0f)); m_World.BlockAt(foot).OnTouched(m_World, foot); };
 		if (!m_Player.Flying) touch(m_Player.GetBody());
 		m_Creatures->Each(touch);
 		m_World.Advance(dt);
+		Ward(intent);
 		AnswerBell();
 		Live(dt);
 		Listen(dt);
@@ -328,7 +338,7 @@ namespace Strates
 		m_StrikeWait = 0.45f;
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		Inventory& bag = m_Player.Bag();
-		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength()) * m_Callings.Force(), m_Player.GetBody().Position);
+		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength()) * m_Callings.Force() * (1.0f + m_Player.Helped.Force), m_Player.GetBody().Position);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
 		return intent;
@@ -340,7 +350,9 @@ namespace Strates
 		m_Callings.Visit(BlockAt(m_Player.GetBody().Position));
 		const auto* mantle = dynamic_cast<const Mantle*>(m_Player.Worn.What);
 		m_Player.Glides = mantle && mantle->Glides();
-		m_Player.Health().Insulation = mantle ? mantle->Insulation() : 0.0f;
+		m_Player.Health().Insulation = 1.0f - (1.0f - (mantle ? mantle->Insulation() : 0.0f)) * (1.0f - m_Player.Helped.Insulation);
+		m_Player.Health().Lungs = m_Player.Helped.Lungs;
+		m_Player.Health().Ballast = m_Player.Helped.Ballast;
 		m_Player.Health().Warding = 1.0f - (1.0f - (mantle ? mantle->Warding() : 0.0f)) * (1.0f - m_Callings.Endurance());
 		if (m_Player.Flying) return;   // flying is for building in peace
 		const Body& body = m_Player.GetBody();
@@ -428,6 +440,60 @@ namespace Strates
 		if (item && m_Player.Bag().Add(*item, drop.Count) > 0) Tell("The bag is full");
 	}
 
+	void GameSession::Ward(const PlayerIntent& intent)
+	{
+		const glm::vec3 at = m_Player.GetBody().Position;
+		if (m_Warded)
+		{
+			const glm::vec3 kept = glm::vec3(*m_Warded) + 0.5f;
+			if (glm::length(at - kept) > 34.0f)   // left: they go back to sleep, and the seal holds
+			{
+				m_Creatures->DismissKeepers();
+				m_Warded.reset();
+			}
+			else if (m_Creatures->Keepers() == 0)
+			{
+				m_World.SetBlock(*m_Warded, m_Blocks.Find("reliquaire_ouvert"));
+				if (m_Sounds) m_Sounds->Play(Sound::Bell, kept, 0.7f, 1.5f);
+				Tell("The ward gives way: break it open");
+				m_Warded.reset();
+			}
+		}
+		const BlockHit& target = m_Player.Target();
+		const bool asked = m_Player.LastOpened() == Station::Ward;
+		if (asked) m_Player.TakeOpened();
+		if (!asked && !(intent.Break && target.Hit && m_World.BlockAt(target.Block).GetStation() == Station::Ward)) return;
+		if (m_Warded) { Tell("Its keepers still stand"); return; }
+		if (m_Player.Flying) { Tell("The ward only answers those who walk"); return; }
+
+		// Who keeps it depends on where it lies.
+		const glm::ivec3 seal = asked ? m_Player.OpenedAt() : target.Block;
+		std::vector<const char*> keepers = { "veilleur", "esquille", "esquille" };
+		if (m_Here == 1) keepers = { "plieuse", "plieuse" };
+		else if (seal.y < kSeaLevel - 6) keepers = { "veilleur", "veilleur", "esquille", "esquille" };
+		int turn = m_Dice.Range(0, 7);
+		for (const char* key : keepers)
+		{
+			const CreatureKind& kind = *m_Creatures->Find(key);
+			Body room;
+			room.Width = kind.Width;
+			room.Height = kind.Height;
+			for (int i = 0; i < 72; ++i)   // the first place with a floor and room
+			{
+				const float lift = i < 24 ? 0.02f : i < 48 ? 1.02f : -0.98f;   // on its floor, a step up, a step down
+				const float angle = float(turn++) * 2.4f, far = 1.6f + 0.1f * float(i % 24);
+				const glm::vec3 there = glm::vec3(seal) + glm::vec3(0.5f + std::sin(angle) * far, lift, 0.5f + std::cos(angle) * far);
+				if (room.Overlaps(m_World, there) || !m_World.TraitsAt(BlockAt(there - glm::vec3(0.0f, 1.0f, 0.0f))).Solid || glm::length(there - at) < 1.2f) continue;
+				Creature& keeper = m_Creatures->Add(kind, there);
+				keeper.Bound = true;
+				break;
+			}
+		}
+		m_Warded = seal;
+		if (m_Sounds) m_Sounds->Play(Sound::Slam, glm::vec3(seal) + 0.5f, 0.9f, 0.8f);
+		Tell("Those who keep it wake");
+	}
+
 	void GameSession::AnswerBell()
 	{
 		const CreatureKind* kind = nullptr;
@@ -510,6 +576,8 @@ namespace Strates
 		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
 			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
 		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
+		m_Creatures->DismissKeepers();
+		m_Warded.reset();
 		Dismount();
 		if (m_CampRealm != m_Here) Travel(m_CampRealm, m_Camp, false);
 		m_Player.GetBody().Position = m_Camp;

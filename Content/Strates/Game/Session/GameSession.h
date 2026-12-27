@@ -3,6 +3,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 
 #include <Game/Blocks/BlockRegistry.h>
 #include <Game/Creatures/Population.h>
@@ -81,6 +82,7 @@ namespace Strates
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
+		void Ward(const PlayerIntent& intent);   // the reliquaries: who keeps them, and when they give way
 		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.
 		PlayerIntent Meet(PlayerIntent intent);
 		void Dismount();
@@ -122,6 +124,7 @@ namespace Strates
 		std::string m_Notice;
 		float m_NoticeAge = 1e6f;
 		std::string m_Facing;                // the great creature that was there last frame
+		std::optional<glm::ivec3> m_Warded;   // the reliquary whose keepers are awake
 		bool m_Meeting = false;              // the use button is still held since
 		float m_NextShed = 60.0f;
 		float m_StrikeWait = 0.0f, m_SinceFainted = 1e6f;

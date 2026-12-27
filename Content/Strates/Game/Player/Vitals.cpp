@@ -18,7 +18,7 @@ namespace Strates
 		float rate = WarmthRate(around);
 		if (rate < 0.0f) rate *= 1.0f - Insulation;
 		m_Warmth = glm::clamp(m_Warmth + rate * dt, 0.0f, kFull);
-		m_Breath = glm::clamp(m_Breath + (around.HeadInWater ? -7.0f : 40.0f) * dt, 0.0f, kFull);
+		m_Breath = glm::clamp(m_Breath + (around.HeadInWater ? -7.0f * (1.0f - Lungs) : 40.0f) * dt, 0.0f, kFull);
 		float vigour = m_Warmth <= 0.0f ? -1.5f : m_Warmth > 35.0f ? 1.2f : 0.0f;
 		if (m_Breath <= 0.0f) vigour = -9.0f;
 		m_Vigour = glm::clamp(m_Vigour + vigour * dt, 0.0f, kFull);
@@ -40,6 +40,6 @@ namespace Strates
 	void Vitals::Land(float speed)
 	{
 		constexpr float kSafe = 14.0f;   // about three and a half blocks
-		if (speed > kSafe) Hurt((speed - kSafe) * 7.0f);
+		if (speed > kSafe) Hurt((speed - kSafe) * 7.0f * (1.0f - Ballast));
 	}
 }

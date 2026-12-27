@@ -4,6 +4,7 @@
 #include "Mantle.h"
 #include "Sling.h"
 #include "Tool.h"
+#include "Trinket.h"
 
 namespace Strates
 {
@@ -44,6 +45,18 @@ namespace Strates
 		items.Add<Material>("soie_pli", "Foldsilk", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.78f));
 		items.Add<Mantle>("manteau_pli", "Foldsilk Mantle", 0.70f, 0.55f, glm::vec3(0.92f, 0.56f, 0.70f), glm::vec3(0.84f, 0.80f, 1.0f), true);
 		items.Add<Bell>("cloche_haute", "High Bell", "long_pli");
+
+		// ---- Trinkets: only found, in reliquaries ----
+		items.Add<Trinket>("perle_rebond", "Rebound Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
+		items.Add<Trinket>("crampon", "Bed Crampon", "hold the jump against a wall to climb", Boons{ .Climbs = true }, Trinket::Shape::Fang, glm::vec3(0.72f, 0.66f, 0.84f));
+		items.Add<Trinket>("ruban", "Slip Ribbon", "Ctrl in the air darts forward", Boons{ .Slips = true, .Pace = 0.05f }, Trinket::Shape::Ring, glm::vec3(0.98f, 0.56f, 0.70f));
+		items.Add<Trinket>("longue_main", "Long Hand", "reaches two blocks further", Boons{ .Reach = 2.0f }, Trinket::Shape::Fang, glm::vec3(0.94f, 0.78f, 0.56f));
+		items.Add<Trinket>("bague_foreuse", "Delving Ring", "digs a third faster", Boons{ .Dig = 0.35f }, Trinket::Shape::Ring, glm::vec3(0.90f, 0.66f, 0.30f));
+		items.Add<Trinket>("croc_strate", "Bed Fang", "strikes a quarter harder", Boons{ .Force = 0.25f }, Trinket::Shape::Fang, glm::vec3(0.96f, 0.46f, 0.38f));
+		items.Add<Trinket>("braise_cousue", "Sewn Ember", "keeps a good part of the warmth in", Boons{ .Insulation = 0.4f }, Trinket::Shape::Bead, glm::vec3(1.0f, 0.56f, 0.28f));
+		items.Add<Trinket>("poumon_nacre", "Nacre Lung", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
+		items.Add<Trinket>("lest_plume", "Vane Ballast", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
+
 		items.Add<Needle>("aiguille", "Fold Needle");
 		items.Add<Jug>("cruche", "Marl Jug", "cruche_pleine", false);
 		items.Add<Jug>("cruche_pleine", "Full Marl Jug", "cruche", true);

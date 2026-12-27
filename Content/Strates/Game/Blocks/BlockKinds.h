@@ -128,11 +128,19 @@ namespace Strates
 	};
 
 	// A stone box sealed long ago. Broken open, it gives what was laid inside.
-	class CacheBlock final : public GroundedBlock
+	class CacheBlock : public GroundedBlock
 	{
 	public:
 		CacheBlock(std::string id, std::string name);
 		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
+	};
+
+	// A reliquary no longer kept: a trinket, always.
+	class OpenReliquary final : public CacheBlock
+	{
+	public:
+		using CacheBlock::CacheBlock;
 		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
 	};
 }

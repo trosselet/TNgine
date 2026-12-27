@@ -95,6 +95,17 @@ to see the six things it trades that day.
 
 Stones and boards can be laid as thin layers, up to four in a cell; low steps are walked up without jumping.
 
+## Ruins and trinkets
+
+Three kinds of ruins hold a Warded Reliquary: broken belfries on the terraces (climb the steps inside), drowned
+wells (dive down the shaft, the hall is at the bottom) and shrines on the isles of the Upper Fold. Touch the
+reliquary and those who keep it wake; once they are down the ward gives way and it can be broken open. Go away
+and they sleep again. A Coursewarden is a wall from the front: step aside when it raises its hands, and strike
+its back. A Creaser folds away when struck and opens behind you.
+
+A reliquary always holds a trinket. Use one to wear it, three at a time; click it in the bag to take it off, and
+point at it to read what it does: jump again in the air, climb walls, dart, reach further, dig faster...
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 
