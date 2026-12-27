@@ -29,4 +29,5 @@ namespace Strates
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.
 	std::vector<CreatureKind> MakeBestiary(TileSet& tiles);
+	void AddFarKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);   // those of the far countries (FarBestiary.cpp)
 }

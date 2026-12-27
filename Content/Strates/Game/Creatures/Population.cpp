@@ -11,7 +11,7 @@ namespace Strates
 
 	void Population::Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt)
 	{
-		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.4f; TryToAppear(world, player, night); }
+		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.3f; TryToAppear(world, player, night); }
 		std::vector<std::pair<std::string, glm::vec3>> calls;
 		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard };
 		for (Living& living : m_Living)

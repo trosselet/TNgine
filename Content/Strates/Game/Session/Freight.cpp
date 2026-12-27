@@ -4,19 +4,27 @@
 #include <cmath>
 #include <sstream>
 
+#include <Game/Base/Noise.h>
 #include <Game/World/World.h>
+
+#include "StorageNetwork.h"
 
 namespace Strates
 {
 	using glm::ivec3, glm::vec3;
 
-	namespace { const ivec3 kUp(0, 1, 0); }
+	namespace
+	{
+		const ivec3 kUp(0, 1, 0);
+		bool Works(const Block& block) { return dynamic_cast<const PullerBlock*>(&block) || dynamic_cast<const LiftBlock*>(&block) || dynamic_cast<const HarvesterBlock*>(&block) || dynamic_cast<const CrafterBlock*>(&block); }
+	}
 
 	const ConveyorBlock* Freight::ConveyorAt(const World& world, const ivec3& at) { return dynamic_cast<const ConveyorBlock*>(&world.BlockAt(at)); }
 
 	void Freight::Notice(const ivec3& at, const Block& block)
 	{
-		if (dynamic_cast<const PullerBlock*>(&block) || dynamic_cast<const LiftBlock*>(&block)) m_Machines.insert(at);
+		if (!m_Orders.empty() && !dynamic_cast<const CrafterBlock*>(&block)) m_Orders.erase(at);
+		if (Works(block)) m_Machines.insert(at);
 		else if (!m_Machines.empty()) m_Machines.erase(at);
 	}
 
@@ -59,7 +67,7 @@ namespace Strates
 		return ConveyorAt(world, next + kUp) && !world.TraitsAt(at + kUp).Solid && HandTo(world, next + kUp, way, good, from);   // or up
 	}
 
-	void Freight::Update(const World& world, float dt)
+	void Freight::Update(World& world, float dt)
 	{
 		for (auto it = m_Goods.begin(); it != m_Goods.end();)
 		{
@@ -78,35 +86,102 @@ namespace Strates
 			if (it->second.Way >= 1.0f && Advance(world, at, *belt, it->second)) it = m_Goods.erase(it);
 			else ++it;
 		}
-		if ((m_NextPull -= dt) <= 0.0f) { m_NextPull = kPullEvery; Pull(world); }
+		const bool slow = (m_NextWork -= dt) <= 0.0f;
+		if (slow) m_NextWork = kWorkEvery;
+		if (const bool pull = (m_NextPull -= dt) <= 0.0f; pull || slow)
+		{
+			if (pull) m_NextPull = kPullEvery;
+			Work(world, pull, slow);
+		}
 	}
 
-	void Freight::Pull(const World& world)
+	void Freight::Work(World& world, bool pull, bool slow)
 	{
-		for (auto it = m_Machines.begin(); it != m_Machines.end();)
+		std::erase_if(m_Machines, [&](const ivec3& at) { return world.IsLoaded(at) && !Works(world.BlockAt(at)); });
+		const std::vector<ivec3> all(m_Machines.begin(), m_Machines.end());   // sowing tells the world, that tells us
+		for (const ivec3& at : all)
 		{
-			const ivec3 at = *it;
-			if (!world.IsLoaded(at)) { ++it; continue; }
+			if (!world.IsLoaded(at)) continue;
 			const Block& block = world.BlockAt(at);
-			if (!dynamic_cast<const PullerBlock*>(&block))
-			{
-				if (dynamic_cast<const LiftBlock*>(&block)) ++it;
-				else it = m_Machines.erase(it);
-				continue;
-			}
-			++it;
-			const std::uint8_t meta = world.GetMeta(at);
-			const ivec3 way = DirectedMachine::Way(meta);
-			Inventory* chest = ChestAt ? ChestAt(at - way) : nullptr;
-			if (!chest || chest->IsEmpty() || m_Goods.size() >= kMost || !world.IsLoaded(at + way) || MachineBlock::Stopped(world, at)) continue;
-			for (int slot = 0; slot < Inventory::kSlots; ++slot)
-			{
-				ItemStack one = chest->At(slot);
-				if (one.Empty()) continue;
-				one.Count = 1;
-				if (HandTo(world, at + way, way, { one, 0.0f, {} }, Exit(at, meta))) { chest->TakeOne(slot); break; }
-				if (!ChestAt(at + way)) break;   // a conveyor that is busy is so for all of them
-			}
+			if (dynamic_cast<const LiftBlock*>(&block) || MachineBlock::Stopped(world, at)) continue;
+			if (dynamic_cast<const PullerBlock*>(&block)) { if (pull) Pull(world, at); }
+			else if (!slow) continue;
+			else if (dynamic_cast<const HarvesterBlock*>(&block)) Harvest(world, at);
+			else Craft(world, at);
+		}
+	}
+
+	void Freight::Pull(const World& world, const ivec3& at)
+	{
+		const std::uint8_t meta = world.GetMeta(at);
+		const ivec3 way = DirectedMachine::Way(meta);
+		Inventory* chest = ChestAt ? ChestAt(at - way) : nullptr;
+		if (!chest || chest->IsEmpty() || m_Goods.size() >= kMost || !world.IsLoaded(at + way)) return;
+		for (int slot = 0; slot < Inventory::kSlots; ++slot)
+		{
+			ItemStack one = chest->At(slot);
+			if (one.Empty()) continue;
+			one.Count = 1;
+			if (HandTo(world, at + way, way, { one, 0.0f, {} }, Exit(at, meta))) { chest->TakeOne(slot); break; }
+			if (!ChestAt(at + way)) break;   // a conveyor that is busy is so for all of them
+		}
+	}
+
+	void Freight::Harvest(World& world, const ivec3& at)
+	{
+		if (!Known || m_Goods.size() >= kMost) return;
+		for (int y = -1; y <= 1; ++y)
+			for (int z = -HarvesterBlock::kReach; z <= HarvesterBlock::kReach; ++z)
+				for (int x = -HarvesterBlock::kReach; x <= HarvesterBlock::kReach; ++x)
+				{
+					const ivec3 there = at + ivec3(x, y, z);
+					if (!world.IsLoaded(there)) continue;
+					const std::uint8_t meta = world.GetMeta(there);
+					const auto* crop = dynamic_cast<const CropBlock*>(&world.BlockAt(there));
+					if (!crop || meta < CropBlock::kRipe) continue;
+					// The seeds are for the next time.
+					ItemStack what;
+					Random dice(1);
+					for (const Drop& drop : crop->Leaves({ world, there, meta }, dice)) if (drop.Item != crop->Key()) what = { Known(drop.Item), drop.Count };
+					if (what.Empty()) continue;
+					for (std::uint8_t side = 0; side < 4; ++side)
+						if (const ivec3 way = WayOf(side); world.IsLoaded(at + way) && HandTo(world, at + way, way, { what, 0.0f, {} }, Exit(at, side))) { world.SetBlock(there, crop->Id(), 0); return; }
+					return;   // nowhere to put it: it waits
+				}
+	}
+
+	bool Freight::Order(const ivec3& at, const Item& what)
+	{
+		if (!Book || std::none_of(Book->All().begin(), Book->All().end(), [&](const Recipe& recipe) { return recipe.Result == &what && recipe.Where != Station::Trade; })) return false;
+		m_Orders[at] = &what;
+		return true;
+	}
+
+	const Item* Freight::OrderAt(const ivec3& at) const
+	{
+		const auto order = m_Orders.find(at);
+		return order != m_Orders.end() ? order->second : nullptr;
+	}
+
+	void Freight::Craft(const World& world, const ivec3& at)
+	{
+		const std::uint8_t meta = world.GetMeta(at);
+		const ivec3 way = DirectedMachine::Way(meta);
+		const Item* what = OrderAt(at);
+		Inventory* chest = what && Book && ChestAt ? ChestAt(at - way) : nullptr;
+		if (!chest || m_Goods.size() >= kMost || !world.IsLoaded(at + way)) return;
+		const auto beside = [&](Station station)
+		{
+			if (station == Station::Hand || station == Station::Press) return true;
+			for (int face = 0; face < kFaces; ++face) if (world.BlockAt(at + FaceNormal(face)).GetStation() == station) return true;
+			return false;
+		};
+		for (const Recipe& recipe : Book->All())
+		{
+			if (recipe.Result != what || recipe.Where == Station::Trade || !beside(recipe.Where) || !RecipeBook::CanMake(recipe, *chest)) continue;
+			if (!HandTo(world, at + way, way, { { what, recipe.Count }, 0.0f, {} }, Exit(at, meta))) return;
+			for (const Layer& layer : recipe.Pile) chest->Take(*layer.What, layer.Count);
+			return;
 		}
 	}
 
@@ -166,6 +241,34 @@ namespace Strates
 			part.Glow = 0.3f;
 			lit(part);
 		}
+		for (const ivec3& at : m_Machines)
+		{
+			if (glm::length(vec3(at) - eye) > 40.0f) continue;
+			const Block& block = world.BlockAt(at);
+			BodyPart part;
+			part.Tile = plain;
+			if (dynamic_cast<const HarvesterBlock*>(&block))   // its arm goes round
+			{
+				const float turn = MachineBlock::Stopped(world, at) ? 0.0f : time * 2.4f;
+				part.Half = { 0.62f, 0.035f, 0.07f };
+				part.Center = vec3(at) + vec3(0.5f, 1.12f, 0.5f);
+				part.Turn = glm::mat3(std::cos(turn), 0.0f, -std::sin(turn), 0.0f, 1.0f, 0.0f, std::sin(turn), 0.0f, std::cos(turn));
+				part.Color = { 0.62f, 0.86f, 0.70f };
+				lit(part);
+			}
+			else if (const Item* what = OrderAt(at))   // what it makes, above it
+			{
+				const float turn = time * 1.2f;
+				const Look& look = LookOf(*what, tiles, plain);
+				part.Half = vec3(0.12f);
+				part.Center = vec3(at) + vec3(0.5f, 1.28f + 0.04f * std::sin(time * 2.0f), 0.5f);
+				part.Turn = glm::mat3(std::cos(turn), 0.0f, -std::sin(turn), 0.0f, 1.0f, 0.0f, std::sin(turn), 0.0f, std::cos(turn));
+				part.Tile = look.Tile;
+				part.Color = look.Color;
+				part.Glow = 0.5f;
+				lit(part);
+			}
+		}
 		// The breath of the lifts.
 		for (const ivec3& at : m_Machines)
 		{
@@ -186,12 +289,13 @@ namespace Strates
 		}
 	}
 
-	// "G x y z way stack|M x y z|..."
+	// "G x y z way stack|M x y z|C x y z item|..."
 	std::string Freight::Save() const
 	{
 		std::ostringstream out;
 		for (const auto& [at, good] : m_Goods) out << "G " << at.x << ' ' << at.y << ' ' << at.z << ' ' << good.Way << ' ' << good.What.Save() << '|';
 		for (const ivec3& at : m_Machines) out << "M " << at.x << ' ' << at.y << ' ' << at.z << '|';
+		for (const auto& [at, what] : m_Orders) out << "C " << at.x << ' ' << at.y << ' ' << at.z << ' ' << what->Key() << '|';
 		return out.str();
 	}
 
@@ -199,6 +303,7 @@ namespace Strates
 	{
 		m_Goods.clear();
 		m_Machines.clear();
+		m_Orders.clear();
 		std::istringstream parts(text);
 		for (std::string part; std::getline(parts, part, '|');)
 		{
@@ -207,6 +312,12 @@ namespace Strates
 			ivec3 at;
 			if (!(in >> kind >> at.x >> at.y >> at.z)) continue;
 			if (kind == 'M') { m_Machines.insert(at); continue; }
+			if (kind == 'C')
+			{
+				std::string key;
+				if (const Item* what = in >> key ? items.Find(key) : nullptr) m_Orders[at] = what;
+				continue;
+			}
 			Good good;
 			std::string stack;
 			if (!(in >> good.Way >> stack) || (good.What = ItemStack::Load(stack, items)).Empty() || m_Goods.size() >= kMost) continue;

@@ -164,6 +164,19 @@ In the code: `Session/StorageNetwork` finds the chests, for the blocks of `Block
 In the code: a block of `Blocks/ShapedBlocks.h` lists its boxes once (`Boxes`), for drawing, collisions, aiming and its
 picture in the bag. `TerraceGenerator::kEdition` counts the changes of the land; a save keeps its own (`terres`).
 
+## Life in the far countries
+
+- Kilnbacks graze in the Cinder Barrens (a Cinder Bloom wins them over, and they can be ridden), Sleetlings slide at
+  whoever crosses the Shiver Fields (a step aside, and a wall stuns them), Puffdrifts warm whoever stands under them in
+  the Parasol Wood, and Saltlings pass for crystals in the Salt Pans.
+- What they leave makes a Fur Coat, Salted Fish, Spore Soup and the Ember Bell, that wakes the Quenchless. Its shell only
+  cracks in its own fire: bring it onto a mark, and leave in time. Its Ember Cores make the best tools, sling and coat.
+- A Harvester cuts the ripe crops around it, sows them again and hands the crop to the chest or conveyor beside it. A
+  Crafter makes what it was shown (use it with that in hand), from the chest behind it to what is ahead; some things
+  need a Furnace or a Brewing Pot beside it. A signal stops both.
+
+In the code: `Creatures/FarBestiary.cpp`; `Session/Freight` runs the machines. `--parade` shows who lives where one stands.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called

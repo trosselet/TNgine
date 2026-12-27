@@ -6,6 +6,7 @@
 
 #include <Game/Blocks/MachineBlocks.h>
 #include <Game/Items/Inventory.h>
+#include <Game/Items/Recipe.h>
 #include <Game/Player/Body.h>
 #include <Game/Render/BodyPart.h>
 
@@ -16,7 +17,7 @@ namespace Strates
 	class Freight
 	{
 	public:
-		static constexpr float kSpeed = 3.0f, kPullEvery = 0.5f;   // cells a second; seconds
+		static constexpr float kSpeed = 3.0f, kPullEvery = 0.5f, kWorkEvery = 1.0f;   // cells a second; seconds
 		static constexpr std::size_t kMost = 600;                  // things on the way
 
 		std::function<Inventory*(const glm::ivec3&)> ChestAt;      // null: no chest there
@@ -24,9 +25,15 @@ namespace Strates
 		std::function<bool(const glm::ivec3&, const ItemStack&)> Store;
 		std::function<void(const ItemStack&)> OnFreed;             // its conveyor is gone
 
+		std::function<const Item*(const std::string&)> Known;      // the items by their keys
+		const RecipeBook* Book = nullptr;                          // what crafters know
+
 		// A block was put there.
 		void Notice(const glm::ivec3& at, const Block& block);
-		void Update(const World& world, float dt);
+		void Update(World& world, float dt);
+		// Shows a crafter what to make. False: nobody knows how.
+		bool Order(const glm::ivec3& at, const Item& what);
+		const Item* OrderAt(const glm::ivec3& at) const;           // null: nothing yet
 		// Puts a thing on a conveyor. False: no conveyor there, or something is on it.
 		bool Load(const World& world, const glm::ivec3& at, const ItemStack& stack);
 		// Takes what is on it.
@@ -43,7 +50,7 @@ namespace Strates
 		void Load(const std::string& text, const ItemRegistry& items);
 
 	private:
-		struct Order { bool operator()(const glm::ivec3& a, const glm::ivec3& b) const { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; } };
+		struct Before { bool operator()(const glm::ivec3& a, const glm::ivec3& b) const { return a.x != b.x ? a.x < b.x : a.y != b.y ? a.y < b.y : a.z < b.z; } };
 		struct Good { ItemStack What; float Way = 0.0f; glm::vec3 From{ 0.0f }; };   // 0..1 across its cell
 		struct Look { std::uint16_t Tile = 0; glm::vec3 Color{ 1.0f }; };
 
@@ -53,12 +60,16 @@ namespace Strates
 		bool HandTo(const World& world, const glm::ivec3& to, const glm::ivec3& way, const Good& good, const glm::vec3& from);
 		bool Takes(const World& world, const glm::ivec3& at) const { return ConveyorAt(world, at) || (ChestAt && ChestAt(at)) || (IsStore && IsStore(at)); }
 		bool Advance(const World& world, const glm::ivec3& at, const ConveyorBlock& belt, const Good& good);
-		void Pull(const World& world);
+		void Work(World& world, bool pull, bool slow);             // pullers; harvesters and crafters
+		void Pull(const World& world, const glm::ivec3& at);
+		void Harvest(World& world, const glm::ivec3& at);
+		void Craft(const World& world, const glm::ivec3& at);
 		const Look& LookOf(const Item& item, const TileSet& tiles, std::uint16_t plain) const;
 
-		std::map<glm::ivec3, Good, Order> m_Goods;
-		std::set<glm::ivec3, Order> m_Machines;                    // pullers and lifts
-		float m_NextPull = 0.0f;
+		std::map<glm::ivec3, Good, Before> m_Goods;
+		std::set<glm::ivec3, Before> m_Machines;                    // all but the conveyors
+		std::map<glm::ivec3, const Item*, Before> m_Orders;        // of the crafters
+		float m_NextPull = 0.0f, m_NextWork = 0.0f;
 		mutable std::map<const Item*, Look> m_Looks;
 	};
 }

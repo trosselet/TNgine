@@ -126,6 +126,8 @@ namespace Strates
 		blocks.Add<ConveyorBlock>("convoyeur", "Conveyor", "convoyeur", "machine").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<SortingConveyor>("trieur", "Sorting Conveyor", "trieur", "machine").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<PullerBlock>("tireur", "Item Puller", "tireur", "machine").Hard(0.9f).Of(Matter::Rock);
+		blocks.Add<HarvesterBlock>("moissonneur", "Harvester").Tiles("moissonneur", "machine", "appareil").Hard(1.0f).Of(Matter::Rock);
+		blocks.Add<CrafterBlock>("fabricant", "Crafter", "fabricant", "machine").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
 
 		// ---- Storage networks ----

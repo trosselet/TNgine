@@ -21,6 +21,7 @@ namespace Strates
 			{ "ferrane", "Iron", { 2, 4.2f, 240, { 0.80f, 0.72f, 0.70f } }, "plaque_ferrane" },
 			{ "verdine", "Jade", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
 			{ "coeur", "Heart Stone", { 4, 9.0f, 1800, { 1.0f, 0.55f, 0.36f } }, "coeur_strate" },
+			{ "ardent", "Ember", { 5, 12.0f, 2800, { 1.0f, 0.40f, 0.18f } }, "noyau_ardent" },
 		};
 	}
 
@@ -74,6 +75,19 @@ namespace Strates
 		items.Add<Horn>("corne", "Undersong Horn", 9.0f, 7.0f);
 		items.Add<Mantle>("manteau_creux", "Hollow Coat", 0.60f, 0.62f, glm::vec3(0.30f, 0.36f, 0.60f), glm::vec3(0.56f, 0.90f, 0.94f));
 		items.Add<Material>("sel_trempe", "Upgrade Salt", Material::Shape::Shard, glm::vec3(1.0f, 0.90f, 0.72f));
+
+		// ---- From the far countries ----
+		items.Add<Material>("ecaille_braise", "Ember Scale", Material::Shape::Shard, glm::vec3(0.96f, 0.46f, 0.26f));
+		items.Add<Material>("fourrure_givre", "Frost Fur", Material::Shape::Plate, glm::vec3(0.84f, 0.92f, 1.0f));
+		items.Add<Material>("eclat_sel", "Pure Salt", Material::Shape::Shard, glm::vec3(1.0f, 0.88f, 0.92f));
+		items.Add<Food>("spore_douce", "Sweet Spore", Material::Shape::Drop, glm::vec3(0.52f, 0.92f, 0.78f), 18.0f, 6.0f);
+		items.Add<Food>("soupe_spore", "Spore Soup", Material::Shape::Drop, glm::vec3(0.42f, 0.70f, 0.78f), 75.0f, 25.0f);
+		items.Add<Food>("poisson_sale", "Salted Fish", Material::Shape::Plate, glm::vec3(0.96f, 0.74f, 0.66f), 50.0f, 35.0f);
+		items.Add<Mantle>("manteau_fourrure", "Fur Coat", 0.78f, 0.18f, glm::vec3(0.72f, 0.82f, 0.94f), glm::vec3(1.0f, 0.98f, 0.96f));
+		items.Add<Bell>("cloche_ardente", "Ember Bell", "inextinguible");
+		items.Add<Material>("noyau_ardent", "Ember Core", Material::Shape::Drop, glm::vec3(1.0f, 0.46f, 0.18f));
+		items.Add<Sling>("fronde_ardente", "Ember Sling", 2.6f, 1500, glm::vec3(1.0f, 0.42f, 0.20f));
+		items.Add<Mantle>("manteau_ardent", "Ember Coat", 0.85f, 0.66f, glm::vec3(0.30f, 0.24f, 0.34f), glm::vec3(1.0f, 0.46f, 0.18f));
 
 		// ---- Trinkets: only found, in reliquaries ----
 		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
@@ -178,6 +192,16 @@ namespace Strates
 		book.Add(Station::Press, "cloche_aveugle", 1, { { "plaque_verdine", 2 }, { "echo", 1 }, { "aveugline", 3 } });
 		book.Add(Station::Press, "corne", 1, { { "voix_creuse", 3 }, { "plaque_ferrane", 2 } });
 		book.Add(Station::Press, "manteau_creux", 1, { { "manteau_ferrane", 1 }, { "voix_creuse", 4 } });
+
+		book.Add(Station::Press, "moissonneur", 1, { { "appareil", 3 }, { "plaque_ferrane", 2 }, { "eclat_verdine", 2 } });
+		book.Add(Station::Press, "fabricant", 1, { { "appareil", 3 }, { "presse", 1 }, { "plaque_ferrane", 2 }, { "plaque_verdine", 1 } });
+		book.Add(Station::Press, "manteau_fourrure", 1, { { "manteau_feuillet", 1 }, { "fourrure_givre", 6 } });
+		book.Add(Station::Press, "cloche_ardente", 1, { { "plaque_ferrane", 1 }, { "echo", 1 }, { "ecaille_braise", 4 } });
+		book.Add(Station::Press, "fronde_ardente", 1, { { "fronde_coeur", 1 }, { "noyau_ardent", 2 } });
+		book.Add(Station::Press, "manteau_ardent", 1, { { "manteau_ferrane", 1 }, { "ecaille_braise", 4 }, { "noyau_ardent", 4 } });
+		book.Add(Station::Press, "poisson_sale", 2, { { "filet_grille", 2 }, { "eclat_sel", 1 } });
+		book.Add(Station::Hearth, "soupe_spore", 2, { { "eclat_braisite", 1 }, { "spore_douce", 2 }, { "bouton_spore", 1 } });
+		book.Add(Station::Hearth, "sel_trempe", 1, { { "eclat_braisite", 1 }, { "eclat_luminelle", 1 }, { "eclat_sel", 3 } });
 
 		// ---- At the urn: something to carry it, something from the water, something from the land ----
 		book.Add(Station::Still, "breuvage_foulee", 2, { { "fiole", 2 }, { "corallin", 1 }, { "epi_thermelle", 2 } });

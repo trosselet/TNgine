@@ -1765,6 +1765,154 @@ namespace
 		}
 	}
 
+	void TestAutomation(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		RecipeBook book(f.Items);
+		RegisterGameRecipes(book);
+		std::map<std::array<int, 3>, Inventory> chests;
+		const auto hire = [&](Freight& freight)
+		{
+			freight.ChestAt = [&](const glm::ivec3& at) { return world.BlockAt(at).GetStation() == Station::Shelf ? &chests[{ at.x, at.y, at.z }] : nullptr; };
+			freight.Known = [&](const std::string& key) { return f.Items.Find(key); };
+			freight.Book = &book;
+		};
+		Freight freight;
+		hire(freight);
+		world.OnPut = [&](const glm::ivec3& at, const Block& block) { freight.Notice(at, block); };
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { CHECK(world.SetBlock({ x, y, z }, f.Blocks.Find(key), std::uint8_t(meta))); };
+		const auto run = [&](Freight& who, float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) { who.Update(world, 1.0f / 60.0f); world.Advance(1.0f / 60.0f); } };
+		const auto item = [&](const char* key) -> const Item& { return *f.Items.Find(key); };
+
+		// Six ripe crops, one that is not, and one out of reach.
+		put(8, 10, 8, "moissonneur");
+		put(9, 10, 8, "rangement");
+		for (int x = 5; x < 12; ++x) { put(x, 9, 6, "terreau"); put(x, 10, 6, "thermelle", x == 5 ? 1 : CropBlock::kRipe); }
+		put(14, 9, 6, "terreau"); put(14, 10, 6, "thermelle", CropBlock::kRipe);
+		run(freight, 10.0f);
+		Inventory& grain = chests[{ 9, 10, 8 }];
+		CHECK(grain.CountOf(item("epi_thermelle")) >= 12 && grain.CountOf(item("thermelle")) == 0);
+		CHECK(world.GetMeta({ 8, 10, 6 }) == 0 && world.GetBlock({ 8, 10, 6 }) == f.Blocks.Find("thermelle"));   // sown again
+		CHECK(world.GetMeta({ 5, 10, 6 }) == 1 && world.GetMeta({ 14, 10, 6 }) == CropBlock::kRipe);
+		// With nowhere to put it, it waits.
+		world.SetBlock({ 9, 10, 8 }, kAir);
+		put(8, 10, 6, "thermelle", CropBlock::kRipe);
+		run(freight, 3.0f);
+		CHECK(world.GetMeta({ 8, 10, 6 }) == CropBlock::kRipe);
+
+		// A crafter: from the chest behind to the one ahead.
+		put(4, 10, 14, "rangement"); put(5, 10, 14, "fabricant", 0); put(6, 10, 14, "rangement");
+		Inventory& from = chests[{ 4, 10, 14 }];
+		Inventory& to = chests[{ 6, 10, 14 }];
+		from.Add(item("lamellier"), 5);
+		from.Add(item("eclat_braisite"), 3);
+		from.Add(item("epi_thermelle"), 9);
+		run(freight, 3.0f);
+		CHECK(to.IsEmpty() && !freight.OrderAt({ 5, 10, 14 }));        // shown nothing
+		CHECK(!freight.Order({ 5, 10, 14 }, item("lamellier")) && freight.Order({ 5, 10, 14 }, item("planches")));
+		run(freight, 8.0f);
+		CHECK(to.CountOf(item("planches")) == 15 && from.CountOf(item("lamellier")) == 0);
+		// Bread wants a furnace beside it.
+		CHECK(freight.Order({ 5, 10, 14 }, item("galette")));
+		run(freight, 3.0f);
+		CHECK(to.CountOf(item("galette")) == 0);
+		put(5, 10, 15, "foyer");
+		// What it was shown is saved.
+		Freight again;
+		hire(again);
+		again.Load(freight.Save(), f.Items);
+		CHECK(again.OrderAt({ 5, 10, 14 }) == &item("galette") && again.Machines() == freight.Machines());
+		run(again, 6.0f);
+		CHECK(to.CountOf(item("galette")) == 4 && from.CountOf(item("epi_thermelle")) == 1 && from.CountOf(item("eclat_braisite")) == 1);
+		// A full chest ahead: nothing is lost.
+		for (int slot = 0; slot < Inventory::kSlots; ++slot) to.Add(item("schiste"), item("schiste").MaxStack());
+		to.Take(item("galette"), 4); to.Add(item("schiste"), item("schiste").MaxStack()); to.Take(item("planches"), 15); to.Add(item("schiste"), item("schiste").MaxStack());
+		from.Add(item("epi_thermelle"), 3);
+		run(again, 3.0f);
+		CHECK(from.CountOf(item("epi_thermelle")) == 4 && from.CountOf(item("eclat_braisite")) == 1);
+		// Gone, it forgets.
+		world.SetBlock({ 5, 10, 14 }, kAir);
+		CHECK(!freight.OrderAt({ 5, 10, 14 }));
+	}
+
+	void TestFarLife(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		const auto run = [&](const glm::vec3& player, Vitals* prey, float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) population.Update(world, player, prey, 0.0f, 1.0f / 60.0f); };
+		const std::string barrens = "Cinder Barrens", pans = "Salt Pans", heath = "Rime Heath";
+		CHECK(population.Find("fournel")->Likes({ barrens, 0.0f, 0.0f, 1.0f }) && !population.Find("fournel")->Likes({ heath, 0.0f, 0.0f, 1.0f }) && population.Find("salin")->Likes({ pans, 1.0f, 0.0f, 1.0f }));
+		// What each one leaves, craves and sheds exists.
+		Random dice(5);
+		for (const char* key : { "fournel", "glissegivre", "derivelle", "salin", "inextinguible" })
+		{
+			const auto who = population.Find(key)->Make();
+			CHECK(f.Items.Find(who->Leaves(dice).Item) && (!*who->Craves() || f.Items.Find(who->Craves())) && (!*who->Sheds() || f.Items.Find(who->Sheds())));
+		}
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f);
+
+		// The Saltling lets one pass at a distance, then wakes.
+		Creature& salt = population.Add(*population.Find("salin"), { 16.5f, 10.0f, 22.5f });
+		Vitals calm;
+		run(stand, &calm, 4.0f);
+		CHECK(calm.Vigour() == 100.0f && std::abs(salt.GetBody().Position.z - 22.5f) < 0.01f);
+		run({ 16.5f, 10.0f, 19.6f }, &calm, 4.0f);
+		CHECK(calm.Vigour() < 95.0f);
+		population.Clear();
+
+		// The Sleetling hits who stands, misses who steps aside, and a wall stuns it.
+		Creature* sleet = &population.Add(*population.Find("glissegivre"), { 16.5f, 10.0f, 24.5f });
+		Vitals still;
+		run(stand, &still, 8.0f);
+		CHECK(still.Vigour() < 95.0f);
+		population.Clear();
+
+		// Under a Puffdrift, one is warm.
+		population.Add(*population.Find("derivelle"), { 16.5f, 12.5f, 16.5f });
+		Vitals cold;
+		cold.Restore(50.0f, 20.0f);
+		run(stand, &cold, 1.5f);
+		CHECK(cold.Warmth() > 24.0f);
+		population.Clear();
+
+		// The Quenchless: away from its own fire, blows slide off; on a mark, it cracks.
+		Drop left;
+		population.OnFell = [&](const Drop& drop) { left = drop; };
+		Creature& boss = population.Add(*population.Find("inextinguible"), { 16.5f, 10.0f, 27.5f });
+		boss.Strike(100.0f, stand);
+		CHECK(boss.Greatness() > 0.95f);
+		Vitals slow;
+		run(stand, &slow, 6.0f);
+		CHECK(slow.Vigour() < 90.0f);                                  // whoever stays is burnt
+		// Someone who leaves each mark in time, and strikes when it is cracked.
+		Vitals quick;
+		glm::vec3 at = stand;
+		int blows = 0;
+		bool fell = false;
+		float turn = 0.0f, cracked = 0.0f, before = boss.Greatness();
+		for (int i = 0; i < 60 * 300 && !fell; ++i)
+		{
+			// Around the middle of the field, always a little ahead of it.
+			turn += 4.2f / 6.0f / 60.0f;
+			at = glm::vec3(16.5f + 6.0f * std::sin(turn), 10.0f, 16.5f + 6.0f * std::cos(turn));
+			population.Update(world, at, &quick, 0.0f, 1.0f / 60.0f);
+			quick.Restore(std::max(quick.Vigour(), 1.0f), 100.0f);
+			if (i % 20 == 0)
+			{
+				const float was = boss.Greatness();
+				++blows;
+				fell = population.Strike(boss, 9.0f, at);
+				if (!fell && was - boss.Greatness() > 0.02f) cracked += 1.0f;
+			}
+		}
+		std::printf("the Quenchless: %d blows, %d of them while cracked, from %.2f\n", blows, int(cracked), before);
+		CHECK(fell && left.Item == "noyau_ardent" && left.Count >= 6 && cracked > 10.0f);
+	}
+
 	void TestCountries(const Fixture& f)
 	{
 		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 1);
@@ -1834,6 +1982,17 @@ namespace
 		put(6, 0, 12, "rangement"); put(8, 0, 12, "rangement"); put(10, 0, 12, "rangement"); put(8, 1, 11, "fil"); put(8, 2, 11, "rangement");
 		put(7, 0, 10, "presse"); put(9, 0, 10, "foyer");
 		put(12, 0, 9, "convoyeur", 2); put(12, 0, 10, "convoyeur", 2);
+		// A farm that bakes: crops, a harvester, a belt, a chest, a crafter by a furnace, a chest.
+		{
+			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(18 + x, y, z - 14), session.Blocks().Find(key), std::uint8_t(meta)); };
+			for (int z = 0; z < 11; ++z) for (int x = 0; x < 15; ++x) for (int y = -4; y < 12; ++y) world.SetBlock(base + glm::ivec3(18 + x, y, z - 14), y < 0 ? session.Blocks().Find(y < -1 ? "terreau" : "appareil") : kAir);
+			for (int z = 1; z < 10; ++z) for (int x = 0; x < 9; ++x) if ((z != 5 || x < 4) && !(x == 4 && z == 5)) { at(x, -1, z, "terreau"); at(x, 0, z, "thermelle", (x + z) % 4); }
+			at(4, 0, 5, "moissonneur");
+			for (int x = 5; x < 10; ++x) at(x, 0, 5, "convoyeur", 0);
+			at(10, 0, 5, "rangement"); at(11, 0, 5, "fabricant", 0); at(12, 0, 5, "rangement"); at(11, 0, 6, "foyer");
+			session.ShelfAt(base + glm::ivec3(28, 0, -9)).Add(*session.Items().Find("eclat_braisite"), 60);
+			session.Goods().Order(base + glm::ivec3(29, 0, -9), *session.Items().Find("galette"));
+		}
 		// A small house and its garden: everything one builds with.
 		{
 			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(18 + x, y, z), session.Blocks().Find(key), std::uint8_t(meta)); };
@@ -2067,6 +2226,8 @@ int main(int argc, char** argv)
 		[&] { TestNetwork(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
+		[&] { TestAutomation(f); },
+		[&] { TestFarLife(f); },
 		[&] { TestSession(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

@@ -531,6 +531,8 @@ namespace Strates
 				{ "convoyeur_0", Belt(0, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_1", Belt(1, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_2", Belt(2, Rgb(0x33293F), Rgb(0x8FC7C0)) }, { "convoyeur_3", Belt(3, Rgb(0x33293F), Rgb(0x8FC7C0)) },
 				{ "trieur_0", Belt(0, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_1", Belt(1, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_2", Belt(2, Rgb(0x33293F), Rgb(0xE9B45F)) }, { "trieur_3", Belt(3, Rgb(0x33293F), Rgb(0xE9B45F)) },
 				{ "tireur_0", Belt(0, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_1", Belt(1, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_2", Belt(2, Rgb(0x6A4152), Rgb(0xF2907A)) }, { "tireur_3", Belt(3, Rgb(0x6A4152), Rgb(0xF2907A)) },
+				{ "fabricant_0", Belt(0, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_1", Belt(1, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_2", Belt(2, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_3", Belt(3, Rgb(0x2F4660), Rgb(0xFFD98A)) },
+				{ "moissonneur", Rings(Rgb(0x3C5A48), Rgb(0xB8E0A0)) },
 				{ "machine", [](Canvas& c) { Beds(Rgb(0x4B3F58), Rgb(0x8E7F96), 4, 0.02f, 0.5f)(c); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.125f + 0.25f * float(i), 0.14f), vec2(0.05f), vec4(Rgb(0xD9B27C), 1.0f)); } },
 				{ "fil", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6C4FA8), Rgb(0xC9A2FF), c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "noyau", [](Canvas& c) { Beds(Rgb(0x3A2F55), Rgb(0x6E5A96), 4, 0.02f, 0.4f)(c); c.Dab(vec2(0.5f), vec2(0.36f), vec4(Rgb(0x241A3A), 1.0f)); c.Dab(vec2(0.5f), vec2(0.27f), vec4(Rgb(0x9A6CF0), 1.0f)); c.Dab(vec2(0.46f, 0.44f), vec2(0.13f), vec4(Rgb(0xF1E2FF), 1.0f)); } },

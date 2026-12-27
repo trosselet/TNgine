@@ -927,6 +927,7 @@ namespace Strates
 		kinds.push_back({ "sous_chant", "The Undersong", 1, 1.7f, 1.7f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Undersong>(tiles, choir); }, 0, "cloche_aveugle", 1.0f, float(kSeaLevel - 6) });
 		kinds.push_back({ "choriste", "Chorister", 3, 0.7f, 1.2f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Chorister>(tiles, choir); } });
 		kinds.push_back({ "tierfolk", "Tierfolk", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Tierfolk>(tiles, n++); } });   // in their hamlets (GameSession::Settle)
+		AddFarKinds(kinds, set);
 		return kinds;
 	}
 }

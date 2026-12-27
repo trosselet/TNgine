@@ -83,6 +83,8 @@ namespace Strates
 		for (Realm& realm : m_Realms)
 		{
 			realm.Goods.ChestAt = [this, &realm](const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == Station::Shelf ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			realm.Goods.Known = [this](const std::string& key) { return m_Items.Find(key); };
+			realm.Goods.Book = &m_Recipes;
 			realm.Goods.IsStore = [this](const glm::ivec3& at) { return dynamic_cast<const StorageCore*>(&m_World.BlockAt(at)) != nullptr; };
 			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
@@ -306,11 +308,15 @@ namespace Strates
 		{
 			m_Parade = false;
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
-			float side = -2.4f;
-			for (const char* key : m_Here == 0 ? std::vector<const char*>{ "feuilletin", "arpenteur", "lucine", "colporteur" } : std::vector<const char*>{ "voilier", "long_pli" })
+			// Those who live there by day.
+			const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
+			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, 0.0f, 0.0f, 1.0f };
+			float side = -3.2f;
+			for (const CreatureKind& kind : m_Creatures->Kinds())
 			{
-				m_Creatures->Add(*m_Creatures->Find(key), m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
-				side += 1.6f;
+				if (kind.Realm != m_Here || !kind.Likes(place)) continue;
+				m_Creatures->Add(kind, m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
+				side += 2.0f;
 			}
 		}
 		m_SinceFainted += dt;
@@ -529,6 +535,13 @@ namespace Strates
 			else m_Player.Open(Station::Network, *m_Terminal);
 		}
 		const BlockHit& target = m_Player.Target();
+		if (!m_Collecting && target.Hit && !intent.Dive && dynamic_cast<const CrafterBlock*>(&m_World.BlockAt(target.Block)))
+		{
+			m_Collecting = true;
+			if (const ItemStack& held = m_Player.Bag().Held(); held.Empty()) Tell("Use it with a thing in hand, to choose what it makes");
+			else if (Here().Goods.Order(target.Block, *held.What)) Tell("It makes " + held.What->Name() + " now");
+			else Tell("Nobody knows how to make that");
+		}
 		if (!m_Collecting && target.Hit)
 			if (const ItemStack what = Here().Goods.TakeAt(target.Block); !what.Empty())
 			{
@@ -803,6 +816,11 @@ namespace Strates
 
 	std::string GameSession::NoteAt(const glm::ivec3& at) const
 	{
+		if (dynamic_cast<const CrafterBlock*>(&m_World.BlockAt(at)))
+		{
+			const Item* what = Here().Goods.OrderAt(at);
+			return what ? "Makes " + what->Name() : "Show it what to make: use it with that in hand";
+		}
 		const auto note = Here().Notes.find({ at.x, at.y, at.z });
 		return note != Here().Notes.end() && m_World.BlockAt(at).GetStation() == Station::Note ? note->second : std::string();
 	}

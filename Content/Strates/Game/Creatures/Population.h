@@ -30,6 +30,7 @@ namespace Strates
 		Creature& Add(const CreatureKind& kind, const glm::vec3& at);
 		void Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const;
 
+		const std::vector<CreatureKind>& Kinds() const { return m_Kinds; }
 		const CreatureKind* Find(std::string_view key) const;
 		// The great one that is there, if any, and its kind.
 		const Creature* Great(const CreatureKind** kind = nullptr) const;

@@ -54,6 +54,22 @@ namespace Strates
 		using DirectedMachine::DirectedMachine;
 	};
 
+	// Cuts the ripe crops around it, sows them again, and hands what they gave to what stands beside it.
+	class HarvesterBlock final : public MachineBlock
+	{
+	public:
+		static constexpr int kReach = 4;
+		using MachineBlock::MachineBlock;
+	};
+
+	// Makes one thing over and over, out of the chest behind it, for what is ahead. Someone shows it what to
+	// make; what needs a furnace or a brewing pot needs one beside it.
+	class CrafterBlock final : public DirectedMachine
+	{
+	public:
+		using DirectedMachine::DirectedMachine;
+	};
+
 	// Lifts whoever stands above it, as high as nothing is in the way.
 	class LiftBlock final : public MachineBlock
 	{
