@@ -14,6 +14,8 @@
 #include <Game/Progress/Callings.h>
 #include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
+#include <Game/Progress/Journal.h>
+#include <Game/Vehicles/Fleet.h>
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
 
@@ -36,6 +38,7 @@ namespace Strates
 		std::map<std::array<int, 3>, std::string> Notes;   // what is written on the signs
 		Atlas Map;
 		Freight Goods;                       // what its machines do
+		Fleet Vehicles;
 	};
 
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing
@@ -84,6 +87,11 @@ namespace Strates
 		static constexpr float kNearChests = 8.0f;
 		StorageNetwork& NetworkAt(const glm::ivec3& at);
 		Freight& Goods() { return Here().Goods; }
+		Fleet& Vehicles() { return Here().Vehicles; }
+		const Journal& Goals() const { return m_Journal; }
+		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
+		// The great ruin nearby, if there is one.
+		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }
 		const Weather& Sky() const { return *m_Weather; }
 		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
@@ -115,6 +123,9 @@ namespace Strates
 		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.
 		PlayerIntent Meet(PlayerIntent intent);
 		void Dismount();
+		PlayerIntent Drive(PlayerIntent intent, float dt);   // gets in a vehicle, out of it, or takes it back
+		void Roll(const PlayerIntent& intent, float dt);      // the vehicles, and who sits in one
+		void Aim(float dt);                  // the journal
 		void Accompany(float dt);            // the friends: the one it rides, what they shed
 		void Listen(float dt);               // blows felt, wind, rain, music
 
@@ -157,6 +168,10 @@ namespace Strates
 		int m_NotesLeft = 0, m_Degree = 0;
 		Callings m_Callings;
 		Errands m_Errands;
+		Journal m_Journal;
+		float m_NextAim = 2.0f;
+		bool m_Boarding = false;             // the use button is still held since
+		VehicleTiles m_VehicleTiles;
 		Giver m_Talking;
 		struct Seen { StorageNetwork What; float When = -1.0f; };
 		std::map<std::array<int, 3>, Seen> m_Networks;

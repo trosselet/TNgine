@@ -73,6 +73,12 @@ public:
 		{
 			m_Carried = -1;
 			if (player) player->SetTyping(false);
+			if (player && player->IsJournalOpen())   // alone: it takes the whole view
+			{
+				Goals(ui, *session);
+				Tidings(ui, *session);
+				return;
+			}
 			m_NextList = 0.0f;
 			m_Chosen = nullptr;
 			Sight(ui, session->GetPlayer().BreakProgress());
@@ -356,12 +362,76 @@ private:
 				if (const auto there = session.HamletIn(going ? taken.What.To : taken.From.Square())) mark("service", glm::vec3(*there), 7.0f, UI::Color::Hex(0x7FE0B0));
 				ui.PopID();
 			}
+		if (const auto site = session.NearestSite(); site && session.Map().Find(Atlas::SquareOf(float(site->Foot.x)), Atlas::SquareOf(float(site->Foot.z)))) mark("ruine", glm::vec3(site->Foot), 10.0f, UI::Color::Hex(0xB59AE0));
 		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
 		const float yaw = session.GetPlayer().Yaw;
 		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 6.0f, Ink());
 		mark("moi", at, 11.0f, Ink());
 		ui.EndBox();
-		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands.", 13.0f, Ink().WithAlpha(0.75f));
+		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands. Violet: a great ruin.", 13.0f, Ink().WithAlpha(0.75f));
+		ui.EndBox();
+	}
+
+	// The journal: each chapter in its column, and how to do the next thing of each.
+	void Goals(UI::Context& ui, GameSession& session) const
+	{
+		const Journal& journal = session.Goals();
+		const auto& all = Journal::All();
+		UI::BoxStyle panel = Pinned(0.5f, 0.5f);
+		panel.Pad = UI::Padding::All(18.0f);
+		panel.Radius = 22.0f;
+		panel.Gap = 10.0f;
+		panel.Background = Plum(0.93f);
+		ui.BeginBox("journal", panel);
+		ui.Text(std::format("Goals  {} / {}", journal.Done(), all.size()), 21.0f, Peach());
+		constexpr int kRows[2][3] = { { 0, 1, 2 }, { 3, 4, -1 } };
+		for (const auto& chapters : kRows)
+		{
+			ui.PushID(chapters[0] + 4000);
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.Gap = 16.0f;
+			ui.BeginBox("rang", row);
+			for (const int chapter : chapters)
+			{
+				if (chapter < 0) continue;
+				UI::BoxStyle column;
+				column.Width = UI::Size::Fixed(262.0f);
+				column.Gap = 3.0f;
+				ui.PushID(chapter);
+				ui.BeginBox("chapitre", column);
+				ui.Text(Journal::ChapterName(chapter), 16.0f, Peach());
+				const int next = journal.Next(chapter);
+				for (std::size_t i = 0; i < all.size(); ++i)
+				{
+					if (all[i].Chapter != chapter) continue;
+					const bool done = journal.IsDone(i);
+					UI::BoxStyle line;
+					line.Dir = UI::Direction::Row;
+					line.CrossAlign = UI::Align::Center;
+					line.Gap = 7.0f;
+					ui.PushID(int(i) + 10);
+					ui.BeginBox("but", line);
+					UI::BoxStyle dot;
+					dot.Width = dot.Height = UI::Size::Fixed(9.0f);
+					dot.Radius = 4.5f;
+					dot.Background = done ? UI::Color::Hex(0x7FE0B0) : Plum(0.6f);
+					dot.BorderWidth = 1.0f;
+					dot.BorderColor = done ? UI::Color::Hex(0x7FE0B0) : Ink().WithAlpha(0.4f);
+					ui.BeginBox("point", dot);
+					ui.EndBox();
+					ui.Text(all[i].Count > 1 && !done ? std::format("{} ({}/{})", all[i].Title, journal.Progress(i), all[i].Count) : std::string(all[i].Title), 13.0f, done ? UI::Color::Hex(0x7FE0B0).WithAlpha(0.75f) : Ink());
+					ui.EndBox();
+					if (int(i) == next) ui.Text(std::string("     ") + all[i].Hint, 12.0f, Ink().WithAlpha(0.6f));
+					ui.PopID();
+				}
+				ui.EndBox();
+				ui.PopID();
+			}
+			ui.EndBox();
+			ui.PopID();
+		}
+		ui.Text("In any order. Each one gives you something. J to close.", 12.0f, Ink().WithAlpha(0.6f));
 		ui.EndBox();
 	}
 
@@ -738,7 +808,7 @@ private:
 			const Item& plate = *session.Items().Find(Tempering::Plate());
 			Bed(ui, 700, salt, Tempering::Salts(held.Temper), bag.CountOf(salt));
 			Bed(ui, 701, plate, Tempering::Plates(held.Temper), bag.CountOf(plate));
-			if (Button(ui, "tremper", "Upgrade", Tempering::CanTemper(bag, bag.Selected(), session.Items()))) Tempering::Do(bag, bag.Selected(), session.Items());
+			if (Button(ui, "tremper", "Upgrade", Tempering::CanTemper(bag, bag.Selected(), session.Items()))) { Tempering::Do(bag, bag.Selected(), session.Items()); session.Upgraded(); }
 		}
 		ui.EndBox();
 	}
@@ -749,7 +819,8 @@ private:
 	void Duties(UI::Context& ui, GameSession& session) const
 	{
 		const Errands& errands = session.Asked();
-		if (errands.All().empty()) return;
+		const int next = session.Goals().Next();
+		if (errands.All().empty() && next < 0) return;
 		UI::BoxStyle column = Pinned(0.0f, 0.0f);
 		column.Offset = { 0.0f, 36.0f * float(session.GetPlayer().Drunk.All().size()) };
 		column.Pad = UI::Padding::XY(12.0f, 7.0f);
@@ -757,6 +828,7 @@ private:
 		column.Gap = 3.0f;
 		column.Background = Plum(0.45f);
 		ui.BeginBox("services", column);
+		if (next >= 0) ui.Text(std::format("Next: {}  [J]", Journal::All()[std::size_t(next)].Title), 13.0f, Peach());
 		for (const Errands::Taken& taken : errands.All())
 		{
 			const int progress = errands.Progress(taken, session.GetPlayer().Bag(), session.Items());

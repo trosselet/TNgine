@@ -43,6 +43,19 @@ namespace Strates
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 	};
 
+	// A vehicle carried in the bag: put on the water or the ground, or on rails.
+	class Carriage final : public Item
+	{
+	public:
+		Carriage(std::string key, std::string name, bool rails) : Item(std::move(key), std::move(name)), m_Rails(rails) {}
+		int MaxStack() const override { return 1; }
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		bool m_Rails;
+	};
+
 	// One note from below, that throws back all there is around.
 	class Horn final : public Item
 	{

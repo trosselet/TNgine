@@ -55,6 +55,7 @@ namespace Strates
 		m_Biomes.push_back({ "Shiver Fields", frost, frost, { 0.70f, 0.88f, 1.0f }, -0.55f, -0.65f, { { spire, 0.45f, 11 }, { fern, 0.06f, 1 } }, Fall::Rime, frost, true });
 		m_Biomes.push_back({ "Parasol Wood", moss, soil, { 0.52f, 0.74f, 0.86f }, -0.60f, 0.70f, { { parasol, 0.70f, 10 }, { button, 0.05f, 1 }, { grass, 0.10f, 1 } }, Fall::Spores });
 		m_Biomes.push_back({ "Salt Pans", salt, salt, { 0.96f, 0.84f, 0.86f }, 0.10f, -0.70f, { { crystal, 0.40f, 12 } }, Fall::Dust, salt });
+		m_Landmarks = MakeLandmarks(blocks);
 		m_Commons = std::make_unique<Commons>(blocks);
 		const glm::ivec2 doors[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 		for (std::size_t i = 0; i < 4; ++i) m_Houses[i] = std::make_unique<TierHouse>(blocks, doors[i]);
@@ -167,6 +168,7 @@ namespace Strates
 		PlaceVeins(out);
 		CarveCaves(out, heights);
 		PlaceGrowths(out, heights);
+		for (const Site& site : SitesNear(origin)) site.What->Place(out, site.Foot, [this](int x, int z) { return GroundHeight(x, z); }, site.Seed);
 		PlaceHamlets(out);
 		return out.Finish();
 	}
@@ -228,6 +230,7 @@ namespace Strates
 		const glm::ivec3 origin = out.Origin();
 		// Large things first, then the plants in what is left.
 		const std::vector<glm::ivec3> hamlets = HamletsNear(origin);
+		const std::vector<Site> sites = SitesNear(origin);
 		for (int pass = 0; pass < 2; ++pass)
 			for (std::size_t kind = 0; kind < m_Biomes.size(); ++kind)
 				for (std::size_t g = 0; g < m_Biomes[kind].Growths.size(); ++g)
@@ -245,6 +248,7 @@ namespace Strates
 							if (!dice.Chance(growth.Chance)) continue;
 							const int wx = cx * growth.Spacing + dice.Range(0, growth.Spacing - 1), wz = cz * growth.Spacing + dice.Range(0, growth.Spacing - 1);
 							if (pass == 0 && std::any_of(hamlets.begin(), hamlets.end(), [&](const glm::ivec3& h) { return std::max(std::abs(h.x - wx), std::abs(h.z - wz)) < Hamlet::kWide; })) continue;
+							if (std::any_of(sites.begin(), sites.end(), [&](const Site& site) { return site.Covers(wx, wz, pass == 0 ? Feature::kReach : 0); })) continue;
 							const int lx = wx - origin.x, lz = wz - origin.z;
 							if (lx < -reach || lz < -reach || lx >= kSectionSize + reach || lz >= kSectionSize + reach) continue;
 							const int ground = heights[HeightIndex(lx, lz)];
@@ -303,6 +307,55 @@ namespace Strates
 			}
 		const std::lock_guard lock(m_HamletsLock);
 		return m_Hamlets.emplace(std::pair{ squareX, squareZ }, found).first->second;
+	}
+
+	std::optional<Site> WorldGenerator::NearestSite(const glm::vec3& at) const
+	{
+		const glm::ivec2 mine(int(std::floor(at.x / float(Landmark::kSpacing))), int(std::floor(at.z / float(Landmark::kSpacing))));
+		std::optional<Site> best;
+		float nearest = 1e12f;
+		for (int z = -1; z <= 1; ++z)
+			for (int x = -1; x <= 1; ++x)
+				if (const auto site = SiteIn(mine.x + x, mine.y + z))
+					if (const float far = glm::length(glm::vec2(float(site->Foot.x) - at.x, float(site->Foot.z) - at.z)); far < nearest) { nearest = far; best = site; }
+		return best;
+	}
+
+	std::optional<Site> TerraceGenerator::SiteIn(int squareX, int squareZ) const
+	{
+		{
+			const std::lock_guard lock(m_SitesLock);
+			if (const auto known = m_Sites.find({ squareX, squareZ }); known != m_Sites.end()) return known->second;
+		}
+		constexpr int kIn = Landmark::kFarthest + 8;   // none crosses into the next square
+		constexpr float kLived = 900.0f;               // where people had been before there were any
+		std::optional<Site> found;
+		Random dice(HashCell(squareX, 31, squareZ, m_Seed));
+		const glm::vec3 spawn = SpawnPoint();
+		const bool any = dice.Chance(0.8f);
+		for (int i = 0; any && i < 24 && !found; ++i)
+		{
+			const int x = squareX * Landmark::kSpacing + dice.Range(kIn, Landmark::kSpacing - kIn), z = squareZ * Landmark::kSpacing + dice.Range(kIn, Landmark::kSpacing - kIn);
+			const Landmark* what = m_Landmarks[std::size_t(dice.Range(0, int(m_Landmarks.size()) - 1))].get();
+			const std::uint32_t seed = dice.Next();
+			if (glm::length(glm::vec2(float(x), float(z))) < (m_Edition < 3 ? kLived : 0.0f) || glm::length(glm::vec2(float(x) - spawn.x, float(z) - spawn.z)) < 90.0f) continue;
+			if (const auto hamlet = NearestHamlet({ float(x), 0.0f, float(z) }); hamlet && Site{ what, { x, 0, z }, seed }.Covers(hamlet->x, hamlet->z, Hamlet::kWide + Feature::kReach)) continue;
+			if (const int foot = what->Foot([this](int gx, int gz) { return GroundHeight(gx, gz); }, x, z, seed); foot >= 0) found = Site{ what, { x, foot, z }, seed };
+		}
+		const std::lock_guard lock(m_SitesLock);
+		return m_Sites.emplace(std::pair{ squareX, squareZ }, found).first->second;
+	}
+
+	std::vector<Site> TerraceGenerator::SitesNear(const glm::ivec3& origin) const
+	{
+		// None goes further than its own square: only those of the squares this column and its border touch.
+		constexpr int kAround = Feature::kReach + 1;
+		const auto square = [](int v) { return int(std::floor(float(v) / float(Landmark::kSpacing))); };
+		std::vector<Site> near;
+		for (int z = square(origin.z - kAround); z <= square(origin.z + kSectionSize + kAround); ++z)
+			for (int x = square(origin.x - kAround); x <= square(origin.x + kSectionSize + kAround); ++x)
+				if (const auto site = SiteIn(x, z); site && site->Covers(std::clamp(site->Foot.x, origin.x, origin.x + kSectionSize - 1), std::clamp(site->Foot.z, origin.z, origin.z + kSectionSize - 1), 2 * Feature::kReach)) near.push_back(*site);
+		return near;
 	}
 
 	std::vector<glm::ivec3> TerraceGenerator::HamletsNear(const glm::ivec3& origin) const

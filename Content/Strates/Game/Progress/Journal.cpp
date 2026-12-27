@@ -1,0 +1,102 @@
+#include "Journal.h"
+
+#include <algorithm>
+#include <sstream>
+
+namespace Strates
+{
+	const char* Journal::ChapterName(int chapter)
+	{
+		static const char* const names[kChapters] = { "First days", "Underground", "Far and wide", "Machines", "The great ones" };
+		return names[chapter];
+	}
+
+	const std::vector<Goal>& Journal::All()
+	{
+		static const std::vector<Goal> all = {
+			{ "bois", 0, "Gather wood", "Hold the left button on a trunk", Deed::Own, "lamellier", 4, { "feuillete", 2 } },
+			{ "presse", 0, "Make a Crafting Table", "Open the bag with E", Deed::Own, "presse", 1, { "hampe", 6 } },
+			{ "pioche", 0, "Make a Stone Pickaxe", "Yellow stone and sticks, at the table", Deed::Own, "burin_ocrelle", 1, { "lampion", 6 } },
+			{ "foyer", 0, "Make a Furnace", "Blue clay and violet stone", Deed::Own, "foyer", 1, { "eclat_braisite", 8 } },
+			{ "lit", 0, "Make a Bed", "Sleep in it when it is dark", Deed::Own, "lit", 1, { "infusion", 2 } },
+			{ "coffre", 0, "Make a Chest", "Tables use what is in the chests nearby", Deed::Own, "rangement", 1, { "planches", 20 } },
+			{ "pain", 0, "Bake Flat Bread", "Grain, in a furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
+
+			{ "fer", 1, "Smelt an Iron Plate", "Raw iron lies below the sea level", Deed::Own, "plaque_ferrane", 1, { "eclat_ferrane", 6 } },
+			{ "pioche_fer", 1, "Make an Iron Pickaxe", "It can dig jade and glow crystal", Deed::Own, "burin_ferrane", 1, { "eclat_verdine", 3 } },
+			{ "cache", 1, "Open a Sealed Chest", "Four broken posts mark a hidden stair", Deed::Open, "cache", 1, { "eclat_luminelle", 4 } },
+			{ "gardien", 1, "Open a Guarded Chest", "In towers and wells; beat its guards first", Deed::Open, "reliquaire_ouvert", 1, { "infusion", 3 } },
+			{ "pioche_jade", 1, "Make a Jade Pickaxe", "Smelt raw jade into plates", Deed::Own, "burin_verdine", 1, { "echo", 1 } },
+			{ "trempe", 1, "Upgrade a tool", "At an Upgrade Stone, with Upgrade Salt", Deed::Upgrade, "", 1, { "sel_trempe", 3 } },
+
+			{ "bateau", 2, "Row a Boat", "Planks and sticks; use it on the water", Deed::Ride, "bateau", 1, { "ligne", 1 } },
+			{ "service", 2, "Do an errand", "Talk to the people of a hamlet", Deed::Help, "", 1, { "breuvage_foulee", 1 } },
+			{ "ami", 2, "Tame a creature", "Each one likes a food of its own", Deed::Tame, "", 1, { "nectar", 3 } },
+			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },
+			{ "fort", 2, "Find an Old Keep", "Four towers around a hall", Deed::Reach, "Old Keep", 1, { "breuvage_pierre", 2 } },
+			{ "viaduc", 2, "Find a Viaduct", "Its rails still work", Deed::Reach, "Viaduct", 1, { "rail_vif", 8 } },
+			{ "cendres", 2, "Walk the Cinder Barrens", "A hot and dark country", Deed::Reach, "Cinder Barrens", 1, { "ecaille_braise", 2 } },
+			{ "glaces", 2, "Walk the Shiver Fields", "Bring a warm coat", Deed::Reach, "Shiver Fields", 1, { "fourrure_givre", 2 } },
+			{ "pli", 2, "Go to the Upper Fold", "A Fold Stone leads there", Deed::Reach, "Upper Fold", 1, { "plume", 1 } },
+
+			{ "wagonnet", 3, "Ride a Cart", "Put it on rails", Deed::Ride, "wagonnet", 1, { "rail", 24 } },
+			{ "convoyeur", 3, "Make a Conveyor", "It carries things into chests", Deed::Own, "convoyeur", 1, { "convoyeur", 8 } },
+			{ "moissonneur", 3, "Make a Harvester", "It works the fields for you", Deed::Own, "moissonneur", 1, { "epi_thermelle", 12 } },
+			{ "fabricant", 3, "Make a Crafter", "Show it what to make", Deed::Own, "fabricant", 1, { "plaque_ferrane", 4 } },
+			{ "noyau", 3, "Make a Storage Core", "All your chests in one place", Deed::Own, "noyau", 1, { "fil", 12 } },
+			{ "poche", 3, "Make a Pocket Terminal", "Your chests, from anywhere near", Deed::Own, "terminal_poche", 1, { "plaque_aurine", 2 } },
+
+			{ "morterrain", 4, "Beat the caller of the Deep Bell", "Iron, an echo stone and glow shards", Deed::Fell, "morterrain", 1, { "breuvage_baume", 2 } },
+			{ "sous_chant", 4, "Beat what the Blind Bell wakes", "Ring it far below the ground", Deed::Fell, "sous_chant", 1, { "sel_trempe", 4 } },
+			{ "long_pli", 4, "Beat what the High Bell wakes", "Ring it in the Upper Fold", Deed::Fell, "long_pli", 1, { "sel_trempe", 4 } },
+			{ "inextinguible", 4, "Beat The Quenchless", "Lure it onto its own fire", Deed::Fell, "inextinguible", 1, { "plaque_aurine", 6 } },
+		};
+		return all;
+	}
+
+	void Journal::Note(Deed what, const std::string& of, int count)
+	{
+		const auto& all = All();
+		for (std::size_t i = 0; i < all.size(); ++i)
+			if (all[i].What == what && (!*all[i].Of || of == all[i].Of)) m_Progress[i] = std::min(m_Progress[i] + count, all[i].Count);
+	}
+
+	void Journal::Look(const std::function<int(const char*)>& carried)
+	{
+		const auto& all = All();
+		for (std::size_t i = 0; i < all.size(); ++i)
+			if (all[i].What == Deed::Own && m_Progress[i] < all[i].Count) m_Progress[i] = std::max(m_Progress[i], std::min(carried(all[i].Of), all[i].Count));
+	}
+
+	int Journal::Done() const { return int(std::count(m_Done.begin(), m_Done.end(), true)); }
+
+	int Journal::Due() const
+	{
+		for (std::size_t i = 0; i < m_Done.size(); ++i) if (!m_Done[i] && m_Progress[i] >= All()[i].Count) return int(i);
+		return -1;
+	}
+
+	int Journal::Next(int chapter) const
+	{
+		for (std::size_t i = 0; i < m_Done.size(); ++i) if (!m_Done[i] && (chapter < 0 || All()[i].Chapter == chapter)) return int(i);
+		return -1;
+	}
+
+	std::string Journal::Save() const
+	{
+		std::ostringstream out;
+		for (std::size_t i = 0; i < m_Done.size(); ++i) if (m_Progress[i] > 0) out << All()[i].Key << ' ' << m_Progress[i] << ' ' << m_Done[i] << ' ';
+		return out.str();
+	}
+
+	void Journal::Load(const std::string& text)
+	{
+		std::istringstream in(text);
+		std::string key;
+		int progress;
+		bool done;
+		while (in >> key >> progress >> done)
+			for (std::size_t i = 0; i < m_Done.size(); ++i)
+				if (key == All()[i].Key) { m_Progress[i] = std::min(progress, All()[i].Count); m_Done[i] = done; }
+	}
+}

@@ -4,10 +4,13 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <set>
 
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Blocks/RailBlock.h>
+#include <Game/Blocks/SignalBlocks.h>
 #include <Game/Creatures/Population.h>
 #include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
@@ -427,7 +430,7 @@ namespace
 		// Somewhere within a few minutes' walk there is a vault, whole, with a cache on its floor.
 		const TerraceGenerator generator(f.Blocks, 42);
 		const BlockId cache = f.Blocks.Find("cache"), stone = f.Blocks.Find("nuitee");
-		int caches = 0, standing = 0;
+		int caches = 0, standing = 0, clear = 0;   // the great ruins have some too, on other floors
 		for (int z = -6; z < 6; ++z)
 			for (int x = -6; x < 6; ++x)
 			{
@@ -439,10 +442,11 @@ namespace
 						if (at(y) != cache) continue;
 						++caches;
 						standing += at(y - 1) == stone && at(y + 1) == kAir;
+						clear += at(y - 1) != kAir && at(y + 1) == kAir;
 					}
 			}
 		std::printf("caches in 384 x 384 blocks: %d\n", caches);
-		CHECK(caches > 3 && caches < 120 && standing == caches);
+		CHECK(standing > 3 && caches < 130 && clear == caches);
 
 		Random dice(3);
 		const World empty(f.Blocks);
@@ -1913,6 +1917,160 @@ namespace
 		CHECK(fell && left.Item == "noyau_ardent" && left.Count >= 6 && cracked > 10.0f);
 	}
 
+	void TestVehicles(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { world.SetBlock(glm::ivec3(x, y, z), f.Blocks.Find(key), std::uint8_t(meta)); };
+		Fleet fleet;
+		const auto run = [&](const Steering& how, float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) fleet.Update(world, how, 1.0f / 60.0f); };
+		const Steering none;
+
+		// ---- Rails join by themselves: round a bend, and one step up ----
+		for (int x = 0; x <= 10; ++x) put(x, 10, 0, "rail");
+		for (int z = 1; z <= 6; ++z) put(10, 10, z, "rail");
+		put(10, 10, 7, "schiste"); put(10, 11, 7, "rail"); put(10, 10, 8, "schiste"); put(10, 11, 8, "rail");
+		CHECK(world.GetMeta({ 5, 10, 0 }) == 3 && world.GetMeta({ 10, 10, 0 }) == 6 && world.GetMeta({ 0, 10, 0 }) == 1);
+		CHECK(world.GetMeta({ 10, 10, 6 }) == (4 | 8 | 64) && world.GetMeta({ 10, 11, 7 }) == 12);
+		CHECK(RailBlock::Next(world, { 10, 10, 6 }, 2) == glm::ivec3(10, 11, 7) && RailBlock::Next(world, { 10, 11, 7 }, 3) == glm::ivec3(10, 10, 6));
+
+		// Pushed, it goes round the bend and up to the end; let go at the top, it stays.
+		Vehicle* cart = fleet.Put("wagonnet", { 0.5f, 10.1f, 0.5f }, -1.5708f);
+		run(none, 0.5f);
+		CHECK(glm::length(cart->GetBody().Position - glm::vec3(0.5f, 10.1875f, 0.5f)) < 0.05f);
+		fleet.Driven = cart;
+		run({ { 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f } }, 2.6f);
+		run({ { 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } }, 4.0f);
+		CHECK(glm::length(cart->GetBody().Position - glm::vec3(10.5f, 11.1875f, 8.5f)) < 0.05f);
+		// And back down, the other way.
+		run({ { 0.0f, 1.0f }, { 0.0f, 0.0f, -1.0f } }, 2.0f);
+		run({ { 0.0f, 1.0f }, { -1.0f, 0.0f, 0.0f } }, 4.0f);
+		CHECK(glm::length(cart->GetBody().Position - glm::vec3(0.5f, 10.1875f, 0.5f)) < 0.05f);
+		// A Power Rail starts it alone; a signal holds it.
+		fleet.Driven = nullptr;
+		put(1, 10, 0, "rail_vif");
+		cart->Nudge({ 1.5f, 0.0f, 0.0f });
+		run(none, 5.0f);
+		CHECK(cart->GetBody().Position.x > 9.0f);
+		fleet.Remove(*cart);
+		CHECK(fleet.Count() == 0);
+		// Without its rail, it falls to the ground and stops.
+		cart = fleet.Put("wagonnet", { 5.5f, 10.1f, 0.5f }, 0.0f);
+		run(none, 0.2f);
+		world.Break({ 5, 10, 0 });
+		CHECK(world.GetMeta({ 4, 10, 0 }) == 2);
+		run(none, 1.0f);
+		CHECK(std::abs(cart->GetBody().Position.y - 10.0f) < 0.05f);
+		fleet.Remove(*cart);
+
+		// ---- The boat: floats, goes, turns, and stops on the bank ----
+		for (int z = 14; z <= 30; ++z) for (int x = 2; x <= 30; ++x) { put(x, 9, z, "eau"); put(x, 8, z, "eau"); }
+		Vehicle* boat = fleet.Put("bateau", { 6.5f, 9.75f, 22.5f }, -1.5708f);
+		run(none, 2.0f);
+		const float rest = boat->GetBody().Position.y;
+		CHECK(rest > 9.5f && rest < 9.9f && std::abs(boat->GetBody().Position.x - 6.5f) < 0.1f);
+		fleet.Driven = boat;
+		run({ { 0.0f, 1.0f }, {} }, 3.0f);
+		CHECK(boat->GetBody().Position.x > 14.0f && std::abs(boat->GetBody().Position.y - rest) < 0.05f);
+		const float yaw = boat->Yaw;
+		run({ { 1.0f, 0.0f }, {} }, 1.0f);
+		CHECK(boat->Yaw < yaw - 0.8f);
+		run({ { 0.0f, 1.0f }, {} }, 8.0f);
+		CHECK(boat->GetBody().Position.x < 31.5f && boat->GetBody().Position.z < 31.5f && boat->GetBody().Position.z > 13.5f);
+		Fleet again;
+		again.Load(fleet.Save());
+		CHECK(again.Count() == 1 && fleet.Save() == again.Save());
+		CHECK(fleet.Aimed(boat->GetBody().Position + glm::vec3(0.0f, 3.0f, 0.0f), { 0.0f, -1.0f, 0.0f }, 4.0f) == nullptr);   // not the one it sits in
+		fleet.Driven = nullptr;
+		CHECK(fleet.Aimed(boat->GetBody().Position + glm::vec3(0.0f, 3.0f, 0.0f), { 0.0f, -1.0f, 0.0f }, 4.0f) == boat);
+	}
+
+	void TestJournal(const Fixture& f)
+	{
+		Population bestiary(MakeBestiary(const_cast<TileSet&>(f.Tiles)), 1);
+		std::set<std::string> keys;
+		for (const Goal& goal : Journal::All())
+		{
+			CHECK(keys.insert(goal.Key).second && f.Items.Find(goal.Reward.Item) && goal.Count > 0);
+			if (goal.What == Deed::Own) CHECK(f.Items.Find(goal.Of) != nullptr);
+			if (goal.What == Deed::Fell) CHECK(bestiary.Find(goal.Of) != nullptr);
+			if (goal.What == Deed::Open) CHECK(f.Blocks.Find(goal.Of) != kAir);
+			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr);
+		}
+		Journal journal;
+		CHECK(journal.Next() == 0 && journal.Due() < 0);
+		journal.Look([](const char* key) { return std::string(key) == "lamellier" ? 3 : 0; });
+		CHECK(journal.Progress(0) == 3 && journal.Due() < 0);
+		journal.Look([](const char* key) { return std::string(key) == "lamellier" ? 9 : 0; });
+		CHECK(journal.Due() == 0);
+		journal.Finish(0);
+		journal.Note(Deed::Fell, "grisou");
+		CHECK(journal.Due() < 0 && journal.Done() == 1 && journal.Next() == 1);
+		journal.Note(Deed::Fell, "morterrain");
+		CHECK(journal.Due() > 0 && Journal::All()[std::size_t(journal.Due())].Chapter == 4);
+		Journal later;
+		later.Load(journal.Save());
+		CHECK(later.Done() == 1 && later.Due() == journal.Due() && later.Save() == journal.Save());
+	}
+
+	void TestLandmarks(const Fixture& f)
+	{
+		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 2);
+		std::map<std::string, Site> found;
+		int count = 0;
+		for (int z = -8; z < 8; ++z)
+			for (int x = -8; x < 8; ++x)
+			{
+				if (const auto old = before.SiteIn(x, z)) CHECK(glm::length(glm::vec2(float(old->Foot.x), float(old->Foot.z))) >= 900.0f);
+				const auto site = now.SiteIn(x, z);
+				if (!site) continue;
+				++count;
+				const glm::vec2 from(float(site->Foot.x), float(site->Foot.z));
+				if (const auto known = found.find(site->What->Name()); known == found.end() || glm::length(from) < glm::length(glm::vec2(float(known->second.Foot.x), float(known->second.Foot.z)))) found[site->What->Name()] = *site;
+			}
+		std::printf("%d great ruins in 256 squares\n", count);
+		CHECK(count > 90 && found.size() == 3);
+		for (const auto& [name, site] : found)
+		{
+			std::printf("nearest %s: %d %d %d\n", name.c_str(), site.Foot.x, site.Foot.y, site.Foot.z);
+			// All of it, put together from its columns.
+			World world(f.Blocks);
+			const glm::ivec2 reach = site.What->Reach(site.Seed);
+			const ColumnPos low = ColumnPos::Of(site.Foot.x - reach.x, site.Foot.z - reach.y), high = ColumnPos::Of(site.Foot.x + reach.x, site.Foot.z + reach.y);
+			for (int z = low.Z; z <= high.Z; ++z) for (int x = low.X; x <= high.X; ++x) { Column& column = world.Add({ x, z }); column.Data = now.Generate({ x, z }); column.Generated = true; }
+			std::map<std::string, int> blocks;
+			int loose = 0;
+			for (int z = -reach.y; z <= reach.y; ++z)
+				for (int x = -reach.x; x <= reach.x; ++x)
+					for (int y = -20; y <= 20; ++y)
+					{
+						const glm::ivec3 at = site.Foot + glm::ivec3(x, y, z);
+						const Block& block = world.BlockAt(at);
+						++blocks[block.Key()];
+						const bool matters = block.Key() == "rail" || block.Key() == "rail_vif" || block.Key() == "echelle" || block.Key() == "cache";
+						if (matters && !block.CanStay(world, at)) { if (loose++ < 5) std::printf("  loose %s at %d %d %d\n", block.Key().c_str(), x, y, z); }
+					}
+			CHECK(loose == 0);
+			CHECK(blocks["cache"] >= 1);
+			if (name == "Viaduct")
+			{
+				CHECK(blocks["rail"] + blocks["rail_vif"] == 97 && blocks["cache"] == 2);
+				// A cart put at one end reaches the other by itself.
+				const glm::ivec3 along = reach.x > reach.y ? glm::ivec3(1, 0, 0) : glm::ivec3(0, 0, 1);
+				Fleet fleet;
+				const glm::vec3 from = glm::vec3(site.Foot - along * 48) + glm::vec3(0.5f, 1.1f, 0.5f), to = glm::vec3(site.Foot + along * 48) + glm::vec3(0.5f, 1.1f, 0.5f);
+				Vehicle* cart = fleet.Put("wagonnet", from, along.x ? -1.5708f : 3.1416f);
+				fleet.Update(world, {}, 1.0f / 60.0f);
+				cart->Nudge(glm::vec3(along) * 3.0f);
+				for (int i = 0; i < 60 * 20; ++i) fleet.Update(world, {}, 1.0f / 60.0f);
+				CHECK(glm::length(cart->GetBody().Position - to) < 1.0f);
+			}
+			else CHECK(blocks["reliquaire"] == 1);
+			if (name == "Old Quarry") CHECK(blocks["cache"] == 3 && blocks["escalier_appareil"] > 40);
+			if (name == "Old Keep") CHECK(blocks["echelle"] >= 50);
+		}
+	}
+
 	void TestCountries(const Fixture& f)
 	{
 		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 1);
@@ -2019,6 +2177,18 @@ namespace
 			int k = 0;
 			for (const PaintColor& color : kPaintColors) { at(1, k / 4, 2 + k % 4, std::string("enduit_") + color.Key); at(1, k / 4, 8 + k % 4, std::string("verre_") + color.Key); ++k; }
 		}
+		// A loop of rails that climbs and comes down, and a pond.
+		{
+			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(x, y, z + 17), session.Blocks().Find(key), std::uint8_t(meta)); };
+			for (int z = 0; z < 24; ++z) for (int x = 0; x < 17; ++x) for (int y = -4; y < 16; ++y) at(x, y, z, y < 0 ? "appareil" : "");
+			for (int x = 4; x <= 12; ++x) for (int y = 0; y < std::min({ x - 3, 13 - x, 3 }); ++y) at(x, y, 1, "ocrelle");
+			const auto rail = [&](int x, int z) { int y = 0; while (session.GetWorld().TraitsAt(base + glm::ivec3(x, y, z + 17)).Solid) ++y; at(x, y, z, (x + z) % 5 == 0 ? "rail_vif" : "rail"); };
+			for (int x = 1; x <= 15; ++x) { rail(x, 1); rail(x, 9); }
+			for (int z = 2; z <= 8; ++z) { rail(1, z); rail(15, z); }
+			session.Vehicles().Put("wagonnet", glm::vec3(base + glm::ivec3(8, 0, 26)) + glm::vec3(0.5f, 0.1f, 0.5f), -1.5708f);
+			for (int z = 12; z < 23; ++z) for (int x = 1; x < 16; ++x) { at(x, -1, z, "eau"); at(x, -2, z, "eau"); }
+			session.Vehicles().Put("bateau", glm::vec3(base + glm::ivec3(8, 0, 34)), 0.6f);
+		}
 		int turn = 0;
 		for (std::size_t id = 0; id < session.Items().Count(); id += 2, ++turn) { const Item& item = session.Items().Get(ItemId(id)); chest(turn % 4 == 3 ? 8 : 6 + 2 * (turn % 4), turn % 4 == 3 ? 2 : 0, turn % 4 == 3 ? 11 : 12).Add(item, item.Lifetime() > 0 ? 1 : 7 + turn * 3 % 60); }
 		std::printf("base %d %d %d\n", base.x, base.y, base.z);
@@ -2082,6 +2252,29 @@ namespace
 			down.Dive = true;
 			session.Update(down, 1.0f / 60.0f);
 			CHECK(!player.Riding() && !creatures.Ridden && player.GetBody().Height < 1.8f);
+
+			// A boat put there, got into, left, and taken back.
+			{
+				Fleet& fleet = session.Vehicles();
+				walker.GetBody().Position += glm::vec3(0.0f, 0.0f, 6.0f);
+				player.Pitch = -0.5f;
+				Vehicle* boat = fleet.Put("bateau", player.GetBody().Position + glm::vec3(0.0f, 0.1f, -1.8f), 0.0f);
+				for (int i = 0; i < 40; ++i) session.Update({}, 1.0f / 60.0f);
+				session.Update(use, 1.0f / 60.0f);
+				CHECK(player.Seated && fleet.Driven == boat && session.Goals().Progress(13) == 1);
+				session.Update({}, 1.0f / 60.0f);
+				session.Update(down, 1.0f / 60.0f);
+				CHECK(!player.Seated && !fleet.Driven && !player.GetBody().Overlaps(session.GetWorld(), player.GetBody().Position));
+				const glm::vec3 way = glm::normalize(boat->GetBody().Position + glm::vec3(0.0f, 0.3f, 0.0f) - player.Eye());
+				player.Yaw = std::atan2(-way.x, -way.z);
+				player.Pitch = std::asin(way.y);
+				for (int i = 0; i < 40; ++i) session.Update({}, 1.0f / 60.0f);
+				PlayerIntent hit;
+				hit.Break = true;
+				session.Update(hit, 1.0f / 60.0f);
+				CHECK(fleet.Count() == 0 && player.Bag().CountOf(*session.Items().Find("bateau")) == 1);
+				player.Yaw = player.Pitch = 0.0f;
+			}
 
 			// The Pedlar: talks, takes no harm, and has other things tomorrow.
 			for (int i = 0; i < 60; ++i) session.Update({}, 1.0f / 60.0f);     // the eye is down again
@@ -2228,6 +2421,9 @@ int main(int argc, char** argv)
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },
 		[&] { TestFarLife(f); },
+		[&] { TestVehicles(f); },
+		[&] { TestJournal(f); },
+		[&] { TestLandmarks(f); },
 		[&] { TestSession(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

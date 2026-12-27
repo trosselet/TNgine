@@ -89,6 +89,10 @@ namespace Strates
 		items.Add<Sling>("fronde_ardente", "Ember Sling", 2.6f, 1500, glm::vec3(1.0f, 0.42f, 0.20f));
 		items.Add<Mantle>("manteau_ardent", "Ember Coat", 0.85f, 0.66f, glm::vec3(0.30f, 0.24f, 0.34f), glm::vec3(1.0f, 0.46f, 0.18f));
 
+		// ---- To go further ----
+		items.Add<Carriage>("bateau", "Boat", false);
+		items.Add<Carriage>("wagonnet", "Cart", true);
+
 		// ---- Trinkets: only found, in reliquaries ----
 		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
 		items.Add<Trinket>("crampon", "Climbing Hook", "hold the jump against a wall to climb", Boons{ .Climbs = true }, Trinket::Shape::Fang, glm::vec3(0.72f, 0.66f, 0.84f));
@@ -202,6 +206,11 @@ namespace Strates
 		book.Add(Station::Press, "poisson_sale", 2, { { "filet_grille", 2 }, { "eclat_sel", 1 } });
 		book.Add(Station::Hearth, "soupe_spore", 2, { { "eclat_braisite", 1 }, { "spore_douce", 2 }, { "bouton_spore", 1 } });
 		book.Add(Station::Hearth, "sel_trempe", 1, { { "eclat_braisite", 1 }, { "eclat_luminelle", 1 }, { "eclat_sel", 3 } });
+
+		book.Add(Station::Press, "bateau", 1, { { "planches", 5 }, { "hampe", 2 } });
+		book.Add(Station::Press, "wagonnet", 1, { { "plaque_ferrane", 4 }, { "planches", 1 } });
+		book.Add(Station::Press, "rail", 12, { { "planches", 2 }, { "plaque_ferrane", 1 } });
+		book.Add(Station::Press, "rail_vif", 4, { { "rail", 4 }, { "chantepierre", 1 }, { "eclat_luminelle", 1 } });
 
 		// ---- At the urn: something to carry it, something from the water, something from the land ----
 		book.Add(Station::Still, "breuvage_foulee", 2, { { "fiole", 2 }, { "corallin", 1 }, { "epi_thermelle", 2 } });

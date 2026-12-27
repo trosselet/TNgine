@@ -5,6 +5,7 @@
 #include "SignalBlocks.h"
 #include "MachineBlocks.h"
 #include "NetworkBlocks.h"
+#include "RailBlock.h"
 #include "ShapedBlocks.h"
 
 namespace Strates
@@ -129,6 +130,10 @@ namespace Strates
 		blocks.Add<HarvesterBlock>("moissonneur", "Harvester").Tiles("moissonneur", "machine", "appareil").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<CrafterBlock>("fabricant", "Crafter", "fabricant", "machine").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
+
+		// ---- Rails: the bar above, the sleepers below ----
+		blocks.Add<RailBlock>("rail", "Rail", false).Tiles("rail", "rail", "planches").Hard(0.3f).Of(Matter::Rock);
+		blocks.Add<RailBlock>("rail_vif", "Power Rail", true).Tiles("rail_vif", "rail_vif", "planches").Hard(0.3f).Glow(5).Of(Matter::Rock);
 
 		// ---- Storage networks ----
 		blocks.Add<StorageCore>("noyau", "Storage Core").Tiles("noyau", "noyau", "machine").Hard(1.6f).Glow(10).Of(Matter::Rock);

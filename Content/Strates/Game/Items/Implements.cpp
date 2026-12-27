@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include <Game/Blocks/RailBlock.h>
 #include <Game/Player/Body.h>
 #include <Game/Player/Vitals.h>
 #include <Game/World/World.h>
@@ -100,6 +101,39 @@ namespace Strates
 			if (along > 0.02f && along < 0.92f && std::abs(bend) < 0.13f - 0.06f * along) return vec3(0.80f, 0.60f, 0.50f) * (glm::fract(along * 4.0f) < 0.2f ? 0.7f : 1.0f);
 			if (glm::length((p - vec2(0.62f, 0.50f)) / vec2(0.16f, 0.20f)) < 1.0f) return p.y < 0.48f ? vec3(1.0f, 0.92f, 0.76f) : vec3(1.0f, 0.46f, 0.40f);
 			if (std::abs(p.x - 0.62f) < 0.035f && p.y > -0.90f && p.y < 0.40f) return vec3(0.95f, 0.90f, 0.82f);
+			return vec3(-1.0f);
+		});
+	}
+
+	bool Carriage::Use(UseContext& context) const
+	{
+		const BlockHit hit = CastBlockRay(context.Where, context.Eye, context.Forward, kReach, !m_Rails);
+		if (!hit.Hit) return false;
+		const bool water = context.Where.TraitsAt(hit.Block).Fluid;
+		if (m_Rails ? !RailBlock::IsRail(context.Where, hit.Block) : !water && hit.Side != Face::Up) return false;
+		context.Launched = Key();
+		context.LaunchedAt = vec3(hit.Block) + vec3(0.5f, m_Rails ? 0.1f : water ? 0.75f : 1.02f, 0.5f);
+		return true;
+	}
+
+	std::vector<Pixel> Carriage::Picture(const TileSet&, int size) const
+	{
+		return DrawPicture(size, [this](vec2 p)
+		{
+			if (m_Rails)
+			{
+				// A tub on two wheels, on its bar.
+				for (const float side : { -0.38f, 0.38f }) if (const float r = glm::length(p - vec2(side, 0.50f)); r < 0.22f) return r < 0.09f ? vec3(0.90f, 0.62f, 0.38f) : vec3(0.26f, 0.22f, 0.32f);
+				if (p.y > 0.74f && p.y < 0.88f) return vec3(0.62f, 0.56f, 0.70f);
+				if (std::abs(p.x) < 0.80f && p.y > -0.48f && p.y < -0.30f) return vec3(0.90f, 0.62f, 0.38f);
+				if (std::abs(p.x) < 0.70f - 0.12f * p.y && p.y >= -0.30f && p.y < 0.38f) return vec3(0.55f, 0.48f, 0.62f) * (glm::fract(p.y * 3.0f) < 0.2f ? 0.8f : 1.0f);
+				return vec3(-1.0f);
+			}
+			// A hull of boards, its rim, and an oar.
+			if (std::abs(p.x + p.y * 0.6f - 0.10f) < 0.05f && p.y > -0.86f && p.y < 0.10f) return vec3(0.80f, 0.60f, 0.50f);
+			const float half = 0.92f - 1.1f * std::max(0.0f, p.y - 0.10f);
+			if (std::abs(p.x) < 0.96f && p.y > -0.02f && p.y < 0.14f) return vec3(0.36f, 0.62f, 0.66f);
+			if (std::abs(p.x) < half && p.y >= 0.14f && p.y < 0.58f) return vec3(0.80f, 0.60f, 0.50f) * (glm::fract(p.y * 5.0f) < 0.2f ? 0.75f : 1.0f);
 			return vec3(-1.0f);
 		});
 	}

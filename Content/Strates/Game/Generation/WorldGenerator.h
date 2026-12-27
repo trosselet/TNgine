@@ -9,6 +9,7 @@
 
 #include "Feature.h"
 #include "Hamlet.h"
+#include "Landmarks.h"
 
 namespace Strates
 {
@@ -47,6 +48,10 @@ namespace Strates
 		virtual const Biome& BiomeAt(int x, int z) const = 0;
 		// The middle of the hamlet of a square (Hamlet::kSpacing), on the ground, if there is one.
 		virtual std::optional<glm::ivec3> HamletIn(int, int) const { return {}; }
+		// The great ruin of a square (Landmark::kSpacing), if there is one.
+		virtual std::optional<Site> SiteIn(int, int) const { return {}; }
+		// The nearest one of the nine squares around.
+		std::optional<Site> NearestSite(const glm::vec3& at) const;
 		// Its houses, on the ground: none where the land does not allow it.
 		std::optional<glm::ivec3> HouseOf(const glm::ivec3& hamlet, int house) const;
 		// The nearest hamlet of the nine squares around, and its square.
@@ -59,7 +64,7 @@ namespace Strates
 	public:
 		// `edition`: how the land was when a world was made. In the first one, the far countries are only
 		// found a long way from the start, where nobody had been yet.
-		static constexpr int kEdition = 2;
+		static constexpr int kEdition = 3;   // 3: great ruins, that older worlds only have far away
 		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
@@ -67,6 +72,7 @@ namespace Strates
 		int GroundHeight(int x, int z) const override;   // before the caves
 		const Biome& BiomeAt(int x, int z) const override;
 		std::optional<glm::ivec3> HamletIn(int squareX, int squareZ) const override;
+		std::optional<Site> SiteIn(int squareX, int squareZ) const override;
 
 	private:
 		struct Climate { float Heat, Damp; std::size_t Countries; };   // how many of m_Biomes there can be there
@@ -77,6 +83,7 @@ namespace Strates
 		void PlaceVeins(ColumnBuilder& out) const;
 		void PlaceGrowths(ColumnBuilder& out, const std::vector<int>& heights) const;
 		void PlaceHamlets(ColumnBuilder& out) const;
+		std::vector<Site> SitesNear(const glm::ivec3& origin) const;
 		std::vector<glm::ivec3> HamletsNear(const glm::ivec3& origin) const;
 
 		std::uint32_t m_Seed;
@@ -89,6 +96,9 @@ namespace Strates
 		std::vector<Vein> m_Veins;
 		std::unique_ptr<Feature> m_Commons;
 		std::array<std::unique_ptr<Feature>, 4> m_Houses;   // by the side of the door
+		std::vector<std::unique_ptr<Landmark>> m_Landmarks;
+		mutable std::mutex m_SitesLock;
+		mutable std::map<std::pair<int, int>, std::optional<Site>> m_Sites;
 		mutable std::mutex m_HamletsLock;                    // asked from every thread
 		mutable std::map<std::pair<int, int>, std::optional<glm::ivec3>> m_Hamlets;
 	};

@@ -40,6 +40,8 @@ namespace Strates
 		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };
 		Body* Moves = nullptr;              // the body of who uses it
 		std::string Given;                  // out: what comes in its place, an item
+		std::string Launched;               // out: the vehicle it puts there (Vehicles/Vehicle.h)
+		glm::vec3 LaunchedAt{ 0.0f };
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
 	};
 

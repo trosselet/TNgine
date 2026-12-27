@@ -27,7 +27,7 @@ namespace Strates
 		Yaw = std::remainder(Yaw + intent.Turn.x, 6.2831853f);
 		Pitch = std::clamp(Pitch + intent.Turn.y, -1.55f, 1.55f);
 		if (intent.ToggleFlight) { Flying = !Flying; m_Body.Velocity.y = 0.0f; }
-		Walk(world, intent, dt);
+		if (!Seated) Walk(world, intent, dt);
 		Work(world, intent, dt);
 	}
 
@@ -176,6 +176,7 @@ namespace Strates
 			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 			if (!context.Called.empty()) m_Called = context.Called;
 			if (!context.Given.empty()) m_Given = context.Given;
+			if (!context.Launched.empty()) { m_Launched = context.Launched; m_LaunchedAt = context.LaunchedAt; }
 			m_Line |= context.Line && pressed;
 			if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
 			if (!context.Told.empty()) m_Told = context.Told;

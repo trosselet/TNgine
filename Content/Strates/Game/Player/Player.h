@@ -29,7 +29,7 @@ namespace Strates
 
 		void Update(World& world, const PlayerIntent& intent, float dt);
 
-		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight + m_Saddle - m_EyeLag, 0.0f); }
+		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight + m_Saddle - m_EyeLag - (Seated ? 0.55f : 0.0f), 0.0f); }
 		glm::vec3 Forward() const;
 		float Yaw = 0.0f, Pitch = 0.0f;
 
@@ -47,6 +47,7 @@ namespace Strates
 		bool Riding() const { return m_Saddle > 0.0f; }
 		void Open(Station station, const glm::ivec3& at) { m_Opened = station; m_OpenedAt = at; }
 		bool Flying = false;
+		bool Seated = false;                  // in something that moves it (Vehicles/Fleet)
 		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle
@@ -61,6 +62,8 @@ namespace Strates
 		std::string TakeGiven() { return std::exchange(m_Given, {}); }
 		// What it just threw, once; Harm 0 when nothing.
 		UseContext::Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
+		// The vehicle it just put somewhere, once; its key is empty when there is none.
+		std::pair<std::string, glm::vec3> TakeLaunched() { return { std::exchange(m_Launched, {}), m_LaunchedAt }; }
 		UseContext::Ring TakeWave() { return std::exchange(m_Wave, {}); }
 		bool TakeLine() { return std::exchange(m_Line, false); }   // its line was thrown or pulled, once
 		// The noise it makes, and where.
@@ -85,7 +88,8 @@ namespace Strates
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
-		std::string m_Called, m_Given, m_Told;
+		std::string m_Called, m_Given, m_Told, m_Launched;
+		glm::vec3 m_LaunchedAt{ 0.0f };
 		UseContext::Shot m_Thrown;
 		UseContext::Ring m_Wave;
 		bool m_Line = false;

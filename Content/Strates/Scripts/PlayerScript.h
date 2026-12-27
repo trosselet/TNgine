@@ -13,6 +13,7 @@ public:
 	const Strates::PlayerIntent& Intent() const { return m_Intent; }
 	bool IsBagOpen() const { return m_BagOpen; }
 	bool IsMapOpen() const { return m_MapOpen && !m_BagOpen; }
+	bool IsJournalOpen() const { return m_JournalOpen && !m_BagOpen; }
 	Strates::Station OpenStation() const { return m_Station; }   // what the bag was opened at
 	const glm::ivec3& OpenedAt() const { return m_OpenedAt; }
 	void CloseBag() { m_BagOpen = m_Typing = false; }
@@ -24,7 +25,7 @@ private:
 	Strates::PlayerIntent m_Intent;
 	Strates::Station m_Station = Strates::Station::Hand;
 	glm::ivec3 m_OpenedAt{ 0 };
-	bool m_MapOpen = false;
+	bool m_MapOpen = false, m_JournalOpen = false;
 	bool m_Typing = false;
 	bool m_BagOpen = false, m_Free = false;   // m_Free: the cursor was let go (Escape)
 	float m_TourTime = 0.0f;

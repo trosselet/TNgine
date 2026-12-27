@@ -262,9 +262,9 @@ namespace Strates
 				// Six-sided columns stand around it, and fall outwards when it cracks.
 				for (int i = 0; i < 8; ++i)
 				{
-					const float around = float(i) * 0.7854f, tall = 1.15f + 0.32f * float((i * 3) % 4), far = 0.72f + 0.55f * open;
+					const float around = float(i) * 0.7854f, tall = 1.15f + 0.32f * float((i * 3) % 4), far = 0.72f + 0.30f * open;
 					for (int half = 0; half < 2; ++half)
-						out.push_back(Part(m_Tiles.Slab, { std::sin(around) * far, tall + 0.10f, std::cos(around) * far }, { 0.24f, tall, 0.15f }, stone * (i % 2 ? 1.25f : 1.0f), { 0.42f * open, around + (half ? 0.785f : 0.0f), 0 }));
+						out.push_back(Part(m_Tiles.Slab, { std::sin(around) * far, tall + 0.10f, std::cos(around) * far }, { 0.24f, tall, 0.15f }, stone * (i % 2 ? 1.25f : 1.0f), { 0.24f * open, around + (half ? 0.785f : 0.0f), 0 }));
 				}
 				for (int i = 0; i < 6; ++i)   // a crown of embers
 				{
@@ -318,15 +318,17 @@ namespace Strates
 				{
 					m_Cracked -= dt;
 					velocity.x = velocity.z = 0.0f;
+					Yield(toward, distance);
 					return;
 				}
 				TurnTo(std::atan2(toward.x, toward.z), 1.8f, dt);
-				const float speed = distance > 1.7f ? 2.6f + 1.2f * (1.0f - Greatness()) : 0.0f;
+				const float speed = distance > kNear ? 2.6f + 1.2f * (1.0f - Greatness()) : 0.0f;
 				const vec3 way = distance > 0.01f ? vec3(toward.x, 0.0f, toward.z) / distance : vec3(0.0f);
 				velocity.x += (way.x * speed - velocity.x) * std::min(1.0f, 5.0f * dt);
 				velocity.z += (way.z * speed - velocity.z) * std::min(1.0f, 5.0f * dt);
+				Yield(toward, distance);
 				if (m_Body.OnGround() && speed > 0.0f && senses.Where.TraitsAt(BlockAt(m_Body.Position + way * 1.5f + vec3(0.0f, 0.3f, 0.0f))).Solid) velocity.y = 9.0f;
-				if (senses.Prey && distance < 1.9f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(9.0f); m_Grip = 1.2f; }
+				if (senses.Prey && distance < kNear + 0.3f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(5.0f); m_Grip = 1.2f; }
 				if ((m_Until -= dt) > 0.0f || distance > 18.0f) return;
 				m_Until = 1.5f + 1.1f * Greatness();
 				Call(senses, senses.Player);
@@ -337,6 +339,14 @@ namespace Strates
 		private:
 			struct Mark { vec3 At; float Age = 0.0f; };
 
+			// Wide as it is, it would hide everything from closer.
+			void Yield(const vec3& toward, float distance)
+			{
+				if (distance >= kNear - 0.3f || distance < 0.01f) return;
+				m_Body.Velocity.x = -toward.x / distance * 4.0f;
+				m_Body.Velocity.z = -toward.z / distance * 4.0f;
+			}
+
 			void Call(Senses& senses, const vec3& at)
 			{
 				glm::ivec3 ground = BlockAt(at + vec3(0.0f, 0.1f, 0.0f));
@@ -345,7 +355,7 @@ namespace Strates
 				m_Marks.push_back({ vec3(at.x, float(ground.y), at.z) });
 			}
 
-			static constexpr float kWhole = 420.0f, kWarning = 1.1f, kWide = 1.9f;
+			static constexpr float kWhole = 420.0f, kWarning = 1.1f, kWide = 1.9f, kNear = 2.7f;
 			Tiles m_Tiles;
 			std::vector<Mark> m_Marks;
 			float m_Until = 2.5f, m_Cracked = 0.0f, m_Grip = 0.0f;

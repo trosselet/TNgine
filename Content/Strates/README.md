@@ -177,6 +177,17 @@ picture in the bag. `TerraceGenerator::kEdition` counts the changes of the land;
 
 In the code: `Creatures/FarBestiary.cpp`; `Session/Freight` runs the machines. `--parade` shows who lives where one stands.
 
+## Getting around, and things to aim for
+
+- A Boat goes on water (and slides far on ice), a Cart on Rails: use it to get in, Ctrl to get out, strike it to take it
+  back. Rails join by themselves, round bends and one step up or down; Power Rails push, and a signal holds the carts.
+- J opens the goals: thirty-two of them in five chapters, in any order, each with a small reward.
+- Great ruins stand in the land: Old Quarries, Old Keeps and Viaducts whose rails still work. The map shows in violet
+  those one has seen. Worlds made before them only have some more than 900 blocks from the start.
+
+In the code: `Vehicles/` (derive from `Vehicle`), `Blocks/RailBlock`, `Progress/Journal` (a table of goals), `Generation/Landmarks`
+(derive from `Landmark`).
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called
