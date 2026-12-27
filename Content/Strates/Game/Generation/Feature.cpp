@@ -63,6 +63,61 @@ namespace Strates
 		}
 	}
 
+	StoneColumns::StoneColumns(const BlockRegistry& blocks, std::string_view stone, std::string_view fire) : m_Stone(blocks.Find(stone)), m_Fire(blocks.Find(fire)) {}
+
+	void StoneColumns::Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const
+	{
+		const float wide = 2.0f + 2.2f * dice.Unit();
+		const int tall = dice.Range(4, 11);
+		for (int dz = -4; dz <= 4; ++dz)
+			for (int dx = -4; dx <= 4; ++dx)
+			{
+				const float far = std::sqrt(float(dx * dx + dz * dz)), luck = dice.Unit();   // drawn for every cell: the same from every column
+				if (far > wide) continue;
+				const int high = int(float(tall) * (1.0f - 0.7f * far / wide) + 3.0f * luck);
+				const bool burns = luck < 0.14f;
+				for (int y = -3; y <= (burns ? 0 : high); ++y) out.SetWorld(ground + glm::ivec3(dx, y, dz), burns ? m_Fire : m_Stone);
+			}
+	}
+
+	Spire::Spire(const BlockRegistry& blocks, std::string_view matter, int smallest, int tallest) : m_Matter(blocks.Find(matter)), m_Smallest(smallest), m_Tallest(tallest) {}
+
+	void Spire::Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const
+	{
+		const int tall = dice.Range(m_Smallest, m_Tallest);
+		const float wide = 0.8f + float(tall) * 0.14f;
+		const glm::vec2 lean = glm::vec2(dice.Unit() - 0.5f, dice.Unit() - 0.5f) * 4.0f;
+		for (int y = 0; y <= tall; ++y)
+		{
+			const float up = float(y) / float(tall), radius = wide * (1.0f - up) + 0.3f;
+			const glm::vec2 middle = lean * up * up;
+			for (int dz = -5; dz <= 5; ++dz)
+				for (int dx = -5; dx <= 5; ++dx)
+					if (glm::length(glm::vec2(float(dx), float(dz)) - middle) <= radius) out.SetWorld(ground + glm::ivec3(dx, y, dz), m_Matter);
+		}
+	}
+
+	Parasol::Parasol(const BlockRegistry& blocks) : m_Stem(blocks.Find("ombelle_pied")), m_Cap(blocks.Find("ombelle")), m_Light(blocks.Find("bulbe")) {}
+
+	void Parasol::Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const
+	{
+		const int tall = dice.Range(6, 13);
+		const float wide = 3.0f + 2.2f * dice.Unit();
+		for (int dz = -5; dz <= 5; ++dz)
+			for (int dx = -5; dx <= 5; ++dx)
+			{
+				const float far = std::sqrt(float(dx * dx + dz * dz));
+				if (far > wide) continue;
+				const bool rim = far > wide - 1.0f;
+				PutIfEmpty(out, ground + glm::ivec3(dx, rim ? tall - 1 : tall, dz), m_Cap);
+				if (rim && (dx + dz) % 2 == 0) PutIfEmpty(out, ground + glm::ivec3(dx, tall - 2, dz), m_Cap);
+				if (far < wide - 2.2f) PutIfEmpty(out, ground + glm::ivec3(dx, tall + 1, dz), m_Cap);
+			}
+		PutIfEmpty(out, ground + glm::ivec3(1, tall - 1, 0), m_Light);
+		PutIfEmpty(out, ground + glm::ivec3(-1, tall - 1, 0), m_Light);
+		for (int y = 1; y < tall; ++y) out.SetWorld(ground + glm::ivec3(0, y, 0), m_Stem);
+	}
+
 	Tuft::Tuft(const BlockRegistry& blocks, std::string_view plant) : m_Plant(blocks.Find(plant)) {}
 
 	void Tuft::Place(ColumnBuilder& out, const glm::ivec3& ground, Random&) const

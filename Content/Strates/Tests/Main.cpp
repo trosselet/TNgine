@@ -736,6 +736,9 @@ namespace
 			wait(session);
 			mark = BlockAt(session.GetPlayer().GetBody().Position) + glm::ivec3(1, 3, 0);
 			session.GetWorld().SetBlock(mark, session.Blocks().Find("vitrail"));
+			// What is written stays, whatever the letters.
+			session.GetWorld().SetBlock(mark + glm::ivec3(0, 4, 0), session.Blocks().Find("panneau"));
+			session.Write(mark + glm::ivec3(0, 4, 0), "Home | 10% = ;, \xC3\xA9t\xC3\xA9");
 			session.Travel(1, session.GetPlayer().GetBody().Position, true);
 			wait(session);
 			CHECK(session.WhichRealm() == 1 && stones(session) == 1);
@@ -762,6 +765,9 @@ namespace
 			session.Travel(0, glm::vec3(mark), false);
 			wait(session);
 			CHECK(session.GetWorld().BlockAt(mark).Key() == "vitrail");
+			CHECK(session.NoteAt(mark + glm::ivec3(0, 4, 0)) == "Home | 10% = ;, \xC3\xA9t\xC3\xA9");
+			session.GetWorld().Break(mark + glm::ivec3(0, 4, 0));
+			CHECK(session.NoteAt(mark + glm::ivec3(0, 4, 0)).empty());
 		}
 		std::filesystem::remove_all(folder);
 	}
@@ -1634,6 +1640,166 @@ namespace
 		CHECK(freight.Count() == 0 && b.CountOf(ore) == 1);
 	}
 
+	void TestBuilding(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		std::vector<Drop> left;
+		Random dice(3);
+		world.OnBroken = [&](const BrokenBlock& broken, const Block& block) { for (const Drop& drop : block.Leaves(broken, dice)) left.push_back(drop); };
+		const auto id = [&](const char* key) { return f.Blocks.Find(key); };
+		const auto put = [&](int x, int y, int z, const char* key, int meta = 0) { CHECK(world.SetBlock({ x, y, z }, id(key), std::uint8_t(meta))); };
+		Player player;
+		const auto walk = [&](const glm::vec3& from, float yaw, float seconds, bool jump = false)
+		{
+			player.GetBody().Position = from;
+			player.GetBody().Velocity = glm::vec3(0.0f);
+			player.Yaw = yaw;
+			PlayerIntent ahead;
+			ahead.Walk = { 0, 1 };
+			ahead.Jump = jump;
+			for (int i = 0; i < int(seconds * 60.0f); ++i) { player.Update(world, ahead, 1.0f / 60.0f); world.Advance(1.0f / 60.0f); }
+			return player.GetBody().Position;
+		};
+		constexpr float kEast = -1.5707963f;
+
+		// Stairs are walked up; seen, stood on and aimed at where they are.
+		put(10, 10, 8, "escalier_schiste", 0);
+		put(11, 10, 8, "schiste"); put(12, 10, 8, "schiste");
+		const glm::vec3 up = walk({ 8.5f, 10.0f, 8.5f }, kEast, 0.75f);
+		CHECK(up.x > 10.8f && std::abs(up.y - 11.0f) < 0.02f);
+		player.GetBody().Position = { 10.2f, 12.0f, 8.5f };
+		player.GetBody().Velocity = glm::vec3(0.0f);
+		player.GetBody().Width = 0.3f;
+		for (int i = 0; i < 60; ++i) player.Update(world, {}, 1.0f / 60.0f);
+		player.GetBody().Width = 0.6f;
+		CHECK(std::abs(player.GetBody().Position.y - 10.5f) < 0.02f);
+		const BlockHit low = CastBlockRay(world, { 10.25f, 13.0f, 8.5f }, { 0, -1, 0 }, 5.0f), high = CastBlockRay(world, { 10.75f, 13.0f, 8.5f }, { 0, -1, 0 }, 5.0f);
+		CHECK(low.Hit && std::abs(low.Distance - 2.5f) < 0.001f && low.Side == Face::Up && high.Hit && std::abs(high.Distance - 2.0f) < 0.001f);
+		const BlockHit riser = CastBlockRay(world, { 8.0f, 10.75f, 8.5f }, { 1, 0, 0 }, 5.0f);
+		CHECK(riser.Hit && std::abs(riser.Distance - 2.5f) < 0.001f && riser.Side == Face::West);
+
+		// A fence links to its like and to walls, and cannot be jumped over; one looks between its rails.
+		for (int z = 0; z < 31; ++z) put(16, 10, z, "barriere");
+		CHECK(world.GetMeta(glm::ivec3(16, 10, 12)) == 0b1100);
+		put(17, 10, 12, "schiste");
+		CHECK(world.GetMeta(glm::ivec3(16, 10, 12)) == 0b1101);
+		const glm::vec3 stopped = walk({ 14.5f, 10.0f, 20.5f }, kEast, 2.0f, true);
+		std::printf("jumping at a fence: stopped at %.3f %.3f\n", stopped.x, stopped.y);
+		CHECK(stopped.x < 16.15f);                                     // its rails are at 16.4375, a body is 0.3 around
+		CHECK(!CastBlockRay(world, { 14.0f, 10.6f, 20.2f }, { 1, 0, 0 }, 4.0f).Hit && CastBlockRay(world, { 14.0f, 10.4f, 20.2f }, { 1, 0, 0 }, 4.0f).Hit);
+		// Its gate, shut and open.
+		put(16, 10, 20, "portillon", 0);
+		CHECK(walk({ 14.5f, 10.0f, 20.5f }, kEast, 1.0f).x < 16.3f);
+		f.Blocks.Get(id("portillon")).OnUsed(world, { 16, 10, 20 });
+		CHECK(walk({ 14.5f, 10.0f, 20.5f }, kEast, 1.0f).x > 17.5f);
+
+		// Doors: two halves, one drop.
+		for (int z = 0; z < 31; ++z) for (int y = 10; y < 13; ++y) put(24, y, z, "planches");
+		world.SetBlock({ 24, 10, 6 }, kAir);
+		world.SetBlock({ 24, 11, 6 }, kAir);
+		const Block& door = f.Blocks.Get(id("porte"));
+		CHECK(door.CanBePut(world, { 24, 10, 6 }, 0) && !door.CanBePut(world, { 24, 11, 6 }, 0));
+		put(24, 10, 6, "porte", 0);
+		CHECK(world.GetBlock({ 24, 11, 6 }) == door.Id());
+		CHECK(walk({ 22.0f, 10.0f, 6.5f }, kEast, 1.0f).x < 24.0f);
+		door.OnUsed(world, { 24, 11, 6 });
+		CHECK((world.GetMeta({ 24, 10, 6 }) & 4) && (world.GetMeta({ 24, 11, 6 }) & 4));
+		CHECK(walk({ 22.0f, 10.0f, 6.5f }, kEast, 1.0f).x > 25.5f);
+		// Shut on someone, it lets go of them.
+		player.GetBody().Position = { 24.3f, 10.0f, 6.5f };
+		door.OnUsed(world, { 24, 10, 6 });
+		CHECK(walk({ 24.3f, 10.0f, 6.5f }, kEast, 0.6f).x > 25.5f);
+		// By a signal.
+		put(23, 10, 5, "chantepierre"); put(23, 10, 6, "chantepierre"); put(23, 11, 5, "heurtoir", 1);
+		for (int i = 0; i < 30; ++i) world.Advance(1.0f / 60.0f);
+		CHECK((world.GetMeta({ 24, 10, 6 }) & 4) && (world.GetMeta({ 24, 11, 6 }) & 4));
+		world.SetBlock({ 23, 11, 5 }, id("heurtoir"), 0);
+		for (int i = 0; i < 30; ++i) world.Advance(1.0f / 60.0f);
+		CHECK(!(world.GetMeta({ 24, 10, 6 }) & 4) && !(world.GetMeta({ 24, 11, 6 }) & 4));
+		left.clear();
+		world.Break({ 24, 11, 6 });
+		CHECK(world.GetBlock({ 24, 10, 6 }) == kAir && left.size() == 1 && left[0].Item == "porte");
+
+		// Beds, from either end.
+		for (const int end : { 0, 1 })
+		{
+			left.clear();
+			CHECK(f.Blocks.Get(id("lit")).CanBePut(world, { 4, 10, 24 }, 2));
+			put(4, 10, 24, "lit", 2);
+			CHECK(world.GetBlock({ 4, 10, 25 }) == id("lit") && world.BlockAt({ 4, 10, 25 }).GetStation() == Station::Rest);
+			world.Break({ 4, 10, 24 + end });
+			CHECK(world.GetBlock({ 4, 10, 24 }) == kAir && world.GetBlock({ 4, 10, 25 }) == kAir && left.size() == 1);
+		}
+
+		// A ladder up a wall, onto it, and it falls with the wall.
+		for (int y = 10; y < 15; ++y) { put(6, y, 14, "planches"); put(7, y, 14, "planches"); put(5, y, 14, "echelle", 0); }
+		const glm::vec3 top = walk({ 4.0f, 10.0f, 14.5f }, kEast, 2.6f);
+		CHECK(top.y > 14.9f || top.x > 7.5f);
+		CHECK(!f.Blocks.Get(id("echelle")).CanBePut(world, { 2, 10, 14 }, 0));
+		left.clear();
+		world.Break({ 6, 12, 14 });
+		CHECK(world.GetBlock({ 5, 12, 14 }) == kAir && left.size() == 2);
+
+		// Every shaped block has a picture, and stays within its cell.
+		for (std::size_t i = 0; i < f.Blocks.Count(); ++i)
+		{
+			const Block& block = f.Blocks.Get(BlockId(i));
+			if (!block.Traits().Shaped) continue;
+			int seen = 0;
+			for (const Pixel& pixel : f.Items.Find(block.Key())->Picture(f.Tiles, 32)) seen += pixel.A > 127;
+			CHECK(seen > 60);
+			for (int meta = 0; meta < 16; ++meta)
+			{
+				BoxList boxes;
+				block.Boxes(std::uint8_t(meta), boxes);
+				bool within = boxes.begin() != boxes.end();
+				for (const CellBox& box : boxes) within &= glm::all(glm::lessThan(box.Low, box.High)) && glm::all(glm::greaterThanEqual(box.Low, glm::vec3(0.0f))) && glm::all(glm::lessThanEqual(box.High, glm::vec3(1.0f)));
+				CHECK(within);
+			}
+		}
+	}
+
+	void TestCountries(const Fixture& f)
+	{
+		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 1);
+		std::map<std::string, glm::ivec2> found, old, inside;
+		bool near = false;
+		for (int z = -3000; z <= 3000; z += 60)
+			for (int x = -3000; x <= 3000; x += 60)
+			{
+				found.emplace(now.BiomeAt(x, z).Name, glm::ivec2(x, z));
+				// Well inside, on dry ground.
+				const std::string& here = now.BiomeAt(x, z).Name;
+				if (!inside.contains(here) && now.GroundHeight(x, z) > kSeaLevel + 3 && now.BiomeAt(x - 60, z).Name == here && now.BiomeAt(x + 60, z).Name == here && now.BiomeAt(x, z - 60).Name == here && now.BiomeAt(x, z + 60).Name == here) inside.emplace(here, glm::ivec2(x, z));
+				const std::string& name = before.BiomeAt(x, z).Name;
+				old.emplace(name, glm::ivec2(x, z));
+				const bool far = name == "Cinder Barrens" || name == "Shiver Fields" || name == "Parasol Wood" || name == "Salt Pans";
+				near |= far && glm::length(glm::vec2(float(x), float(z))) < 730.0f;
+				CHECK(!far || name == now.BiomeAt(x, z).Name);
+			}
+		CHECK(found.size() == 10 && old.size() == 10);
+		CHECK(!near);                                                  // nothing moved where people live
+		// What stands there does stand there.
+		const std::pair<const char*, const char*> marks[] = { { "Cinder Barrens", "basalte" }, { "Shiver Fields", "glace" }, { "Parasol Wood", "ombelle" }, { "Salt Pans", "cristal_sel" } };
+		for (const auto& [country, block] : marks)
+		{
+			CHECK(inside.contains(country));
+			if (!inside.contains(country)) continue;
+			std::printf("%s: first seen at ground %d\n", country, now.GroundHeight(found[country].x, found[country].y));
+			const ColumnPos middle = ColumnPos::Of(inside[country].x, inside[country].y);
+			int count = 0;
+			for (int z = -2; z <= 2; ++z)
+				for (int x = -2; x <= 2; ++x)
+				{
+					const ColumnData column = now.Generate({ middle.X + x, middle.Z + z });
+					for (const auto& section : column.Blocks) count += int(std::count(section->Ids.begin(), section->Ids.end(), f.Blocks.Find(block)));
+				}
+			std::printf("%s around %d %d: %d of %s\n", country, inside[country].x, inside[country].y, count, block);
+			CHECK(count > 20);
+		}
+	}
+
 	void MakeWorkshop(const std::string& folder)
 	{
 		GameOptions options;
@@ -1663,6 +1829,32 @@ namespace
 		put(6, 0, 12, "rangement"); put(8, 0, 12, "rangement"); put(10, 0, 12, "rangement"); put(8, 1, 11, "fil"); put(8, 2, 11, "rangement");
 		put(7, 0, 10, "presse"); put(9, 0, 10, "foyer");
 		put(12, 0, 9, "convoyeur", 2); put(12, 0, 10, "convoyeur", 2);
+		// A small house and its garden: everything one builds with.
+		{
+			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(18 + x, y, z), session.Blocks().Find(key), std::uint8_t(meta)); };
+			for (int z = -1; z < 16; ++z) for (int x = -1; x < 15; ++x) for (int y = -4; y < 14; ++y) world.SetBlock(base + glm::ivec3(18 + x, y, z), y < 0 ? session.Blocks().Find(y < -1 ? "terreau" : "tapis") : kAir);
+			for (int z = 2; z <= 9; ++z) for (int x = 3; x <= 11; ++x)
+			{
+				at(x, -1, z, "planches");
+				const bool wall = x == 3 || x == 11 || z == 2 || z == 9, corner = (x == 3 || x == 11) && (z == 2 || z == 9);
+				for (int y = 0; y < 4; ++y) if (wall) at(x, y, z, corner ? "lamellier" : y == 0 ? "appareil" : "enduit_blanc");
+			}
+			for (int step = 0; step < 5; ++step)   // the roof
+				for (int x = 2; x <= 12; ++x) { at(x, 4 + step, 1 + step, "escalier_rosepierre", 2); at(x, 4 + step, 10 - step, "escalier_rosepierre", 3); if (x == 3 || x == 11) for (int z = 2 + step; z <= 9 - step; ++z) at(x, 4 + step, z, "enduit_orange"); }
+			at(7, 0, 9, "porte", 3);
+			for (const int x : { 5, 9 }) for (int y = 1; y < 3; ++y) at(x, y, 9, "vitre");
+			at(11, 1, 5, "verre_bleu"); at(11, 2, 5, "verre_violet"); at(11, 1, 6, "verre_rouge"); at(11, 2, 6, "verre_jaune");
+			at(4, 0, 5, "lit", 3); at(4, 0, 7, "bibliotheque"); at(4, 1, 7, "bibliotheque");
+			at(8, 0, 5, "table"); at(8, 1, 5, "bougie"); at(9, 0, 5, "chaise", 0); at(7, 0, 5, "chaise", 1);
+			for (int y = 0; y < 4; ++y) at(10, y, 3, "echelle", 3);
+			for (int x = 0; x < 14; ++x) { if (x != 7) at(x, 0, 14, "barriere"); at(x, 0, 0, "muret"); }
+			for (int z = 1; z < 14; ++z) { at(0, 0, z, "barriere"); at(13, 0, z, "barriere"); }
+			at(7, 0, 14, "portillon", 3);
+			at(9, 0, 12, "panneau", 3);
+			session.Write(base + glm::ivec3(27, 0, 12), "Welcome home");
+			int k = 0;
+			for (const PaintColor& color : kPaintColors) { at(1, k / 4, 2 + k % 4, std::string("enduit_") + color.Key); at(1, k / 4, 8 + k % 4, std::string("verre_") + color.Key); ++k; }
+		}
 		int turn = 0;
 		for (std::size_t id = 0; id < session.Items().Count(); id += 2, ++turn) { const Item& item = session.Items().Get(ItemId(id)); chest(turn % 4 == 3 ? 8 : 6 + 2 * (turn % 4), turn % 4 == 3 ? 2 : 0, turn % 4 == 3 ? 11 : 12).Add(item, item.Lifetime() > 0 ? 1 : 7 + turn * 3 % 60); }
 		std::printf("base %d %d %d\n", base.x, base.y, base.z);
@@ -1868,6 +2060,8 @@ int main(int argc, char** argv)
 		[&] { TestTierfolk(); },
 		[&] { TestFreight(f); },
 		[&] { TestNetwork(f); },
+		[&] { TestBuilding(f); },
+		[&] { TestCountries(f); },
 		[&] { TestSession(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

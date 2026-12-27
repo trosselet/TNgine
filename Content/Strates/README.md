@@ -151,6 +151,19 @@ In the code: `Session/Freight` does the work for the blocks of `Blocks/MachineBl
 
 In the code: `Session/StorageNetwork` finds the chests, for the blocks of `Blocks/NetworkBlocks.h` and for work stations.
 
+## Building and far countries
+
+- Stairs, fences, gates, brick walls, glass panes, doors and ladders, all made at a Crafting Table. Stairs put under a
+  ceiling hang from it. Doors and gates open by hand or by a signal.
+- A bed skips the night, and is where one wakes up after fainting. Tables, chairs, bookshelves and candles furnish; a
+  sign shows its text to whoever looks at it (use it to write).
+- Plaster and glass in eight colours, dyed with what is found around.
+- Four more countries: the Cinder Barrens, the Shiver Fields, the Parasol Wood and the Salt Pans. In worlds made before
+  they existed, they only start some 900 blocks away from the origin, so that nothing changes where people live.
+
+In the code: a block of `Blocks/ShapedBlocks.h` lists its boxes once (`Boxes`), for drawing, collisions, aiming and its
+picture in the bag. `TerraceGenerator::kEdition` counts the changes of the land; a save keeps its own (`terres`).
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called

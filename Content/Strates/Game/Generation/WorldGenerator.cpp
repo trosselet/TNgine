@@ -23,9 +23,9 @@ namespace Strates
 		}
 	}
 
-	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed)
-		: m_Seed(seed), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_CaveB(seed + 8),
-		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle"))
+	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition)
+		: m_Seed(seed), m_Edition(edition), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_CaveB(seed + 8),
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace"))
 	{
 		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
 		m_Veins = {
@@ -45,6 +45,16 @@ namespace Strates
 		m_Biomes.push_back({ "Flutereed Marsh", moss, soil, { 0.58f, 0.60f, 0.86f }, 0.35f, 0.65f, { { reed, 0.55f, 7 }, { grass, 0.20f, 1 }, { bell, 0.03f, 1 } }, Fall::Spores });
 		m_Biomes.push_back({ "Coral Dunes", m_Sand, m_Sand, { 0.95f, 0.78f, 0.45f }, 0.6f, -0.65f, { { cairn, 0.20f, 17 } }, Fall::Dust });
 		m_Biomes.push_back({ "Rime Heath", frost, soil, { 0.72f, 0.78f, 0.98f }, -0.6f, 0.0f, { { bush, 0.18f, 14 }, { coldCairn, 0.15f, 18 } }, Fall::Rime });
+		// ---- The far countries, last (kOldCountries) ----
+		const BlockId ash = blocks.Find("cendre"), salt = blocks.Find("sel");
+		const auto ember = std::make_shared<Tuft>(blocks, "fleur_cendre"), fern = std::make_shared<Tuft>(blocks, "fougere_givre"), button = std::make_shared<Tuft>(blocks, "bouton_spore");
+		const auto columns = std::make_shared<StoneColumns>(blocks, "basalte", "brasier");
+		const auto spire = std::make_shared<Spire>(blocks, "glace", 5, 13), crystal = std::make_shared<Spire>(blocks, "cristal_sel", 2, 6);
+		const auto parasol = std::make_shared<Parasol>(blocks);
+		m_Biomes.push_back({ "Cinder Barrens", ash, ash, { 0.62f, 0.44f, 0.40f }, 0.85f, 0.30f, { { columns, 0.55f, 13 }, { ember, 0.03f, 1 } }, Fall::Dust, ash });
+		m_Biomes.push_back({ "Shiver Fields", frost, frost, { 0.70f, 0.88f, 1.0f }, -0.55f, -0.65f, { { spire, 0.45f, 11 }, { fern, 0.06f, 1 } }, Fall::Rime, frost, true });
+		m_Biomes.push_back({ "Parasol Wood", moss, soil, { 0.52f, 0.74f, 0.86f }, -0.60f, 0.70f, { { parasol, 0.70f, 10 }, { button, 0.05f, 1 }, { grass, 0.10f, 1 } }, Fall::Spores });
+		m_Biomes.push_back({ "Salt Pans", salt, salt, { 0.96f, 0.84f, 0.86f }, 0.10f, -0.70f, { { crystal, 0.40f, 12 } }, Fall::Dust, salt });
 		m_Commons = std::make_unique<Commons>(blocks);
 		const glm::ivec2 doors[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 		for (std::size_t i = 0; i < 4; ++i) m_Houses[i] = std::make_unique<TierHouse>(blocks, doors[i]);
@@ -61,7 +71,10 @@ namespace Strates
 
 	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const
 	{
-		return { m_Heat.Fractal(float(x) / 420.0f, float(z) / 420.0f, 2) * 1.6f, m_Damp.Fractal(float(x) / 340.0f, float(z) / 340.0f, 2) * 1.6f };
+		constexpr std::size_t kOldCountries = 6;
+		constexpr float kFar = 900.0f;
+		const float away = m_Edition >= 2 ? kFar : glm::length(glm::vec2(float(x), float(z))) + 160.0f * m_Warp.At(float(x) / 90.0f, float(z) / 90.0f);
+		return { m_Heat.Fractal(float(x) / 420.0f, float(z) / 420.0f, 2) * 1.6f, m_Damp.Fractal(float(x) / 340.0f, float(z) / 340.0f, 2) * 1.6f, away >= kFar ? m_Biomes.size() : kOldCountries };
 	}
 
 	const Biome& TerraceGenerator::BiomeAt(int x, int z) const
@@ -69,8 +82,9 @@ namespace Strates
 		const Climate climate = ClimateAt(x, z);
 		const Biome* best = &m_Biomes.front();
 		float nearest = 1e9f;
-		for (const Biome& biome : m_Biomes)
+		for (std::size_t i = 0; i < climate.Countries; ++i)
 		{
+			const Biome& biome = m_Biomes[i];
 			const float dh = climate.Heat - biome.Heat, dd = climate.Damp - biome.Damp;
 			if (dh * dh + dd * dd < nearest) { nearest = dh * dh + dd * dd; best = &biome; }
 		}
@@ -83,8 +97,9 @@ namespace Strates
 		const Climate climate = ClimateAt(x, z);
 		glm::vec3 sum(0.0f);
 		float total = 0.0f;
-		for (const Biome& biome : m_Biomes)
+		for (std::size_t i = 0; i < climate.Countries; ++i)
 		{
+			const Biome& biome = m_Biomes[i];
 			const float dh = climate.Heat - biome.Heat, dd = climate.Damp - biome.Damp;
 			const float near = 1.0f / (0.004f + dh * dh + dd * dd), weight = near * near;
 			sum += biome.PlantColor * weight;
@@ -143,10 +158,10 @@ namespace Strates
 				{
 					BlockId block = RockAt(wx, y, wz, warp);
 					if (y == 0 || (y < 3 && (HashCell(wx, y, wz, m_Seed) & 3) > std::uint32_t(y))) block = m_Bedrock;
-					else if (y > ground - depth) block = shore ? m_Sand : y == ground ? biome.Cover : biome.Soil;
+					else if (y > ground - depth) block = shore ? (biome.Beach != kAir ? biome.Beach : m_Sand) : y == ground ? biome.Cover : biome.Soil;
 					out.Set(x, y, z, block);
 				}
-				for (int y = ground + 1; y <= kSeaLevel; ++y) out.Set(x, y, z, m_Water);
+				for (int y = ground + 1; y <= kSeaLevel; ++y) out.Set(x, y, z, biome.Frozen && y == kSeaLevel ? m_Ice : m_Water);
 			}
 
 		PlaceVeins(out);

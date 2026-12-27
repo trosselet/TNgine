@@ -51,7 +51,7 @@ namespace Strates
 	class GlassBlock final : public SolidBlock
 	{
 	public:
-		GlassBlock(std::string id, std::string name);
+		GlassBlock(std::string id, std::string name, RenderPass pass = RenderPass::Cutout);
 	};
 
 	// Falls apart without the ground it stands on.

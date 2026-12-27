@@ -43,12 +43,12 @@ namespace Strates
 		m_Traits.Pass = RenderPass::Cutout;
 	}
 
-	GlassBlock::GlassBlock(std::string id, std::string name) : SolidBlock(std::move(id), std::move(name))
+	GlassBlock::GlassBlock(std::string id, std::string name, RenderPass pass) : SolidBlock(std::move(id), std::move(name))
 	{
 		m_Traits.HidesNeighbours = false;
 		m_Traits.HidesItself = true;
 		m_Traits.LightLoss = 0;
-		m_Traits.Pass = RenderPass::Cutout;
+		m_Traits.Pass = pass;
 	}
 
 	bool GroundedBlock::CanStay(const World& world, const glm::ivec3& at) const

@@ -31,6 +31,8 @@ namespace Strates
 		float Heat = 0.0f, Damp = 0.0f;   // the climate it is found in, -1..1
 		std::vector<Growth> Growths;
 		Fall Weather = Fall::Rain;
+		BlockId Beach = kAir;      // by the water; none: coral sand
+		bool Frozen = false;       // ice over the water
 	};
 
 	// Makes the columns of a dimension. Called from several threads at once: constant.
@@ -55,7 +57,10 @@ namespace Strates
 	class TerraceGenerator final : public WorldGenerator
 	{
 	public:
-		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed);
+		// `edition`: how the land was when a world was made. In the first one, the far countries are only
+		// found a long way from the start, where nobody had been yet.
+		static constexpr int kEdition = 2;
+		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
 
@@ -64,7 +69,7 @@ namespace Strates
 		std::optional<glm::ivec3> HamletIn(int squareX, int squareZ) const override;
 
 	private:
-		struct Climate { float Heat, Damp; };
+		struct Climate { float Heat, Damp; std::size_t Countries; };   // how many of m_Biomes there can be there
 		Climate ClimateAt(int x, int z) const;
 		glm::vec3 PlantColorAt(int x, int z) const;
 		BlockId RockAt(int x, int y, int z, float warp) const;
@@ -75,9 +80,10 @@ namespace Strates
 		std::vector<glm::ivec3> HamletsNear(const glm::ivec3& origin) const;
 
 		std::uint32_t m_Seed;
+		int m_Edition;
 		Noise m_Land, m_Hills, m_Terraces, m_Warp, m_Heat, m_Damp, m_CaveA, m_CaveB;
 		std::vector<Biome> m_Biomes;
-		BlockId m_Bedrock, m_Deep, m_Water, m_Sand;
+		BlockId m_Bedrock, m_Deep, m_Water, m_Sand, m_Ice;
 		std::vector<BlockId> m_Beds;
 		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
 		std::vector<Vein> m_Veins;

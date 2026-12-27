@@ -26,11 +26,8 @@ namespace Strates
 			// The six places of the table hold the four tops, the side and the bottom (FaceTile).
 			Faces({ tiles + "_0", tiles + "_1", tiles + "_2", tiles + "_3", side, "appareil" });
 		}
-		static glm::ivec3 Way(std::uint8_t meta) { return meta == 0 ? glm::ivec3(1, 0, 0) : meta == 1 ? glm::ivec3(-1, 0, 0) : meta == 2 ? glm::ivec3(0, 0, 1) : glm::ivec3(0, 0, -1); }
-		std::uint8_t PlacedMeta(Face, const glm::vec3& looks) const override
-		{
-			return std::abs(looks.x) > std::abs(looks.z) ? (looks.x > 0.0f ? 0 : 1) : looks.z > 0.0f ? 2 : 3;
-		}
+		static glm::ivec3 Way(std::uint8_t meta) { return WayOf(meta); }
+		std::uint8_t PlacedMeta(Face, const glm::vec3& looks) const override { return FacingOf(looks); }
 		std::uint16_t FaceTile(int face, std::uint8_t meta) const override { return m_Traits.Tiles[face == int(Face::Up) ? std::size_t(meta & 3) : face == int(Face::Down) ? 5u : 4u]; }
 	};
 

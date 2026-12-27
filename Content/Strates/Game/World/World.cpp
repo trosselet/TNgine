@@ -58,7 +58,21 @@ namespace Strates
 	float World::TopOf(const glm::ivec3& at) const
 	{
 		const BlockTraits& there = TraitsAt(at);
-		return !there.Solid ? 0.0f : there.Layered ? LayerBlock::Height(GetMeta(at)) : 1.0f;
+		if (!there.Solid) return 0.0f;
+		if (there.Layered) return LayerBlock::Height(GetMeta(at));
+		if (!there.Shaped) return 1.0f;
+		float top = 0.0f;
+		for (const CellBox& box : BoxesAt(at)) top = std::max(top, box.High.y);
+		return top;
+	}
+
+	BoxList World::BoxesAt(const glm::ivec3& at) const
+	{
+		BoxList out;
+		const Block& block = BlockAt(at);
+		if (block.Traits().Layered) out.Add(glm::vec3(0.0f), { 1.0f, LayerBlock::Height(GetMeta(at)), 1.0f });
+		else block.Boxes(GetMeta(at), out);
+		return out;
 	}
 
 	bool World::SetBlock(const glm::ivec3& at, BlockId block, std::uint8_t meta)

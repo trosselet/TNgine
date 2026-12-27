@@ -909,7 +909,7 @@ namespace Strates
 			[=](const Place& p) { return open(p) && p.Country != "Flutereed Marsh" && p.Country != "Coral Dunes"; },
 			[tiles, n = 0]() mutable { return std::make_unique<Feuilletin>(tiles, 3 + n++ % 4); } });
 		kinds.push_back({ "arpenteur", "Dishwalker", 4, 0.9f, 2.7f,
-			[=](const Place& p) { return open(p) && (p.Country == "Flutereed Marsh" || p.Country == "Coral Dunes" || p.Country == "Coral Scrub"); },
+			[=](const Place& p) { return open(p) && (p.Country == "Flutereed Marsh" || p.Country == "Coral Dunes" || p.Country == "Coral Scrub" || p.Country == "Salt Pans"); },
 			[tiles] { return std::make_unique<Arpenteur>(tiles); } });
 		kinds.push_back({ "lucine", "Driftwick", 5, 0.4f, 2.0f,
 			[](const Place& p) { return p.Sky > 0.5f && p.Night > 0.6f; }, [tiles] { return std::make_unique<Lucine>(tiles); } });

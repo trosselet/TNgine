@@ -53,6 +53,35 @@ namespace Strates
 					continue;
 				}
 			}
+			if (there.Shaped)   // one of its boxes, or past them
+			{
+				float nearest = std::numeric_limits<float>::infinity();
+				for (const CellBox& box : world.BoxesAt(cell))
+				{
+					float in = 0.0f, out = nearest;
+					int side = through;
+					for (int axis = 0; axis < 3; ++axis)
+					{
+						const float from = origin[axis] - float(cell[axis]), d = direction[axis];
+						if (std::abs(d) < 1e-6f) { if (from < box.Low[axis] || from > box.High[axis]) out = -1.0f; continue; }
+						const float a = (box.Low[axis] - from) / d, b = (box.High[axis] - from) / d;
+						if (std::min(a, b) > in) { in = std::min(a, b); side = axis; }
+						out = std::min(out, std::max(a, b));
+					}
+					if (in >= out) continue;
+					nearest = in;
+					hit.Side = Face(side * 2 + (step[side] > 0 ? 1 : 0));
+				}
+				if (nearest <= reach)
+				{
+					hit.Hit = true;
+					hit.Block = cell;
+					hit.Distance = nearest;
+					return hit;
+				}
+				advance();
+				continue;
+			}
 			if (there.Targetable || (stillWater && there.Fluid && world.GetMeta(cell) == 0))
 			{
 				hit.Hit = true;

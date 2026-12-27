@@ -51,6 +51,40 @@ namespace Strates
 		BlockId m_Stone;
 	};
 
+	// Many-sided columns of dark stone, side by side, each of its own height; something still burns between them.
+	class StoneColumns final : public Feature
+	{
+	public:
+		StoneColumns(const BlockRegistry& blocks, std::string_view stone, std::string_view fire);
+		void Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const override;
+
+	private:
+		BlockId m_Stone, m_Fire;
+	};
+
+	// Thinner and thinner, leaning a little: ice, crystal.
+	class Spire final : public Feature
+	{
+	public:
+		Spire(const BlockRegistry& blocks, std::string_view matter, int smallest, int tallest);
+		void Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const override;
+
+	private:
+		BlockId m_Matter;
+		int m_Smallest, m_Tallest;
+	};
+
+	// A wide cap on a tall stem, its rim hanging, lights under it.
+	class Parasol final : public Feature
+	{
+	public:
+		explicit Parasol(const BlockRegistry& blocks);
+		void Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const override;
+
+	private:
+		BlockId m_Stem, m_Cap, m_Light;
+	};
+
 	// A room of the ones before, under a winding stair marked by four broken posts.
 	class SunkenVault final : public Feature
 	{

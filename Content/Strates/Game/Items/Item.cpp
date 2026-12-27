@@ -20,10 +20,13 @@ namespace Strates
 		const std::uint8_t meta = grows(at) ? std::uint8_t(world.GetMeta(at) + 1) : m_Block.PlacedMeta(context.Target.Side, context.Forward);
 		if (m_Block.Traits().Solid)
 		{
-			const glm::vec3 low(at), high(glm::vec3(at) + glm::vec3(1.0f, m_Block.Traits().Layered ? LayerBlock::Height(meta) : 1.0f, 1.0f));
-			if (glm::all(glm::lessThan(context.BodyLow, high)) && glm::all(glm::greaterThan(context.BodyHigh, low))) return false;
+			BoxList boxes;
+			if (m_Block.Traits().Layered) boxes.Add(glm::vec3(0.0f), { 1.0f, LayerBlock::Height(meta), 1.0f });
+			else m_Block.Boxes(meta, boxes);
+			for (const CellBox& box : boxes)
+				if (glm::all(glm::lessThan(context.BodyLow, glm::vec3(at) + box.High)) && glm::all(glm::greaterThan(context.BodyHigh, glm::vec3(at) + box.Low))) return false;
 		}
-		if (!m_Block.CanStay(world, at)) return false;
+		if (!m_Block.CanBePut(world, at, meta)) return false;
 		return world.SetBlock(at, m_Block.Id(), meta);
 	}
 
@@ -41,12 +44,31 @@ namespace Strates
 			p.R = std::uint8_t(float(p.R) * shade * tint.r); p.G = std::uint8_t(float(p.G) * shade * tint.g); p.B = std::uint8_t(float(p.B) * shade * tint.b);
 			return p;
 		};
+		BoxList boxes;
+		if (traits.Shaped) m_Block.Boxes(m_Block.PictureMeta(), boxes);
 		for (int y = 0; y < size; ++y)
 			for (int x = 0; x < size; ++x)
 			{
 				const float px = (float(x) + 0.5f) / float(size) * 2.0f - 1.0f, py = (float(y) + 0.5f) / float(size) * 2.0f - 1.0f;
 				Pixel& pixel = out[std::size_t(y) * size + x];
-				if (!traits.FullCube) { pixel = sample(Face::East, px * 0.5f + 0.5f, py * 0.5f + 0.5f, 1.0f); continue; }
+				if (traits.Shaped)   // its boxes, seen from the same corner as the cubes
+				{
+					const float sum = (py + 0.92f + 0.92f) / 0.46f, across = px / 0.92f;
+					const glm::vec3 from((sum + across) * 0.5f, 2.0f, (sum - across) * 0.5f);   // going to (-1, -1, -1)
+					float nearest = 1e9f;
+					for (const CellBox& box : boxes)
+					{
+						const glm::vec3 in = from - box.High, out = from - box.Low;
+						const float enter = std::max({ in.x, in.y, in.z });
+						if (enter >= std::min({ out.x, out.y, out.z }) || enter >= nearest) continue;
+						nearest = enter;
+						const glm::vec3 p = glm::clamp(from - enter, 0.0f, 0.999f);
+						pixel = enter == in.y ? sample(Face::Up, p.x, p.z, 1.0f) : enter == in.x ? sample(Face::East, p.z, 1.0f - p.y, 0.64f) : sample(Face::South, p.x, 1.0f - p.y, 0.82f);
+					}
+					continue;
+				}
+				if (!traits.FullCube) {
+ pixel = sample(Face::East, px * 0.5f + 0.5f, py * 0.5f + 0.5f, 1.0f); continue; }
 				// Seen from a corner: the top is a diamond, the two sides hang from it.
 				constexpr float kWide = 0.92f, kDeep = 0.46f, kTall = 0.92f, kTop = -0.92f;
 				const float across = px / kWide, side = std::abs(across);

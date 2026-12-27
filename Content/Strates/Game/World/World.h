@@ -38,6 +38,8 @@ namespace Strates
 		const BlockTraits& TraitsAt(const glm::ivec3& at) const { return m_Blocks.Traits(GetBlock(at)); }
 		// How far up it is solid in that cell, 0..1.
 		float TopOf(const glm::ivec3& at) const;
+		// What fills that cell, 0..1 within it (solid or not).
+		BoxList BoxesAt(const glm::ivec3& at) const;
 		bool IsLoaded(const glm::ivec3& at) const;
 
 		// ---- Changing ----

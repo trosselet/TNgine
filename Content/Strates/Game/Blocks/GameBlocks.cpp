@@ -5,6 +5,7 @@
 #include "SignalBlocks.h"
 #include "MachineBlocks.h"
 #include "NetworkBlocks.h"
+#include "ShapedBlocks.h"
 
 namespace Strates
 {
@@ -70,6 +71,46 @@ namespace Strates
 		blocks.Add<LayerBlock>("couche_nacre", "Sky Stone Layer").Tile("nacre").Hard(0.5f).Of(Matter::Rock);
 		blocks.Add<LayerBlock>("couche_planches", "Plank Layer").Tile("planches").Hard(0.3f).Of(Matter::Fibre);
 		blocks.Add<SolidBlock>("marqueterie", "Patterned Tiles").Tiles("marqueterie", "marqueterie", "marqueterie").Hard(1.0f).Of(Matter::Rock);
+
+		// ---- To build with ----
+		const auto stairs = [&](const char* of, const char* name, float hard, Matter matter) { blocks.Add<StairBlock>(std::string("escalier_") + of, std::string(name) + " Stairs").Tile(of).Hard(hard).Of(matter); };
+		stairs("planches", "Plank", 0.8f, Matter::Fibre);
+		stairs("schiste", "Violet Stone", 1.4f, Matter::Rock);
+		stairs("ocrelle", "Yellow Stone", 1.2f, Matter::Rock);
+		stairs("rosepierre", "Pink Stone", 1.2f, Matter::Rock);
+		stairs("appareil", "Brick", 1.5f, Matter::Rock);
+		stairs("nacre", "Sky Stone", 1.5f, Matter::Rock);
+		blocks.Add<LinkedBlock>("barriere", "Fence", LinkedBlock::Shape{ 0.125f, 0.0625f, { { 0.3125f, 0.5f }, { 0.6875f, 0.875f } }, true }).Tile("planches").Hard(0.7f).Of(Matter::Fibre);
+		blocks.Add<LinkedBlock>("muret", "Brick Wall", LinkedBlock::Shape{ 0.25f, 0.1875f, { { 0.0f, 0.8125f } }, true }).Tile("appareil").Hard(1.5f).Of(Matter::Rock);
+		blocks.Add<LinkedBlock>("vitre", "Glass Pane", LinkedBlock::Shape{ 0.0625f, 0.0625f, { { 0.0f, 1.0f } }, false }, RenderPass::Cutout).Tile("vitrail").Hard(0.3f);
+		blocks.Add<GateBlock>("portillon", "Gate").Tile("planches").Hard(0.7f).Of(Matter::Fibre);
+		blocks.Add<DoorBlock>("porte", "Door").Tiles("porte_haut", "porte_bas", "porte_bas").Hard(0.8f).Of(Matter::Fibre);
+		blocks.Add<LadderBlock>("echelle", "Ladder").Tile("echelle").Hard(0.3f).Of(Matter::Fibre);
+		blocks.Add<BedBlock>("lit", "Bed").Faces({ "planches", "oreiller", "drap", "planches", "drap", "drap" }).Hard(0.6f).Of(Matter::Fibre);
+		blocks.Add<FurnitureBlock>("table", "Table", std::vector<CellBox>{ { { 0.0f, 0.8125f, 0.0f }, { 1.0f, 1.0f, 1.0f } }, { { 0.4f, 0.125f, 0.4f }, { 0.6f, 0.8125f, 0.6f } }, { { 0.25f, 0.0f, 0.25f }, { 0.75f, 0.125f, 0.75f } } }).Tile("planches").Hard(0.6f).Of(Matter::Fibre);
+		blocks.Add<FurnitureBlock>("chaise", "Chair", std::vector<CellBox>{ { { 0.1875f, 0.4375f, 0.1875f }, { 0.8125f, 0.5625f, 0.8125f } }, { { 0.6875f, 0.5625f, 0.1875f }, { 0.8125f, 1.0f, 0.8125f } },
+			{ { 0.1875f, 0.0f, 0.1875f }, { 0.3125f, 0.4375f, 0.3125f } }, { { 0.6875f, 0.0f, 0.1875f }, { 0.8125f, 0.4375f, 0.3125f } }, { { 0.1875f, 0.0f, 0.6875f }, { 0.3125f, 0.4375f, 0.8125f } }, { { 0.6875f, 0.0f, 0.6875f }, { 0.8125f, 0.4375f, 0.8125f } } }).Tile("planches").Hard(0.5f).Of(Matter::Fibre);
+		blocks.Add<FurnitureBlock>("panneau", "Sign", std::vector<CellBox>{ { { 0.4375f, 0.4375f, 0.0625f }, { 0.5625f, 1.0f, 0.9375f } }, { { 0.4375f, 0.0f, 0.4375f }, { 0.5625f, 0.4375f, 0.5625f } } }, Station::Note).Tile("panneau").Hard(0.5f).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("bibliotheque", "Bookshelf").Tiles("planches", "bibliotheque", "planches").Hard(0.9f).Of(Matter::Fibre);
+		blocks.Add<PropBlock>("bougie", "Candle", glm::vec3(0.40625f, 0.0f, 0.40625f), glm::vec3(0.59375f, 0.5f, 0.59375f)).Tiles("bougie_dessus", "bougie", "bougie").Hard(0.05f).Glow(12);
+		for (const PaintColor& color : kPaintColors)
+		{
+			blocks.Add<SolidBlock>(std::string("enduit_") + color.Key, std::string(color.Name) + " Plaster").Tile(std::string("enduit_") + color.Key).Hard(0.9f).Of(Matter::Rock);
+			blocks.Add<GlassBlock>(std::string("verre_") + color.Key, std::string(color.Name) + " Glass", RenderPass::Translucent).Tile(std::string("verre_") + color.Key).Hard(0.3f);
+		}
+
+		// ---- The far countries ----
+		blocks.Add<SolidBlock>("cendre", "Ash").Tile("cendre").Hard(0.4f).Of(Matter::Earth);
+		blocks.Add<PillarBlock>("basalte", "Basalt").Tiles("basalte_coupe", "basalte", "basalte_coupe").Hard(1.9f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("brasier", "Ember Rock").Tile("brasier").Hard(1.5f).Glow(12).Of(Matter::Rock).Drops("eclat_braisite", 3);
+		blocks.Add<SolidBlock>("glace", "Ice").Tile("glace").Hard(0.6f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Hard(0.6f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("cristal_sel", "Salt Crystal").Tile("cristal_sel").Hard(0.8f).Glow(9).Of(Matter::Rock);
+		blocks.Add<PillarBlock>("ombelle_pied", "Parasol Stem").Tiles("ombelle_coupe", "ombelle_pied", "ombelle_coupe").Hard(0.8f).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre);
+		blocks.Add<PlantBlock>("fleur_cendre", "Cinder Bloom", 0.8f).Tile("fleur_cendre").Hard(0.05f).Glow(6);
+		blocks.Add<PlantBlock>("fougere_givre", "Frost Fern", 0.75f).Tile("fougere_givre").Hard(0.05f);
+		blocks.Add<PlantBlock>("bouton_spore", "Spore Button", 0.6f).Tile("bouton_spore").Hard(0.05f).Glow(8);
 
 		// ---- The hum ----
 		blocks.Add<HumstoneBlock>("chantepierre", "Signal Stone").Tiles("chantepierre_vive", "chantepierre", "chantepierre").Hard(1.4f).Of(Matter::Rock);

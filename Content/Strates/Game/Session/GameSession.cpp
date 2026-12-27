@@ -46,7 +46,10 @@ namespace Strates
 		const WorldStorage::Values values = m_Realms[0].Storage->LoadValues();
 		const auto seed = values.find("graine");
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
-		m_Realms[0].Land = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed);
+		// Worlds made before editions were counted are of the first one.
+		if (const auto edition = values.find("terres"); edition != values.end()) m_Edition = std::atoi(edition->second.c_str());
+		else if (!values.empty()) m_Edition = 1;
+		m_Realms[0].Land = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed, m_Edition);
 		m_Realms[1].Land = std::make_unique<FoldGenerator>(m_Blocks, m_Seed);
 
 		m_Sounds = sounds;
@@ -84,7 +87,7 @@ namespace Strates
 			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
 		}
-		m_World.OnRemoved = [heard](const glm::ivec3& at, const Block& block) { heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
+		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
 		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
 		{
@@ -253,6 +256,8 @@ namespace Strates
 		m_Callings.Load(text("voies"));
 		LoadShelves(m_Realms[0], text("rangements"));
 		LoadShelves(m_Realms[1], text("rangements_pli"));
+		LoadNotes(m_Realms[0], text("panneaux"));
+		LoadNotes(m_Realms[1], text("panneaux_pli"));
 		{
 			std::istringstream in(text("terminal"));
 			if (glm::ivec3 at; in >> m_TerminalRealm >> at.x >> at.y >> at.z) m_Terminal = at;
@@ -280,7 +285,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -318,6 +323,7 @@ namespace Strates
 		m_Player.Update(m_World, Collect(Meet(Fight(intent, dt))), dt);
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
+		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
 		if (m_Player.LastOpened() == Station::Fold)
 		{
 			m_Player.TakeOpened();
@@ -768,12 +774,67 @@ namespace Strates
 		m_Player.GetBody().Position = m_Camp;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
 		m_Player.Health().Wake();
-		if (m_Day.Night() > 0.2f)   // the next morning
-		{
-			if (m_Day.Time > 0.5f) ++m_Day.Day;
-			m_Day.Time = 0.30f;
-		}
+		Morning();
 		m_SinceFainted = 0.0f;
+	}
+
+	void GameSession::Morning()
+	{
+		if (m_Day.Night() <= 0.2f) return;
+		if (m_Day.Time > 0.5f) ++m_Day.Day;
+		m_Day.Time = 0.30f;
+	}
+
+	void GameSession::Sleep()
+	{
+		m_Camp = m_Player.GetBody().Position;
+		m_CampRealm = m_Here;
+		if (m_Creatures->Great()) Tell("Not with that thing awake");
+		else if (m_Here == 1) Tell("Night never comes here. You will wake up here if you faint");
+		else if (m_Day.Night() <= 0.2f) Tell("It is not dark yet. You will wake up here if you faint");
+		else
+		{
+			Morning();
+			m_Player.Health().Feed(30.0f, 60.0f);
+			Tell("Good morning");
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.4f);
+		}
+	}
+
+	std::string GameSession::NoteAt(const glm::ivec3& at) const
+	{
+		const auto note = Here().Notes.find({ at.x, at.y, at.z });
+		return note != Here().Notes.end() && m_World.BlockAt(at).GetStation() == Station::Note ? note->second : std::string();
+	}
+
+	// "x y z text|...", the text in pairs of figures: anything can be written.
+	std::string GameSession::SaveNotes(const Realm& realm)
+	{
+		static const char figures[] = "0123456789abcdef";
+		std::string text;
+		for (const auto& [at, note] : realm.Notes)
+		{
+			if (note.empty()) continue;
+			text += std::to_string(at[0]) + " " + std::to_string(at[1]) + " " + std::to_string(at[2]) + " ";
+			for (const char letter : note) { text += figures[std::uint8_t(letter) >> 4]; text += figures[std::uint8_t(letter) & 15]; }
+			text += "|";
+		}
+		return text;
+	}
+
+	void GameSession::LoadNotes(Realm& realm, const std::string& text)
+	{
+		std::istringstream notes(text);
+		for (std::string one; std::getline(notes, one, '|');)
+		{
+			std::istringstream in(one);
+			std::array<int, 3> at;
+			std::string letters, note;
+			if (!(in >> at[0] >> at[1] >> at[2] >> letters)) continue;
+			const auto figure = [](char c) { return c >= 'a' ? c - 'a' + 10 : c - '0'; };
+			for (std::size_t i = 0; i + 1 < letters.size(); i += 2) note += char(figure(letters[i]) * 16 + figure(letters[i + 1]));
+			realm.Notes[at] = note;
+		}
 	}
 
 	FrameView GameSession::View(float fovY) const
@@ -799,7 +860,14 @@ namespace Strates
 		const BlockHit& target = m_Player.Target();
 		view.HasTarget = target.Hit;
 		view.TargetLow = glm::vec3(target.Block);
-		view.TargetHigh = view.TargetLow + glm::vec3(1.0f, m_World.TraitsAt(target.Block).Layered ? m_World.TopOf(target.Block) : 1.0f, 1.0f);
+		view.TargetHigh = view.TargetLow + 1.0f;
+		if (const BlockTraits& there = m_World.TraitsAt(target.Block); target.Hit && (there.Layered || there.Shaped))
+		{
+			glm::vec3 low(1.0f), high(0.0f);
+			for (const CellBox& box : m_World.BoxesAt(target.Block)) { low = glm::min(low, box.Low); high = glm::max(high, box.High); }
+			view.TargetHigh = view.TargetLow + high;
+			view.TargetLow += low;
+		}
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);

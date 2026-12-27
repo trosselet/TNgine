@@ -33,6 +33,7 @@ namespace Strates
 		std::unique_ptr<WorldStorage> Storage;
 		std::unique_ptr<WorldGenerator> Land;
 		std::map<std::array<int, 3>, Inventory> Shelves;
+		std::map<std::array<int, 3>, std::string> Notes;   // what is written on the signs
 		Atlas Map;
 		Freight Goods;                       // what its machines do
 	};
@@ -75,6 +76,9 @@ namespace Strates
 		std::optional<glm::ivec3> HamletIn(glm::ivec2 square) const { return m_Realms[0].Land->HamletIn(square.x, square.y); }
 		std::optional<glm::ivec3> NearestHamlet() const { return Here().Land->NearestHamlet(m_Player.GetBody().Position); }
 		Angling& Line() { return m_Angling; }
+		// What is written on the sign there; empty without one.
+		std::string NoteAt(const glm::ivec3& at) const;
+		void Write(const glm::ivec3& at, const std::string& text) { Here().Notes[{ at.x, at.y, at.z }] = text; }
 		// The storage network that goes through a block, or the chests around a work station; as they were a
 		// moment ago at most.
 		static constexpr float kNearChests = 8.0f;
@@ -115,6 +119,10 @@ namespace Strates
 		void Listen(float dt);               // blows felt, wind, rain, music
 
 		static std::string SaveShelves(const Realm& realm);
+		static std::string SaveNotes(const Realm& realm);
+		static void LoadNotes(Realm& realm, const std::string& text);
+		void Sleep();
+		void Morning();   // if it is night, the next one
 		void LoadShelves(Realm& realm, const std::string& text);
 		Realm& Here() { return m_Realms[std::size_t(m_Here)]; }
 		const Realm& Here() const { return m_Realms[std::size_t(m_Here)]; }
@@ -127,6 +135,7 @@ namespace Strates
 		ItemRegistry m_Items;
 		RecipeBook m_Recipes{ m_Items };
 		std::uint32_t m_Seed = 0;
+		int m_Edition = TerraceGenerator::kEdition;   // of the land
 		std::array<Realm, 2> m_Realms;
 		int m_Here = 0, m_CampRealm = 0;
 		bool m_Arriving = false, m_ByGate = false;

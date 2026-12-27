@@ -15,6 +15,7 @@ public:
 	bool IsMapOpen() const { return m_MapOpen && !m_BagOpen; }
 	Strates::Station OpenStation() const { return m_Station; }   // what the bag was opened at
 	const glm::ivec3& OpenedAt() const { return m_OpenedAt; }
+	void CloseBag() { m_BagOpen = m_Typing = false; }
 	void SetTyping(bool typing) { m_Typing = typing; }   // letters are for a text field
 
 private:

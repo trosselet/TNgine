@@ -1,5 +1,7 @@
 #include "GameItems.h"
 
+#include <Game/Blocks/GameBlocks.h>
+
 #include "Brew.h"
 #include "Implements.h"
 #include "Mantle.h"
@@ -144,6 +146,24 @@ namespace Strates
 		book.Add(Station::Press, "lampion", 3, { { "hampe", 1 }, { "eclat_luminelle", 1 }, { "lamelles", 1 } });
 
 		for (const char* stone : { "schiste", "ocrelle", "rosepierre", "appareil", "nacre", "planches" }) book.Add(Station::Press, std::string("couche_") + stone, 8, { { stone, 2 } });
+		for (const char* stone : { "schiste", "ocrelle", "rosepierre", "appareil", "nacre", "planches" }) book.Add(Station::Press, std::string("escalier_") + stone, 4, { { stone, 3 } });
+		book.Add(Station::Press, "barriere", 4, { { "hampe", 2 }, { "planches", 2 } });
+		book.Add(Station::Press, "portillon", 1, { { "hampe", 4 }, { "planches", 1 } });
+		book.Add(Station::Press, "muret", 4, { { "appareil", 3 } });
+		book.Add(Station::Press, "vitre", 8, { { "vitrail", 3 } });
+		book.Add(Station::Press, "porte", 1, { { "planches", 4 }, { "eclat_ferrane", 1 } });
+		book.Add(Station::Press, "echelle", 4, { { "hampe", 5 } });
+		book.Add(Station::Press, "lit", 1, { { "planches", 3 }, { "lamelles", 6 } });
+		book.Add(Station::Press, "table", 1, { { "hampe", 2 }, { "planches", 2 } });
+		book.Add(Station::Press, "chaise", 1, { { "hampe", 2 }, { "planches", 1 } });
+		book.Add(Station::Press, "panneau", 2, { { "hampe", 1 }, { "planches", 2 } });
+		book.Add(Station::Press, "bibliotheque", 1, { { "planches", 4 }, { "lamelles", 3 } });
+		book.Add(Station::Press, "bougie", 3, { { "nectar", 1 }, { "hampe", 1 } });
+		for (const PaintColor& color : kPaintColors)
+		{
+			book.Add(Station::Press, std::string("enduit_") + color.Key, 8, { { "poudrelle", 4 }, { "bleuargile", 4 }, { color.Pigment, 1 } });
+			book.Add(Station::Press, std::string("verre_") + color.Key, 4, { { "vitrail", 4 }, { color.Pigment, 1 } });
+		}
 		book.Add(Station::Press, "trempoir", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 }, { "appareil", 4 } });
 		book.Add(Station::Press, "convoyeur", 8, { { "planches", 3 }, { "plaque_ferrane", 1 }, { "eclat_luminelle", 1 } });
 		book.Add(Station::Press, "trieur", 2, { { "convoyeur", 2 }, { "eclat_verdine", 1 } });

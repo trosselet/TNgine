@@ -58,6 +58,7 @@ public:
 			if (shelf) Shelf(ui, *session, *shelf);
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
+			else if (player->OpenStation() == Station::Note) Note(ui, *session, *player);
 			else if (network) Network(ui, *session, *network);
 			else
 			{
@@ -66,7 +67,7 @@ public:
 				Workshop(ui, *session, at, reaches ? &session->NetworkAt(player->OpenedAt()) : nullptr);
 			}
 			ui.EndBox();
-			player->SetTyping(network && ui.WantsKeyboard());
+			player->SetTyping((network || player->OpenStation() == Station::Note) && ui.WantsKeyboard());
 		}
 		else
 		{
@@ -75,6 +76,8 @@ public:
 			m_NextList = 0.0f;
 			m_Chosen = nullptr;
 			Sight(ui, session->GetPlayer().BreakProgress());
+			m_Writing = false;
+			if (const BlockHit& target = session->GetPlayer().Target(); target.Hit) Read(ui, session->NoteAt(target.Block));
 			Belt(ui, *session);
 			if (player && player->IsMapOpen()) Map(ui, *session);
 		}
@@ -359,6 +362,38 @@ private:
 		mark("moi", at, 11.0f, Ink());
 		ui.EndBox();
 		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands.", 13.0f, Ink().WithAlpha(0.75f));
+		ui.EndBox();
+	}
+
+	// What the sign one looks at says.
+	void Read(UI::Context& ui, const std::string& note) const
+	{
+		if (note.empty()) return;
+		UI::BoxStyle board = Pinned(0.5f, 0.5f);
+		board.Offset = { 0.0f, 62.0f };
+		board.Pad = UI::Padding::XY(18.0f, 9.0f);
+		board.Radius = 12.0f;
+		board.Background = Plum(0.82f);
+		ui.BeginBox("panneau", board);
+		ui.Text(note, 17.0f, Ink());
+		ui.EndBox();
+	}
+
+	void Note(UI::Context& ui, GameSession& session, PlayerScript& player)
+	{
+		if (!m_Writing)
+		{
+			m_Writing = true;
+			m_Note = session.NoteAt(player.OpenedAt());
+		}
+		OpenPanel(ui, "Sign");
+		UI::InputTextOptions options;
+		options.Placeholder = "Write something...";
+		options.Width = UI::Size::Fixed(230.0f);
+		options.MaxLength = 60;
+		if (ui.InputText("##panneau", m_Note, options)) session.Write(player.OpenedAt(), m_Note);
+		const bool done = ui.IsLastItemSubmitted();
+		if (Button(ui, "ecrire", "Done", true) || done) player.CloseBag();
 		ui.EndBox();
 	}
 
@@ -890,7 +925,8 @@ private:
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
 	std::vector<StorageNetwork::Entry> m_Kept;   // what the network holds, as listed a moment ago
-	std::string m_Search;
+	std::string m_Search, m_Note;
+	bool m_Writing = false;
 	float m_NextList = 0.0f;
 	int m_KeptPage = 0;
 	bool m_Making = false;

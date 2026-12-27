@@ -64,6 +64,11 @@ namespace Strates
 			if (intent.Jump && m_Body.OnGround()) velocity.y = Riding() ? 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 			if ((Glides || Helped.Glides) && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
+			if (!Riding() && (world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))).Climbs || world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 1.0f, 0.0f))).Climbs))
+			{
+				const bool against = glm::length(wanted) > 0.5f && m_Body.Overlaps(world, m_Body.Position + glm::normalize(wanted) * 0.15f);
+				velocity.y = intent.Jump || against ? 3.6f : intent.Dive ? 0.0f : std::max(velocity.y, -2.6f);
+			}
 			if (!Riding()) Soar(world, intent, ahead, walk.y > 0.1f, dt);
 		}
 		m_JumpHeld = intent.Jump;

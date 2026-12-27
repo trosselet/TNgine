@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include <Game/Base/Noise.h>
+#include <Game/Blocks/GameBlocks.h>
 
 namespace Strates
 {
@@ -400,6 +401,66 @@ namespace Strates
 			};
 		}
 
+		// One colour laid with a wide brush.
+		Painter Plaster(vec3 color)
+		{
+			return [=](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::min(color * (0.90f + 0.14f * c.Clouds(p, 3, 7) + 0.05f * c.Grain(p)), vec3(1.0f)), 1.0f); }); };
+		}
+
+		// Seen through, held in a thin frame.
+		Painter Stained(vec3 color)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const vec2 q = glm::abs(p - 0.5f);
+					const bool frame = std::max(q.x, q.y) > 0.46f;
+					return vec4(color * (frame ? 0.6f : 0.95f + 0.1f * c.Clouds(p, 4, 4)), frame ? 0.95f : 0.50f);
+				});
+			};
+		}
+
+		Painter DoorHalf(bool upper)
+		{
+			return [=](Canvas& c)
+			{
+				Planks()(c);
+				for (int i = 0; i < 24; ++i)   // a brace across, from one half to the other
+				{
+					const float t = float(i) / 23.0f;
+					c.Dab(vec2(0.14f + 0.72f * t, upper ? 0.93f : 0.10f), vec2(0.05f), vec4(Rgb(0x57384A), 1.0f));
+				}
+				if (upper) { c.Dab(vec2(0.5f, 0.42f), vec2(0.30f), vec4(Rgb(0x57384A), 1.0f)); c.Dab(vec2(0.5f, 0.42f), vec2(0.23f), vec4(Rgb(0xFFDFA0), 1.0f)); }
+				else c.Dab(vec2(0.82f, 0.12f), vec2(0.07f), vec4(Rgb(0xE0A53A), 1.0f));
+			};
+		}
+
+		void Ladder(Canvas& c)
+		{
+			c.Fill([&](vec2 p)
+			{
+				const bool pole = std::abs(std::abs(p.x - 0.5f) - 0.34f) < 0.07f, rung = glm::fract(p.y * 4.0f) < 0.36f && std::abs(p.x - 0.5f) < 0.40f;
+				return pole || rung ? vec4(glm::mix(Rgb(0x8A5A4A), Rgb(0xD9A77C), c.Clouds(p, 9, 5)) * (rung && !pole ? 0.9f : 1.0f), 1.0f) : vec4(0.0f);
+			});
+		}
+
+		void Books(Canvas& c)
+		{
+			Planks()(c);
+			static const vec3 covers[] = { Rgb(0xC8434A), Rgb(0x3F78BE), Rgb(0xF2CB55), Rgb(0x55A66B), Rgb(0x8A5BC0), Rgb(0xF0DCCB) };
+			for (int shelf = 0; shelf < 2; ++shelf)
+			{
+				const float low = 0.08f + 0.48f * float(shelf);
+				for (int i = 0; i < 7; ++i)
+				{
+					const float x = 0.14f + 0.12f * float(i), tall = 0.13f + 0.05f * c.Dice().Unit();
+					c.Dab(vec2(x, low + 0.20f), vec2(0.075f, 0.20f), vec4(Rgb(0x2A2036), 1.0f));
+					c.Dab(vec2(x, low + 0.37f - tall), vec2(0.055f, tall), vec4(covers[c.Dice().Range(0, 5)], 1.0f));
+				}
+			}
+		}
+
 		const std::unordered_map<std::string, Painter>& Painters()
 		{
 			static const Painter schist = Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.20f, 0.55f);
@@ -483,6 +544,29 @@ namespace Strates
 				{ "lampe", Panes(Rgb(0x4B5478), Rgb(0x7D88A8)) },
 				{ "lampe_vive", Panes(Rgb(0xFFC46A), Rgb(0xFFF6D8)) },
 				{ "volet", [](Canvas& c) { Planks()(c); for (int i = 0; i < 5; ++i) c.Dab(vec2(0.5f, 0.12f + 0.19f * float(i)), vec2(0.44f, 0.022f), vec4(Rgb(0x57384A), 1.0f)); } },
+				{ "porte_haut", DoorHalf(true) },
+				{ "porte_bas", DoorHalf(false) },
+				{ "echelle", Ladder },
+				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(Rgb(glm::fract(p.x * 4.0f) < 0.25f ? 0xF4D7C0 : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },
+				{ "oreiller", Plaster(Rgb(0xF6EDE2)) },
+				{ "panneau", [](Canvas& c) { Planks()(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.15f + 0.13f * float(i)), vec2(0.34f - 0.06f * float(i), 0.03f), vec4(Rgb(0x57384A), 1.0f)); } },
+				{ "bibliotheque", Books },
+				{ "bougie", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(p.y < 0.60f ? glm::mix(Rgb(0xFFF6D8), Rgb(0xFF9E3A), p.y / 0.60f) : Rgb(0xF2E3CC) * (0.9f + 0.1f * c.Clouds(p, 5, 5)), 1.0f); }); } },
+				{ "bougie_dessus", Plaster(Rgb(0xFFF0C0)) },
+				{ "cendre", Loose(Rgb(0x3A3540), Rgb(0x5E5664), Rgb(0x8A7F8C), 6) },
+				{ "basalte", Bark(Rgb(0x2B2A38), Rgb(0x56546A), 4, false) },
+				{ "basalte_coupe", Rings(Rgb(0x2B2A38), Rgb(0x5C5A70)) },
+				{ "brasier", Vein(Beds(Rgb(0x2B2430), Rgb(0x4A3A44), 4, 0.3f, 0.7f), Rgb(0xFFE08A), Rgb(0xE8502A), 7) },
+				{ "glace", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x8FC4E6), Rgb(0xDDF3FF), c.Clouds(p, 3, 4) * 0.7f + c.Clouds(p, 9, 9, 1) * 0.3f), 1.0f); }); for (int i = 0; i < 20; ++i) { const float t = float(i) / 19.0f; c.Dab(vec2(0.1f + 0.5f * t, 0.2f + 0.6f * t), vec2(0.025f), vec4(Rgb(0xFFFFFF), 0.7f)); } } },
+				{ "sel", Loose(Rgb(0xD8CFD6), Rgb(0xFBF6F2), Rgb(0xFFFFFF), 6) },
+				{ "cristal_sel", Vein(Loose(Rgb(0xD9A9B8), Rgb(0xF6D9DE), Rgb(0xFFFFFF), 3), Rgb(0xFFFFFF), Rgb(0xF29FB4), 6) },
+				{ "ombelle_pied", Bark(Rgb(0xB9A6C9), Rgb(0xEDE2F2), 5, false) },
+				{ "ombelle_coupe", Rings(Rgb(0xB9A6C9), Rgb(0xF3EAF6)) },
+				{ "ombelle", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x2F7F86), Rgb(0x58B7AE), c.Clouds(p, 4, 4)), 1.0f); }); for (int i = 0; i < 4; ++i) c.Dab(c.Anywhere(), vec2(0.07f + 0.05f * c.Dice().Unit()), vec4(Rgb(0xD9F6E0), 0.95f)); } },
+				{ "ombelle_dessous", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x9E86B8), Rgb(0xE6D6F0), glm::fract(p.x * 8.0f)), 1.0f); }); } },
+				{ "fleur_cendre", Crop(Rgb(0x4A3A44), Rgb(0x9A6A5A), 5, 0.75f, Rgb(0xFF8A3A), 4, vec2(0.09f, 0.09f)) },
+				{ "fougere_givre", Blades(Rgb(0x7FA9C9), Rgb(0xF0FAFF), 9, 0.85f) },
+				{ "bouton_spore", Crop(Rgb(0xB9A6C9), Rgb(0xEDE2F2), 3, 0.55f, Rgb(0x6FE0C8), 3, vec2(0.13f, 0.08f)) },
 				{ "ecaille", Beds(vec3(0.62f), vec3(1.0f), 4, 0.10f, 0.5f) },
 				{ "peau", Loose(vec3(0.72f), vec3(1.0f), vec3(0.62f), 5) },
 				{ "dalle", Beds(vec3(0.42f), vec3(0.95f), 6, 0.22f, 0.9f) },
@@ -498,6 +582,11 @@ namespace Strates
 		std::uint32_t mixed = seed;
 		for (char letter : name) mixed = mixed * 31u + std::uint8_t(letter);
 		Canvas canvas(mixed);
+		for (const PaintColor& color : kPaintColors)
+		{
+			if (name == std::string("enduit_") + color.Key) { Plaster(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }
+			if (name == std::string("verre_") + color.Key) { Stained(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }
+		}
 		const auto it = Painters().find(name);
 		if (it != Painters().end()) it->second(canvas);
 		else canvas.Fill([](vec2 p) { return int(p.x * 4.0f) % 2 == int(p.y * 4.0f) % 2 ? vec4(1.0f, 0.4f, 0.0f, 1.0f) : vec4(0.1f, 0.1f, 0.1f, 1.0f); });   // unknown: hard to miss

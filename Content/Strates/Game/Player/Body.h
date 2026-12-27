@@ -30,6 +30,10 @@ namespace Strates
 		bool Overlaps(const World& world, const glm::vec3& position) const;
 
 	private:
+		// Calls fn(box) for each solid box it would be in, there. Doors and the like that it is already in do
+		// not count: closed on someone, they let go of them.
+		template <class Fn> void Meet(const World& world, const glm::vec3& position, bool all, Fn&& fn) const;
+		bool Free(const World& world, const glm::vec3& position) const;
 		void Slide(const World& world, int axis, float distance);
 		bool m_OnGround = false, m_InFluid = false;
 		float m_Climbed = 0.0f;

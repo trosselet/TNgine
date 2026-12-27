@@ -28,6 +28,9 @@ namespace Strates
 		bool Replaceable = false;     // building there takes its place (tufts, water)
 		bool Fluid = false;
 		bool Layered = false;         // solid up to a quarter of its cell for each layer: meta + 1 of them (LayerBlock)
+		bool Shaped = false;          // solid where its boxes are (Block::Boxes)
+		bool Tall = false;            // shaped, and half a cell too high to be jumped over
+		bool Climbs = false;          // a ladder
 		bool Ticks = false;           // changes by itself, a little at a time (OnTick)
 		bool Tinted = false;          // coloured by the climate
 		std::uint8_t LightLoss = kMaxLight;   // light lost going through it
@@ -36,11 +39,30 @@ namespace Strates
 		std::array<std::uint16_t, kFaces> Tiles = {};   // in Face order
 	};
 
+	// Part of a cell, 0..1.
+	struct CellBox { glm::vec3 Low, High; };
+
+	class BoxList
+	{
+	public:
+		void Add(const glm::vec3& low, const glm::vec3& high) { if (m_Count < m_Boxes.size()) m_Boxes[m_Count++] = { low, high }; }
+		const CellBox* begin() const { return m_Boxes.data(); }
+		const CellBox* end() const { return m_Boxes.data() + m_Count; }
+
+	private:
+		std::array<CellBox, 10> m_Boxes;
+		std::size_t m_Count = 0;
+	};
+
+	// The four ways a block can be turned, in the two lowest bits of a meta: +X, -X, +Z, -Z.
+	inline glm::ivec3 WayOf(std::uint8_t meta) { static const glm::ivec3 ways[4] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }; return ways[meta & 3]; }
+	inline std::uint8_t FacingOf(const glm::vec3& looks) { return std::uint8_t(glm::abs(looks.x) > glm::abs(looks.z) ? (looks.x > 0.0f ? 0 : 1) : looks.z > 0.0f ? 2 : 3); }
+
 	// What a block is made of: each tool works one kind of matter.
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
 
 	// What a broken block leaves.
 	struct Drop
@@ -95,6 +117,11 @@ namespace Strates
 		// Opened by the use button when it is not Hand.
 		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
+		// Before it is there.
+		virtual bool CanBePut(const World& world, const glm::ivec3& at, std::uint8_t /*meta*/) const { return CanStay(world, at); }
+		// What fills its cell, for those that are Shaped.
+		virtual void Boxes(std::uint8_t /*meta*/, BoxList& out) const { out.Add(glm::vec3(0.0f), glm::vec3(1.0f)); }
+		virtual std::uint8_t PictureMeta() const { return 0; }   // as it is shown in the bag
 		virtual void OnNeighbourChanged(World& world, const glm::ivec3& at) const;
 		// Just put there, or its meta changed (not when it comes with the land or from a save).
 		virtual void OnSet(World& /*world*/, const glm::ivec3& /*at*/) const {}
