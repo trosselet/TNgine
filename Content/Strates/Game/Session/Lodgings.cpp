@@ -111,7 +111,7 @@ namespace Strates
 				if (seen.contains(KeyOf(at + way)) || Seals(world, at + way, way.x ? 0 : 2)) continue;
 				for (const int far : { 3, 2 }) for (const int up : { 0, -1, 1, -2, 2 })
 					if (const ivec3 there = at + way * far + ivec3(0, up, 0); !room.Porch && !seen.contains(KeyOf(there)) && world.TraitsAt(there - ivec3(0, 1, 0)).Solid && !world.TraitsAt(there).Fluid)
-						if (const vec3 feet = vec3(there) + vec3(0.5f, 0.02f, 0.5f); !body.Overlaps(world, feet)) room.Porch = feet;
+						if (const vec3 feet = vec3(there) + vec3(0.5f, 0.02f, 0.5f); !body.Overlaps(world, feet)) { room.Porch = feet; room.Entrance = at; }
 			}
 		room.Lacks = room.Cells < kSmallest || !stands ? Room::Lack::Space : !door ? Room::Lack::Door : !bed ? Room::Lack::Bed : !light ? Room::Lack::Light : shared ? Room::Lack::Shared : Room::Lack::Nothing;
 		return room;
@@ -119,7 +119,7 @@ namespace Strates
 
 	int Lodgings::Lodgers() const { return int(std::count_if(m_Homes.begin(), m_Homes.end(), [](const auto& home) { return home.second.Does >= 0; })); }
 
-	std::optional<ivec3> Lodgings::Village(const vec3& near, float reach) const
+	std::optional<ivec3> Lodgings::Village(const World& world, const vec3& near, float reach) const
 	{
 		int around = 0;
 		std::optional<ivec3> best;
@@ -132,7 +132,9 @@ namespace Strates
 			++around;
 			if (far < nearest) { nearest = far; best = sign; }
 		}
-		return around >= kVillage ? best : std::nullopt;
+		if (around < kVillage) return std::nullopt;
+		const Room room = Survey(world, *best);
+		return room.Porch ? room.Entrance : *best;
 	}
 
 	std::string Lodgings::Say(const World& world, const ivec3& sign) const

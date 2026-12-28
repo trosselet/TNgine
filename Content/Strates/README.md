@@ -70,6 +70,7 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
   one more `Realm` and its suffix in `GameSession`.
 - The Unfired, the great one of the Kiln (`Creatures/Unfired`): blows only count once it has burst, or once frost has cracked it.
 - Houses (`Session/Lodgings`): a House Sign in a closed room with a door, a bed and a light brings someone to live there; what stands in the room decides their trade. A Weapon Rack makes it a Guard, who keeps watch before the door. Three houses make a village, which raids come for too.
+- Colours: the Paint Brush works on every `Paintable` block (`Blocks/PaintedBlocks.h`): plaster, its stairs and slabs, glass, rugs.
 - Raids: from the third night on, one night in four, three waves go for the hearth of the hamlet one is in. Keep it alight.
   A Raid Drum calls one at any time (`Session/Siege`, waves at the top of the file).
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;

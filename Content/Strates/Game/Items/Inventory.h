@@ -11,7 +11,7 @@ namespace Strates
 	{
 		const Item* What = nullptr;
 		int Count = 0;
-		int Wear = 0;   // blocks broken with it, for what has a lifetime
+		int Wear = 0;   // blocks broken with it, for what has a lifetime; what it is set to, for a Brush
 		int Temper = 0;   // times it was tempered (Tempering.h)
 		bool Empty() const { return !What || Count <= 0; }
 		std::string Save() const;   // "key:count[:wear[:temper]]"; "-:0" for none
@@ -36,6 +36,7 @@ namespace Strates
 		// One more use of a tool. True when it just broke.
 		bool WearOut(int slot);
 		void Harden(int slot) { ItemStack& stack = m_Slots[std::size_t(slot)]; ++stack.Temper; stack.Wear = 0; }
+		void Mark(int slot, int value) { m_Slots[std::size_t(slot)].Wear = value; }
 		void Swap(int a, int b);
 		// Hands a whole stack over; what does not fit stays.
 		void Hand(int slot, Inventory& to);

@@ -23,6 +23,7 @@ namespace Strates
 			{
 				if (!block->m_TileNames[face].empty()) block->m_Traits.Tiles[face] = tiles.Index(block->m_TileNames[face]);
 			}
+			block->FindTiles(tiles);
 			m_Traits.push_back(block->m_Traits);
 		}
 	}

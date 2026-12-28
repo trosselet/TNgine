@@ -429,6 +429,21 @@ namespace Strates
 			return [=](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::min(color * (0.90f + 0.14f * c.Clouds(p, 3, 7) + 0.05f * c.Grain(p)), vec3(1.0f)), 1.0f); }); };
 		}
 
+		// Threads one over the other, with a hem.
+		Painter Woven(vec3 color)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([&](vec2 p)
+				{
+					const bool over = (int(p.x * 16.0f) + int(p.y * 16.0f)) % 2 == 0;
+					const float edge = std::min(std::min(p.x, 1.0f - p.x), std::min(p.y, 1.0f - p.y));
+					const vec3 thread = color * (over ? 1.02f : 0.88f) * (0.94f + 0.08f * c.Clouds(p, 4, 9));
+					return vec4(glm::min(edge > 0.0625f && edge < 0.125f ? glm::mix(thread, vec3(1.0f, 0.95f, 0.85f), 0.45f) : thread, vec3(1.0f)), 1.0f);
+				});
+			};
+		}
+
 		// Seen through, held in a thin frame.
 		Painter Stained(vec3 color)
 		{
@@ -692,6 +707,7 @@ namespace Strates
 		for (const PaintColor& color : kPaintColors)
 		{
 			if (name == std::string("enduit_") + color.Key) { Plaster(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }
+			if (name == std::string("laine_") + color.Key) { Woven(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }
 			if (name == std::string("verre_") + color.Key) { Stained(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }
 		}
 		const auto it = Painters().find(name);

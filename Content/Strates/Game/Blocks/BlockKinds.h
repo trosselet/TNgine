@@ -62,7 +62,7 @@ namespace Strates
 	};
 
 	// Seen through, without inner faces.
-	class GlassBlock final : public SolidBlock
+	class GlassBlock : public SolidBlock
 	{
 	public:
 		GlassBlock(std::string id, std::string name, RenderPass pass = RenderPass::Cutout);

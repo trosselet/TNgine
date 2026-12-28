@@ -11,6 +11,7 @@
 #include <Game/Blocks/KilnBlocks.h>
 #include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
+#include <Game/Blocks/PaintedBlocks.h>
 #include <Game/Blocks/RailBlock.h>
 #include <Game/Blocks/SignalBlocks.h>
 #include <Game/Creatures/Population.h>
@@ -1946,13 +1947,14 @@ namespace
 
 		// Three of them make a village; the nearest sign is the one to defend.
 		all.Load("0 10 0 fermier 0 0 10 10 0 garde 0 0 20 10 0 - 0 0");
-		CHECK(all.Lodgers() == 2 && !all.Village({ 9.0f, 10.0f, 0.0f }, 40.0f));
+		CHECK(all.Lodgers() == 2 && !all.Village(world, { 9.0f, 10.0f, 0.0f }, 40.0f));
 		all.Load("0 10 0 fermier 0 0 10 10 0 garde 0 0 20 10 0 conteur 0 0");
-		CHECK(all.Village({ 9.0f, 10.0f, 0.0f }, 40.0f) == glm::ivec3(10, 10, 0) && !all.Village({ 90.0f, 10.0f, 0.0f }, 40.0f));
+		CHECK(all.Village(world, { 9.0f, 10.0f, 0.0f }, 40.0f) == glm::ivec3(10, 10, 0) && !all.Village(world, { 90.0f, 10.0f, 0.0f }, 40.0f));
 
 		// The Guard stands before its door, and brings down what comes near.
 		put(sign, "enseigne");
 		put({ 5, 10, 5 }, "ratelier");
+		CHECK(Lodgings::Survey(world, sign).Entrance.z == 4 && Lodgings::Survey(world, sign).Entrance.x == 7);
 		Lodgings watch;
 		wire(watch);
 		watch.Notice(sign);
@@ -1973,6 +1975,67 @@ namespace
 		CHECK(fell == 1 && population.CountOf(*population.Find("feuilletin")) == 1);   // and leaves the others alone
 		run(watch, 20, 20);
 		population.EachOne([&](Creature& one, const CreatureKind& of) { if (&of == &guard) CHECK(glm::length(one.GetBody().Position - post) < 9.0f); });
+	}
+
+	void TestPaint(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		player.Bag() = {};
+		const Item& brush = *f.Items.Find("pinceau");
+		player.Bag().Add(brush, 1);
+		// Looks at what stands before it, and uses the brush once.
+		const auto use = [&](bool stoops)
+		{
+			PlayerIntent intent;
+			for (int i = 0; i < 30; ++i) player.Update(world, intent, 1.0f / 60.0f);
+			player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+			player.Yaw = 0.0f;
+			player.Pitch = -0.35f;
+			intent.Use = true;
+			intent.Dive = stoops;
+			player.Update(world, intent, 1.0f / 60.0f);
+		};
+		const glm::ivec3 at(8, 10, 6);
+		const auto color = [&] { return dynamic_cast<const Paintable&>(world.BlockAt(at)).ColorOf(world.GetMeta(at)); };
+		player.Pitch = 1.2f;
+		CHECK(player.Bag().Held().Wear == 0 && brush.Dot(0) != brush.Dot(1));
+		for (const char* key : { "enduit_blanc", "verre_blanc", "escalier_enduit", "dalle_enduit", "carpette" })
+		{
+			// A shape of its own is not lost.
+			const std::uint8_t shape = std::string(key) == "escalier_enduit" ? 5 : 0;
+			world.SetBlock(at, f.Blocks.Find(key), shape);
+			CHECK(color() == 0);
+			player.Bag().Mark(0, 6);
+			dynamic_cast<const Paintable&>(world.BlockAt(at)).Paint(world, at, 6);
+			CHECK(color() == 6);
+			if (shape) CHECK((world.GetMeta(at) & 15) == shape);
+			BoxList boxes = world.BoxesAt(at);
+			CHECK(boxes.begin() != boxes.end());
+		}
+		// By hand, on a wall.
+		world.SetBlock(at, f.Blocks.Find("enduit_blanc"));
+		player.Bag().Mark(0, 2);
+		use(false);
+		CHECK(world.GetBlock(at) == f.Blocks.Find("enduit_rouge"));
+		world.SetBlock(at, f.Blocks.Find("enduit_violet"));
+		use(true);
+		CHECK(player.Bag().Held().Wear == 7 && world.GetBlock(at) == f.Blocks.Find("enduit_violet"));
+		world.SetBlock(at, f.Blocks.Find("schiste"));
+		use(false);
+		CHECK(player.Bag().Held().Wear == 0 && world.GetBlock(at) == f.Blocks.Find("schiste"));   // round again
+		player.Bag().Mark(0, 5);
+		const ItemStack kept = ItemStack::Load(player.Bag().Held().Save(), f.Items);
+		CHECK(kept.What == &brush && kept.Wear == 5);
+		TileSet tiles;
+		BlockRegistry again;
+		RegisterGameBlocks(again);
+		again.Freeze(tiles);
+		std::set<std::uint16_t> looks;
+		for (int i = 0; i < Paintable::kColors; ++i) looks.insert(again.Get(again.Find("carpette")).BoxTile(0, 0, std::uint8_t(i << 4)));
+		CHECK(looks.size() == 8);
 	}
 
 	void TestUnfired(const Fixture& f)
@@ -3765,6 +3828,36 @@ namespace
 			int k = 0;
 			for (const PaintColor& color : kPaintColors) { at(1, k / 4, 2 + k % 4, std::string("enduit_") + color.Key); at(1, k / 4, 8 + k % 4, std::string("verre_") + color.Key); ++k; }
 		}
+		// Three painted houses: a village, with its Guard.
+		{
+			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(x - 30, y, z), session.Blocks().Find(key), std::uint8_t(meta)); };
+			for (int z = -6; z < 16; ++z) for (int x = 0; x < 30; ++x) for (int y = -4; y < 16; ++y) at(x, y, z, y == -1 ? "tapis" : y < 0 ? "terreau" : "");
+			const struct { const char* Wall; int Roof; const char* Works; } houses[3] = { { "enduit_rouge", 0, "ratelier" }, { "enduit_jaune", 6, "foyer" }, { "enduit_bleu", 3, "marmite" } };
+			for (int house = 0; house < 3; ++house)
+			{
+				const int left = 2 + 9 * house;
+				const auto& of = houses[house];
+				for (int z = 0; z < 7; ++z) for (int x = 0; x < 7; ++x)
+				{
+					const bool wall = x == 0 || x == 6 || z == 0 || z == 6, post = (x == 0 || x == 6) && (z == 0 || z == 6);
+					at(left + x, -1, 6 + z, "planches");
+					if (wall) for (int y = 0; y < 3; ++y) at(left + x, y, 6 + z, post ? "lamellier" : y == 1 && (x == 1 || x == 5) ? "verre_blanc" : of.Wall);
+					else at(left + x, 0, 6 + z, "carpette", ((x + z) % 2 ? of.Roof : 0) << 4);
+				}
+				for (int x = -1; x < 8; ++x) for (int z = -1; z < 8; ++z)
+				{
+					const int up = std::min({ z + 1, 7 - z, 4 });
+					if (z < 4) at(left + x, 3 + up - 1 + (up == 0), 6 + z, "escalier_enduit", 2 | of.Roof << 4);
+					if (z > 2 && z < 8) at(left + x, 3 + std::max(0, 7 - z) - 1 + (z == 7), 6 + z, "escalier_enduit", 3 | of.Roof << 4);
+					if (x == 0 || x == 6) for (int y = 3; y < 2 + up; ++y) if (z > 0 && z < 6) at(left + x, y, 6 + z, of.Wall);
+				}
+				for (int x = 1; x < 6; ++x) for (int z = 1; z < 6; ++z) at(left + x, 3, 6 + z, "dalle_enduit", 4);
+				for (int y = 0; y < 2; ++y) at(left + 3, y, 6, "porte", y ? 10 : 2);
+				at(left + 5, 0, 10, "lit", 2); at(left + 5, 0, 11, "lit", 10);
+				at(left + 1, 0, 11, of.Works); at(left + 2, 0, 11, "lampion"); at(left + 1, 0, 9, "rangement");
+				at(left + 4, 0, 11, "enseigne", 2);
+			}
+		}
 		// A loop of rails that climbs and comes down, and a pond.
 		{
 			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(x, y, z + 17), session.Blocks().Find(key), std::uint8_t(meta)); };
@@ -4118,6 +4211,7 @@ int main(int argc, char** argv)
 		[&] { TestWays(); },
 		[&] { TestSiege(f); },
 		[&] { TestUnfired(f); },
+		[&] { TestPaint(f); },
 		[&] { TestLodgings(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },

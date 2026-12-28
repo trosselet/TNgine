@@ -638,7 +638,7 @@ namespace Strates
 		if (m_Here != 0) return std::nullopt;
 		const glm::vec3& me = m_Player.GetBody().Position;
 		if (const auto hamlet = NearestHamlet(); hamlet && glm::length(glm::vec3(*hamlet) - me) <= Siege::kNear) return Stronghold{ *hamlet + glm::ivec3(0, 1, 0), "hearth" };
-		if (const auto sign = Here().Homes.Village(me, Siege::kNear + 10.0f)) return Stronghold{ *sign, "House Sign" };
+		if (const auto sign = Here().Homes.Village(m_World, me, Siege::kNear + 10.0f)) return Stronghold{ *sign, "front door" };
 		return std::nullopt;
 	}
 

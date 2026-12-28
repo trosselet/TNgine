@@ -101,6 +101,7 @@ namespace Strates
 		const BlockTraits* Draft(const World& world, float& below) const;
 		void Work(World& world, const PlayerIntent& intent, float dt);
 		void UseHeld(World& world, float drawn, bool pressed);
+		bool m_Stoops = false;
 
 		Body m_Body;
 		Inventory m_Bag;

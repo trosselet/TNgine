@@ -256,6 +256,7 @@ namespace Strates
 			if (intent.Use && !Flying && !Seated && m_Bag.Selected() == m_HookSlot && world.TraitsAt(m_Hook.Block).Solid) return;
 			m_Hook.On = false;
 		}
+		m_Stoops = intent.Dive;
 		const float drawTime = m_Bag.Held().Empty() ? 0.0f : m_Bag.Held().What->DrawTime();
 		if (drawTime <= 0.0f || m_Bag.Selected() != m_DrawnSlot) m_Drawn = 0.0f;   // put away: nothing leaves
 		if (m_Drawn > 0.0f)
@@ -290,6 +291,7 @@ namespace Strates
 		m_UseWait = 0.22f;
 		UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
 		context.Drawn = drawn;
+		context.Stoops = m_Stoops;
 		context.Trinkets = &Trinkets;
 		context.Suit = &Suit;
 		context.Sail = &Sail;

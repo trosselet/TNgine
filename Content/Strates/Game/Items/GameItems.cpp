@@ -1,4 +1,5 @@
 #include "GameItems.h"
+#include "Brush.h"
 
 #include <Game/Blocks/GameBlocks.h>
 
@@ -179,6 +180,7 @@ namespace Strates
 		// ---- From the Kiln ----
 		items.Add<Material>("eclat_cobalt", "Raw Cobalt", Material::Shape::Shard, glm::vec3(0.30f, 0.48f, 0.98f));
 		items.Add<Material>("plaque_cobalt", "Cobalt Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.54f, 1.0f));
+		items.Add<Brush>("pinceau", "Paint Brush");
 		items.Add<Bell>("cloche_four", "Kiln Bell", "cru");
 		items.Add<Material>("coeur_four", "Kiln Heart", Material::Shape::Drop, glm::vec3(1.0f, 0.60f, 0.30f));
 		items.Add<Blade>("lame_four", "Molten Sword", 24.0f, 4600, glm::vec3(1.0f, 0.62f, 0.26f), 0.6f);
@@ -309,6 +311,10 @@ namespace Strates
 		book.Add(Station::Press, "panneau", 2, { { "hampe", 1 }, { "planches", 2 } });
 		book.Add(Station::Press, "bibliotheque", 1, { { "planches", 4 }, { "lamelles", 3 } });
 		book.Add(Station::Press, "bougie", 3, { { "nectar", 1 }, { "hampe", 1 } });
+		book.Add(Station::Press, "escalier_enduit", 4, { { "enduit_blanc", 3 } });
+		book.Add(Station::Press, "dalle_enduit", 4, { { "enduit_blanc", 2 } });
+		book.Add(Station::Press, "carpette", 4, { { "feuillet", 2 }, { "lamelles", 1 } });
+		book.Add(Station::Press, "pinceau", 1, { { "hampe", 1 }, { "feuillet", 1 }, { "clochelume", 2 } });
 		for (const PaintColor& color : kPaintColors)
 		{
 			book.Add(Station::Press, std::string("enduit_") + color.Key, 8, { { "poudrelle", 4 }, { "bleuargile", 4 }, { color.Pigment, 1 } });

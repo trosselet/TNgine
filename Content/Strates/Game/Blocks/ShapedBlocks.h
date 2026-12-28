@@ -19,7 +19,7 @@ namespace Strates
 	};
 
 	// Climbs the way one looks. Put under a ceiling, it hangs from it.
-	class StairBlock final : public ShapedBlock
+	class StairBlock : public ShapedBlock
 	{
 	public:
 		static constexpr std::uint8_t kHangs = 4;

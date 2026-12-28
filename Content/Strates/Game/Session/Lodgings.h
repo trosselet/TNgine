@@ -39,6 +39,7 @@ namespace Strates
 		std::optional<glm::ivec3> Chest;
 		glm::vec3 Floor{ 0.0f };              // where one stands in it
 		std::optional<glm::vec3> Porch;       // and before its door
+		glm::ivec3 Entrance{ 0 };             // that door
 	};
 
 	// The houses the player built in a world, and who came to live there. A House Sign in a closed room with a
@@ -61,9 +62,9 @@ namespace Strates
 		void Notice(const glm::ivec3& sign) { m_Homes[KeyOf(sign)]; }
 		void Update(const World& world, Population& creatures, const ItemRegistry& items, const glm::vec3& player, int day, float dt);
 		int Lodgers() const;
-		// The sign to defend: the nearest one, when enough of them live around there to make a village.
+		// The door to defend: that of the nearest house, when enough of them live around there to make a village.
 		static constexpr int kVillage = 3;
-		std::optional<glm::ivec3> Village(const glm::vec3& near, float reach) const;
+		std::optional<glm::ivec3> Village(const World& world, const glm::vec3& near, float reach) const;
 		// What the sign says of its room.
 		std::string Say(const World& world, const glm::ivec3& sign) const;
 

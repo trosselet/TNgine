@@ -196,6 +196,18 @@ private:
 		if (stack.Empty()) return;
 		ui.Image(Picture(*stack.What), { 32.0f, 32.0f });
 		if (stack.What->Lifetime() > 0) { Wear(ui, stack); return; }
+		if (const auto dot = stack.What->Dot(stack.Wear))
+		{
+			UI::BoxStyle paint = Pinned(1.0f, 1.0f);
+			paint.Width = paint.Height = UI::Size::Fixed(14.0f);
+			paint.Radius = 7.0f;
+			paint.BorderWidth = 1.5f;
+			paint.BorderColor = Ink();
+			paint.Background = UI::Color(dot->r, dot->g, dot->b, 1.0f);
+			ui.BeginBox("teinte", paint);
+			ui.EndBox();
+			return;
+		}
 		UI::BoxStyle badge = Pinned(1.0f, 1.0f);
 		badge.Pad = UI::Padding::XY(5.0f, 0.0f);
 		badge.Radius = 7.0f;
@@ -1028,7 +1040,7 @@ private:
 			top.Gap = 4.0f;
 			ui.BeginBox("colosse", top);
 			const EliteTrait* trait = great ? great->Elite() : nullptr;
-			const std::string what = raid.What() == "hearth" ? "Hearth" : raid.What();
+			const std::string what = raid.What() == "hearth" ? "Hearth" : "Front door";
 			const float left = raid.On() ? raid.Hearth() : trait ? great->Left() : great->Greatness();
 			ui.Text(raid.On() && raid.Wave() == 0 ? what + "   a raid is coming" : raid.On() ? std::format("{}   wave {} of {}   {} left", what, raid.Wave(), Siege::kWaves, raid.Left()) : trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
 			UI::BoxStyle row;

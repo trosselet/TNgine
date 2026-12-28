@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -49,6 +50,7 @@ namespace Strates
 		bool Whistles = false;              // out: calls its friends back
 		std::string Launched;               // out: the vehicle it puts there (Vehicles/Vehicle.h)
 		glm::vec3 LaunchedAt{ 0.0f };
+		bool Stoops = false;                // Ctrl is held
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
 	};
 
@@ -72,6 +74,8 @@ namespace Strates
 		virtual float DrawTime() const { return 0.0f; }
 		// Whether it goes on being used while the button is held.
 		virtual bool Repeats() const { return true; }
+		// The colour of a dot beside it in the bag, for what is set to one (Brush.h).
+		virtual std::optional<glm::vec3> Dot(int /*wear*/) const { return std::nullopt; }
 		virtual Sound UseSound() const { return Sound::Build; }
 		// How much faster than the hand it breaks a block.
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }

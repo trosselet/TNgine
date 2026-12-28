@@ -152,7 +152,7 @@ namespace Strates
 		void Struck(const Creature& who);
 		bool CallRaid();
 		struct Stronghold { glm::ivec3 At; const char* What; };
-		std::optional<Stronghold> Defended() const;   // the hearth of a hamlet, or a village of the player's, when one is near                     // on the hamlet one is in
+		std::optional<Stronghold> Defended() const;   // the hearth of a hamlet, or a door in a village of the player's, when one is near                     // on the hamlet one is in
 		void Defend(float dt);
 		void Watch(float dt);                // the nights that are not like the others
 		float Might(float share) const;      // what multiplies its blows, or its shots

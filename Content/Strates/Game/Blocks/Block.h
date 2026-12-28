@@ -13,6 +13,7 @@ namespace Strates
 	class ShapeBuilder;
 	class Random;
 	class BlockRegistry;
+	class TileSet;
 
 	enum class RenderPass : std::uint8_t { Opaque, Cutout, Translucent };
 
@@ -152,6 +153,8 @@ namespace Strates
 
 		// Now and then, for the blocks that Tick (RandomTicks).
 		virtual void OnTick(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const {}
+		// Before anything is drawn: looks up the tiles it needs besides its six.
+		virtual void FindTiles(TileSet& /*tiles*/) {}
 		// The tile of a face for this meta (full cubes).
 		virtual std::uint16_t FaceTile(int face, std::uint8_t /*meta*/) const { return m_Traits.Tiles[std::size_t(face)]; }
 		// The mesh of a block that is not a full cube.

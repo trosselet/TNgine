@@ -1,4 +1,5 @@
 #include "GameBlocks.h"
+#include "PaintedBlocks.h"
 
 #include "DungeonBlocks.h"
 
@@ -148,10 +149,14 @@ namespace Strates
 		blocks.Add<SolidBlock>("ratelier", "Weapon Rack").Tiles("planches", "ratelier", "planches").Hard(0.9f).Of(Matter::Fibre);
 		blocks.Add<SolidBlock>("bibliotheque", "Bookshelf").Tiles("planches", "bibliotheque", "planches").Hard(0.9f).Of(Matter::Fibre);
 		blocks.Add<PropBlock>("bougie", "Candle", glm::vec3(0.40625f, 0.0f, 0.40625f), glm::vec3(0.59375f, 0.5f, 0.59375f)).Tiles("bougie_dessus", "bougie", "bougie").Hard(0.05f).Glow(12);
-		for (const PaintColor& color : kPaintColors)
+		blocks.Add<Painted<StairBlock>>("enduit", "escalier_enduit", "Plaster Stairs").Hard(0.9f).Of(Matter::Rock);
+		blocks.Add<Painted<SlabBlock>>("enduit", "dalle_enduit", "Plaster Slab").Hard(0.7f).Of(Matter::Rock);
+		blocks.Add<Painted<RugBlock>>("laine", "carpette", "Rug").Hard(0.2f).Of(Matter::Fibre);
+		for (int i = 0; i < Paintable::kColors; ++i)
 		{
-			blocks.Add<SolidBlock>(std::string("enduit_") + color.Key, std::string(color.Name) + " Plaster").Tile(std::string("enduit_") + color.Key).Hard(0.9f).Of(Matter::Rock);
-			blocks.Add<GlassBlock>(std::string("verre_") + color.Key, std::string(color.Name) + " Glass", RenderPass::Translucent).Tile(std::string("verre_") + color.Key).Hard(0.3f);
+			const PaintColor& color = kPaintColors[i];
+			blocks.Add<Dyed<SolidBlock>>("enduit", i, std::string(color.Name) + " Plaster").Tile(std::string("enduit_") + color.Key).Hard(0.9f).Of(Matter::Rock);
+			blocks.Add<Dyed<GlassBlock>>("verre", i, std::string(color.Name) + " Glass", RenderPass::Translucent).Tile(std::string("verre_") + color.Key).Hard(0.3f);
 		}
 
 		// ---- The far countries ----
