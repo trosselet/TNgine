@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -56,6 +57,55 @@ namespace Strates
 					}
 			}
 
+			// One pixel, wrapped around the edges.
+			void Dot(int x, int y, vec3 color)
+			{
+				const auto wrap = [](int at) { return (at % kTileSize + kTileSize) % kTileSize; };
+				m_Colors[wrap(y)][wrap(x)] = vec4(color, 1.0f);
+			}
+			// A pebble: round, lit at its top left, its shadow under it.
+			void Stone(vec2 center, vec2 radius, vec3 dark, vec3 light)
+			{
+				const vec2 at = center * float(kTileSize), size = glm::max(radius * float(kTileSize), vec2(1.1f));
+				const auto inside = [&](int x, int y) { const vec2 d = (vec2(float(x), float(y)) + 0.5f - at) / size; return glm::dot(d, d) <= 1.0f; };
+				for (int y = int(at.y - size.y) - 1; y <= int(at.y + size.y) + 2; ++y)
+					for (int x = int(at.x - size.x) - 1; x <= int(at.x + size.x) + 2; ++x)
+					{
+						if (inside(x, y)) Dot(x, y, !inside(x - 1, y) || !inside(x, y - 1) ? light * 1.08f : !inside(x + 1, y) || !inside(x, y + 1) ? glm::mix(dark, light, 0.40f) : glm::mix(dark, light, 0.78f));
+						else if (inside(x - 1, y - 1) || inside(x, y - 1)) Dot(x, y, dark * 0.72f);
+					}
+			}
+			// A cut stone standing on its point: a lit side, a dark one, a dark line around.
+			void Shard(vec2 center, vec2 radius, vec3 light, vec3 color)
+			{
+				const vec2 at = center * float(kTileSize), size = radius * float(kTileSize);
+				const auto far = [&](int x, int y) { const vec2 d = glm::abs(vec2(float(x), float(y)) + 0.5f - at) / size; return std::max(d.x, d.x * 0.55f + d.y * 0.80f); };
+				for (int y = int(at.y - size.y) - 2; y <= int(at.y + size.y) + 2; ++y)
+					for (int x = int(at.x - size.x) - 2; x <= int(at.x + size.x) + 2; ++x)
+					{
+						const float d = far(x, y), side = float(x) + 0.5f - at.x, up = at.y - float(y) - 0.5f;
+						if (d <= 1.0f) Dot(x, y, up > size.y * 0.45f && side < size.x * 0.4f ? glm::mix(light, vec3(1.0f), 0.35f) : side < -size.x * 0.15f ? light : side < size.x * 0.45f ? color : color * 0.66f);
+						else if (std::min({ far(x - 1, y), far(x + 1, y), far(x, y - 1), far(x, y + 1) }) <= 1.0f) Dot(x, y, color * 0.30f);
+					}
+			}
+			// A short curved blade seen from above.
+			void Tuft(vec2 foot, int tall, bool right, vec3 dark, vec3 middle, vec3 light)
+			{
+				const int x = int(foot.x * float(kTileSize)), y = int(foot.y * float(kTileSize)), side = right ? 1 : -1;
+				Dot(x + side, y + 1, dark);
+				Dot(x, y + 1, dark);
+				for (int i = 0; i < tall; ++i) Dot(x + (i * 2 > tall ? side : 0), y - i, i + 1 == tall ? light : middle);
+			}
+			// A leaf of six pixels by three, one way or the other.
+			void Leaf(vec2 center, bool right, vec3 dark, vec3 middle, vec3 light)
+			{
+				static const char* const shape[5] = { ".ll...", "lmmml.", "dmmmml", ".dmmmd", "...dd." };
+				const int x = int(center.x * float(kTileSize)), y = int(center.y * float(kTileSize));
+				for (int row = 0; row < 5; ++row)
+					for (int i = 0; i < 6; ++i)
+						if (const char c = shape[row][right ? i : 5 - i]; c != '.') Dot(x + i, y + row, c == 'l' ? light : c == 'm' ? middle : dark);
+			}
+
 			Random& Dice() { return m_Random; }
 			vec2 Anywhere() { return vec2(m_Random.Unit(), m_Random.Unit()); }
 
@@ -79,22 +129,41 @@ namespace Strates
 
 		using Painter = std::function<void(Canvas&)>;
 
-		// Rock laid down in wavy beds: the look the game is named after.
+		// A few flat colours from dark to light, as a painter mixes them: shadows lean to blue, lights to yellow.
+		vec3 Ramp(vec3 dark, vec3 light, float shade, int steps = 5)
+		{
+			const float at = glm::clamp(std::floor(shade * float(steps)) / float(steps - 1), 0.0f, 1.0f);
+			const vec3 lean = glm::mix(vec3(-0.030f, -0.022f, 0.022f), vec3(0.028f, 0.018f, -0.026f), at);
+			return glm::mix(dark, light, at) + lean * (light - dark + 0.35f);
+		}
+		vec4 Paint(vec3 dark, vec3 light, float shade, int steps = 5) { return vec4(Ramp(dark, light, shade, steps), 1.0f); }
+		int Pixel32(float at) { return int(std::floor(at * float(kTileSize))); }
+		float Chance(int a, int b, int c, int seed) { return float(HashCell(a, b, c, std::uint32_t(seed)) & 1023) / 1023.0f; }
+
+		// Rock laid down in beds of uneven heights, each split here and there: the look the game is named after.
 		Painter Beds(vec3 dark, vec3 light, int beds, float wave, float contrast)
 		{
 			return [=](Canvas& c)
 			{
+				std::vector<float> tops(1, 0.0f);   // of the beds, from the top of the tile
+				for (int i = 0; i < beds; ++i) tops.push_back(tops.back() + 0.65f + 0.7f * Chance(i, beds, 1, 77));
+				for (float& top : tops) top /= tops.back();
 				c.Fill([&](vec2 p)
 				{
-					const float bend = (c.Clouds(p, 3, 3) - 0.5f) * wave;
-					const float level = (p.y + bend) * float(beds);
-					const float bed = level - std::floor(level);
-					const int number = (int(std::floor(level)) % beds + beds) % beds;
-					const float tone = float(HashCell(number, 5, 1, 77) & 255) / 255.0f;
-					float shade = 0.5f + (tone - 0.5f) * contrast + (c.Clouds(p, 8, 5, 2) - 0.5f) * 0.35f;
-					shade -= glm::smoothstep(0.80f, 1.0f, bed) * 0.30f;   // the joint under each bed
-					shade += (1.0f - glm::smoothstep(0.0f, 0.22f, bed)) * 0.16f;
-					return vec4(glm::mix(dark, light, glm::clamp(shade, 0.0f, 1.0f)), 1.0f);
+					const float y = glm::fract(p.y + (c.Clouds(p, 3, 2) - 0.5f) * wave + 1.0f);
+					int bed = 0;
+					while (bed + 1 < beds && y >= tops[std::size_t(bed) + 1]) ++bed;
+					const float from = (y - tops[std::size_t(bed)]) * float(kTileSize), left = (tops[std::size_t(bed) + 1] - y) * float(kTileSize);   // pixels
+					float shade = 0.48f + (Chance(bed, 5, 1, 77) - 0.5f) * contrast * 0.8f + (c.Clouds(p, 5, 9, 2) - 0.5f) * 0.45f + (c.Grain(p) - 0.5f) * 0.12f;
+					if (from < 1.0f) shade += 0.24f;                    // lit from above
+					if (left <= 1.0f) shade -= 0.42f;                   // the joint
+					else
+					{
+						const float split = glm::fract(Chance(bed, 9, 2, 31) + 0.04f * std::floor(from * 0.5f));   // a crack that goes down in steps
+						const float away = glm::fract(p.x - split + 1.0f) * float(kTileSize);
+						if (Chance(bed, 4, 3, 13) < 0.75f) { if (away < 1.0f) shade -= 0.34f; else if (away < 2.0f) shade += 0.12f; }
+					}
+					return Paint(dark, light, shade);
 				});
 			};
 		}
@@ -116,54 +185,59 @@ namespace Strates
 			};
 		}
 
-		// Loose ground: clumps and a few pebbles.
+		// Loose ground: crumbs of three sizes, and a few pebbles with their light and their shadow.
 		Painter Loose(vec3 dark, vec3 light, vec3 pebble, int pebbles)
 		{
 			return [=](Canvas& c)
 			{
-				c.Fill([&](vec2 p) { return vec4(glm::mix(dark, light, c.Clouds(p, 5, 5) * 0.55f + c.Clouds(p, 13, 13, 1) * 0.3f + c.Grain(p) * 0.15f), 1.0f); });
+				c.Fill([&](vec2 p)
+				{
+					const float here = c.Clouds(p, 11, 11, 1), above = c.Clouds(p - vec2(1.0f, 1.0f) / float(kTileSize) + 1.0f, 11, 11, 1);
+					return Paint(dark, light, 0.12f + c.Clouds(p, 4, 4) * 0.34f + here * 0.34f + (here - above) * 0.9f + c.Grain(p) * 0.14f);
+				});
 				for (int i = 0; i < pebbles; ++i)
 				{
-					const vec2 at = c.Anywhere();
-					const float size = 0.03f + c.Dice().Unit() * 0.035f;
-					c.Dab(at + vec2(0.0f, 0.02f), vec2(size * 1.3f, size), vec4(dark * 0.8f, 0.6f));
-					c.Dab(at, vec2(size * 1.3f, size), vec4(pebble, 0.85f));
+					const vec2 at = glm::floor(c.Anywhere() * float(kTileSize)) / float(kTileSize);
+					const float size = 0.040f + c.Dice().Unit() * 0.045f;
+					c.Stone(at, vec2(size * 1.35f, size), dark, pebble);
 				}
 			};
 		}
 
-		// A mineral grown in rock: faceted shards in bunches.
+		// A mineral grown in rock: angular shards in bunches, one side in the light, set in a dark bed.
 		Painter Vein(Painter rock, vec3 core, vec3 edge, int bunches)
 		{
 			return [=](Canvas& c)
 			{
 				rock(c);
-				for (int i = 0; i < bunches; ++i)
+				const int across = bunches > 4 ? 3 : 2;   // spread over the tile, never in one heap
+				for (int i = 0; i < std::min(bunches, across * across); ++i)
 				{
-					const vec2 at = c.Anywhere();
-					for (int k = 0; k < 4; ++k)
-					{
-						const vec2 shard = at + (c.Anywhere() - 0.5f) * 0.2f;
-						const float tall = 0.05f + c.Dice().Unit() * 0.07f;
-						c.Dab(shard + vec2(0.015f), vec2(0.045f, tall), vec4(edge * 0.45f, 0.7f));
-						c.Dab(shard, vec2(0.038f, tall), vec4(edge, 1.0f));
-						c.Dab(shard - vec2(0.01f, 0.015f), vec2(0.016f, tall * 0.6f), vec4(core, 1.0f));
-					}
+					const vec2 at = (vec2(float(i * (across == 3 ? 2 : 3) % (across * across) % across), float(i * (across == 3 ? 2 : 3) % (across * across) / across)) + 0.32f + 0.36f * c.Anywhere()) / float(across);
+					const float size = across == 3 ? 0.80f : 1.0f, side = c.Dice().Chance(0.5f) ? 1.0f : -1.0f;
+					c.Shard(at + vec2(-0.105f * side, 0.055f) * size, vec2(0.062f, 0.080f) * size, core, edge);
+					c.Shard(at + vec2(0.100f * side, 0.075f) * size, vec2(0.055f, 0.065f) * size, core, edge);
+					c.Shard(at, vec2(0.092f, 0.140f) * size, core, edge);
 				}
 			};
 		}
 
-		// Short curved strokes over a base: moss, leaves, frost.
+		// Tufts seen from above, each lit on its top: moss, leaves, frost.
 		Painter Strokes(vec3 dark, vec3 light, int count, vec2 size)
 		{
 			return [=](Canvas& c)
 			{
-				c.Fill([&](vec2 p) { return vec4(glm::mix(dark, light, 0.25f + c.Clouds(p, 4, 4) * 0.4f), 1.0f); });
-				for (int i = 0; i < count; ++i) c.Dab(c.Anywhere(), size * (0.7f + c.Dice().Unit() * 0.6f), vec4(glm::mix(dark, light, c.Dice().Unit()), 0.75f));
+				c.Fill([&](vec2 p) { return Paint(dark, light, 0.10f + c.Clouds(p, 4, 4) * 0.45f + c.Grain(p) * 0.18f); });
+				for (int i = 0; i < count * 2; ++i)
+				{
+					const vec2 at = c.Anywhere();
+					const float tone = 0.28f + 0.42f * c.Clouds(at, 4, 4) + 0.30f * c.Dice().Unit(), tall = size.y * (0.6f + 0.6f * c.Dice().Unit());
+					c.Tuft(at, std::max(1, Pixel32(tall)), (c.Dice().Next() & 1) != 0, Ramp(dark, light, tone - 0.24f), Ramp(dark, light, tone), Ramp(dark, light, tone + 0.24f));
+				}
 			};
 		}
 
-		// The side of a covered block: the cover hangs over the ground in uneven drips.
+		// The side of a covered block: the cover hangs over the ground in uneven fringes.
 		Painter Hanging(vec3 coverDark, vec3 coverLight, bool tinted)
 		{
 			return [=](Canvas& c)
@@ -172,84 +246,105 @@ namespace Strates
 				const TilePixels ground = c.Pixels();
 				c.Fill([&](vec2 p)
 				{
-					const Pixel& g = ground[std::size_t(p.y * kTileSize) * kTileSize + std::size_t(p.x * kTileSize)];
+					const int x = Pixel32(p.x), y = Pixel32(p.y);
+					const Pixel& g = ground[std::size_t(y) * kTileSize + std::size_t(x)];
 					const vec3 soil = vec3(g.R, g.G, g.B) / 255.0f;
-					const float reach = 0.16f + c.Clouds(vec2(p.x, 0.0f), 9, 1, 4) * 0.26f;
-					if (p.y > reach + 0.05f) return vec4(soil, 1.0f);
-					if (p.y > reach) return vec4(soil * 0.6f, 1.0f);
-					vec3 cover = glm::mix(coverDark, coverLight, 0.3f + c.Clouds(p, 10, 6, 3) * 0.6f);
+					const auto reach = [&](int at) { at = (at + kTileSize) % kTileSize; return 5 + int(4.0f * c.Clouds(vec2((float(at) + 0.5f) / float(kTileSize), 0.0f), 6, 1, 4)) + (Chance(at / 2, 3, 4, 5) < 0.45f ? 2 : 0) + (Chance(at, 7, 4, 5) < 0.30f ? 1 : 0); };
+					const int end = reach(x);
+					if (y > end + 2) return vec4(soil, 1.0f);
+					if (y > end) return vec4(soil * (y == end + 1 ? 0.52f : 0.76f), 1.0f);   // its shadow
+					float shade = 0.34f + 0.40f * Chance(x, y / 4, 5, 9) + 0.18f * c.Clouds(p, 5, 5, 3);
+					if (y == 0) shade += 0.25f;
+					if (y == end) shade -= 0.30f;
+					vec3 cover = Ramp(coverDark, coverLight, shade);
 					if (tinted) cover = cover * vec3(0.45f, 0.80f, 0.68f);   // sides keep one colour: their ground is not tinted
 					return vec4(cover, 1.0f);
 				});
 			};
 		}
 
+		// A cut trunk: rings a little off centre, a split, the bark around.
 		Painter Rings(vec3 dark, vec3 light)
 		{
 			return [=](Canvas& c)
 			{
 				c.Fill([&](vec2 p)
 				{
-					const float r = glm::length(p - 0.5f) * 2.0f + (c.Clouds(p, 4, 4) - 0.5f) * 0.22f;
-					if (r > 0.98f) return vec4(dark * 0.75f, 1.0f);
-					return vec4(glm::mix(dark, light, 0.5f + 0.4f * std::sin(r * 24.0f) + (c.Grain(p) - 0.5f) * 0.15f), 1.0f);
+					const vec2 q = p - vec2(0.48f, 0.52f);
+					const float r = glm::length(q) * 2.0f + (c.Clouds(p, 4, 4) - 0.5f) * 0.20f, square = std::max(std::abs(p.x - 0.5f), std::abs(p.y - 0.5f)) * float(kTileSize);
+					if (square > 14.0f) return Paint(dark * 0.62f, dark, 0.25f + 0.6f * c.Clouds(p, 9, 9, 1) + (p.y < 0.05f ? 0.2f : 0.0f), 4);
+					const float ring = r * 5.0f, in = glm::fract(ring);
+					float shade = 0.62f + (Chance(int(ring), 2, 6, 7) - 0.5f) * 0.36f + (in < 0.28f ? -0.30f : 0.0f) + (c.Grain(p) - 0.5f) * 0.10f;
+					const float turn = std::atan2(q.y, q.x);
+					if (std::abs(turn - 0.7f) < 0.05f / (0.2f + r) && r > 0.15f && r < 0.8f) shade -= 0.45f;   // a split
+					if (square > 13.0f) shade -= 0.35f;
+					return Paint(dark, light, shade);
 				});
 			};
 		}
 
+		// Long plates of bark, ridged, with a gap between two of them; `across`: rings around the trunk.
 		Painter Bark(vec3 dark, vec3 light, int bands, bool across)
 		{
 			return [=](Canvas& c)
 			{
 				c.Fill([&](vec2 p)
 				{
-					const vec2 q = across ? vec2(p.y, p.x) : p;   // across: rings around the trunk
-					const float bend = (c.Clouds(p, 4, 4) - 0.5f) * 0.12f;
-					const float stripe = 0.5f + 0.5f * std::sin((q.x + bend) * 6.28318f * float(bands));
-					return vec4(glm::mix(dark, light, stripe * 0.65f + c.Clouds(p, 12, 12, 1) * 0.35f), 1.0f);
+					const vec2 q = across ? vec2(p.y, p.x) : p;
+					const float bend = (c.Clouds(q, 2, 4) - 0.5f) * 0.10f;
+					const float at = glm::fract(q.x + bend + 1.0f) * float(bands);
+					const int plate = int(at);
+					const float in = glm::fract(at) * float(kTileSize) / float(bands);   // pixels from its lit side
+					const float wide = float(kTileSize) / float(bands), along = glm::fract(q.y + Chance(plate, 1, 8, 5)) * 2.0f;
+					float shade = 0.52f + (Chance(plate, int(along), 8, 5) - 0.5f) * 0.34f + (c.Clouds(vec2(q.x, q.y), 16, 5, 1) - 0.5f) * 0.42f;
+					if (in < 1.0f) shade += 0.22f;
+					if (in > wide - 1.4f) shade -= 0.50f;
+					if (glm::fract(along) * 0.5f * float(kTileSize) < 1.0f) shade -= 0.34f;   // where a plate ends
+					return Paint(dark, light, shade);
 				});
 			};
 		}
 
+		// Four boards, each its own wood: grain that runs along, a knot, pegs, a dark line between two.
 		Painter Planks()
 		{
 			return [](Canvas& c)
 			{
-				const vec3 dark = Rgb(0xB98468), light = Rgb(0xE9BE96);
+				const vec3 dark = Rgb(0x9A654F), light = Rgb(0xEBC097);
 				c.Fill([&](vec2 p)
 				{
-					const float row = p.y * 3.0f;
-					const int board = int(row);
-					const float in = row - float(board);
-					const float grain = c.Clouds(vec2(p.x, p.y), 3, 24, std::uint32_t(board));
-					vec3 color = glm::mix(dark, light, 0.25f + 0.5f * grain + 0.12f * float(board));
-					if (in < 0.09f) color = color * 1.12f;
-					if (in > 0.91f) color = color * 0.55f;
-					const float peg = glm::length((vec2(std::fmod(p.x + float(board) * 0.37f, 1.0f), in) - vec2(0.12f, 0.5f)) * vec2(1.0f, 0.33f));
-					if (peg < 0.05f) color = dark * 0.55f;
-					return vec4(color, 1.0f);
+					const int x = Pixel32(p.x), y = Pixel32(p.y), board = y / 8, in = y % 8;
+					const int joint = int(Chance(board, 3, 1, 21) * 30.0f), from = (x - joint + kTileSize) % kTileSize;
+					const vec2 knot(glm::fract(p.x - Chance(board, 5, 1, 21) + 0.5f) - 0.5f, (float(in) - 3.5f) / 32.0f);
+					const float ring = glm::length(knot * vec2(0.55f, 1.0f)) * 32.0f;
+					const bool knotted = Chance(board, 6, 1, 21) < 0.6f;
+					float shade = 0.60f + (Chance(board, 1, 1, 21) - 0.5f) * 0.30f + (c.Clouds(p + vec2(0.0f, knotted ? 0.09f * std::exp(-ring * 0.45f) : 0.0f), 3, 20, std::uint32_t(board)) - 0.5f) * 0.55f;
+					if (knotted && ring < 1.3f) shade = 0.12f;
+					if (in == 0) shade += 0.20f;
+					if (in == 7) shade = -0.1f;
+					else if (from == 0) shade = 0.05f;
+					else if ((from == 2 || from == kTileSize - 2) && (in == 2 || in == 5)) shade = 0.10f;   // pegs
+					return Paint(dark, light, shade, 6);
 				});
 			};
 		}
 
-		// Stones of uneven widths, bedded like the rock they come from.
+		// Cut stones of uneven widths, bedded like the rock they come from: each lit above, in shadow below.
 		Painter Masonry(vec3 dark, vec3 light)
 		{
 			return [=](Canvas& c)
 			{
 				c.Fill([&](vec2 p)
 				{
-					const float row = p.y * 4.0f;
-					const int course = int(row);
-					const float shift = float(HashCell(course, 1, 0, 3) & 7) / 8.0f;
-					const float along = std::fmod(p.x + shift, 1.0f) * 2.0f;
-					const float cut = 0.7f + float(HashCell(course, 2, 0, 3) & 7) * 0.08f;
-					const int stone = along < cut ? 0 : 1;
-					const float edge = std::min({ along, std::abs(along - cut), 2.0f - along, (row - float(course)) * 0.5f, (1.0f - row + float(course)) * 0.5f });
-					const float tone = float(HashCell(course, stone, 4, 3) & 255) / 255.0f;
-					vec3 color = glm::mix(dark, light, 0.25f + tone * 0.45f + c.Clouds(p, 10, 10) * 0.3f);
-					if (edge < 0.05f) color = dark * 0.6f;
-					return vec4(color, 1.0f);
+					const int x = Pixel32(p.x), y = Pixel32(p.y), course = y / 8, in = y % 8;
+					const int shift = int(Chance(course, 1, 0, 3) * 31.0f), cut = 12 + int(Chance(course, 2, 0, 3) * 8.0f);
+					const int along = (x + shift) % kTileSize, stone = along < cut ? 0 : 1, wide = stone ? kTileSize - cut : cut, at = stone ? along - cut : along;
+					if (in == 7 || at == wide - 1) return vec4(Ramp(dark, light, 0.0f) * 0.62f, 1.0f);
+					float shade = 0.34f + Chance(course, stone, 4, 3) * 0.32f + (c.Clouds(p, 9, 9) - 0.5f) * 0.42f;
+					if (in == 0 || at == 0) shade += 0.22f;
+					if (in == 6 || at == wide - 2) shade -= 0.20f;
+					if ((in == 0 || in == 6) && (at == 0 || at == wide - 2)) return vec4(Ramp(dark, light, 0.0f) * 0.75f, 1.0f);   // worn corners
+					return Paint(dark, light, shade);
 				});
 			};
 		}
@@ -274,14 +369,13 @@ namespace Strates
 		{
 			return [](Canvas& c)
 			{
-				// Overlapping flat scales, like stacked slates; gaps let the light through.
+				// Overlapping leaves, each with its lit edge and its shadow; gaps let the light through.
 				c.Fill([](vec2) { return vec4(0.30f, 0.30f, 0.30f, 0.0f); });
-				for (int i = 0; i < 46; ++i)
+				for (int i = 0; i < 58; ++i)
 				{
-					const vec2 at = c.Anywhere();
-					const float tone = 0.55f + c.Dice().Unit() * 0.40f;
-					c.Dab(at + vec2(0.0f, 0.025f), vec2(0.11f, 0.06f), vec4(vec3(tone * 0.6f), 1.0f));
-					c.Dab(at, vec2(0.105f, 0.05f), vec4(vec3(tone), 1.0f));
+					const vec2 at = glm::floor(c.Anywhere() * float(kTileSize)) / float(kTileSize);
+					const float tone = 0.48f + 0.36f * float(i) / 58.0f + 0.12f * c.Dice().Unit();   // the last ones are on top, in the light
+					c.Leaf(at, (c.Dice().Next() & 1) != 0, vec3(tone * 0.62f), vec3(tone), vec3(std::min(tone * 1.22f, 1.0f)));
 				}
 			};
 		}
@@ -692,6 +786,7 @@ namespace Strates
 				{ "ecaille", Beds(vec3(0.62f), vec3(1.0f), 4, 0.10f, 0.5f) },
 				{ "peau", Loose(vec3(0.72f), vec3(1.0f), vec3(0.62f), 5) },
 				{ "dalle", Beds(vec3(0.42f), vec3(0.95f), 6, 0.22f, 0.9f) },
+				{ "toile", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 thread = glm::fract(p * 8.0f); const bool over = (int(p.x * 8.0f) + int(p.y * 8.0f)) % 2 == 0; const float bulge = over ? thread.x : thread.y; return vec4(vec3(0.80f + 0.14f * std::sin(bulge * 3.14159f) + 0.10f * (c.Clouds(p, 4, 9) - 0.5f)), 1.0f); }); } },
 				{ "lueur", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(vec3(0.82f + 0.18f * c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "eau", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x2E8E9E), Rgb(0x6FD0CB), c.Clouds(p, 4, 7) * 0.7f + c.Clouds(p, 9, 14, 1) * 0.3f), 0.72f); }); } },
 			};
