@@ -35,5 +35,6 @@ namespace Strates
 	void AddFarKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);   // those of the far countries (FarBestiary.cpp)
 	void AddCasters(std::vector<CreatureKind>& kinds, TileSet& tiles);    // those that strike from afar (Casters.cpp)
 	void AddSeaKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
+	void AddReefKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddWaningCrown(std::vector<CreatureKind>& kinds, TileSet& tiles);
 }

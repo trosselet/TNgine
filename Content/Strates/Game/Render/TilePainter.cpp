@@ -301,6 +301,28 @@ namespace Strates
 				}
 			};
 		}
+		// A winding stem and its long leaves. It meets itself from tile to tile; `tip`: it ends there.
+		Painter Kelp(bool tip)
+		{
+			return [=](Canvas& c)
+			{
+				const vec3 dark = Rgb(0x2C6B52), light = Rgb(0x8FCB74);
+				c.Fill([](vec2) { return vec4(0.0f); });
+				const auto stem = [](float y) { return 0.5f + 0.07f * std::sin(y * 6.2831853f); };
+				for (int leaf = 0; leaf < 4; ++leaf)
+				{
+					const float from = 0.98f - 0.25f * float(leaf), side = leaf % 2 ? 1.0f : -1.0f, size = tip ? 1.0f - 0.2f * float(leaf) : 1.0f;
+					for (float t = 0.0f; t < 1.0f; t += 0.03f)
+					{
+						const float y = from - 0.30f * t * size;
+						if (tip && y < 0.04f) break;   // nothing comes back at the other edge
+						c.Dab(vec2(stem(from) + side * 0.36f * size * std::sin(t * 1.7f), y), vec2(0.052f * (1.2f - t), 0.040f), vec4(glm::mix(dark, light, 0.25f + 0.75f * t), 1.0f));
+					}
+				}
+				for (float y = tip ? 0.10f : 0.0f; y < (tip ? 0.965f : 1.0f); y += 0.02f) c.Dab(vec2(stem(y), y), vec2(tip ? 0.020f + 0.026f * y : 0.046f, 0.03f), vec4(glm::mix(dark, light, 0.30f), 1.0f));
+			};
+		}
+
 		void Bell(Canvas& c)
 		{
 			Blades(Rgb(0x2F6F6B), Rgb(0x57A892), 3, 0.62f)(c);
@@ -489,7 +511,8 @@ namespace Strates
 				{ "bulbe", Bulb },
 				{ "frisette", Blades(vec3(0.55f), vec3(1.0f), 8, 0.92f) },
 				{ "clochelume", Bell },
-				{ "algue", Blades(Rgb(0x2C6B52), Rgb(0x8FCB74), 7, 1.0f) },
+				{ "algue", Kelp(false) },
+				{ "algue_pointe", Kelp(true) },
 				{ "herbe_mer", Blades(Rgb(0x2F7F78), Rgb(0x8FE0C0), 9, 0.95f) },
 				{ "algue_lueur", Crop(Rgb(0x2F5F78), Rgb(0x7FC8D8), 4, 0.80f, Rgb(0xD8FFE8), 4, vec2(0.07f, 0.09f)) },
 				{ "coquille", Beds(Rgb(0x9A7F9C), Rgb(0xF2DCE4), 6, 0.10f, 0.6f) },

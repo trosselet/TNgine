@@ -14,9 +14,12 @@
 #include <Game/Render/TileSet.h>
 #include <Game/Sound/Sounds.h>
 
+#include "Bond.h"
+
 namespace Strates
 {
 	class World;
+	class Creature;
 
 	// What a creature knows of the world while it thinks.
 	struct Senses
@@ -29,6 +32,8 @@ namespace Strates
 		std::vector<std::pair<std::string, glm::vec3>>* Calls = nullptr;   // others it wants to appear
 		std::function<void(Sound, const glm::vec3&)> Heard;                // the noise it makes
 		std::function<void(const glm::vec3& from, const glm::vec3& velocity, const Shot&)> Shoots;   // at the player
+		const Creature* Foe = nullptr;    // for a friend: whom to fight now
+		bool Bites = false;               // out: it just bit that one
 	};
 
 	// A living thing: a body, a will (Think) and a look (Build). Derive from it, or from Walker.
@@ -67,6 +72,7 @@ namespace Strates
 		bool Feed() { return m_Friend = ++m_Trust >= kTrust; }
 		void Befriend() { m_Friend = true; }
 		bool IsFriend() const { return m_Friend; }
+		Bond Tie;             // when it is one
 		// Under its rider.
 		virtual void Carry(const glm::vec3& at, float yaw, float dt) { m_Age += dt; m_Body.Position = at; Yaw = yaw; }
 		// What is left of a great one, 0..1; under 0 for the others.
@@ -80,6 +86,7 @@ namespace Strates
 	protected:
 		virtual void Think(Senses& senses, float dt) = 0;
 		virtual float Gravity() const { return 24.0f; }
+		virtual bool Floats() const { return Gravity() > 0.0f; }   // water carries it up
 		virtual bool Ghostly() const { return false; }   // goes through everything
 
 		// A box placed in the creature's own space: z forward, then turned with it.
@@ -112,6 +119,8 @@ namespace Strates
 	private:
 		float m_Goal = 0.0f, m_Until = 0.0f, m_Afraid = 0.0f, m_Stride = 0.0f;
 		bool m_Strolling = false, m_Following = false;
+		float m_Jaws = 0.0f;   // seconds before it can bite again
+		bool Attend(Senses& senses, float dt);   // what a friend does. False: nothing now
 		glm::vec3 m_Danger{ 0.0f };
 	};
 }

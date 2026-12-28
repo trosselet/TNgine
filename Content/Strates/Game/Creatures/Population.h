@@ -42,11 +42,15 @@ namespace Strates
 		int Friends() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->IsFriend(); })); }
 		// Those left behind come back beside the player; `all`: every one of them does.
 		void Gather(const World& world, const glm::vec3& player, bool all);
+		// Whom the player or a friend fights: all its friends do.
+		void Mark(const Creature& who) { m_Marked = &who; }
+		std::function<void(const Creature&, const CreatureKind&)> OnRank;   // a friend learnt from its fights
+		std::uint16_t Sign = 0;                               // the tile of what floats over a friend
 		Creature* Ridden = nullptr;                           // it goes under the player, and does not think
 		template<typename Visit> void EachFriend(Visit visit) const { for (const Living& living : m_Living) if (living.Who->IsFriend()) visit(*living.Who, *living.Kind); }
 		const CreatureKind* KindOf(const Creature& who) const { for (const Living& living : m_Living) if (living.Who.get() == &who) return living.Kind; return nullptr; }
 		// Calls it for each one: the blocks they walk on, those they are in.
-		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden) visit(living.Who->GetBody()); }
+		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden && !Elsewhere(living)) visit(living.Who->GetBody()); }
 		void Dismiss(const CreatureKind& kind);
 		// Whether this one of a hamlet is about.
 		bool IsAbout(const glm::vec3& home) const { return std::any_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
@@ -61,6 +65,11 @@ namespace Strates
 		void TryToAppear(const World& world, const glm::vec3& player, float night);
 
 		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };
+		// A friend left at its post in the other world.
+		bool Elsewhere(const Living& living) const { return living.Who->IsFriend() && living.Who->Tie.Posted() && living.Who->Tie.Realm != Realm; }
+		Creature* FoeOf(const Creature& friendly, const glm::vec3& player) const;
+		void Bite(Creature& friendly, const CreatureKind& kind, Creature& foe);
+		const Creature* m_Marked = nullptr;
 		std::vector<CreatureKind> m_Kinds;
 		std::vector<Living> m_Living;
 		Random m_Dice;

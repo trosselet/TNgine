@@ -21,7 +21,11 @@ namespace Strates
 		return world.TraitsAt(at).Fluid && world.GetMeta(at) == 0 && CanStay(world, at);
 	}
 
-	void SeaPlant::BuildShape(ShapeBuilder& shape, std::uint8_t) const { shape.Cross(m_Traits.Tiles[0], m_Height); }
+	void SeaPlant::BuildShape(ShapeBuilder& shape, std::uint8_t) const 
+	{
+		if (m_Climbs) shape.Stem(m_Traits.Tiles[std::size_t(Face::East)], m_Traits.Tiles[std::size_t(Face::Up)]);
+		else shape.Cross(m_Traits.Tiles[0], m_Height);
+	}
 
 	bool SeaPlant::CanStay(const World& world, const glm::ivec3& at) const
 	{

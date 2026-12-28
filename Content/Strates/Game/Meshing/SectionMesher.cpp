@@ -150,6 +150,9 @@ namespace Strates
 						ShapeBuilder::Cell cell;
 						cell.Local = { x, y, z };
 						cell.Seed = HashCell(x, y, z, 5);
+						cell.Root = HashCell(x, 0, z, 5);
+						cell.Under = work.Ids[std::size_t(at - kStepY)] == id;
+						cell.Over = work.Ids[std::size_t(at + kStepY)] == id;
 						cell.Light = work.Light[std::size_t(at)];
 						cell.Color = color;
 						cell.Open = open;

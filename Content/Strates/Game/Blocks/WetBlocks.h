@@ -13,7 +13,7 @@ namespace Strates
 		bool CanBePut(const World& world, const glm::ivec3& at, std::uint8_t meta) const override;
 	};
 
-	// Blades that sway. `climbs`: one grows on the other, as high as the water.
+	// Blades that sway. `climbs`: they grow as one long stem, as high as the water.
 	class SeaPlant final : public WetBlock
 	{
 	public:

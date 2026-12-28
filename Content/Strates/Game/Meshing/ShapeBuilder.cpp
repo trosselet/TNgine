@@ -35,17 +35,22 @@ namespace Strates
 		}
 	}
 
-	void ShapeBuilder::Cross(std::uint16_t tile, float height)
+	void ShapeBuilder::Cross(std::uint16_t tile, float height) { Blades(tile, height, m_Cell.Seed, 2); }
+
+	// What moves is a matter of place alone: the foot of a cell goes with the top of the one under it.
+	void ShapeBuilder::Stem(std::uint16_t stem, std::uint16_t tip) { Blades(m_Cell.Over ? stem : tip, 1.0f, m_Cell.Root, m_Cell.Under ? 0 : 2); }
+
+	void ShapeBuilder::Blades(std::uint16_t tile, float height, std::uint32_t seed, std::uint32_t swaysFrom)
 	{
 		// Moved a little from the middle, so that a meadow does not show its grid.
-		const glm::vec3 shift(float(m_Cell.Seed & 3) / 16.0f - 0.09f, 0.0f, float((m_Cell.Seed >> 2) & 3) / 16.0f - 0.09f);
+		const glm::vec3 shift(float(seed & 3) / 16.0f - 0.09f, 0.0f, float((seed >> 2) & 3) / 16.0f - 0.09f);
 		const glm::vec3 a(0.15f, 0, 0.15f), b(0.85f, 0, 0.85f), c(0.15f, 0, 0.85f), d(0.85f, 0, 0.15f), up(0, height, 0);
 		const std::array<glm::vec2, 4> uv = { { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 0, 0 } } };
 		auto blade = [&](glm::vec3 from, glm::vec3 to)
 		{
 			from += shift; to += shift;
-			Quad({ from, to, to + up, from + up }, uv, Face::Up, tile, VoxelSways, 2);
-			Quad({ to, from, from + up, to + up }, uv, Face::Up, tile, VoxelSways, 2);
+			Quad({ from, to, to + up, from + up }, uv, Face::Up, tile, VoxelSways, swaysFrom);
+			Quad({ to, from, from + up, to + up }, uv, Face::Up, tile, VoxelSways, swaysFrom);
 		};
 		blade(a, b);
 		blade(c, d);

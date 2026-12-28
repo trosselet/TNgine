@@ -888,6 +888,69 @@ namespace
 		CHECK(parts.size() >= 20 && parts.size() <= 60);
 	}
 
+	void TestFriends(const Fixture& f)
+	{
+		Bond tie;
+		CHECK(tie.Rank() == 0);
+		tie.Deeds = Bond::Needed(3);
+		CHECK(tie.Rank() == 3 && tie.Bite() > Bond().Bite());
+		tie.Deeds = 100000;
+		CHECK(tie.Rank() == Bond::kHighest);
+
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		int fell = 0, ranks = 0;
+		population.OnFell = [&](const Drop&) { ++fell; };
+		population.OnRank = [&](const Creature&, const CreatureKind&) { ++ranks; };
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f);
+		const auto run = [&](const glm::vec3& player, float seconds) { for (int i = 0; i < int(seconds * 60.0f); ++i) population.Update(world, player, nullptr, 1.0f, 1.0f / 60.0f); };
+		const auto far = [](const Creature& who, const glm::vec3& at) { return glm::length(glm::vec2(who.GetBody().Position.x - at.x, who.GetBody().Position.z - at.z)); };
+		Creature& friendly = population.Add(*population.Find("feuilletin"), { 14.5f, 10.0f, 16.5f });
+		friendly.Befriend();
+
+		// It fights those of the night by itself, and learns.
+		population.Add(*population.Find("grisou"), { 20.5f, 10.0f, 16.5f });
+		run(stand, 25.0f);
+		CHECK(fell == 1 && friendly.Tie.Deeds > 3);
+		// A peaceful one is left alone, until the player strikes it.
+		Creature& calm = population.Add(*population.Find("arpenteur"), { 19.5f, 10.0f, 16.5f });
+		const int before = friendly.Tie.Deeds;
+		run(stand, 4.0f);
+		CHECK(friendly.Tie.Deeds == before);
+		population.Mark(calm);
+		run(stand, 5.0f);
+		CHECK(friendly.Tie.Deeds > before);
+		for (int i = 0; i < 400 && fell < 2; ++i) run(calm.GetBody().Position, 0.1f);   // the player goes after it
+		std::printf("%d fell, %d ranks, %d deeds\n", fell, ranks, friendly.Tie.Deeds);
+		CHECK(fell == 2 && ranks > 0);
+		// Orders.
+		friendly.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		friendly.Tie.Does = Bond::Order::Wait;
+		friendly.Tie.Post = { 8.5f, 10.0f, 8.5f };
+		run({ 26.5f, 10.0f, 26.5f }, 8.0f);
+		CHECK(far(friendly, friendly.Tie.Post) < 1.6f);
+		population.Add(*population.Find("grisou"), { 11.5f, 10.0f, 8.5f });
+		const int waited = friendly.Tie.Deeds;
+		run({ 26.5f, 10.0f, 26.5f }, 3.0f);
+		CHECK(friendly.Tie.Deeds == waited);
+		friendly.Tie.Does = Bond::Order::Guard;
+		run({ 26.5f, 10.0f, 26.5f }, 5.0f);
+		CHECK(friendly.Tie.Deeds > waited && far(friendly, friendly.Tie.Post) < 18.0f);
+		// Left in the other world, it is neither seen nor aimed at; called back, it is there.
+		std::vector<BodyPart> parts;
+		population.Clear();
+		friendly.Tie.Realm = 1;
+		population.Build(world, stand, 100.0f, parts);
+		CHECK(parts.empty());
+		friendly.Tie.Does = Bond::Order::Follow;
+		population.Gather(world, stand, true);
+		population.Build(world, stand, 100.0f, parts);
+		CHECK(!parts.empty() && far(friendly, stand) < 4.0f);
+	}
+
 	void TestSea(const Fixture& f)
 	{
 		// What grows there, and that older worlds keep theirs as it was near the start.
@@ -963,7 +1026,7 @@ namespace
 		Population population(MakeBestiary(tiles), 9);
 		population.Appearing = false;
 		Random dice(5);
-		for (const char* key : { "rubanelle", "cloche_mer", "machoire", "grande_voile" })
+		for (const char* key : { "rubanelle", "cloche_mer", "machoire", "grande_voile", "etincelle", "dos_mousse", "marche_cote", "longue_anguille" })
 		{
 			population.Clear();
 			Creature& who = population.Add(*population.Find(key), { 16.5f, 14.0f, 16.5f });
@@ -3097,6 +3160,7 @@ int main(int argc, char** argv)
 		[&] { TestWays(f); },
 		[&] { TestFeel(f); },
 		[&] { TestSea(f); },
+		[&] { TestFriends(f); },
 		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

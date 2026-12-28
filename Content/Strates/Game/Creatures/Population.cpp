@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <Game/World/World.h>
 
 namespace Strates
@@ -15,13 +17,18 @@ namespace Strates
 		std::vector<std::pair<std::string, glm::vec3>> calls;
 		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard, Shoots };
 		for (Living& living : m_Living)
-			if (living.Who.get() != Ridden && world.IsLoaded(BlockAt(living.Who->GetBody().Position))) 
+			if (living.Who.get() != Ridden && !Elsewhere(living) && world.IsLoaded(BlockAt(living.Who->GetBody().Position)))
 			{
+				Creature* foe = living.Who->IsFriend() ? FoeOf(*living.Who, player) : nullptr;
+				senses.Foe = foe;
+				senses.Bites = false;
 				living.Who->Update(senses, dt);
+				if (senses.Bites && foe) Bite(*living.Who, *living.Kind, *foe);
 				if (living.Who->Smoulder(dt)) Fell(*living.Who);
 			}
 		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);
 		Gather(world, player, false);
+		if (std::none_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who.get() == m_Marked && living.Who->Alive(); })) m_Marked = nullptr;
 		std::erase_if(m_Living, [&](const Living& living)
 		{
 			if (living.Who->IsFriend()) return false;
@@ -84,7 +91,7 @@ namespace Strates
 		for (const Living& living : m_Living)
 		{
 			Body& body = living.Who->GetBody();
-			if (!living.Who->IsFriend() || living.Who.get() == Ridden) continue;
+			if (!living.Who->IsFriend() || living.Who.get() == Ridden || living.Who->Tie.Posted()) continue;
 			if (!all && glm::length(body.Position - player) < 26.0f) continue;
 			for (int i = 0; i < 24; ++i)   // the first place with room
 			{
@@ -110,7 +117,7 @@ namespace Strates
 		Creature* best = nullptr;
 		for (const Living& living : m_Living)
 		{
-			if (living.Who.get() == but || (foes && (living.Who->IsFriend() || !living.Who->Alive()))) continue;
+			if (living.Who.get() == but || Elsewhere(living) || (foes && (living.Who->IsFriend() || !living.Who->Alive()))) continue;
 			const glm::vec3 inverse = 1.0f / (direction + glm::vec3(1e-6f));
 			const glm::vec3 a = (living.Who->GetBody().Low() - 0.1f - origin) * inverse, b = (living.Who->GetBody().High() + 0.1f - origin) * inverse;
 			const glm::vec3 low = glm::min(a, b), high = glm::max(a, b);
@@ -152,11 +159,52 @@ namespace Strates
 		{
 			const Body& body = living.Who->GetBody();
 			const std::size_t first = out.size();
-			if (glm::length(body.Position - eye) > reach) continue;
+			if (glm::length(body.Position - eye) > reach || Elsewhere(living)) continue;
+			if (glm::all(glm::greaterThan(eye, body.Low() - 0.2f)) && glm::all(glm::lessThan(eye, body.High() + 0.2f))) continue;   // one would see it from inside
 			living.Who->Build(out);
+			if (living.Who->IsFriend() && living.Who.get() != Ridden)   // a sign of what it was told, larger with its collar
+			{
+				static const glm::vec3 colors[] = { { 0.50f, 0.95f, 0.70f }, { 0.55f, 0.75f, 1.0f }, { 1.0f, 0.72f, 0.36f } };
+				BodyPart sign;
+				sign.Center = body.Position + glm::vec3(0.0f, body.Height + 0.45f, 0.0f);
+				sign.Half = glm::vec3(0.05f + 0.015f * float(living.Who->Tie.Collar));
+				sign.Turn = glm::mat3(glm::rotate(glm::rotate(glm::mat4(1.0f), living.Who->Yaw, glm::vec3(0, 1, 0)), 0.785f, glm::vec3(0, 0, 1)));
+				sign.Color = colors[std::size_t(living.Who->Tie.Does)];
+				sign.Tile = Sign;
+				sign.Glow = 0.9f;
+				out.push_back(sign);
+			}
 			const std::uint8_t light = world.GetLight(BlockAt(body.Position + glm::vec3(0.0f, body.Height * 0.5f, 0.0f)));
 			for (std::size_t i = first; i < out.size(); ++i) { out[i].Sky = float(light >> 4) / 15.0f; out[i].Lamp = float(light & 15) / 15.0f; }
 		}
+	}
+
+	Creature* Population::FoeOf(const Creature& friendly, const glm::vec3& player) const
+	{
+		if (friendly.Tie.Does == Bond::Order::Wait) return nullptr;
+		const glm::vec3 around = friendly.Tie.Posted() ? friendly.Tie.Post : player;
+		Creature* best = nullptr;
+		float nearest = 10.0f;   // from where it has to be: it does not go off
+		if (m_Marked && glm::length(m_Marked->GetBody().Position - around) < 16.0f) nearest = 16.0f;   // that one runs away
+		for (const Living& living : m_Living)
+		{
+			Creature& who = *living.Who;
+			if (who.IsFriend() || !who.Alive() || who.House >= 0) continue;
+			if (!living.Kind->Hostile && !who.Bound && who.Greatness() < 0.0f && &who != m_Marked) continue;
+			const glm::vec3 gap = who.GetBody().Position - around;
+			if (const float far = glm::length(gap); far < (&who == m_Marked ? nearest : std::min(nearest, 10.0f)) && std::abs(who.GetBody().Position.y - friendly.GetBody().Position.y) < 4.0f) { nearest = far; best = &who; }
+		}
+		return best;
+	}
+
+	void Population::Bite(Creature& friendly, const CreatureKind& kind, Creature& foe)
+	{
+		const int rank = friendly.Tie.Rank();
+		Mark(foe);   // it is not let go
+		if (Heard) Heard(Sound::Strike, foe.GetBody().Position);
+		const bool fell = Strike(foe, friendly.Tie.Bite(), friendly.GetBody().Position);
+		friendly.Tie.Deeds += fell ? 4 : 1;
+		if (friendly.Tie.Rank() > rank && OnRank) OnRank(friendly, kind);
 	}
 
 	const CreatureKind* Population::Find(std::string_view key) const

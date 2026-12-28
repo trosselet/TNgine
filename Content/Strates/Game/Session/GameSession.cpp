@@ -19,6 +19,7 @@
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Implements.h>
 #include <Game/Items/Mantle.h>
+#include <Game/Items/Company.h>
 
 namespace Strates
 {
@@ -125,6 +126,12 @@ namespace Strates
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return Here().Land->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
 		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
+		m_Creatures->Sign = m_LineTile;
+		m_Creatures->OnRank = [this](const Creature& who, const CreatureKind& kind)
+		{
+			Tell("Your " + kind.Name + " reaches rank " + std::to_string(who.Tie.Rank()));
+			if (who.Tie.Rank() <= 3) m_Journal.Reach(Deed::Raise, who.Tie.Rank());
+		};
 		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); m_Journal.Note(Deed::Fell, kind.Key); m_Beaten += kind.Hostile && m_Omen == Omen::Restless; if (m_Player.Helped.Spoils > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Spoils); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank) + (m_Talents.Waiting(m_Callings) > 0 ? ": a talent to choose  [K]" : "")); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
@@ -275,8 +282,26 @@ namespace Strates
 			if (in >> vigour >> warmth) m_Player.Health().Restore(vigour, warmth);
 		}
 		std::istringstream friends(text("compagnons"));
-		for (std::string key; friends >> key;)
-			if (const CreatureKind* kind = m_Creatures->Find(key); kind && m_Creatures->Friends() < Population::kMostFriends) m_Creatures->Add(*kind, glm::vec3(0.0f)).Befriend();
+		for (std::string one; friends >> one;)   // its kind alone, in older saves
+		{
+			std::replace(one.begin(), one.end(), '/', ' ');
+			std::istringstream in(one);
+			std::string key;
+			in >> key;
+			const CreatureKind* kind = m_Creatures->Find(key);
+			if (!kind || m_Creatures->Friends() >= Population::kMostFriends) continue;
+			Creature& who = m_Creatures->Add(*kind, glm::vec3(0.0f));
+			who.Befriend();
+			Bond tie;
+			int does = 0;
+			if (in >> does >> tie.Deeds >> tie.Collar >> tie.Realm >> tie.Post.x >> tie.Post.y >> tie.Post.z)
+			{
+				tie.Does = Bond::Order(std::clamp(does, 0, 2));
+				tie.Collar = std::clamp(tie.Collar, 0, 3);
+				who.Tie = tie;
+				who.GetBody().Position = tie.Post;
+			}
+		}
 		m_Here = std::atoi(text("monde").c_str()) == 1 ? 1 : 0;
 		if (std::istringstream in(text("camp")); in)
 		{
@@ -317,7 +342,11 @@ namespace Strates
 	{
 		std::ostringstream player, hour, health, camp, friends, trinkets;
 		for (const ItemStack& worn : m_Player.Trinkets) if (!worn.Empty()) trinkets << worn.What->Key() << ' ';
-		m_Creatures->EachFriend([&](const Creature&, const CreatureKind& kind) { friends << kind.Key << ' '; });
+		m_Creatures->EachFriend([&](const Creature& who, const CreatureKind& kind)
+		{
+			const Bond& tie = who.Tie;
+			friends << kind.Key << '/' << int(tie.Does) << '/' << tie.Deeds << '/' << tie.Collar << '/' << tie.Realm << '/' << tie.Post.x << '/' << tie.Post.y << '/' << tie.Post.z << ' ';
+		});
 		const glm::vec3 at = m_Player.GetBody().Position;
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
@@ -390,6 +419,12 @@ namespace Strates
 		Watch(dt);
 		m_Volley->Quarry = m_Player.Flying ? nullptr : &m_Player.GetBody();
 		m_Volley->Update(m_World, *m_Creatures, dt);
+		if (m_Player.TakeWhistle())
+		{
+			Tell(m_Creatures->Friends() > 0 ? "Your friends come back to you" : "Nobody answers");
+			m_Creatures->EachFriend([](Creature& who, const CreatureKind&) { who.Tie.Does = Bond::Order::Follow; });
+			m_Creatures->Gather(m_World, m_Player.GetBody().Position, true);
+		}
 		if (const UseContext::Ring wave = m_Player.TakeWave(); wave.Harm > 0.0f)
 		{
 			m_Creatures->StrikeAround(m_Player.GetBody().Position, wave.Wide, wave.Harm * Might(0.0f));
@@ -598,6 +633,7 @@ namespace Strates
 		m_Fought = true;
 		Inventory& bag = m_Player.Bag();
 		Struck(*aimed);
+		m_Creatures->Mark(*aimed);
 		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
@@ -756,6 +792,25 @@ namespace Strates
 			if (const auto from = m_Errands.Reach(square)) Tell("The parcel from " + Errands::NameOf(*from) + " is delivered");
 		}
 		if (met->Opens() != Station::Hand) m_Player.Open(met->Opens(), BlockAt(met->GetBody().Position));
+		else if (const auto* collar = met->IsFriend() && !held.Empty() ? dynamic_cast<const Collar*>(held.What) : nullptr)
+		{
+			if (met->Tie.Collar >= collar->Grade()) Tell("Your " + kind->Name + " already wears one as good");
+			else
+			{
+				met->Tie.Collar = collar->Grade();
+				Tell("Your " + kind->Name + " bites harder");
+				m_Player.Bag().TakeOne(m_Player.Bag().Selected());
+			}
+		}
+		else if (met->IsFriend() && (intent.Dive || (held.Empty() && met->Saddle() <= 0.0f)))
+		{
+			Bond& tie = met->Tie;
+			tie.Does = Bond::Order((int(tie.Does) + 1) % 3);
+			tie.Post = met->GetBody().Position;
+			tie.Realm = m_Here;
+			Tell("Your " + kind->Name + " (rank " + std::to_string(tie.Rank()) + ") " + tie.Told());
+			if (m_Sounds) m_Sounds->Play(Sound::Note, tie.Post, 0.5f, 1.0f + 0.2f * float(tie.Does));
+		}
 		else if (met->IsFriend())
 		{
 			if (met->Saddle() <= 0.0f || m_Player.Riding() || m_Player.Flying) return intent;

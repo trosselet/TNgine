@@ -37,6 +37,8 @@ namespace Strates
 			{ "masque", 2, "Make a Diving Mask", "Glass, kelp and a pearl", Deed::Own, "masque", 1, { "gousse_perlune", 4 } },
 			{ "service", 2, "Do an errand", "Talk to the people of a hamlet", Deed::Help, "", 1, { "breuvage_foulee", 1 } },
 			{ "ami", 2, "Tame a creature", "Each one likes a food of its own", Deed::Tame, "", 1, { "nectar", 3 } },
+			{ "sifflet", 2, "Make a Whistle", "It calls your friends back from anywhere", Deed::Own, "sifflet", 1, { "nectar", 2 } },
+			{ "rang_ami", 2, "Raise a friend to rank 3", "It fights beside you; Ctrl and use tells it what to do", Deed::Raise, "", 3, { "collier_ferrane", 1 } },
 			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },
 			{ "fort", 2, "Find an Old Keep", "Four towers around a hall", Deed::Reach, "Old Keep", 1, { "breuvage_pierre", 2 } },
 			{ "viaduc", 2, "Find a Viaduct", "Its rails still work", Deed::Reach, "Viaduct", 1, { "rail_vif", 8 } },
@@ -61,6 +63,12 @@ namespace Strates
 			{ "etoile", 4, "Make a Star Charm", "Stars fall on some nights", Deed::Own, "charme_etoile", 1, { "sel_trempe", 3 } },
 		};
 		return all;
+	}
+
+	void Journal::Reach(Deed what, int level)
+	{
+		const auto& all = All();
+		for (std::size_t i = 0; i < all.size(); ++i) if (all[i].What == what) m_Progress[i] = std::max(m_Progress[i], std::min(level, all[i].Count));
 	}
 
 	void Journal::Note(Deed what, const std::string& of, int count)

@@ -1,9 +1,8 @@
 #include "Bestiary.h"
 
 #include <algorithm>
-#include <cmath>
 
-#include <Game/World/World.h>
+#include "Swimmer.h"
 
 namespace Strates
 {
@@ -13,36 +12,6 @@ namespace Strates
 		using glm::vec3;
 
 		struct Tiles { std::uint16_t Skin, Shell, Slab, Lamp; };
-
-		// Weighs nothing in the water and never leaves it by itself. Derive from it to give one its ways.
-		class Swimmer : public Creature
-		{
-		public:
-			using Creature::Creature;
-
-		protected:
-			float Gravity() const override { return m_Body.InFluid() ? 0.0f : 24.0f; }
-			static bool Wet(const World& world, const vec3& at) { return world.TraitsAt(BlockAt(at)).Fluid; }
-
-			// Goes that way, but not out of the water nor into what stands there. False: it was turned back.
-			bool Swim(const World& world, vec3 wanted, float haste, float dt)
-			{
-				if (!m_Body.InFluid()) { m_Body.Velocity.x *= std::exp(-3.0f * dt); m_Body.Velocity.z *= std::exp(-3.0f * dt); return false; }
-				const vec3 middle = m_Body.Position + vec3(0.0f, m_Body.Height * 0.5f, 0.0f);
-				bool free = true;
-				if (const vec3 flat(wanted.x, 0.0f, wanted.z); glm::length(flat) > 0.05f && !Open(world, middle + glm::normalize(flat) * (m_Body.Width * 0.5f + 0.7f))) { wanted.x = wanted.z = 0.0f; wanted.y = std::max(wanted.y, 0.8f); free = false; }
-				if (wanted.y > -0.4f && !Wet(world, m_Body.Position + vec3(0.0f, m_Body.Height + 0.7f, 0.0f))) wanted.y = -0.4f;
-				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-haste * dt));
-				if (glm::length(glm::vec2(wanted.x, wanted.z)) > 0.1f) TurnTo(std::atan2(wanted.x, wanted.z), 5.0f, dt);
-				return free;
-			}
-
-		private:
-			static bool Open(const World& world, const vec3& at) { return Wet(world, at); }
-		};
-
-		// What a school of them does together.
-		struct School { float Heading = 0.0f, Until = 0.0f, Rise = 0.0f; };
 
 		// Thin ribbons that go together, and part before who comes near.
 		class Ribbonfin final : public Swimmer
@@ -65,7 +34,7 @@ namespace Strates
 		protected:
 			void Think(Senses& senses, float dt) override
 			{
-				if ((m_School->Until -= dt * 0.2f) <= 0.0f) { m_School->Until = 1.0f + senses.Dice.Unit(); m_School->Heading += 2.4f * (senses.Dice.Unit() - 0.5f); m_School->Rise = senses.Dice.Unit() - 0.5f; }
+				m_School->Advance(senses.Dice, dt);
 				const vec3 away = m_Body.Position - senses.Player;
 				const float yaw = m_School->Heading + 0.4f * std::sin(m_Turn * 2.3f + m_Age * 0.6f);
 				vec3 wanted(std::sin(yaw) * 1.7f, m_School->Rise * 0.6f + 0.2f * std::sin(m_Age + m_Turn), std::cos(yaw) * 1.7f);
@@ -151,7 +120,7 @@ namespace Strates
 			{
 				const vec3 toward = senses.Player + vec3(0.0f, 0.6f, 0.0f) - m_Body.Position;
 				const float distance = glm::length(toward);
-				const bool prey = senses.Prey && !m_Friend && Wet(senses.Where, senses.Player + vec3(0.0f, 0.3f, 0.0f));
+				const bool prey = Hunts(senses);
 				m_Rest -= dt;
 				m_Mouth += ((m_Lunge > 0.0f || m_Aiming > 0.0f ? 1.0f : 0.0f) - m_Mouth) * (1.0f - std::exp(-10.0f * dt));
 				if (m_Lunge > 0.0f)

@@ -10,7 +10,7 @@
 namespace Strates
 {
 	// What the journal hears about.
-	enum class Deed : std::uint8_t { Own, Fell, Reach, Open, Ride, Tame, Help, Upgrade, Learn, Endure };   // has it in the bag, brings down, goes there, opens a chest, rides, makes a friend, does an errand, upgrades a tool, chooses a talent, holds out a night
+	enum class Deed : std::uint8_t { Own, Fell, Reach, Open, Ride, Tame, Help, Upgrade, Learn, Endure, Raise };   // has it in the bag, brings down, goes there, opens a chest, rides, makes a friend, does an errand, upgrades a tool, chooses a talent, holds out a night, a friend that reaches a rank
 
 	struct Goal
 	{
@@ -33,6 +33,7 @@ namespace Strates
 		static const char* ChapterName(int chapter);
 		static const std::vector<Goal>& All();
 
+		void Reach(Deed what, int level);   // the best so far, for those that are not counted
 		void Note(Deed what, const std::string& of, int count = 1);
 		// Looks at what is carried.
 		void Look(const std::function<int(const char* item)>& carried);

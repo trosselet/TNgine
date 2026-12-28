@@ -44,7 +44,7 @@ namespace Strates
 		blocks.Add<PlantBlock>("clochelume", "Glow Flower", 0.9f).Tile("clochelume").Hard(0.05f).Glow(6);
 
 		// ---- The sea bed ----
-		blocks.Add<SeaPlant>("algue", "Kelp", 1.0f, true).Tile("algue").Hard(0.1f).Of(Matter::Fibre);
+		blocks.Add<SeaPlant>("algue", "Kelp", 1.0f, true).Tiles("algue_pointe", "algue", "algue").Hard(0.1f).Of(Matter::Fibre);
 		blocks.Add<SeaPlant>("herbe_mer", "Sea Grass", 0.6f, false).Tile("herbe_mer").Hard(0.05f).Of(Matter::Fibre);
 		blocks.Add<SeaPlant>("algue_lueur", "Lamp Weed", 0.9f, false).Tile("algue_lueur").Hard(0.1f).Glow(10).Of(Matter::Fibre);
 		blocks.Add<ShellBlock>("coquille", "Pearl Shell").Tiles("perle", "coquille", "coquille").Hard(0.6f).Of(Matter::Rock);

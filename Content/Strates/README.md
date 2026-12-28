@@ -94,6 +94,10 @@ other: Glow Flowers for a Shalecoat, Grain for a Dishwalker. They shed something
 and a Dishwalker can be ridden (use it; Ctrl to get down). A Trader passes from time to time by day: use it
 to see the six things it trades that day.
 
+Friends fight whoever threatens you, and whoever you strike. They learn from it (rank 1 to 10) and bite harder with a
+collar. Ctrl and use on one tells it to follow, to wait, or to guard the place; a Whistle calls them all back. The sign
+over its head is green, blue or amber. In the code: `Creatures/Bond.h`, `Walker::Attend`, `Population::FoeOf`.
+
 Stones and boards can be laid as thin layers, up to four in a cell; low steps are walked up without jumping.
 
 ## Ruins and trinkets
@@ -227,11 +231,13 @@ of it is in `Session/Rigging`.
 
 - Kelp, sea grass, corals and Lamp Weed grow on the sea bed. Pearl Shells hold pearls, and wrecks a sealed chest. Worlds made
   before have them away from the start.
-- Ribbonfins go in schools, Broadsails glide, Bellmotes light the water and sting. A Snagjaw looks like a stone: when its
+- Glints and Ribbonfins go in schools, a Mossback carries a garden and shuts itself in when struck, a Sidler walks
+  sideways and pinches back, a Longcoil circles whoever swims there before it darts.
+- Broadsails glide, Bellmotes light the water and sting. A Snagjaw looks like a stone: when its
   mouth opens, get out of the way.
 - Flippers swim faster, a Diving Mask sees far and saves breath, a Kelp Roll gives some back.
 
-In the code: `Blocks/WetBlocks` (what stands in the water), `Generation/SeaBed`, `Creatures/SeaBestiary` (`Swimmer`).
+In the code: `Blocks/WetBlocks` (what stands in the water), `Generation/SeaBed`, `Creatures/Swimmer.h` (derive from it for another one), `SeaBestiary`, `ReefBestiary`.
 
 ## What one feels
 

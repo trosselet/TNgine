@@ -7,6 +7,7 @@
 #include "Mantle.h"
 #include "Archery.h"
 #include "Grapple.h"
+#include "Company.h"
 #include "Wing.h"
 #include "Sling.h"
 #include "Tool.h"
@@ -137,6 +138,12 @@ namespace Strates
 		items.Add<Trinket>("braise_cousue", "Warm Ember", "keeps a good part of the warmth in", Boons{ .Insulation = 0.4f }, Trinket::Shape::Bead, glm::vec3(1.0f, 0.56f, 0.28f));
 		items.Add<Trinket>("poumon_nacre", "Breath Shell", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
 		items.Add<Trinket>("lest_plume", "Soft Landing Ring", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
+
+		// ---- For the friends ----
+		items.Add<Whistle>("sifflet", "Whistle");
+		items.Add<Collar>("collier_ferrane", "Iron Collar", 1, glm::vec3(0.72f, 0.70f, 0.82f));
+		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
+		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
 		// ---- The sea ----
 		items.Add<Material>("perle", "Pearl", Material::Shape::Drop, glm::vec3(0.94f, 0.92f, 1.0f));
@@ -272,6 +279,10 @@ namespace Strates
 		book.Add(Station::Press, "baton_couronne", 1, { { "hampe", 2 }, { "eclat_couronne", 3 }, { "poussiere_etoile", 4 } });
 		book.Add(Station::Press, "grappin", 1, { { "plaque_ferrane", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "grappin_verdine", 1, { { "grappin", 1 }, { "plaque_verdine", 3 }, { "echo", 1 } });
+		book.Add(Station::Press, "sifflet", 1, { { "flutier", 2 }, { "plaque_ferrane", 1 } });
+		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
+		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
+		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
 		book.Add(Station::Hand, "rouleau_algue", 1, { { "filet_grille", 1 }, { "algue", 2 } });
 		book.Add(Station::Press, "palmes", 1, { { "nageoire", 4 }, { "algue", 4 } });
 		book.Add(Station::Press, "masque", 1, { { "vitrail", 2 }, { "perle", 1 }, { "algue", 4 } });

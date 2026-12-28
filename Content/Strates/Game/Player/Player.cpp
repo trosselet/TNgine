@@ -286,6 +286,7 @@ namespace Strates
 			m_HookSlot = m_Bag.Selected();
 			if (Heard) Heard(noise, m_Hook.At);
 		}
+		m_Whistles |= context.Whistles;
 		if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
 		if (!context.Told.empty()) m_Told = context.Told;
 		if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }

@@ -45,6 +45,7 @@ namespace Strates
 		Body* Moves = nullptr;              // the body of who uses it
 		std::string Given;                  // out: what comes in its place, an item
 		struct Bite { bool On = false; glm::vec3 At{ 0.0f }; glm::ivec3 Block{ 0 }; float Pull = 0.0f; } Hook;   // out: hangs from there
+		bool Whistles = false;              // out: calls its friends back
 		std::string Launched;               // out: the vehicle it puts there (Vehicles/Vehicle.h)
 		glm::vec3 LaunchedAt{ 0.0f };
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
