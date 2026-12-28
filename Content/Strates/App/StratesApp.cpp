@@ -1,7 +1,7 @@
 // Strates: the executable. Opens the window with TNgine and plays the scene Assets/Scenes/Monde.tscene,
 // whose scripts (Scripts/) are the game.
 //
-//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--storm] [--omen=1] [--silent] [--measure=30]
+//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--elites] [--storm] [--omen=1] [--silent] [--measure=30]
 //           (and the engine's own: --novsync, --validation...)
 
 #include <cstdlib>
@@ -60,6 +60,7 @@ namespace
 			options.Silent = std::find(args.begin(), args.end(), "--silent") != args.end();
 			options.Storm = std::find(args.begin(), args.end(), "--storm") != args.end();
 			options.Omen = std::clamp(std::atoi(Option(args, "omen").c_str()), 0, 2);
+			options.Elites = std::find(args.begin(), args.end(), "--elites") != args.end();
 			options.Parade = std::find(args.begin(), args.end(), "--parade") != args.end();
 			PushLayer<Strates::StratesLayer>(std::move(settings), std::move(options), std::max(tour, measure), float(std::atof(Option(args, "photo").c_str())));
 		}

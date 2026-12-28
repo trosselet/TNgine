@@ -139,6 +139,14 @@ namespace Strates
 		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); m_Journal.Note(Deed::Fell, kind.Key); m_Beaten += kind.Hostile && m_Omen == Omen::Restless; if (m_Player.Helped.Spoils > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Spoils); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank) + (m_Talents.Waiting(m_Callings) > 0 ? ": a talent to choose  [K]" : "")); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
+		if (options.Elites) m_Creatures->Rare = 1.0f;
+		m_Creatures->OnElite = [this](const EliteTrait& trait, const CreatureKind& kind)
+		{
+			Tell("You brought down a " + trait.Name + ' ' + kind.Name);
+			m_Journal.Note(Deed::Fell, "elite");
+			m_Callings.Learn(Calling::Keeper, 20.0f);
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f);
+		};
 		m_Camp = m_Realms[0].Land->SpawnPoint();
 		m_Player.GetBody().Position = m_Camp;
 		if (values.empty())
@@ -390,10 +398,13 @@ namespace Strates
 			const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, Night() > 0.9f ? 1.0f : 0.0f, 0.0f, 1.0f, Tonight() == Omen::Restless };
 			float side = -3.2f;
+			std::size_t trait = 0;
 			for (const CreatureKind& kind : m_Creatures->Kinds())
 			{
 				if (kind.Realm != m_Here || !kind.Likes(place) || kind.Swims != m_World.TraitsAt(BlockAt(m_Player.Eye())).Fluid) continue;
-				m_Creatures->Add(kind, m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
+				Creature& who = m_Creatures->Add(kind, m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f));
+				who.Yaw = m_Player.Yaw + 0.4f;
+				if (kind.Hostile && m_Creatures->Rare >= 1.0f && who.Greatness() < 0.0f) who.Crown(EliteTraits()[trait++ % EliteTraits().size()]);
 				side += 2.0f;
 			}
 		}
@@ -840,6 +851,7 @@ namespace Strates
 			if (!m_Player.Ride(m_World, met->Saddle())) Tell("There is no room to ride here");
 			else { m_Creatures->Ridden = met; m_Journal.Note(Deed::Ride, kind->Key); if (Body& body = m_Player.GetBody(); !body.Overlaps(m_World, met->GetBody().Position)) body.Position = met->GetBody().Position; Tell(met->Swims() ? "Its garden gives you air. Ctrl on the bottom to get down" : "Ctrl to get down"); }
 		}
+		else if (met->Elite() && *met->Craves()) Tell("This one cannot be tamed");
 		else if (*met->Craves() && !held.Empty() && held.What->Key() == met->Craves())
 		{
 			if (m_Creatures->Friends() >= Population::kMostFriends) Tell("You cannot look after more friends");

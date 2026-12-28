@@ -12,6 +12,7 @@ namespace Strates
 	{
 		m_Chill = std::max(0.0f, m_Chill - dt);
 		if (m_Chill > 0.0f) dt *= 0.45f;   // numb: everything it does is slower
+		if (m_Elite) dt *= m_Elite->Haste;
 		m_Age += dt;
 		m_Flash = std::max(0.0f, m_Flash - dt * 4.0f);
 		m_Shoved = std::max(0.0f, m_Shoved - dt);
@@ -59,6 +60,7 @@ namespace Strates
 		part.Turn = glm::mat3(own);
 		part.Half = half;
 		part.Tile = tile;
+		if (m_Elite) color = glm::mix(color, m_Elite->Color, 0.45f);
 		part.Color = glm::mix(color, glm::vec3(1.6f, 0.7f, 0.5f), m_Flash * 0.7f);
 		if (m_Burn > 0.0f) part.Color = glm::mix(part.Color, glm::vec3(1.7f, 0.65f, 0.2f), 0.45f + 0.2f * std::sin(m_Age * 17.0f));
 		if (m_Chill > 0.0f) part.Color = glm::mix(part.Color, glm::vec3(0.6f, 0.95f, 1.5f), 0.5f);

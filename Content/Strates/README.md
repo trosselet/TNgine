@@ -50,6 +50,8 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 - Sunken vaults: four broken posts mark a winding stair down to a room with sealed chests.
 - Callings: Delver, Keeper and Wanderer rise by digging, fighting and going far.
 - Coats, worn with the use button, keep warmth in and blows out.
+- Elite creatures: now and then a hostile one is rare, larger, with a power of its own and a better loot (`Creatures/Elite`;
+  `--elites` makes all of them so). Elite Cores make Upgrade Salt or the relic one wants.
 - Armour: helmet, leggings and boots, in six matters. The three of one matter give one thing more (`ArmourSet` in `Items/Armour`).
 - The Deep Bell, made around an Echo Stone from a sealed chest, wakes the Overburden. Its plates turn blows aside
   until it lets itself fall: jump as it lands, then strike while it is open. Its Heart Stone makes the best gear.

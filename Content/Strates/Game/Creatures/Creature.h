@@ -15,6 +15,7 @@
 #include <Game/Sound/Sounds.h>
 
 #include "Bond.h"
+#include "Elite.h"
 
 namespace Strates
 {
@@ -54,6 +55,7 @@ namespace Strates
 		virtual bool Fireproof() const { return false; }
 		// What the fire does to it. True: it just fell.
 		bool Smoulder(float dt);
+		float Age() const { return m_Age; }
 		bool Burning() const { return m_Burn > 0.0f; }
 		bool Numb() const { return m_Chill > 0.0f; }
 		virtual Drop Leaves(Random& dice) const = 0;
@@ -79,6 +81,11 @@ namespace Strates
 		// What is left of a great one, 0..1; under 0 for the others.
 		virtual float Greatness() const { return -1.0f; }
 		bool Alive() const { return m_Vigour > 0.0f; }
+		// Makes it a rare one, before it is met.
+		void Crown(const EliteTrait& trait) { m_Elite = &trait; m_Whole = m_Vigour *= trait.Vigour; }
+		const EliteTrait* Elite() const { return m_Elite; }
+		float Left() const { return m_Whole > 0.0f ? glm::clamp(m_Vigour / m_Whole, 0.0f, 1.0f) : 1.0f; }   // of a rare one, 0..1
+		void Drink(float share) { if (Alive()) m_Vigour = std::min(m_Whole, m_Vigour + share * m_Whole); }
 		float Yaw = 0.0f;
 		bool Bound = false;   // keeps a reliquary: it stays there, and hunts whoever woke it
 		int Kept = 0;         // around a trough: which one it is there (Session/Herds.h)
@@ -115,6 +122,8 @@ namespace Strates
 		bool m_Friend = false;
 
 	private:
+		const EliteTrait* m_Elite = nullptr;
+		float m_Whole = 0.0f;       // what a rare one started with
 		float m_Jaws = 0.0f;        // seconds before it can bite again
 		bool m_Following = false;
 	};

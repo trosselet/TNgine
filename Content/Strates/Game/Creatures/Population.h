@@ -18,6 +18,8 @@ namespace Strates
 		std::function<void(const CreatureKind&)> OnDown;      // which kind it was
 		std::function<void(Sound, const glm::vec3&)> Heard;
 		std::function<void(const glm::vec3& from, const glm::vec3& velocity, const Shot&)> Shoots;
+		std::function<void(const EliteTrait&, const CreatureKind&)> OnElite;   // a rare one fell
+		float Rare = 0.035f;                                  // chance that a hostile one is (Elite.h)
 		bool Restless = false;                                // a night when they come in numbers
 		bool Appearing = true;                                // new ones come by themselves
 		int Realm = 0;                                        // only the kinds of this world appear
@@ -34,6 +36,8 @@ namespace Strates
 
 		const std::vector<CreatureKind>& Kinds() const { return m_Kinds; }
 		const CreatureKind* Find(std::string_view key) const;
+		// The nearest rare one that near, if any, and its kind.
+		const Creature* Elite(const glm::vec3& from, float reach, const CreatureKind** kind = nullptr) const;
 		// The great one that is there, if any, and its kind.
 		const Creature* Great(const CreatureKind** kind = nullptr) const;
 		// All but the friends of the player, who go where it goes.
@@ -63,10 +67,11 @@ namespace Strates
 		std::size_t Count() const { return m_Living.size(); }
 
 	private:
+		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };
 		void Fell(Creature& who);
+		void Act(Living& living, Senses& senses, float dt);   // it thinks and moves, a rare one with what it has of its own
 		void TryToAppear(const World& world, const glm::vec3& player, float night);
 
-		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };
 		// A friend left at its post in the other world.
 		bool Elsewhere(const Living& living) const { return living.Who->IsFriend() && living.Who->Tie.Posted() && living.Who->Tie.Realm != Realm; }
 		Creature* FoeOf(const Creature& friendly, const glm::vec3& player) const;
@@ -74,6 +79,7 @@ namespace Strates
 		const Creature* m_Marked = nullptr;
 		std::vector<CreatureKind> m_Kinds;
 		std::vector<Living> m_Living;
+		std::vector<std::pair<const CreatureKind*, glm::vec3>> m_Born;   // come out of a rare one, there at the next update
 		Random m_Dice;
 		float m_Wait = 0.0f;
 	};

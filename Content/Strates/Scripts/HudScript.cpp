@@ -964,13 +964,16 @@ private:
 	{
 		const CreatureKind* kind = nullptr;
 		const Creature* great = session.Creatures().Great(&kind);
+		if (!great) great = session.Creatures().Elite(session.GetPlayer().GetBody().Position, 18.0f, &kind);   // or a rare one near by
 		if (great)
 		{
 			UI::BoxStyle top = Pinned(0.5f, 0.0f);
 			top.CrossAlign = UI::Align::Center;
 			top.Gap = 4.0f;
 			ui.BeginBox("colosse", top);
-			ui.Text(kind->Name, 18.0f, Peach());
+			const EliteTrait* trait = great->Elite();
+			const float left = trait ? great->Left() : great->Greatness();
+			ui.Text(trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
 			UI::BoxStyle row;
 			row.Dir = UI::Direction::Row;
 			row.Gap = 3.0f;
@@ -981,7 +984,7 @@ private:
 				plate.Width = UI::Size::Fixed(14.0f);
 				plate.Height = UI::Size::Fixed(9.0f);
 				plate.Radius = 2.0f;
-				plate.Background = UI::Color::Lerp(Plum(0.7f), UI::Color::Hex(0xE9764A), std::clamp(great->Greatness() * 20.0f - float(i), 0.0f, 1.0f));
+				plate.Background = UI::Color::Lerp(Plum(0.7f), UI::Color::Hex(0xE9764A), std::clamp(left * 20.0f - float(i), 0.0f, 1.0f));
 				ui.PushID(i);
 				ui.BeginBox("plaque", plate);
 				ui.EndBox();

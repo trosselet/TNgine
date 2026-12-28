@@ -2238,6 +2238,69 @@ namespace
 		CHECK(player.Drunk.All().empty() && player.Drunk.Sum().Pace == 0.0f);
 	}
 
+	void TestElites(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		const glm::vec3 at(16.5f, 10.0f, 16.5f), far(24.5f, 10.0f, 16.5f);
+		int kinds = 0;
+		for (const EliteTrait& trait : EliteTraits())
+		{
+			CHECK(dynamic_cast<const Trinket*>(f.Items.Find(trait.Relic)) != nullptr);
+			Population population(MakeBestiary(tiles), 11);
+			population.Appearing = false;
+			std::vector<Drop> left;
+			int fell = 0;
+			population.OnFell = [&](const Drop& drop) { left.push_back(drop); };
+			population.OnElite = [&](const EliteTrait& which, const CreatureKind&) { fell += which.Key == trait.Key; };
+			for (const CreatureKind& kind : population.Kinds())
+			{
+				if (!kind.Hostile) continue;
+				kinds += &trait == &EliteTraits().front();
+				population.Clear();
+				left.clear();
+				fell = 0;
+				int plain = 0, rare = 0;
+				Creature* who = &population.Add(kind, at);
+				while (!population.Strike(*who, 1.0f, far) && plain < 5000) ++plain;
+				population.Clear();
+				left.clear();
+				who = &population.Add(kind, at);
+				who->Crown(trait);
+				CHECK(population.Elite(far, 18.0f) == who && !population.Elite(far, 2.0f) && who->Left() == 1.0f);
+				while (!population.Strike(*who, 1.0f, far) && rare < 25000) ++rare;
+				CHECK(float(rare) > 0.9f * trait.Vigour * float(plain) && rare < 25000 && fell == 1);
+				CHECK(std::any_of(left.begin(), left.end(), [](const Drop& drop) { return drop.Item == "noyau_elite"; }));
+				population.Update(world, far, nullptr, 0.0f, 1.0f / 60.0f);
+				CHECK(int(population.Count()) == trait.Splits && !population.Elite(at, 50.0f));
+			}
+		}
+		std::printf("elite kinds: %d\n", kinds);
+		CHECK(kinds >= 4);
+		Vitals prey;
+		prey.Fierce = 2.0f;
+		prey.Blow(at, 10.0f);
+		CHECK(prey.Vigour() == 80.0f);
+
+		// Left alone with one of each, the raging one hurts more, and a blow of the draining one heals it.
+		const auto harm = [&](const EliteTrait* trait)
+		{
+			Population population(MakeBestiary(tiles), 11);
+			population.Appearing = false;
+			float sum = 0.0f;
+			population.Shoots = [&](const glm::vec3&, const glm::vec3&, const Shot& shot) { sum = std::max(sum, shot.Harm); };
+			for (const CreatureKind& kind : population.Kinds()) if (kind.Hostile && !kind.Swims && kind.Realm == 0) { Creature& who = population.Add(kind, at); if (trait) who.Crown(*trait); }
+			Vitals someone;
+			for (int i = 0; i < 60 * 12; ++i) { population.Update(world, far, &someone, 1.0f, 1.0f / 60.0f); someone.Restore(100.0f, 100.0f); }
+			CHECK(someone.Fierce == 1.0f);
+			return sum;
+		};
+		const float plain = harm(nullptr), raging = harm(&EliteTraits()[1]);
+		std::printf("hardest shot: %.1f, of a raging one %.1f\n", plain, raging);
+		CHECK(plain > 0.0f && std::abs(raging - 1.6f * plain) < 0.1f);
+	}
+
 	void TestArmour(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -3067,7 +3130,7 @@ namespace
 		{
 			CHECK(keys.insert(goal.Key).second && f.Items.Find(goal.Reward.Item) && goal.Count > 0);
 			if (goal.What == Deed::Own) CHECK(f.Items.Find(goal.Of) != nullptr);
-			if (goal.What == Deed::Fell) CHECK(bestiary.Find(goal.Of) != nullptr);
+			if (goal.What == Deed::Fell) CHECK(goal.Of == "elite" || bestiary.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Open) CHECK(f.Blocks.Find(goal.Of) != kAir);
 			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr);
 		}
@@ -3600,6 +3663,7 @@ int main(int argc, char** argv)
 		[&] { TestBrews(f); },
 		[&] { TestMeals(f); },
 		[&] { TestArmour(f); },
+		[&] { TestElites(f); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },

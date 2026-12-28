@@ -146,6 +146,15 @@ namespace Strates
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
+		// ---- What the rare creatures leave (Creatures/Elite) ----
+		items.Add<Material>("noyau_elite", "Elite Core", Material::Shape::Drop, glm::vec3(1.0f, 0.80f, 0.46f));
+		items.Add<Trinket>("relique_vif", "Swift Band", "quicker, and digs a little faster", Boons{ .Dig = 0.08f, .Pace = 0.12f }, Trinket::Shape::Ring, glm::vec3(1.0f, 0.92f, 0.40f));
+		items.Add<Trinket>("relique_rage", "Raging Fang", "strikes harder, much more so when badly hurt", Boons{ .Blows = 0.12f, .Fury = 0.30f }, Trinket::Shape::Fang, glm::vec3(1.0f, 0.36f, 0.26f));
+		items.Add<Trinket>("relique_geant", "Giant Bead", "blows hurt less, vigour comes back", Boons{ .Warding = 0.12f, .Mends = 0.35f }, Trinket::Shape::Bead, glm::vec3(0.80f, 0.62f, 0.44f));
+		items.Add<Trinket>("relique_gele", "Frozen Ring", "the cold and the blows hurt less", Boons{ .Insulation = 0.30f, .Warding = 0.08f }, Trinket::Shape::Ring, glm::vec3(0.56f, 0.86f, 1.0f));
+		items.Add<Trinket>("relique_avide", "Draining Fang", "each creature that falls heals you", Boons{ .Blows = 0.05f, .Spoils = 9.0f }, Trinket::Shape::Fang, glm::vec3(0.80f, 0.40f, 0.86f));
+		items.Add<Trinket>("relique_double", "Splitting Bead", "shots hit harder and go through one more", Boons{ .Aim = 0.12f, .Pierce = 1 }, Trinket::Shape::Bead, glm::vec3(0.50f, 0.94f, 0.60f));
+
 		// ---- Armour: three pieces of a matter, worth more together ----
 		const auto suit = [&](const std::string& matter, const std::string& name, const char* told, const Boons& piece, const Boons& whole, glm::vec3 color, glm::vec3 edge)
 		{
@@ -331,6 +340,9 @@ namespace Strates
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
+		for (const char* relic : { "relique_vif", "relique_rage", "relique_geant", "relique_gele", "relique_avide", "relique_double" })
+			book.Add(Station::Press, relic, 1, { { "noyau_elite", 4 }, { "plaque_aurine", 2 } });
+		book.Add(Station::Hearth, "sel_trempe", 3, { { "eclat_braisite", 1 }, { "noyau_elite", 1 } });
 		book.Add(Station::Press, "casque_ferrane", 1, { { "plaque_ferrane", 4 } });
 		book.Add(Station::Press, "jambieres_ferrane", 1, { { "plaque_ferrane", 5 } });
 		book.Add(Station::Press, "bottes_ferrane", 1, { { "plaque_ferrane", 3 } });

@@ -30,6 +30,7 @@ namespace Strates
 		int ViewDistance = 5;       // columns around the player
 		int Threads = 2;
 		bool Tour = false;          // the camera flies by itself (measurements)
+		bool Elites = false;               // every hostile creature is a rare one
 		bool Parade = false;               // one creature of each kind waits in front of the player
 		bool Storm = false;         // the weather is always at its strongest
 		int Omen = 0;               // every night is of this kind (Session/Omens.h); 0: as they come

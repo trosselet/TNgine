@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -22,10 +23,11 @@ namespace Strates
 				Creature* foe = living.Who->IsFriend() ? FoeOf(*living.Who, player) : nullptr;
 				senses.Foe = foe;
 				senses.Bites = false;
-				living.Who->Update(senses, dt);
+				Act(living, senses, dt);
 				if (senses.Bites && foe) Bite(*living.Who, *living.Kind, *foe);
 				if (living.Who->Smoulder(dt)) Fell(*living.Who);
 			}
+		for (const auto& [kind, at] : std::exchange(m_Born, {})) Add(*kind, at);
 		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);
 		Gather(world, player, false);
 		if (std::none_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who.get() == m_Marked && living.Who->Alive(); })) m_Marked = nullptr;
@@ -36,6 +38,38 @@ namespace Strates
 			if (living.Who->Kept) return !living.Who->Alive();
 			return !living.Who->Alive() || at.y < -8.0f || glm::length(glm::vec2(at.x - player.x, at.z - player.z)) > kForgotten;
 		});
+	}
+
+	void Population::Act(Living& living, Senses& senses, float dt)
+	{
+		Creature& who = *living.Who;
+		const EliteTrait* trait = who.IsFriend() ? nullptr : who.Elite();
+		if (!trait) { who.Update(senses, dt); return; }
+		Vitals* prey = senses.Prey;
+		const float before = prey ? prey->Vigour() : 0.0f;
+		const auto shoots = senses.Shoots;
+		if (shoots) senses.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { Shot harder = shot; harder.Harm *= trait->Harm; harder.Color = trait->Color; shoots(from, velocity, harder); };
+		if (prey) prey->Fierce = trait->Harm;
+		who.Update(senses, dt);
+		senses.Shoots = shoots;
+		if (!prey) return;
+		prey->Fierce = 1.0f;
+		if (prey->Vigour() >= before) return;
+		prey->Chill(trait->Chills);
+		who.Drink(trait->Drinks);
+	}
+
+	const Creature* Population::Elite(const glm::vec3& from, float reach, const CreatureKind** kind) const
+	{
+		const Creature* best = nullptr;
+		for (const Living& living : m_Living)
+			if (const float far = glm::length(living.Who->GetBody().Position - from); living.Who->Elite() && living.Who->Alive() && far < reach)
+			{
+				reach = far;
+				best = living.Who.get();
+				if (kind) *kind = living.Kind;
+			}
+		return best;
 	}
 
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
@@ -83,7 +117,12 @@ namespace Strates
 		room.Width = kind.Width;
 		room.Height = kind.Height;
 		const glm::vec3 at(float(x) + 0.5f, float(y), float(z) + 0.5f);
-		if (!room.Overlaps(world, at)) Add(kind, at).Yaw = angle;
+		if (room.Overlaps(world, at)) return;
+		Creature& who = Add(kind, at);
+		who.Yaw = angle;
+		// Now and then a rare one, one at a time.
+		if (kind.Hostile && who.Greatness() < 0.0f && !Elite(player, kForgotten) && m_Dice.Chance(Restless ? 2.0f * Rare : Rare))
+			who.Crown(EliteTraits()[std::size_t(m_Dice.Range(0, int(EliteTraits().size()) - 1))]);
 	}
 
 	void Population::Gather(const World& world, const glm::vec3& player, bool all)
@@ -140,7 +179,15 @@ namespace Strates
 
 	void Population::Fell(Creature& who)
 	{
-		if (OnFell) OnFell(who.Leaves(m_Dice));
+		const EliteTrait* trait = who.Elite();
+		if (OnFell) for (int i = 0; i < (trait ? 3 : 1); ++i) OnFell(who.Leaves(m_Dice));
+		if (const CreatureKind* kind = KindOf(who); trait && kind)
+		{
+			if (OnFell) OnFell({ "noyau_elite", 1 });
+			if (OnFell && m_Dice.Chance(0.30f)) OnFell({ trait->Relic, 1 });
+			if (OnElite) OnElite(*trait, *kind);
+			for (int i = 0; i < trait->Splits; ++i) m_Born.push_back({ kind, who.GetBody().Position + glm::vec3(0.0f, 0.1f + 0.2f * float(i), 0.0f) });
+		}
 		if (const CreatureKind* kind = KindOf(who); kind && OnDown) OnDown(*kind);
 	}
 
@@ -164,8 +211,21 @@ namespace Strates
 			if (glm::length(body.Position - eye) > reach || Elsewhere(living)) continue;
 			if (glm::all(glm::greaterThan(eye, body.Low() - 0.2f)) && glm::all(glm::lessThan(eye, body.High() + 0.2f))) continue;   // one would see it from inside
 			living.Who->Build(out);
-			if (const float size = 0.45f + 0.55f * living.Who->Growth; size < 1.0f)
+			const EliteTrait* trait = living.Who->IsFriend() ? nullptr : living.Who->Elite();
+			if (const float size = (0.45f + 0.55f * living.Who->Growth) * (trait ? trait->Size : 1.0f); size != 1.0f)
 				for (std::size_t i = first; i < out.size(); ++i) { out[i].Center = body.Position + (out[i].Center - body.Position) * size; out[i].Half *= size; }
+			for (int i = 0; trait && i < 3; ++i)   // three gems turn over a rare one
+			{
+				const float turn = living.Who->Age() * 1.8f + 2.0944f * float(i);
+				BodyPart gem;
+				gem.Center = body.Position + glm::vec3(0.34f * std::sin(turn), body.Height * trait->Size + 0.40f, 0.34f * std::cos(turn));
+				gem.Half = glm::vec3(0.035f, 0.065f, 0.035f);
+				gem.Turn = glm::mat3(glm::rotate(glm::mat4(1.0f), turn, glm::vec3(0, 1, 0)));
+				gem.Color = trait->Color;
+				gem.Tile = Sign;
+				gem.Glow = 1.0f;
+				out.push_back(gem);
+			}
 			if (living.Who->IsFriend() && living.Who.get() != Ridden)   // a sign of what it was told, larger with its collar
 			{
 				static const glm::vec3 colors[] = { { 0.50f, 0.95f, 0.70f }, { 0.55f, 0.75f, 1.0f }, { 1.0f, 0.72f, 0.36f } };
