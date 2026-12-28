@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
 
@@ -665,15 +666,136 @@ namespace
 		for (int i = 0; i < 240; ++i)
 		{
 			player.Update(world, shoot, 1.0f / 60.0f);
-			if (const UseContext::Shot shot = player.TakeThrown(); shot.Harm > 0.0f) { ++thrown; volley.Throw(player.Eye(), player.Forward() * shot.Speed, shot.Harm, shot.Color); }
+			if (const Shot shot = player.TakeThrown(); shot.Harm > 0.0f) { ++thrown; volley.Throw(player.Eye(), player.Forward() * shot.Speed, shot); }
 			volley.Update(world, creatures, 1.0f / 60.0f);             // the target stands still
 		}
 		CHECK(thrown == 3 && noises == 3 && onCreature == 3 && volley.Count() == 0);
 		CHECK(player.Bag().Held().What == f.Items.Find("fronde") && player.Bag().Held().Wear == 3);
 		CHECK(player.Bag().CountOf(*f.Items.Find("eclat_ferrane")) == 0);
-		volley.Throw({ 5.5f, 12.0f, 5.5f }, { 0.0f, -20.0f, 0.0f }, 5.0f, glm::vec3(1.0f));
+		volley.Throw({ 5.5f, 12.0f, 5.5f }, { 0.0f, -20.0f, 0.0f }, Shot{ .Harm = 5.0f });
 		for (int i = 0; i < 60; ++i) volley.Update(world, creatures, 1.0f / 60.0f);
 		CHECK(onWall == 1 && volley.Count() == 0);
+	}
+
+	void TestArchery(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 3);
+		creatures.Appearing = false;
+		int fell = 0, bursts = 0;
+		creatures.OnDown = [&](const CreatureKind&) { ++fell; };
+		Volley volley(tiles);
+		volley.OnBurst = [&](const glm::vec3&, const Shot&) { ++bursts; };
+		const float dt = 1.0f / 60.0f;
+		const auto fly = [&](int frames) { for (int i = 0; i < frames; ++i) volley.Update(world, creatures, dt); };
+
+		// A bow shoots when it is let go, the harder the further it was drawn.
+		Player player;
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Bag().Add(*f.Items.Find("arc_bois"), 1);
+		player.Bag().Add(*f.Items.Find("fleche"), 5);
+		PlayerIntent draw, still;
+		draw.Use = true;
+		const auto shoot = [&](int frames)
+		{
+			for (int i = 0; i < frames; ++i) player.Update(world, draw, dt);
+			const bool early = player.TakeThrown().Harm > 0.0f;
+			player.Update(world, still, dt);
+			const Shot shot = player.TakeThrown();
+			for (int i = 0; i < 30; ++i) player.Update(world, still, dt);
+			return early ? Shot{ .Harm = -1.0f } : shot;
+		};
+		const Shot weak = shoot(20), full = shoot(80);
+		CHECK(weak.Harm > 0.0f && full.Harm > weak.Harm * 1.4f && full.Speed > weak.Speed + 10.0f);
+		CHECK(shoot(3).Harm == 0.0f && player.Bag().CountOf(*f.Items.Find("fleche")) == 3);
+		CHECK(player.Bag().Held().Wear == 2);
+		for (int i = 0; i < 60; ++i) player.Update(world, draw, dt);
+		player.Bag().Select(1);                                       // put away: nothing leaves
+		player.Update(world, still, dt);
+		CHECK(player.TakeThrown().Harm == 0.0f && player.Drawn() == 0.0f);
+		player.Bag().Select(0);
+		player.Bag().Take(*f.Items.Find("fleche"), 3);
+		CHECK(shoot(60).Harm == 0.0f && player.TakeTold() == "No arrows left");
+
+		// An arrow stays in the wall, falls when it is dug out, and is found again.
+		for (int y = 10; y < 14; ++y) world.SetBlock({ 5, y, 5 }, f.Blocks.Find("schiste"));
+		volley.Throw({ 5.5f, 12.5f, 9.5f }, { 0.0f, 0.0f, -30.0f }, full);
+		fly(60);
+		CHECK(volley.Stuck() == 1 && volley.Count() == 0 && volley.Collect({ 5.5f, 10.0f, 12.0f }, 2.0f).empty());
+		world.Break({ 5, 12, 5 });
+		fly(90);
+		CHECK(volley.Stuck() == 1);
+		const std::vector<std::string> found = volley.Collect({ 5.5f, 10.9f, 6.5f }, 1.9f);
+		CHECK(found.size() == 1 && found[0] == "fleche" && volley.Stuck() == 0);
+
+		// Fire goes on hurting, frost slows, neither touches the great ones or the people.
+		const CreatureKind& kind = *creatures.Find("arpenteur");
+		Creature& burning = creatures.Add(kind, { 20.5f, 10.0f, 20.5f });
+		burning.Afflict(60.0f, 0.0f);
+		CHECK(burning.Burning());
+		for (int i = 0; i < 60 * 30 && fell == 0; ++i) creatures.Update(world, { 16.5f, 10.0f, 16.5f }, nullptr, 0.0f, dt);
+		CHECK(fell == 1 && creatures.Count() == 0);
+		Creature& numb = creatures.Add(kind, { 20.5f, 10.0f, 20.5f });
+		numb.Afflict(5.0f, 0.0f);
+		numb.Afflict(0.0f, 5.0f);
+		CHECK(numb.Numb() && !numb.Burning());
+		Creature& great = creatures.Add(*creatures.Find("morterrain"), { 28.5f, 10.0f, 28.5f });
+		great.Afflict(5.0f, 5.0f);
+		CHECK(!great.Burning() && !great.Numb());
+		creatures.Dismiss(*creatures.Find("morterrain"));
+		creatures.Dismiss(kind);
+
+		// It goes through as many as it says, and never hits a friend.
+		int hits = 0;
+		volley.OnHit = [&](const glm::vec3&, bool creature) { hits += creature; };
+		for (int i = 0; i < 4; ++i) creatures.Add(kind, { 16.5f, 10.0f, 14.5f - 2.5f * float(i) });
+		volley.Throw({ 16.5f, 10.5f, 18.0f }, { 0.0f, 0.0f, -34.0f }, Shot{ .Harm = 0.5f, .Weight = 0.0f, .Pierce = 2 });
+		fly(60);
+		CHECK(hits == 3);
+		creatures.Dismiss(kind);
+		creatures.Add(kind, { 16.5f, 10.0f, 12.5f }).Befriend();
+		volley.Throw({ 16.5f, 10.5f, 18.0f }, { 0.0f, 0.0f, -34.0f }, Shot{ .Harm = 0.5f, .Weight = 0.0f });
+		fly(60);
+		CHECK(hits == 3);
+		volley.Throw({ 24.5f, 13.0f, 24.5f }, { 0.0f, -10.0f, 0.0f }, Shot{ .Harm = 5.0f, .Burst = 2.5f });
+		fly(360);
+		CHECK(bursts == 1 && volley.Count() == 0);
+
+		// A staff takes warmth, and refuses when there is too little.
+		Player mage;
+		mage.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		mage.Bag().Add(*f.Items.Find("baton_ardent"), 1);
+		mage.Update(world, draw, dt);
+		CHECK(mage.TakeThrown().Burst > 0.0f && std::abs(mage.Health().Warmth() - 93.0f) < 0.1f);
+		mage.Health().Restore(100.0f, 8.0f);
+		for (int i = 0; i < 120; ++i) mage.Update(world, i % 2 ? draw : still, dt);
+		CHECK(mage.TakeThrown().Harm == 0.0f && mage.TakeTold() == "Too cold for that");
+	}
+
+	void TestTalents()
+	{
+		const auto& all = Talents::All();
+		std::set<std::string> keys;
+		for (std::size_t i = 0; i < all.size(); ++i)
+		{
+			const Talent& rival = all[Talents::Rival(i)];
+			CHECK(keys.insert(all[i].Key).second && rival.Of == all[i].Of && rival.Rank == all[i].Rank && all[i].Rank <= Callings::kHighest);
+		}
+		Callings learnt;
+		Talents gifts;
+		CHECK(gifts.Waiting(learnt) == 0 && !gifts.Take(0, learnt));
+		learnt.Learn(Calling::Delver, 150.0f);                        // rank 3
+		CHECK(gifts.Waiting(learnt) == 1 && gifts.Take(0, learnt) && !gifts.Take(0, learnt) && gifts.Waiting(learnt) == 0);
+		CHECK(gifts.Sum().Dig > 0.2f && gifts.Swaps(1));
+		CHECK(gifts.Take(1, learnt) && !gifts.Has(0) && gifts.Sum().Dig == 0.0f && gifts.Sum().Finds > 0.0f);
+		CHECK(!gifts.Take(2, learnt));
+		learnt.Learn(Calling::Keeper, 1e6f);
+		CHECK(gifts.Waiting(learnt) == 3);
+		Talents copy;
+		copy.Load(gifts.Save() + "nobody");
+		CHECK(copy.Has(1) && copy.Save() == gifts.Save());
 	}
 
 	void TestAtlas()
@@ -2194,6 +2316,13 @@ namespace
 		std::printf("base %d %d %d\n", base.x, base.y, base.z);
 	}
 
+	std::size_t GoalAt(const std::string& key)
+	{
+		std::size_t i = 0;
+		while (i + 1 < Journal::All().size() && key != Journal::All()[i].Key) ++i;
+		return i;
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -2261,7 +2390,7 @@ namespace
 				Vehicle* boat = fleet.Put("bateau", player.GetBody().Position + glm::vec3(0.0f, 0.1f, -1.8f), 0.0f);
 				for (int i = 0; i < 40; ++i) session.Update({}, 1.0f / 60.0f);
 				session.Update(use, 1.0f / 60.0f);
-				CHECK(player.Seated && fleet.Driven == boat && session.Goals().Progress(13) == 1);
+				CHECK(player.Seated && fleet.Driven == boat && session.Goals().Progress(GoalAt("bateau")) == 1);
 				session.Update({}, 1.0f / 60.0f);
 				session.Update(down, 1.0f / 60.0f);
 				CHECK(!player.Seated && !fleet.Driven && !player.GetBody().Overlaps(session.GetWorld(), player.GetBody().Position));
@@ -2302,6 +2431,63 @@ namespace
 			GameSession session(renderer, options, folder.string());
 			wait(session);
 			CHECK(session.Creatures().Friends() == 1);                 // and is still there the next time
+		}
+		std::filesystem::remove_all(folder);
+	}
+
+	// A game started with high callings: the talents are bought, kept, and do what they say.
+	void TestGiftsAtWork()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_dons";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.ViewDistance = 2;
+		std::filesystem::create_directories(folder / options.World);
+		std::ofstream(folder / options.World / "partie.txt") << "graine=1234\nterres=3\nvoies=5000 5000 5000\nsac=burin_coeur:1;flacon_souffle:4;sel_trempe:1\n";
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 4000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
+		const auto talent = [](const char* key) { std::size_t i = 0; while (std::string(Talents::All()[i].Key) != key) ++i; return i; };
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			session.Creatures().Appearing = false;
+			CHECK(session.Learnt().Rank(Calling::Delver) >= 12 && session.Gifts().Waiting(session.Learnt()) == 9);
+			CHECK(session.Take(talent("roche")) && session.Take(talent("filon")));   // the second takes the place of the first
+			CHECK(!session.CanTake(talent("roche")));                              // no salt left to go back
+			Player& player = session.GetPlayer();
+			World& world = session.GetWorld();
+			player.Flying = true;
+			const glm::ivec3 at = BlockAt(player.GetBody().Position) + glm::ivec3(0, 12, 0);
+			player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f);
+			player.Yaw = player.Pitch = 0.0f;                              // looks towards -z
+			const BlockId iron = session.Blocks().Find("ferrane"), jade = session.Blocks().Find("verdine");
+			for (int i = 0; i < 6; ++i) world.SetBlock(at + glm::ivec3(i % 2, 1 + i / 4, -3 - i), iron);
+			world.SetBlock(at + glm::ivec3(-1, 1, -3), jade);
+			PlayerIntent dig;
+			dig.Break = true;
+			for (int i = 0; i < 400 && world.GetBlock(at + glm::ivec3(0, 1, -3)) == iron; ++i) session.Update(dig, 1.0f / 60.0f);
+			for (int i = 0; i < 60; ++i) session.Update({}, 1.0f / 60.0f);
+			int left = 0;
+			for (int i = 0; i < 6; ++i) left += world.GetBlock(at + glm::ivec3(i % 2, 1 + i / 4, -3 - i)) == iron;
+			CHECK(left == 0 && world.GetBlock(at + glm::ivec3(-1, 1, -3)) == jade);
+			CHECK(player.Bag().CountOf(*session.Items().Find("eclat_ferrane")) >= 12);
+
+			// A flask digs the rock, and leaves a chest alone.
+			for (int x = -2; x <= 2; ++x) for (int y = 0; y < 4; ++y) world.SetBlock(at + glm::ivec3(x, y, -8), session.Blocks().Find("schiste"));
+			world.SetBlock(at + glm::ivec3(1, 1, -7), session.Blocks().Find("rangement"));
+			player.Bag().Select(1);
+			PlayerIntent toss;
+			toss.Use = true;
+			session.Update(toss, 1.0f / 60.0f);
+			for (int i = 0; i < 90; ++i) session.Update({}, 1.0f / 60.0f);
+			int rock = 0;
+			for (int x = -2; x <= 2; ++x) for (int y = 0; y < 4; ++y) rock += world.GetBlock(at + glm::ivec3(x, y, -8)) != kAir;
+			CHECK(rock > 0 && rock < 17 && world.BlockAt(at + glm::ivec3(1, 1, -7)).Key() == "rangement");
+			CHECK(player.Bag().CountOf(*session.Items().Find("flacon_souffle")) == 3);
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			CHECK(session.Gifts().Has(talent("filon")) && !session.Gifts().Has(talent("roche")));
 		}
 		std::filesystem::remove_all(folder);
 	}
@@ -2425,6 +2611,9 @@ int main(int argc, char** argv)
 		[&] { TestJournal(f); },
 		[&] { TestLandmarks(f); },
 		[&] { TestSession(); },
+		[&] { TestArchery(f); },
+		[&] { TestTalents(); },
+		[&] { TestGiftsAtWork(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);

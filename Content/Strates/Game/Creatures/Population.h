@@ -21,12 +21,12 @@ namespace Strates
 		int Realm = 0;                                        // only the kinds of this world appear
 
 		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);
-		// The nearest creature along a ray, or null.
-		Creature* Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach) const;
+		// The nearest creature along a ray, or null. `foes`: neither the friends nor those already down.
+		Creature* Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach, const Creature* but = nullptr, bool foes = false) const;
 		// A blow; gives what it leaves when it falls. True when it did.
 		bool Strike(Creature& who, float strength, const glm::vec3& from);
 		// A blow to each one that near, but for friends.
-		void StrikeAround(const glm::vec3& center, float wide, float strength);
+		void StrikeAround(const glm::vec3& center, float wide, float strength, float burn = 0.0f, float chill = 0.0f, const Creature* but = nullptr);
 		Creature& Add(const CreatureKind& kind, const glm::vec3& at);
 		void Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const;
 
@@ -55,6 +55,7 @@ namespace Strates
 		std::size_t Count() const { return m_Living.size(); }
 
 	private:
+		void Fell(Creature& who);
 		void TryToAppear(const World& world, const glm::vec3& player, float night);
 
 		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };

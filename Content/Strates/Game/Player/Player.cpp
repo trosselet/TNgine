@@ -145,7 +145,14 @@ namespace Strates
 		const bool pressed = intent.Use && !m_Using;
 		m_Using = intent.Use;
 		m_Drawing = m_Drawing && m_UseWait > 0.0f;
-		if (!intent.Use) { if (!m_Drawing) m_UseWait = 0.0f; }   // as quick as one clicks, but for the sling
+		const float drawTime = m_Bag.Held().Empty() ? 0.0f : m_Bag.Held().What->DrawTime();
+		if (drawTime <= 0.0f || m_Bag.Selected() != m_DrawnSlot) m_Drawn = 0.0f;   // put away: nothing leaves
+		if (m_Drawn > 0.0f)
+		{
+			if (intent.Use) m_Drawn = std::min(1.0f, m_Drawn + dt / drawTime);
+			else UseHeld(world, std::exchange(m_Drawn, 0.0f), true);
+		}
+		else if (!intent.Use) { if (!m_Drawing) m_UseWait = 0.0f; }   // as quick as one clicks, but for the sling
 		else if (const Station station = m_Target.Hit ? world.BlockAt(m_Target.Block).GetStation() : Station::Hand; station != Station::Hand && !intent.Dive)
 		{
 			if (pressed) { m_Opened = station; m_OpenedAt = m_Target.Block; }   // sinking down (Dive) builds against it instead
@@ -162,25 +169,32 @@ namespace Strates
 		}
 		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
 		{
-			m_UseWait = 0.22f;
-			UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
-			context.Trinkets = &Trinkets;
-			context.Drunk = &Drunk;
-			context.Eye = Eye();
-			context.Forward = Forward();
-			context.Moves = &m_Body;
-			const Sound noise = m_Bag.Held().What->UseSound();
-			const bool spent = m_Bag.Held().What->Use(context);
-			if (spent) m_Bag.TakeOne(m_Bag.Selected());
-			if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; m_UseWait = 0.42f; m_Drawing = true; }
-			if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
-			if (!context.Called.empty()) m_Called = context.Called;
-			if (!context.Given.empty()) m_Given = context.Given;
-			if (!context.Launched.empty()) { m_Launched = context.Launched; m_LaunchedAt = context.LaunchedAt; }
-			m_Line |= context.Line && pressed;
-			if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
-			if (!context.Told.empty()) m_Told = context.Told;
-			if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }
+			if (drawTime > 0.0f) { m_Drawn = 0.001f; m_DrawnSlot = m_Bag.Selected(); }
+			else UseHeld(world, 1.0f, pressed);
 		}
+	}
+
+	void Player::UseHeld(World& world, float drawn, bool pressed)
+	{
+		m_UseWait = 0.22f;
+		UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
+		context.Drawn = drawn;
+		context.Trinkets = &Trinkets;
+		context.Drunk = &Drunk;
+		context.Eye = Eye();
+		context.Forward = Forward();
+		context.Moves = &m_Body;
+		const Sound noise = m_Bag.Held().What->UseSound();
+		const bool spent = m_Bag.Held().What->Use(context);
+		if (spent) m_Bag.TakeOne(m_Bag.Selected());
+		if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; m_UseWait = 0.42f; m_Drawing = true; }
+		if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
+		if (!context.Called.empty()) m_Called = context.Called;
+		if (!context.Given.empty()) m_Given = context.Given;
+		if (!context.Launched.empty()) { m_Launched = context.Launched; m_LaunchedAt = context.LaunchedAt; }
+		m_Line |= context.Line && pressed;
+		if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
+		if (!context.Told.empty()) m_Told = context.Told;
+		if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }
 	}
 }

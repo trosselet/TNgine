@@ -31,6 +31,8 @@ namespace Strates
 		void Update(const Surroundings& around, float dt);
 		void Hurt(float amount);
 		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount * (1.0f - Insulation), 0.0f, kFull); }
+		// Gives some of its warmth away. False, and nothing changes, when there is too little.
+		bool Spend(float warmth) { if (m_Warmth < warmth + 5.0f) return false; m_Warmth -= warmth; return true; }
 		void Feed(float warmth, float vigour);
 		void Breathe(float amount) { m_Breath = glm::min(kFull, m_Breath + amount); }
 		void Land(float speed);                       // touches the ground at this speed

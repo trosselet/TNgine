@@ -24,6 +24,7 @@ namespace Strates
 		public:
 			explicit Kilnback(const Tiles& tiles) : Walker(20.0f, 1.2f, 1.4f), m_Tiles(tiles) { m_Pace = 1.0f; m_Flight = 4.0f; }
 			Drop Leaves(Random& dice) const override { return { "ecaille_braise", dice.Range(1, 3) }; }
+			bool Fireproof() const override { return true; }
 			const char* Craves() const override { return "fleur_cendre"; }
 			const char* Sheds() const override { return "eclat_braisite"; }
 			float Saddle() const override { return 1.30f; }

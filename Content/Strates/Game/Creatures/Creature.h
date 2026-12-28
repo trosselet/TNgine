@@ -39,6 +39,14 @@ namespace Strates
 		void Update(Senses& senses, float dt);
 		// A blow, pushing it away.
 		virtual void Strike(float strength, const glm::vec3& from);
+		// Sets it on fire, or numbs it, for that many seconds. The great ones do not feel it.
+		void Afflict(float burn, float chill);
+		virtual bool Suffers() const { return Greatness() < 0.0f; }
+		virtual bool Fireproof() const { return false; }
+		// What the fire does to it. True: it just fell.
+		bool Smoulder(float dt);
+		bool Burning() const { return m_Burn > 0.0f; }
+		bool Numb() const { return m_Chill > 0.0f; }
 		virtual Drop Leaves(Random& dice) const = 0;
 		// Adds its boxes, from its feet.
 		virtual void Build(std::vector<BodyPart>& out) const = 0;
@@ -78,6 +86,7 @@ namespace Strates
 		float m_Vigour;
 		float m_Age = 0.0f, m_Flash = 0.0f;   // m_Flash: just struck
 		float m_Shoved = 0.0f;
+		float m_Burn = 0.0f, m_Chill = 0.0f;   // seconds left
 		int m_Trust = 0;
 		bool m_Friend = false;
 	};

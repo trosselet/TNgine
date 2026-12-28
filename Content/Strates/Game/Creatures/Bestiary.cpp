@@ -802,6 +802,7 @@ namespace Strates
 		public:
 			Tierfolk(const Tiles& tiles, int look) : Walker(40.0f, 0.7f, 1.5f), m_Tiles(tiles), m_Look(look) { m_Pace = 1.0f; }
 			Drop Leaves(Random&) const override { return {}; }
+			bool Suffers() const override { return false; }
 			Station Opens() const override { return Station::Errand; }
 			void Strike(float, const vec3&) override { m_Flash = 0.4f; }
 
@@ -858,6 +859,7 @@ namespace Strates
 		public:
 			explicit Pedlar(const Tiles& tiles) : Walker(40.0f, 0.8f, 2.0f), m_Tiles(tiles) { m_Pace = 1.1f; }
 			Drop Leaves(Random&) const override { return {}; }
+			bool Suffers() const override { return false; }
 			Station Opens() const override { return Station::Trade; }
 			void Strike(float, const vec3&) override { m_Flash = 0.4f; }
 

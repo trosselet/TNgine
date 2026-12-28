@@ -12,6 +12,8 @@
 #include <Game/Render/TileSet.h>
 #include <Game/Sound/Sounds.h>
 
+#include "Shot.h"
+
 namespace Strates
 {
 	class World;
@@ -36,7 +38,8 @@ namespace Strates
 		bool Line = false;                  // out: throws its line, or takes it back
 		struct Ring { float Harm = 0.0f, Wide = 0.0f; } Wave;   // out: strikes all around, that far
 		std::string Called;                 // out: the creature it calls
-		struct Shot { float Harm = 0.0f, Speed = 0.0f; glm::vec3 Color{ 1.0f }; } Thrown;   // out: what it throws (Harm > 0)
+		Shot Thrown;                        // out: what it throws (Harm > 0)
+		float Drawn = 1.0f;                 // how far it was drawn, 0..1 (Item::DrawTime)
 		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };
 		Body* Moves = nullptr;              // the body of who uses it
 		std::string Given;                  // out: what comes in its place, an item
@@ -61,6 +64,8 @@ namespace Strates
 		virtual int MaxStack() const { return kDefaultStack; }
 		// The use button. True: one is spent.
 		virtual bool Use(UseContext& /*context*/) const { return false; }
+		// Seconds to draw it fully: it is then used when the button is let go. 0: used at once.
+		virtual float DrawTime() const { return 0.0f; }
 		virtual Sound UseSound() const { return Sound::Build; }
 		// How much faster than the hand it breaks a block.
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }

@@ -20,6 +20,8 @@ void PlayerScript::OnUpdate(float dt)
 
 	// ---- Who has the mouse: the game, the bag, or the desktop ----
 	if (!m_Typing && (KeyDown(Key::E) || KeyDown(Key::Tab))) { m_BagOpen = !m_BagOpen; m_Free = false; }
+	if (!m_Typing && KeyDown(Key::K)) { m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; m_Free = false; }
+	if (!m_BagOpen) m_TalentsOpen = false;
 	if (!m_Typing && (KeyDown(Key::M) || KeyDown(Key::Semicolon))) { m_MapOpen = !m_MapOpen; m_JournalOpen = false; }   // the M of every keyboard
 	if (!m_Typing && KeyDown(Key::J)) m_JournalOpen = !m_JournalOpen;
 	if (KeyDown(Key::Escape) && m_JournalOpen && !m_BagOpen) m_JournalOpen = false;

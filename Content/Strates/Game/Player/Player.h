@@ -41,6 +41,7 @@ namespace Strates
 		const Inventory& Bag() const { return m_Bag; }
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
+		float Drawn() const { return m_Drawn; }                   // the bow it draws, 0..1
 		// On something that carries it `saddle` higher (0: on foot again). False, and nothing changes, when
 		// there is no room.
 		bool Ride(const World& world, float saddle);
@@ -61,7 +62,7 @@ namespace Strates
 		// What using something just gave it, once: the key of an item.
 		std::string TakeGiven() { return std::exchange(m_Given, {}); }
 		// What it just threw, once; Harm 0 when nothing.
-		UseContext::Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
+		Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
 		// The vehicle it just put somewhere, once; its key is empty when there is none.
 		std::pair<std::string, glm::vec3> TakeLaunched() { return { std::exchange(m_Launched, {}), m_LaunchedAt }; }
 		UseContext::Ring TakeWave() { return std::exchange(m_Wave, {}); }
@@ -79,6 +80,7 @@ namespace Strates
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
 		void Soar(const World& world, const PlayerIntent& intent, const glm::vec3& ahead, bool pushing, float dt);   // what trinkets do in the air
 		void Work(World& world, const PlayerIntent& intent, float dt);
+		void UseHeld(World& world, float drawn, bool pressed);
 
 		Body m_Body;
 		Inventory m_Bag;
@@ -88,9 +90,11 @@ namespace Strates
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;
+		float m_Drawn = 0.0f;               // over 0: drawing what is held in m_DrawnSlot
+		int m_DrawnSlot = 0;
 		std::string m_Called, m_Given, m_Told, m_Launched;
 		glm::vec3 m_LaunchedAt{ 0.0f };
-		UseContext::Shot m_Thrown;
+		Shot m_Thrown;
 		UseContext::Ring m_Wave;
 		bool m_Line = false;
 		float m_Stride = 0.0f;

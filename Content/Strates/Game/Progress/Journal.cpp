@@ -21,12 +21,14 @@ namespace Strates
 			{ "lit", 0, "Make a Bed", "Sleep in it when it is dark", Deed::Own, "lit", 1, { "infusion", 2 } },
 			{ "coffre", 0, "Make a Chest", "Tables use what is in the chests nearby", Deed::Own, "rangement", 1, { "planches", 20 } },
 			{ "pain", 0, "Bake Flat Bread", "Grain, in a furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
+			{ "talent", 0, "Choose a talent", "Rank 3 in a calling, then K", Deed::Learn, "", 1, { "infusion", 2 } },
 
 			{ "fer", 1, "Smelt an Iron Plate", "Raw iron lies below the sea level", Deed::Own, "plaque_ferrane", 1, { "eclat_ferrane", 6 } },
 			{ "pioche_fer", 1, "Make an Iron Pickaxe", "It can dig jade and glow crystal", Deed::Own, "burin_ferrane", 1, { "eclat_verdine", 3 } },
 			{ "cache", 1, "Open a Sealed Chest", "Four broken posts mark a hidden stair", Deed::Open, "cache", 1, { "eclat_luminelle", 4 } },
 			{ "gardien", 1, "Open a Guarded Chest", "In towers and wells; beat its guards first", Deed::Open, "reliquaire_ouvert", 1, { "infusion", 3 } },
 			{ "pioche_jade", 1, "Make a Jade Pickaxe", "Smelt raw jade into plates", Deed::Own, "burin_verdine", 1, { "echo", 1 } },
+			{ "arc", 1, "Make a Bow", "Sticks and leaves; it needs arrows", Deed::Own, "arc_bois", 1, { "fleche", 12 } },
 			{ "trempe", 1, "Upgrade a tool", "At an Upgrade Stone, with Upgrade Salt", Deed::Upgrade, "", 1, { "sel_trempe", 3 } },
 
 			{ "bateau", 2, "Row a Boat", "Planks and sticks; use it on the water", Deed::Ride, "bateau", 1, { "ligne", 1 } },

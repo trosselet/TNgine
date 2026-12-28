@@ -10,6 +10,8 @@ namespace Strates
 {
 	void Creature::Update(Senses& senses, float dt)
 	{
+		m_Chill = std::max(0.0f, m_Chill - dt);
+		if (m_Chill > 0.0f) dt *= 0.45f;   // numb: everything it does is slower
 		m_Age += dt;
 		m_Flash = std::max(0.0f, m_Flash - dt * 4.0f);
 		m_Shoved = std::max(0.0f, m_Shoved - dt);
@@ -31,6 +33,21 @@ namespace Strates
 		m_Body.Velocity = glm::vec3(away.x, 4.0f, away.z);
 	}
 
+	void Creature::Afflict(float burn, float chill)
+	{
+		if (!Suffers()) return;
+		if (burn > 0.0f && !Fireproof()) { m_Burn = std::max(m_Burn, burn); m_Chill = 0.0f; }
+		if (chill > 0.0f) { m_Chill = std::max(m_Chill, chill); m_Burn = 0.0f; }
+	}
+
+	bool Creature::Smoulder(float dt)
+	{
+		if (m_Burn <= 0.0f || !Alive()) return false;
+		m_Burn = m_Body.InFluid() ? 0.0f : m_Burn - dt;
+		m_Vigour -= 4.0f * dt;
+		return !Alive();
+	}
+
 	BodyPart Creature::Part(std::uint16_t tile, glm::vec3 center, glm::vec3 half, glm::vec3 color, glm::vec3 angles) const
 	{
 		glm::mat4 own = glm::rotate(glm::mat4(1.0f), Yaw, glm::vec3(0, 1, 0));
@@ -43,6 +60,8 @@ namespace Strates
 		part.Half = half;
 		part.Tile = tile;
 		part.Color = glm::mix(color, glm::vec3(1.6f, 0.7f, 0.5f), m_Flash * 0.7f);
+		if (m_Burn > 0.0f) part.Color = glm::mix(part.Color, glm::vec3(1.7f, 0.65f, 0.2f), 0.45f + 0.2f * std::sin(m_Age * 17.0f));
+		if (m_Chill > 0.0f) part.Color = glm::mix(part.Color, glm::vec3(0.6f, 0.95f, 1.5f), 0.5f);
 		return part;
 	}
 

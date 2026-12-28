@@ -15,7 +15,11 @@ namespace Strates
 		std::vector<std::pair<std::string, glm::vec3>> calls;
 		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard };
 		for (Living& living : m_Living)
-			if (living.Who.get() != Ridden && world.IsLoaded(BlockAt(living.Who->GetBody().Position))) living.Who->Update(senses, dt);
+			if (living.Who.get() != Ridden && world.IsLoaded(BlockAt(living.Who->GetBody().Position))) 
+			{
+				living.Who->Update(senses, dt);
+				if (living.Who->Smoulder(dt)) Fell(*living.Who);
+			}
 		for (const auto& [key, at] : calls) if (const CreatureKind* kind = Find(key)) Add(*kind, at);
 		Gather(world, player, false);
 		std::erase_if(m_Living, [&](const Living& living)
@@ -74,11 +78,12 @@ namespace Strates
 		return *m_Living.back().Who;
 	}
 
-	Creature* Population::Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach) const
+	Creature* Population::Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach, const Creature* but, bool foes) const
 	{
 		Creature* best = nullptr;
 		for (const Living& living : m_Living)
 		{
+			if (living.Who.get() == but || (foes && (living.Who->IsFriend() || !living.Who->Alive()))) continue;
 			const glm::vec3 inverse = 1.0f / (direction + glm::vec3(1e-6f));
 			const glm::vec3 a = (living.Who->GetBody().Low() - 0.1f - origin) * inverse, b = (living.Who->GetBody().High() + 0.1f - origin) * inverse;
 			const glm::vec3 low = glm::min(a, b), high = glm::max(a, b);
@@ -90,17 +95,28 @@ namespace Strates
 
 	bool Population::Strike(Creature& who, float strength, const glm::vec3& from)
 	{
+		if (!who.Alive()) return false;   // already down
 		who.Strike(strength, from);
 		if (who.Alive()) return false;
-		if (OnFell) OnFell(who.Leaves(m_Dice));
-		if (const CreatureKind* kind = KindOf(who); kind && OnDown) OnDown(*kind);
+		Fell(who);
 		return true;
 	}
 
-	void Population::StrikeAround(const glm::vec3& center, float wide, float strength)
+	void Population::Fell(Creature& who)
+	{
+		if (OnFell) OnFell(who.Leaves(m_Dice));
+		if (const CreatureKind* kind = KindOf(who); kind && OnDown) OnDown(*kind);
+	}
+
+	void Population::StrikeAround(const glm::vec3& center, float wide, float strength, float burn, float chill, const Creature* but)
 	{
 		for (const Living& living : m_Living)
-			if (living.Who->Alive() && !living.Who->IsFriend() && glm::length(living.Who->GetBody().Position - center) < wide) Strike(*living.Who, strength, center);
+		{
+			Creature& who = *living.Who;
+			if (&who == but || !who.Alive() || who.IsFriend() || glm::length(who.GetBody().Position - center) >= wide) continue;
+			who.Afflict(burn, chill);
+			Strike(who, strength, center);
+		}
 	}
 
 	void Population::Build(const World& world, const glm::vec3& eye, float reach, std::vector<BodyPart>& out) const

@@ -15,6 +15,7 @@
 #include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
 #include <Game/Progress/Journal.h>
+#include <Game/Progress/Talents.h>
 #include <Game/Vehicles/Fleet.h>
 #include <Game/World/RandomTicks.h>
 #include <Game/World/WorldStreamer.h>
@@ -102,6 +103,10 @@ namespace Strates
 		// What is kept on the shelf that stands there.
 		Inventory& ShelfAt(const glm::ivec3& at) { return Here().Shelves[{ at.x, at.y, at.z }]; }
 		const Callings& Learnt() const { return m_Callings; }
+		const Talents& Gifts() const { return m_Talents; }
+		// Takes a talent. In the place of the other of its pair, that costs an Upgrade Salt.
+		bool CanTake(std::size_t talent) const;
+		bool Take(std::size_t talent);
 		// The last thing worth telling, and for how long it has been told.
 		const std::string& Notice() const { return m_Notice; }
 		float NoticeAge() const { return m_NoticeAge; }
@@ -110,6 +115,10 @@ namespace Strates
 		void Restore(const WorldStorage::Values& values);
 		void Live(float dt);                 // warmth, breath, fainting
 		PlayerIntent Fight(PlayerIntent intent, float dt);
+		void Shoot();                        // what the player just threw, and the arrows it finds again
+		void Blast(const glm::vec3& at, const Shot& shot);
+		void FollowVein();
+		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
@@ -167,6 +176,11 @@ namespace Strates
 		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
 		int m_NotesLeft = 0, m_Degree = 0;
 		Callings m_Callings;
+		Talents m_Talents;
+		std::vector<glm::ivec3> m_Vein;      // blocks still to come of a vein, and what they are made of
+		BlockId m_VeinOf = kAir;
+		int m_VeinLeft = 0;
+		bool m_Digging = false;              // the player is at work: what breaks is its doing
 		Errands m_Errands;
 		Journal m_Journal;
 		float m_NextAim = 2.0f;

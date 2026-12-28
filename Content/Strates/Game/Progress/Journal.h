@@ -10,7 +10,7 @@
 namespace Strates
 {
 	// What the journal hears about.
-	enum class Deed : std::uint8_t { Own, Fell, Reach, Open, Ride, Tame, Help, Upgrade };   // has it in the bag, brings down, goes there, opens a chest, rides, makes a friend, does an errand
+	enum class Deed : std::uint8_t { Own, Fell, Reach, Open, Ride, Tame, Help, Upgrade, Learn };   // has it in the bag, brings down, goes there, opens a chest, rides, makes a friend, does an errand, upgrades a tool, chooses a talent
 
 	struct Goal
 	{

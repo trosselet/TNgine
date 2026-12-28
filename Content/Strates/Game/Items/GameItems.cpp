@@ -5,6 +5,7 @@
 #include "Brew.h"
 #include "Implements.h"
 #include "Mantle.h"
+#include "Archery.h"
 #include "Sling.h"
 #include "Tool.h"
 #include "Trinket.h"
@@ -92,6 +93,24 @@ namespace Strates
 		// ---- To go further ----
 		items.Add<Carriage>("bateau", "Boat", false);
 		items.Add<Carriage>("wagonnet", "Cart", true);
+
+		// ---- To strike from afar ----
+		const auto arrow = [&](const char* key, const char* name, float harm, glm::vec3 color, float burst, float burn, float chill)
+		{
+			Shot shot{ .Harm = harm, .Color = color, .As = Shot::Look::Arrow, .Weight = 12.0f, .Burst = burst, .Burn = burn, .Chill = chill };
+			if (burst <= 0.0f) shot.Leaves = key;
+			items.Add<Arrow>(key, name, shot);
+		};
+		arrow("fleche", "Arrow", 10.0f, glm::vec3(0.80f, 0.74f, 0.76f), 0.0f, 0.0f, 0.0f);
+		arrow("fleche_ardente", "Fire Arrow", 10.0f, glm::vec3(1.0f, 0.46f, 0.20f), 0.0f, 5.0f, 0.0f);
+		arrow("fleche_givre", "Frost Arrow", 9.0f, glm::vec3(0.62f, 0.90f, 1.0f), 0.0f, 0.0f, 5.0f);
+		arrow("fleche_eclat", "Blast Arrow", 11.0f, glm::vec3(1.0f, 0.70f, 0.80f), 2.8f, 0.0f, 0.0f);
+		items.Add<Bow>("arc_bois", "Wooden Bow", 1.1f, 0.85f, 220, glm::vec3(0.86f, 0.62f, 0.46f));
+		items.Add<Bow>("arc_verdine", "Jade Bow", 1.9f, 0.80f, 800, glm::vec3(0.36f, 0.84f, 0.62f));
+		items.Add<Bow>("arc_pli", "Silk Bow", 2.9f, 0.60f, 1600, glm::vec3(0.96f, 0.62f, 0.78f));
+		items.Add<Staff>("baton_ardent", "Ember Staff", Shot{ .Harm = 26.0f, .Speed = 22.0f, .Color = { 1.0f, 0.50f, 0.20f }, .As = Shot::Look::Orb, .Weight = 4.0f, .Burst = 2.6f, .Burn = 4.0f }, 7.0f, 0.70f, 700);
+		items.Add<Staff>("baton_creux", "Hollow Staff", Shot{ .Harm = 21.0f, .Speed = 34.0f, .Color = { 0.50f, 0.86f, 0.98f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Pierce = 4 }, 4.0f, 0.45f, 900);
+		items.Add<Flask>("flacon_souffle", "Blast Flask", Shot{ .Harm = 30.0f, .Speed = 15.0f, .Color = { 1.0f, 0.62f, 0.40f }, .As = Shot::Look::Flask, .Weight = 16.0f, .Burst = 3.2f, .Digs = 2 });
 
 		// ---- Trinkets: only found, in reliquaries ----
 		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
@@ -211,6 +230,17 @@ namespace Strates
 		book.Add(Station::Press, "wagonnet", 1, { { "plaque_ferrane", 4 }, { "planches", 1 } });
 		book.Add(Station::Press, "rail", 12, { { "planches", 2 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Press, "rail_vif", 4, { { "rail", 4 }, { "chantepierre", 1 }, { "eclat_luminelle", 1 } });
+
+		book.Add(Station::Press, "arc_bois", 1, { { "hampe", 3 }, { "lamelles", 3 } });
+		book.Add(Station::Press, "arc_verdine", 1, { { "arc_bois", 1 }, { "plaque_verdine", 2 }, { "hampe", 1 } });
+		book.Add(Station::Press, "arc_pli", 1, { { "arc_verdine", 1 }, { "plaque_aurine", 1 }, { "soie_pli", 2 } });
+		book.Add(Station::Press, "fleche", 8, { { "hampe", 2 }, { "eclat_ferrane", 1 }, { "lamelles", 1 } });
+		book.Add(Station::Press, "fleche_ardente", 4, { { "fleche", 4 }, { "eclat_braisite", 2 } });
+		book.Add(Station::Press, "fleche_givre", 4, { { "fleche", 4 }, { "fourrure_givre", 1 } });
+		book.Add(Station::Press, "fleche_eclat", 4, { { "fleche", 4 }, { "eclat_braisite", 1 }, { "eclat_sel", 1 } });
+		book.Add(Station::Press, "flacon_souffle", 2, { { "fiole", 1 }, { "eclat_braisite", 3 }, { "poudrelle", 2 } });
+		book.Add(Station::Press, "baton_ardent", 1, { { "hampe", 2 }, { "ecaille_braise", 3 }, { "noyau_ardent", 2 } });
+		book.Add(Station::Press, "baton_creux", 1, { { "hampe", 2 }, { "echo", 1 }, { "voix_creuse", 3 } });
 
 		// ---- At the urn: something to carry it, something from the water, something from the land ----
 		book.Add(Station::Still, "breuvage_foulee", 2, { { "fiole", 2 }, { "corallin", 1 }, { "epi_thermelle", 2 } });

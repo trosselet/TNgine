@@ -43,7 +43,8 @@ public:
 		}
 
 		PlayerScript* player = GetScript<PlayerScript>(Find("Joueur"));
-		if (player && player->IsBagOpen())
+		if (player && player->IsTalentsOpen()) { player->SetTyping(false); Gifts(ui, *session); Tidings(ui, *session); return; }
+		else if (player && player->IsBagOpen())
 		{
 			UI::BoxStyle table = Pinned(0.5f, 0.5f);
 			table.Dir = UI::Direction::Row;
@@ -81,7 +82,7 @@ public:
 			}
 			m_NextList = 0.0f;
 			m_Chosen = nullptr;
-			Sight(ui, session->GetPlayer().BreakProgress());
+			Sight(ui, std::max(session->GetPlayer().BreakProgress(), session->GetPlayer().Drawn()));
 			m_Writing = false;
 			if (const BlockHit& target = session->GetPlayer().Target(); target.Hit) Read(ui, session->NoteAt(target.Block));
 			Belt(ui, *session);
@@ -432,6 +433,60 @@ private:
 			ui.PopID();
 		}
 		ui.Text("In any order. Each one gives you something. J to close.", 12.0f, Ink().WithAlpha(0.6f));
+		ui.EndBox();
+	}
+
+	// The talents: a column for each calling, two by two. A click takes one.
+	void Gifts(UI::Context& ui, GameSession& session)
+	{
+		const auto& all = Talents::All();
+		const Talents& gifts = session.Gifts();
+		UI::BoxStyle panel = Pinned(0.5f, 0.5f);
+		panel.Pad = UI::Padding::All(18.0f);
+		panel.Radius = 26.0f;
+		panel.Gap = 10.0f;
+		panel.Background = Plum(0.93f);
+		ui.BeginBox("talents", panel);
+		ui.Text("Talents", 21.0f, Peach());
+		UI::BoxStyle row;
+		row.Dir = UI::Direction::Row;
+		row.Gap = 16.0f;
+		ui.BeginBox("voies", row);
+		for (int i = 0; i < kCallings; ++i)
+		{
+			const Calling calling = static_cast<Calling>(i);
+			UI::BoxStyle column;
+			column.Width = UI::Size::Fixed(252.0f);
+			column.Gap = 5.0f;
+			ui.PushID(i + 5000);
+			ui.BeginBox("voie", column);
+			ui.Text(std::format("{} {}", Callings::Name(calling), session.Learnt().Rank(calling)), 17.0f, Ink());
+			for (std::size_t talent = 0; talent < all.size(); ++talent)
+			{
+				if (all[talent].Of != calling) continue;
+				const bool reached = Talents::Reached(talent, session.Learnt()), has = gifts.Has(talent), can = session.CanTake(talent);
+				if (talent % 2 == 0) ui.Text(std::format("Rank {}", all[talent].Rank), 12.0f, reached ? Peach() : Ink().WithAlpha(0.45f));
+				UI::BoxStyle card;
+				card.Width = UI::Size::Fixed(252.0f);
+				card.Pad = UI::Padding::XY(12.0f, 6.0f);
+				card.Radius = 11.0f;
+				card.Gap = 1.0f;
+				card.Background = has ? UI::Color::Hex(0x3F6A5C, 0.95f) : can ? UI::Color::Hex(0x5A4263, 0.95f) : Plum(0.6f);
+				card.BorderWidth = 1.0f;
+				card.BorderColor = has ? UI::Color::Hex(0x7FE0B0) : can && !gifts.Swaps(talent) ? Peach() : Ink().WithAlpha(0.14f);
+				ui.PushID(int(talent));
+				const bool clicked = ui.BeginButtonBox("talent", card).Clicked;
+				ui.Text(all[talent].Name, 14.0f, Ink().WithAlpha(reached ? 1.0f : 0.5f));
+				ui.Text(all[talent].Told, 12.0f, Ink().WithAlpha(reached ? 0.7f : 0.35f));
+				ui.EndBox();
+				ui.PopID();
+				if (clicked) session.Take(talent);
+			}
+			ui.EndBox();
+			ui.PopID();
+		}
+		ui.EndBox();
+		ui.Text("One of each two. Taking the other one later costs an Upgrade Salt. K to close.", 12.0f, Ink().WithAlpha(0.6f));
 		ui.EndBox();
 	}
 
@@ -792,7 +847,7 @@ private:
 		OpenPanel(ui, "Upgrade Stone");
 		if (held.Empty() || held.What->Lifetime() == 0)
 		{
-			ui.Text("Hold a tool or a sling, then come back.", 13.0f, Ink().WithAlpha(0.8f));
+			ui.Text("Hold a tool or a weapon, then come back.", 13.0f, Ink().WithAlpha(0.8f));
 			ui.EndBox();
 			return;
 		}
@@ -819,8 +874,8 @@ private:
 	void Duties(UI::Context& ui, GameSession& session) const
 	{
 		const Errands& errands = session.Asked();
-		const int next = session.Goals().Next();
-		if (errands.All().empty() && next < 0) return;
+		const int next = session.Goals().Next(), waiting = session.Gifts().Waiting(session.Learnt());
+		if (errands.All().empty() && next < 0 && waiting == 0) return;
 		UI::BoxStyle column = Pinned(0.0f, 0.0f);
 		column.Offset = { 0.0f, 36.0f * float(session.GetPlayer().Drunk.All().size()) };
 		column.Pad = UI::Padding::XY(12.0f, 7.0f);
@@ -828,6 +883,7 @@ private:
 		column.Gap = 3.0f;
 		column.Background = Plum(0.45f);
 		ui.BeginBox("services", column);
+		if (waiting > 0) ui.Text(waiting > 1 ? std::format("{} talents to choose  [K]", waiting) : std::string("A talent to choose  [K]"), 13.0f, UI::Color::Hex(0x7FE0B0));
 		if (next >= 0) ui.Text(std::format("Next: {}  [J]", Journal::All()[std::size_t(next)].Title), 13.0f, Peach());
 		for (const Errands::Taken& taken : errands.All())
 		{

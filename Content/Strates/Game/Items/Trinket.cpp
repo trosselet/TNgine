@@ -22,6 +22,13 @@ namespace Strates
 		Insulation = std::min(1.0f, Insulation + other.Insulation);
 		Lungs = std::min(1.0f, Lungs + other.Lungs);
 		Ballast = std::min(1.0f, Ballast + other.Ballast);
+		Finds += other.Finds;
+		Veins |= other.Veins;
+		Blows += other.Blows;
+		Aim += other.Aim;
+		Spoils += other.Spoils;
+		Fury += other.Fury;
+		Pierce += other.Pierce;
 		return *this;
 	}
 

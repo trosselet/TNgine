@@ -19,6 +19,7 @@ The game is `build/strates/bin/Release/Strates.exe` (from the root of the reposi
 | Left / right mouse button | break / place |
 | 1 to 8, wheel | what is held |
 | E or Tab | bag |
+| K, J, M | talents, goals, map |
 | F | fly |
 | F2, F3 | photo, details |
 | Escape | let the mouse go (click to take it back) |
@@ -181,12 +182,23 @@ In the code: `Creatures/FarBestiary.cpp`; `Session/Freight` runs the machines. `
 
 - A Boat goes on water (and slides far on ice), a Cart on Rails: use it to get in, Ctrl to get out, strike it to take it
   back. Rails join by themselves, round bends and one step up or down; Power Rails push, and a signal holds the carts.
-- J opens the goals: thirty-two of them in five chapters, in any order, each with a small reward.
+- J opens the goals: thirty-four of them in five chapters, in any order, each with a small reward.
 - Great ruins stand in the land: Old Quarries, Old Keeps and Viaducts whose rails still work. The map shows in violet
   those one has seen. Worlds made before them only have some more than 900 blocks from the start.
 
 In the code: `Vehicles/` (derive from `Vehicle`), `Blocks/RailBlock`, `Progress/Journal` (a table of goals), `Generation/Landmarks`
 (derive from `Landmark`).
+
+## Talents, and striking from afar
+
+- At ranks 3, 7 and 12, each calling lets one choose a talent out of two (K). Taking the other one later costs an
+  Upgrade Salt.
+- A bow is drawn while the use button is held and shoots when it is let go: the further drawn, the harder. Arrows that
+  end in a wall can be picked up again. Fire Arrows go on burning, Frost Arrows slow, Blast Arrows burst.
+- Staffs need no arrows: they take the warmth of who holds them. A Blast Flask also digs soft rock.
+
+In the code: `Progress/Talents` (a table; what a talent does is a `Boons`), `Items/Archery`, `Items/Shot` (what a shot
+does where it lands), `Creatures/Volley`.
 
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
