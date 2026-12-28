@@ -7,6 +7,7 @@
 #include "NetworkBlocks.h"
 #include "RailBlock.h"
 #include "ShapedBlocks.h"
+#include "WetBlocks.h"
 
 namespace Strates
 {
@@ -41,6 +42,15 @@ namespace Strates
 		blocks.Add<SolidBlock>("bulbe", "Glowing Bulb").Tile("bulbe").Hard(0.4f).Glow(13).Of(Matter::Fibre);
 		blocks.Add<SeedingPlant>("frisette", "Tall Grass", 0.7f, "thermelle", 0.12f).Tile("frisette").Hard(0.05f).Tint().Drops("");
 		blocks.Add<PlantBlock>("clochelume", "Glow Flower", 0.9f).Tile("clochelume").Hard(0.05f).Glow(6);
+
+		// ---- The sea bed ----
+		blocks.Add<SeaPlant>("algue", "Kelp", 1.0f, true).Tile("algue").Hard(0.1f).Of(Matter::Fibre);
+		blocks.Add<SeaPlant>("herbe_mer", "Sea Grass", 0.6f, false).Tile("herbe_mer").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<SeaPlant>("algue_lueur", "Lamp Weed", 0.9f, false).Tile("algue_lueur").Hard(0.1f).Glow(10).Of(Matter::Fibre);
+		blocks.Add<ShellBlock>("coquille", "Pearl Shell").Tiles("perle", "coquille", "coquille").Hard(0.6f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("corail_rose", "Pink Coral").Tile("corail_rose").Hard(0.8f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("corail_or", "Gold Coral").Tile("corail_or").Hard(0.8f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("corail_bleu", "Blue Coral").Tile("corail_bleu").Hard(0.8f).Glow(5).Of(Matter::Rock);
 
 		// ---- The Upper Fold ----
 		blocks.Add<SolidBlock>("nacre", "Sky Stone").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
@@ -149,6 +159,6 @@ namespace Strates
 		blocks.Add<CacheBlock>("cache", "Sealed Chest").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("reliquaire", "Guarded Chest", Station::Ward).Tiles("reliquaire_dessus", "reliquaire", "appareil").Hard(-1.0f).Glow(8);
 		blocks.Add<OpenReliquary>("reliquaire_ouvert", "Unlocked Chest").Tiles("reliquaire_dessus", "cache", "appareil").Hard(0.8f).Glow(10).Of(Matter::Rock);
-		blocks.Add<FluidBlock>("eau", "Water", 2).Tile("eau").Hard(-1.0f);
+		blocks.Add<FluidBlock>("eau", "Water", 1).Tile("eau").Hard(-1.0f);
 	}
 }

@@ -932,6 +932,7 @@ namespace Strates
 		AddFarKinds(kinds, set);
 		AddCasters(kinds, set);
 		AddWaningCrown(kinds, set);
+		AddSeaKinds(kinds, set);
 		for (CreatureKind& kind : kinds) if (kind.Key == "grisou") kind.Hostile = true;
 		return kinds;
 	}

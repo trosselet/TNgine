@@ -248,7 +248,7 @@ namespace Strates
 		const glm::mat4 projection = glm::perspective(m_View.FovY, float(size.Width) / float(size.Height), 0.08f, m_View.ViewDistance * 2.0f + 200.0f);
 		frame.ViewProjection = projection * m_View.Rotation;
 		frame.InverseViewProjection = glm::inverse(frame.ViewProjection);
-		const float fogEnd = m_View.Underwater ? 26.0f : m_View.ViewDistance, fogStart = m_View.Underwater ? 1.0f : m_View.ViewDistance * 0.55f;
+		const float fogEnd = m_View.Underwater ? m_View.WaterSight : m_View.ViewDistance, fogStart = m_View.Underwater ? 1.0f : m_View.ViewDistance * 0.55f;
 		frame.Eye = glm::vec4(m_View.Eye, m_View.Time);
 		frame.SunDirection = glm::vec4(m_View.SunDirection, m_View.Night);
 		frame.SunLight = glm::vec4(m_View.SunLight, fogStart);

@@ -25,7 +25,7 @@ namespace Strates
 
 	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition)
 		: m_Seed(seed), m_Edition(edition), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_CaveB(seed + 8),
-		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace"))
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_SeaBed(blocks, seed)
 	{
 		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
 		m_Veins = {
@@ -168,6 +168,8 @@ namespace Strates
 		PlaceVeins(out);
 		CarveCaves(out, heights);
 		PlaceGrowths(out, heights);
+		m_SeaBed.Place(out, [&](int x, int z) { return heights[HeightIndex(x - origin.x, z - origin.z)]; },
+			[&](int x, int z) { return m_Edition >= 4 || glm::length(glm::vec2(float(x), float(z))) >= 900.0f; });
 		for (const Site& site : SitesNear(origin)) site.What->Place(out, site.Foot, [this](int x, int z) { return GroundHeight(x, z); }, site.Seed);
 		PlaceHamlets(out);
 		return out.Finish();

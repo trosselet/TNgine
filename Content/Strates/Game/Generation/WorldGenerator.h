@@ -10,6 +10,7 @@
 #include "Feature.h"
 #include "Hamlet.h"
 #include "Landmarks.h"
+#include "SeaBed.h"
 
 namespace Strates
 {
@@ -64,7 +65,7 @@ namespace Strates
 	public:
 		// `edition`: how the land was when a world was made. In the first one, the far countries are only
 		// found a long way from the start, where nobody had been yet.
-		static constexpr int kEdition = 3;   // 3: great ruins, that older worlds only have far away
+		static constexpr int kEdition = 4;   // 3: great ruins, 4: life on the sea bed; older worlds only have them far away
 		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
@@ -94,6 +95,7 @@ namespace Strates
 		std::vector<BlockId> m_Beds;
 		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
 		std::vector<Vein> m_Veins;
+		SeaBed m_SeaBed;
 		std::unique_ptr<Feature> m_Commons;
 		std::array<std::unique_ptr<Feature>, 4> m_Houses;   // by the side of the door
 		std::vector<std::unique_ptr<Landmark>> m_Landmarks;

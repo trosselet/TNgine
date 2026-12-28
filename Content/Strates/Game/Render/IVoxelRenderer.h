@@ -24,6 +24,7 @@ namespace Strates
 		glm::vec3 Horizon{ 0.7f, 0.8f, 0.9f };
 		float Night = 0.0f;                // 0 day .. 1 night: stars and the ring
 		bool Underwater = false;
+		float WaterSight = 26.0f;          // where the fog closes there
 
 		bool HasTarget = false;            // the block aimed at, outlined
 		glm::vec3 TargetLow{ 0.0f }, TargetHigh{ 1.0f };

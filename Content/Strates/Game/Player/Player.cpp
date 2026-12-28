@@ -51,7 +51,7 @@ namespace Strates
 		if (glm::dot(walk, walk) > 1.0f) walk = glm::normalize(walk);
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
-		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f);
+		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed * (1.0f + Helped.Swims) : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f);
 		glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
@@ -62,7 +62,7 @@ namespace Strates
 
 		if (Flying) velocity.y = Ease(velocity.y, (float(intent.Jump) - float(intent.Dive)) * speed * 0.8f, 10.0f, dt);
 		else if (m_Hook.On) Hang(intent, dt);
-		else if (swimming) velocity.y = Ease(velocity.y, intent.Jump ? 3.6f : intent.Dive ? -3.6f : -0.9f, 5.0f, dt);
+		else if (swimming) velocity.y = Ease(velocity.y, (intent.Jump ? 3.6f : intent.Dive ? -3.6f : -0.9f) * (intent.Jump || intent.Dive ? 1.0f + 0.6f * Helped.Swims : 1.0f), 5.0f, dt);
 		else
 		{
 			if (intent.Jump && m_Body.OnGround() && velocity.y < kJumpSpeed) velocity.y = Riding() ? 11.0f : kJumpSpeed;

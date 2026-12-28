@@ -19,6 +19,8 @@ namespace Strates
 		Dig += other.Dig;
 		Force += other.Force;
 		Pace += other.Pace;
+		Swims += other.Swims;
+		Clear |= other.Clear;
 		Insulation = std::min(1.0f, Insulation + other.Insulation);
 		Lungs = std::min(1.0f, Lungs + other.Lungs);
 		Ballast = std::min(1.0f, Ballast + other.Ballast);

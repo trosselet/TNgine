@@ -32,10 +32,37 @@ namespace Strates
 
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
 	{
-		const CreatureKind& kind = m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))];
+		const auto any = [&]() -> const CreatureKind& { return m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))]; };
+		const CreatureKind* drawn = &any();
+		if (world.TraitsAt(BlockAt(player + glm::vec3(0.0f, 1.0f, 0.0f))).Fluid) for (int i = 0; i < 6 && !drawn->Swims; ++i) drawn = &any();   // under water, mostly those that swim
+		const CreatureKind& kind = *drawn;
 		if (kind.Realm != Realm || CountOf(kind) >= kind.Most + (Restless && kind.Hostile ? 1 : 0) || !m_Dice.Chance(kind.Chance)) return;
-		const float angle = m_Dice.Unit() * 6.2831853f, far = kNearest + m_Dice.Unit() * (kFarthest - kNearest);
-		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far));
+		float angle = 0.0f;
+		int x = 0, z = 0;
+		const auto look = [&](float nearest, float farthest)
+		{
+			angle = m_Dice.Unit() * 6.2831853f;
+			const float far = nearest + m_Dice.Unit() * (farthest - nearest);
+			x = int(std::floor(player.x + std::sin(angle) * far));
+			z = int(std::floor(player.z + std::cos(angle) * far));
+		};
+		look(kNearest, kFarthest);
+		if (kind.Swims)
+		{
+			// One sees less far there, and some seas are small.
+			for (int i = 0; i < 8; ++i) { look(14.0f, 36.0f); if (world.TraitsAt({ x, kSeaLevel - 2, z }).Fluid) break; }
+			int bed = kSeaLevel;
+			while (bed > 2 && world.TraitsAt({ x, bed - 1, z }).Fluid) --bed;
+			if (bed > kSeaLevel - 2) return;   // hardly any water there
+			const int deep = m_Dice.Range(bed, kSeaLevel - 1);
+			const glm::vec3 there(float(x) + 0.5f, float(deep), float(z) + 0.5f);
+			for (int up = 0; up <= 1; ++up) if (!world.IsLoaded({ x, deep + up, z }) || !world.TraitsAt({ x, deep + up, z }).Fluid) return;
+			Body room;
+			room.Width = kind.Width;
+			room.Height = kind.Height;
+			if (std::abs(there.y - player.y) < 24.0f && !room.Overlaps(world, there)) Add(kind, there).Yaw = angle;
+			return;
+		}
 		// From a height near the player's, down to a floor: caves are found as well as hills.
 		int y = std::clamp(int(player.y) + m_Dice.Range(-12, 20), 2, kWorldHeight - 4);
 		if (!world.IsLoaded({ x, y, z }) || world.TraitsAt({ x, y, z }).Solid) return;

@@ -27,6 +27,7 @@ namespace Strates
 		bool Targetable = true;       // can be aimed at
 		bool Replaceable = false;     // building there takes its place (tufts, water)
 		bool Fluid = false;
+		bool Wet = false;             // stands in the water of its cell, and leaves it there (WetBlock)
 		bool Layered = false;         // solid up to a quarter of its cell for each layer: meta + 1 of them (LayerBlock)
 		bool Shaped = false;          // solid where its boxes are (Block::Boxes)
 		bool Tall = false;            // shaped, and half a cell too high to be jumped over

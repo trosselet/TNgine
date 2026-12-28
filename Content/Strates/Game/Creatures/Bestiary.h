@@ -27,11 +27,13 @@ namespace Strates
 		float Chance = 1.0f;                            // under 1: seldom seen
 		float Highest = 1e6f;                           // its bell is not answered above this height
 		bool Hostile = false;                           // comes in numbers on a Restless Night
+		bool Swims = false;                             // appears in the water
 	};
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.
 	std::vector<CreatureKind> MakeBestiary(TileSet& tiles);
 	void AddFarKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);   // those of the far countries (FarBestiary.cpp)
 	void AddCasters(std::vector<CreatureKind>& kinds, TileSet& tiles);    // those that strike from afar (Casters.cpp)
+	void AddSeaKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddWaningCrown(std::vector<CreatureKind>& kinds, TileSet& tiles);
 }

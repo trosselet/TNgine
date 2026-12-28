@@ -135,7 +135,7 @@ namespace Strates
 					for (std::size_t face = 0; face < kFaces; ++face)
 					{
 						const BlockId other = work.Ids[std::size_t(at + steps[face].Front)];
-						open[face] = !traits[other].HidesNeighbours && !(other == id && own.HidesItself);
+						open[face] = !traits[other].HidesNeighbours && !(own.HidesItself && (other == id || (own.Fluid && traits[other].Fluid)));
 						any |= open[face];
 					}
 					if (section == 0 && y == 0) open[std::size_t(Face::Down)] = false;   // the bottom of the world is never seen

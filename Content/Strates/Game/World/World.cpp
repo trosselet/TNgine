@@ -148,7 +148,7 @@ namespace Strates
 	{
 		const Block& block = BlockAt(at);
 		const std::uint8_t meta = GetMeta(at);
-		if (block.Id() == kAir || !SetBlock(at, kAir)) return;
+		if (block.Id() == kAir || !SetBlock(at, block.Traits().Wet ? Blocks().Find("eau") : kAir)) return;
 		if (OnRemoved) OnRemoved(at, block);
 		if (OnBroken && !wasted) OnBroken({ *this, at, meta }, block);
 	}

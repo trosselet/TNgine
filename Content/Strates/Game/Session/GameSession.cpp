@@ -350,7 +350,7 @@ namespace Strates
 			float side = -3.2f;
 			for (const CreatureKind& kind : m_Creatures->Kinds())
 			{
-				if (kind.Realm != m_Here || !kind.Likes(place)) continue;
+				if (kind.Realm != m_Here || !kind.Likes(place) || kind.Swims != m_World.TraitsAt(BlockAt(m_Player.Eye())).Fluid) continue;
 				m_Creatures->Add(kind, m_Player.GetBody().Position + ahead * 5.0f + right * side + glm::vec3(0.0f, 0.6f, 0.0f)).Yaw = m_Player.Yaw + 0.4f;
 				side += 2.0f;
 			}
@@ -1170,6 +1170,7 @@ namespace Strates
 		view.ViewDistance = float(m_Streamer->ViewDistance() * kSectionSize);
 		view.Time = m_Time;
 		view.Underwater = m_World.TraitsAt(BlockAt(view.Eye)).Fluid;
+		if (m_Player.Helped.Clear) view.WaterSight = 52.0f;
 		m_Day.Light(view);
 		if (m_Here == 1)   // the dusk of the Upper Fold never ends
 		{

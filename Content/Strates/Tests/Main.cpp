@@ -443,7 +443,7 @@ namespace
 						if (at(y) != cache) continue;
 						++caches;
 						standing += at(y - 1) == stone && at(y + 1) == kAir;
-						clear += at(y - 1) != kAir && at(y + 1) == kAir;
+						clear += at(y - 1) != kAir && (at(y + 1) == kAir || f.Blocks.Traits(at(y + 1)).Fluid);   // or in a wreck
 					}
 			}
 		std::printf("caches in 384 x 384 blocks: %d\n", caches);
@@ -612,8 +612,8 @@ namespace
 		const FoldGenerator fold(f.Blocks, seed);
 		const WorldGenerator& generator = above ? static_cast<const WorldGenerator&>(fold) : terraces;
 		const BlockId wanted = f.Blocks.Find(key);
-		for (int z = -5; z < 5; ++z)
-			for (int x = -5; x < 5; ++x)
+		for (int z = -14; z < 14; ++z)
+			for (int x = -14; x < 14; ++x)
 			{
 				const ColumnData column = generator.Generate({ x, z });
 				for (int s = 0; s < kSectionsHigh; ++s)
@@ -886,6 +886,118 @@ namespace
 		std::vector<BodyPart> parts;
 		Population(MakeBestiary(tiles), 1).Find("couronne")->Make()->Build(parts);
 		CHECK(parts.size() >= 20 && parts.size() <= 60);
+	}
+
+	void TestSea(const Fixture& f)
+	{
+		// What grows there, and that older worlds keep theirs as it was near the start.
+		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 3);
+		const char* const keys[] = { "algue", "herbe_mer", "algue_lueur", "coquille", "corail_rose", "corail_or", "corail_bleu", "eau", "cache" };
+		std::map<std::string, int> count, old;
+		int loose = 0;
+		for (int z = -14; z < 14; ++z)
+			for (int x = -14; x < 14; ++x)
+				if (now.GroundHeight(x * kSectionSize + 8, z * kSectionSize + 8) < kSeaLevel - 3)
+				{
+					const ColumnData column = now.Generate({ x, z }), was = before.Generate({ x, z });
+					const auto block = [&](const ColumnData& in, int s, int cell) { return in.Blocks[std::size_t(s)]->Ids[std::size_t(cell)]; };
+					for (int s = 0; s <= kSeaLevel / kSectionSize; ++s)
+						for (int cell = 0; cell < kSectionVolume; ++cell)
+							for (const char* key : keys)
+							{
+								const BlockId id = f.Blocks.Find(key);
+								old[key] += block(was, s, cell) == id;
+								if (block(column, s, cell) != id) continue;
+								++count[key];
+								if (f.Blocks.Traits(id).Wet)   // on something, and never out of the water
+								{
+									const int under = cell >= kSectionSize * kSectionSize ? block(column, s, cell - kSectionSize * kSectionSize) : s > 0 ? block(column, s - 1, cell + kSectionVolume - kSectionSize * kSectionSize) : 0;
+									if (under != id && !f.Blocks.Traits(BlockId(under)).Solid)
+									{
+										++loose;
+										std::printf("loose: %s at %d %d %d, over %s\n", key, x * kSectionSize + (cell & kSectionMask), s * kSectionSize + (cell >> (2 * kSectionBits)), z * kSectionSize + ((cell >> kSectionBits) & kSectionMask), f.Blocks.Get(BlockId(under)).Key().c_str());
+									}
+									loose += s * kSectionSize + (cell >> (2 * kSectionBits)) >= kSeaLevel;
+								}
+							}
+				}
+		for (const char* key : keys) std::printf("%s %d  ", key, count[key]);
+		std::printf("\n");
+		for (const char* key : keys) CHECK(count[key] > 0);
+		CHECK(loose == 0 && old["algue"] == 0 && old["corail_rose"] == 0 && old["coquille"] == 0);
+
+		// They come by themselves around who dives.
+		{
+			World sea(f.Blocks);
+			const TerraceGenerator land(f.Blocks, 11);
+			glm::ivec3 deep(0, kSeaLevel, 0);
+			for (int z = -400; z < 400; z += 8) for (int x = -400; x < 400; x += 8) if (const int ground = land.GroundHeight(x, z); ground < deep.y) deep = { x, ground, z };
+			std::printf("seed 11, deep sea at %d %d %d\n", deep.x, deep.y, deep.z);
+			const ColumnPos middle = ColumnPos::Of(deep.x, deep.z);
+			for (int z = middle.Z - 4; z <= middle.Z + 4; ++z) for (int x = middle.X - 4; x <= middle.X + 4; ++x) { Column& column = sea.Add({ x, z }); column.Data = land.Generate({ x, z }); column.Generated = true; }
+			TileSet tiles;
+			Population population(MakeBestiary(tiles), 9);
+			for (int i = 0; i < 20 * 60; ++i) population.Update(sea, { float(deep.x) + 0.5f, float(deep.y) + 2.0f, float(deep.z) + 0.5f }, nullptr, 0.0f, 1.0f / 60.0f);
+			int swimmers = 0;
+			for (const CreatureKind& kind : population.Kinds()) if (kind.Swims) { swimmers += population.CountOf(kind); std::printf("%s %d  ", kind.Name.c_str(), population.CountOf(kind)); }
+			std::printf("after 20 s in the sea\n");
+			CHECK(swimmers >= 4);
+		}
+
+		// A basin.
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId water = f.Blocks.Find("eau"), wall = f.Blocks.Find("schiste"), kelp = f.Blocks.Find("algue");
+		for (int y = 10; y <= 18; ++y) for (int z = 3; z <= 29; ++z) for (int x = 3; x <= 29; ++x) world.SetBlock({ x, y, z }, x == 3 || z == 3 || x == 29 || z == 29 ? wall : water);
+		const Block& weed = f.Blocks.Get(kelp);
+		CHECK(weed.CanBePut(world, { 8, 10, 8 }, 0) && !weed.CanBePut(world, { 8, 12, 8 }, 0) && !weed.CanBePut(world, { 1, 10, 1 }, 0));
+		for (int y = 10; y < 14; ++y) world.SetBlock({ 8, y, 8 }, kelp);
+		int broken = 0;
+		world.OnBroken = [&](const BrokenBlock&, const Block& block) { broken += block.Id() == kelp; };
+		world.Break({ 8, 11, 8 });
+		for (int i = 0; i < 60; ++i) world.Advance(1.0f / 60.0f);
+		CHECK(world.GetBlock({ 8, 10, 8 }) == kelp && broken == 3);
+		for (int y = 11; y < 14; ++y) CHECK(world.GetBlock({ 8, y, 8 }) == water && world.GetMeta({ 8, y, 8 }) == 0);
+		// Those of the sea stay in it.
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		Random dice(5);
+		for (const char* key : { "rubanelle", "cloche_mer", "machoire", "grande_voile" })
+		{
+			population.Clear();
+			Creature& who = population.Add(*population.Find(key), { 16.5f, 14.0f, 16.5f });
+			CHECK(population.Find(key)->Swims && f.Items.Find(who.Leaves(dice).Item));
+			float went = 0.0f;
+			for (int i = 0; i < 1800; ++i)
+			{
+				population.Update(world, { 60.5f, 14.0f, 16.5f }, nullptr, 0.0f, 1.0f / 60.0f);
+				went = std::max(went, glm::length(who.GetBody().Position - glm::vec3(16.5f, 14.0f, 16.5f)));
+				if (!who.GetBody().InFluid()) { std::printf("%s out of the water at %.1f %.1f %.1f\n", key, who.GetBody().Position.x, who.GetBody().Position.y, who.GetBody().Position.z); CHECK(false); break; }
+			}
+			CHECK(went > 1.5f);
+		}
+		// The Snagjaw bites who swims there, and leaves alone who stands on the bank.
+		population.Clear();
+		population.Add(*population.Find("machoire"), { 16.5f, 10.2f, 20.5f });
+		Vitals dry, wet;
+		for (int i = 0; i < 600; ++i) population.Update(world, { 16.5f, 19.1f, 16.5f }, &dry, 0.0f, 1.0f / 60.0f);
+		CHECK(dry.Vigour() == 100.0f);
+		for (int i = 0; i < 900; ++i) population.Update(world, { 16.5f, 12.0f, 16.5f }, &wet, 0.0f, 1.0f / 60.0f);
+		CHECK(wet.Vigour() < 95.0f && wet.Vigour() > 20.0f);
+		// Flippers.
+		float swam[2];
+		for (const bool helped : { false, true })
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 13.0f, 26.5f };
+			if (helped) player.Helped.Swims = 0.8f;
+			PlayerIntent swim;
+			swim.Walk = { 0.0f, 1.0f };
+			for (int i = 0; i < 120; ++i) player.Update(world, swim, 1.0f / 60.0f);
+			swam[helped] = 26.5f - player.GetBody().Position.z;
+		}
+		CHECK(swam[1] > swam[0] * 1.5f);
 	}
 
 	void TestFeel(const Fixture& f)
@@ -2984,6 +3096,7 @@ int main(int argc, char** argv)
 		[&] { TestOmens(); },
 		[&] { TestWays(f); },
 		[&] { TestFeel(f); },
+		[&] { TestSea(f); },
 		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

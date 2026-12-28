@@ -182,7 +182,7 @@ In the code: `Creatures/FarBestiary.cpp`; `Session/Freight` runs the machines. `
 
 - A Boat goes on water (and slides far on ice), a Cart on Rails: use it to get in, Ctrl to get out, strike it to take it
   back. Rails join by themselves, round bends and one step up or down; Power Rails push, and a signal holds the carts.
-- J opens the goals: thirty-four of them in five chapters, in any order, each with a small reward.
+- J opens the goals: a good forty of them in five chapters, in any order, each with a small reward.
 - Great ruins stand in the land: Old Quarries, Old Keeps and Viaducts whose rails still work. The map shows in violet
   those one has seen. Worlds made before them only have some more than 900 blocks from the start.
 
@@ -222,6 +222,16 @@ from `Caster` for another one), `Volley::Return`.
 
 In the code: `Player::Hang`, `Player::Wing`, `Player::Draft`; `Items/Grapple`; `DraftBlock` and `SpringBlock`; what one sees
 of it is in `Session/Rigging`.
+
+## Under the sea
+
+- Kelp, sea grass, corals and Lamp Weed grow on the sea bed. Pearl Shells hold pearls, and wrecks a sealed chest. Worlds made
+  before have them away from the start.
+- Ribbonfins go in schools, Broadsails glide, Bellmotes light the water and sting. A Snagjaw looks like a stone: when its
+  mouth opens, get out of the way.
+- Flippers swim faster, a Diving Mask sees far and saves breath, a Kelp Roll gives some back.
+
+In the code: `Blocks/WetBlocks` (what stands in the water), `Generation/SeaBed`, `Creatures/SeaBestiary` (`Swimmer`).
 
 ## What one feels
 

@@ -33,6 +33,8 @@ namespace Strates
 			{ "trempe", 1, "Upgrade a tool", "At an Upgrade Stone, with Upgrade Salt", Deed::Upgrade, "", 1, { "sel_trempe", 3 } },
 
 			{ "bateau", 2, "Row a Boat", "Planks and sticks; use it on the water", Deed::Ride, "bateau", 1, { "ligne", 1 } },
+			{ "perle", 2, "Find a Pearl", "Shells lie on the bottom of the sea", Deed::Own, "perle", 1, { "infusion", 2 } },
+			{ "masque", 2, "Make a Diving Mask", "Glass, kelp and a pearl", Deed::Own, "masque", 1, { "gousse_perlune", 4 } },
 			{ "service", 2, "Do an errand", "Talk to the people of a hamlet", Deed::Help, "", 1, { "breuvage_foulee", 1 } },
 			{ "ami", 2, "Tame a creature", "Each one likes a food of its own", Deed::Tame, "", 1, { "nectar", 3 } },
 			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },

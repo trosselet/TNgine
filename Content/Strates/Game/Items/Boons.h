@@ -13,6 +13,8 @@ namespace Strates
 		float Dig = 0.0f, Force = 0.0f, Pace = 0.0f;   // shares added
 		float Insulation = 0.0f;   // share of the lost warmth it saves
 		float Lungs = 0.0f;        // share of the breath it saves
+		float Swims = 0.0f;        // share added in the water
+		bool Clear = false;        // sees far under water
 		float Ballast = 0.0f;      // share of a fall it takes
 		float Warding = 0.0f;      // share of a blow it takes
 		float Mends = 0.0f;        // vigour given back each second

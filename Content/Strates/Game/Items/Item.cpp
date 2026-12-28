@@ -95,7 +95,7 @@ namespace Strates
 		for (std::size_t id = 1; id < blocks.Count(); ++id)
 		{
 			const Block& block = blocks.Get(BlockId(id));
-			if (!block.Traits().Fluid && block.Hardness() >= 0.0f) Add<BlockItem>(block);
+			if (block.Hardness() >= 0.0f) Add<BlockItem>(block);
 		}
 	}
 

@@ -138,6 +138,16 @@ namespace Strates
 		items.Add<Trinket>("poumon_nacre", "Breath Shell", "one breath lasts three times longer", Boons{ .Lungs = 0.67f }, Trinket::Shape::Bead, glm::vec3(0.90f, 0.86f, 1.0f));
 		items.Add<Trinket>("lest_plume", "Soft Landing Ring", "falls hurt far less", Boons{ .Ballast = 0.8f }, Trinket::Shape::Ring, glm::vec3(0.70f, 0.90f, 0.78f));
 
+		// ---- The sea ----
+		items.Add<Material>("perle", "Pearl", Material::Shape::Drop, glm::vec3(0.94f, 0.92f, 1.0f));
+		items.Add<Material>("nageoire", "Fin", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.48f));
+		items.Add<Material>("dent_mer", "Hook Tooth", Material::Shape::Shard, glm::vec3(0.96f, 0.92f, 0.82f));
+		items.Add<Food>("rouleau_algue", "Kelp Roll", Material::Shape::Plate, glm::vec3(0.42f, 0.66f, 0.44f), 55.0f, 25.0f, 40.0f);
+		items.Add<Trinket>("palmes", "Flippers", "swims almost twice as fast", Boons{ .Swims = 0.8f }, Trinket::Shape::Fang, glm::vec3(0.98f, 0.66f, 0.48f));
+		items.Add<Trinket>("masque", "Diving Mask", "sees far under water, one breath lasts twice as long", Boons{ .Lungs = 0.5f, .Clear = true }, Trinket::Shape::Ring, glm::vec3(0.46f, 0.80f, 0.90f));
+		items.Add<Trinket>("collier_perles", "Pearl String", "finds twice as much a little more often", Boons{ .Finds = 0.15f }, Trinket::Shape::Ring, glm::vec3(0.94f, 0.92f, 1.0f));
+		items.Add<Staff>("baton_maree", "Tide Staff", Shot{ .Harm = 18.0f, .Speed = 26.0f, .Color = { 0.44f, 0.80f, 0.96f }, .As = Shot::Look::Orb, .Weight = 2.0f, .Pierce = 2, .Chill = 3.0f }, 3.0f, 0.40f, 800);
+
 		items.Add<Material>("terminal_poche", "Pocket Terminal", Material::Shape::Plate, glm::vec3(0.73f, 0.61f, 1.0f));
 		items.Add<Needle>("aiguille", "Fold Needle");
 		items.Add<Jug>("cruche", "Clay Jug", "cruche_pleine", false);
@@ -262,6 +272,11 @@ namespace Strates
 		book.Add(Station::Press, "baton_couronne", 1, { { "hampe", 2 }, { "eclat_couronne", 3 }, { "poussiere_etoile", 4 } });
 		book.Add(Station::Press, "grappin", 1, { { "plaque_ferrane", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "grappin_verdine", 1, { { "grappin", 1 }, { "plaque_verdine", 3 }, { "echo", 1 } });
+		book.Add(Station::Hand, "rouleau_algue", 1, { { "filet_grille", 1 }, { "algue", 2 } });
+		book.Add(Station::Press, "palmes", 1, { { "nageoire", 4 }, { "algue", 4 } });
+		book.Add(Station::Press, "masque", 1, { { "vitrail", 2 }, { "perle", 1 }, { "algue", 4 } });
+		book.Add(Station::Press, "collier_perles", 1, { { "perle", 5 }, { "hampe", 1 } });
+		book.Add(Station::Press, "baton_maree", 1, { { "perle", 3 }, { "dent_mer", 2 }, { "hampe", 2 } });
 		book.Add(Station::Press, "aile_feuille", 1, { { "lamelles", 10 }, { "hampe", 4 } });
 		book.Add(Station::Press, "aile_couronne", 1, { { "aile_pli", 1 }, { "eclat_couronne", 3 } });
 		book.Add(Station::Press, "aile_pli", 1, { { "soie_pli", 4 }, { "plume", 4 }, { "hampe", 4 } });
