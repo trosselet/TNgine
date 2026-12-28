@@ -26,7 +26,7 @@ namespace Strates
 		std::function<void(const glm::vec3& at, const Shot& shot)> OnBurst;
 		// What is hostile only hits this one (null: nobody); `share`, 0..1, is how much of it.
 		const Body* Quarry = nullptr;
-		std::function<void(const Shot& shot, float share)> OnWound;
+		std::function<void(const Shot& shot, float share, const glm::vec3& from)> OnWound;
 		// Strikes back what comes at someone, that near and in front: it belongs to them from now on.
 		bool Return(const glm::vec3& eye, const glm::vec3& forward, float reach, float might);
 

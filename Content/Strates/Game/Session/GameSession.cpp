@@ -61,6 +61,7 @@ namespace Strates
 		m_Errands.IsHamlet = [this](glm::ivec2 square) { return HamletIn(square).has_value(); };
 		m_Volley = std::make_unique<Volley>(m_Tiles);
 		m_LineTile = m_Tiles.Index("lueur");
+		m_HandView = HandView(m_Tiles);
 		m_VehicleTiles = { m_Tiles.Index("planches"), m_Tiles.Index("machine"), m_LineTile };
 		m_Angling = Angling(FreshSeed());
 		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
@@ -96,11 +97,16 @@ namespace Strates
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
 		}
 		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
-		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
-		m_Creatures->Shoots = [this](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { m_Volley->Throw(from, velocity, shot, true); };
-		m_Volley->OnWound = [this](const Shot& shot, float share)
+		m_Volley->OnHit = [this, heard](const glm::vec3& at, bool creature)
 		{
-			m_Player.Health().Hurt(shot.Harm * share);
+			heard(creature ? Sound::Strike : Sound::Shatter, at);
+			m_Debris.Burst(m_World, at, glm::vec3(0.0f, 1.0f, 0.0f), 2.0f, 5, { m_LineTile, creature ? glm::vec3(1.0f, 0.62f, 0.50f) : glm::vec3(0.80f, 0.76f, 0.84f), creature ? 0.5f : 0.0f, 0.035f });
+			if (creature) { m_SinceHit = 0.0f; m_HitFell = false; }
+		};
+		m_Creatures->Shoots = [this](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { m_Volley->Throw(from, velocity, shot, true); };
+		m_Volley->OnWound = [this](const Shot& shot, float share, const glm::vec3& from)
+		{
+			m_Player.Health().Blow(from, shot.Harm * share);
 			if (shot.Chill > 0.0f) m_Player.Health().Chill(shot.Chill * 2.0f);
 		};
 		m_Volley->OnBurst = [this](const glm::vec3& at, const Shot& shot) { Blast(at, shot); };
@@ -134,6 +140,7 @@ namespace Strates
 
 		m_World.OnBroken = [this](const BrokenBlock& broken, const Block& block)
 		{
+			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, { block.Traits().Tiles[0], glm::vec3(1.0f), 0.0f, 0.06f });
 			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
 			for (Drop drop : block.Leaves(broken, m_Dice))
 			{
@@ -175,6 +182,7 @@ namespace Strates
 		m_Creatures->Clear();
 		m_Volley->Clear();
 		m_Vein.clear();
+		m_Debris.Clear();
 		m_Angling.Cut();
 		m_Player.LetGo();
 
@@ -292,6 +300,7 @@ namespace Strates
 		m_Realms[0].Map.Load(text("carte"));
 		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
+		if (const Item* wing = m_Items.Find(text("aile")); dynamic_cast<const Wing*>(wing)) m_Player.Sail = { wing, 1, 0 };
 		m_Player.Drunk.Load(text("breuvages"), m_Items);
 		m_Errands.Load(text("services"));
 		m_Journal.Load(text("journal"));
@@ -300,7 +309,8 @@ namespace Strates
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
-			if (const auto* trinket = dynamic_cast<const Trinket*>(m_Items.Find(key))) m_Player.Trinkets[place++] = { trinket, 1, 0 };
+			if (const Item* one = m_Items.Find(key); dynamic_cast<const Wing*>(one)) m_Player.Sail = { one, 1, 0 };   // worn among them, once
+			else if (const auto* trinket = dynamic_cast<const Trinket*>(one)) m_Player.Trinkets[place++] = { trinket, 1, 0 };
 	}
 
 	void GameSession::Save()
@@ -314,7 +324,7 @@ namespace Strates
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
 		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
-			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -395,6 +405,7 @@ namespace Strates
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
+		Feel(intent, dt);
 		if (const std::string told = m_Player.TakeTold(); !told.empty()) Tell(told);
 		if (const std::string given = m_Player.TakeGiven(); !given.empty()) Give({ given, 1 });
 		const auto touch = [this](const Body& body) { const glm::ivec3 foot = BlockAt(body.Position + glm::vec3(0.0f, 0.03f, 0.0f)); m_World.BlockAt(foot).OnTouched(m_World, foot); };
@@ -438,7 +449,7 @@ namespace Strates
 		}
 		if (shot.Digs < 0) return;
 		// Whoever stands too close feels it.
-		if (const float far = glm::length(m_Player.GetBody().Position + glm::vec3(0.0f, 0.9f, 0.0f) - at); far < shot.Burst && !m_Player.Flying) m_Player.Health().Hurt(22.0f * (1.0f - far / shot.Burst));
+		if (const float far = glm::length(m_Player.GetBody().Position + glm::vec3(0.0f, 0.9f, 0.0f) - at); far < shot.Burst && !m_Player.Flying) m_Player.Health().Blow(at, 22.0f * (1.0f - far / shot.Burst));
 		const float wide = shot.Burst * 0.75f;
 		const glm::ivec3 low = BlockAt(at - wide), high = BlockAt(at + wide);
 		for (int y = high.y; y >= low.y; --y)
@@ -453,6 +464,35 @@ namespace Strates
 					if (!m_World.TraitsAt(there).FullCube || block.Usable() || block.GetStation() != Station::Hand) continue;
 					m_World.Break(there);
 				}
+	}
+
+	void GameSession::Struck(const Creature& who)
+	{
+		const Body& body = who.GetBody();
+		const glm::vec3 eye = m_Player.Eye(), middle = body.Position + glm::vec3(0.0f, body.Height * 0.55f, 0.0f), way = glm::normalize(middle - eye);
+		const glm::vec3 at = middle - way * body.Width * 0.5f;
+		m_Debris.Burst(m_World, at, -way * 1.5f + glm::vec3(0.0f, 1.0f, 0.0f), 2.2f, 8, { m_LineTile, glm::vec3(1.0f, 0.62f, 0.50f), 0.5f, 0.04f });
+		m_Player.Shake({ 0.012f, -0.012f });
+		m_SinceHit = 0.0f;
+	}
+
+	void GameSession::Feel(const PlayerIntent& intent, float dt)
+	{
+		if (const Vitals::Push push = m_Player.Health().TakePush(); push.Harm > 0.0f) m_Player.Shove(push.From, push.Harm);
+		m_SinceHit += dt;
+		const bool digs = m_Player.BreakProgress() > 0.0f, fought = std::exchange(m_Fought, false);
+		m_HandView.Update(m_Player, (intent.Break && !m_UseHeld && m_Swing > 0.0f) || digs || fought, intent.Use && !m_UseHeld, dt);
+		m_UseHeld = intent.Use;
+		// Chips, as long as it digs.
+		m_Chips = digs ? m_Chips + dt : 0.12f;
+		if (digs && m_Chips > 0.16f)
+		{
+			m_Chips = 0.0f;
+			const BlockHit& target = m_Player.Target();
+			const glm::vec3 at = m_Player.Eye() + m_Player.Forward() * std::max(0.0f, target.Distance - 0.05f);
+			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, { m_World.TraitsAt(target.Block).Tiles[0], glm::vec3(1.0f), 0.0f, 0.035f });
+		}
+		m_Debris.Update(m_World, dt);
 	}
 
 	void GameSession::Watch(float dt)
@@ -555,8 +595,10 @@ namespace Strates
 		if (m_StrikeWait > 0.0f) return intent;
 		m_StrikeWait = 0.45f;
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
+		m_Fought = true;
 		Inventory& bag = m_Player.Bag();
-		m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
+		Struck(*aimed);
+		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
 		return intent;
@@ -1122,6 +1164,8 @@ namespace Strates
 		FrameView view;
 		view.Eye = m_Player.Eye();
 		view.Rotation = glm::lookAt(glm::vec3(0.0f), m_Player.Forward(), glm::vec3(0.0f, 1.0f, 0.0f));
+		const glm::vec2 lean = m_Player.Lean();
+		view.Rotation = glm::rotate(glm::mat4(1.0f), lean.x, glm::vec3(0, 0, 1)) * glm::rotate(glm::mat4(1.0f), -lean.y, glm::vec3(1, 0, 0)) * view.Rotation;
 		view.FovY = fovY;
 		view.ViewDistance = float(m_Streamer->ViewDistance() * kSectionSize);
 		view.Time = m_Time;
@@ -1155,6 +1199,8 @@ namespace Strates
 		Here().Goods.Build(m_World, view.Eye, m_Tiles, m_LineTile, m_Time, view.Bodies);
 		Here().Vehicles.Build(m_World, view.Eye, m_VehicleTiles, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
+		m_Debris.Build(view.Bodies);
+		if (!m_Player.Health().Fainted()) m_HandView.Build(m_World, m_Player, m_Tiles, view.Bodies);
 		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;

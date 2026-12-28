@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <Game/Base/Types.h>
 
 namespace Strates
@@ -30,6 +32,10 @@ namespace Strates
 
 		void Update(const Surroundings& around, float dt);
 		void Hurt(float amount);
+		// Hurt by something that is over there: it pushes too.
+		struct Push { float Harm = 0.0f; glm::vec3 From{ 0.0f }; };
+		void Blow(const glm::vec3& from, float amount) { Hurt(amount); if (amount > m_Push.Harm) m_Push = { amount, from }; }
+		Push TakePush() { return std::exchange(m_Push, {}); }   // the hardest since last asked, once
 		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount * (1.0f - Insulation), 0.0f, kFull); }
 		// Gives some of its warmth away. False, and nothing changes, when there is too little.
 		bool Spend(float warmth) { if (m_Warmth < warmth + 5.0f) return false; m_Warmth -= warmth; return true; }
@@ -46,5 +52,6 @@ namespace Strates
 
 	private:
 		float m_Vigour = kFull, m_Warmth = kFull, m_Breath = kFull, m_Hurting = 0.0f;
+		Push m_Push;
 	};
 }

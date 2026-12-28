@@ -83,6 +83,7 @@ public:
 			m_NextList = 0.0f;
 			m_Chosen = nullptr;
 			Sight(ui, std::max(session->GetPlayer().BreakProgress(), session->GetPlayer().Drawn()));
+			Hit(ui, *session);
 			m_Writing = false;
 			if (const BlockHit& target = session->GetPlayer().Target(); target.Hit) Read(ui, session->NoteAt(target.Block));
 			Belt(ui, *session);
@@ -125,6 +126,26 @@ private:
 	}
 
 	// Four short marks around the center: they close in as the block gives way.
+	// Four dots around the sight when a blow lands; wider and red when it was the last one.
+	void Hit(UI::Context& ui, const GameSession& session) const
+	{
+		const float age = session.SinceHit() / 0.22f;
+		if (age >= 1.0f) return;
+		const float far = 8.0f + (session.HitFell() ? 8.0f : 4.0f) * age;
+		for (int i = 0; i < 4; ++i)
+		{
+			UI::BoxStyle dot = Pinned(0.5f, 0.5f);
+			dot.Offset = { i % 2 ? far : -far, i / 2 ? far : -far };
+			dot.Width = dot.Height = UI::Size::Fixed(session.HitFell() ? 5.0f : 3.5f);
+			dot.Radius = 2.0f;
+			dot.Background = (session.HitFell() ? UI::Color::Hex(0xFF6A6A) : Ink()).WithAlpha(1.0f - age);
+			ui.PushID(i);
+			ui.BeginBox("touche", dot);
+			ui.EndBox();
+			ui.PopID();
+		}
+	}
+
 	void Sight(UI::Context& ui, float progress) const
 	{
 		const float gap = 7.0f * (1.0f - progress) + 2.0f;
@@ -747,9 +768,26 @@ private:
 			const glm::vec2 size = Services()->Platform->ViewSize();
 			veil.Width = UI::Size::Fixed(size.x);
 			veil.Height = UI::Size::Fixed(size.y);
-			veil.Background = UI::Color::Hex(0xC23B4E, vitals.Hurting() * 0.30f);
+			veil.Background = UI::Color::Hex(0xC23B4E, vitals.Hurting() * 0.18f);
 			ui.BeginBox("coup", veil);
 			ui.EndBox();
+			// A bar on the side the blow came from.
+			const glm::vec2 side = Session()->GetPlayer().BlowSide();
+			const float share[4] = { -side.x, side.x, side.y, -side.y };
+			for (int i = 0; i < 4; ++i)
+			{
+				if (share[i] < 0.25f) continue;
+				const bool upright = i < 2;
+				UI::BoxStyle bar = Pinned(i == 0 ? 0.0f : i == 1 ? 1.0f : 0.5f, i == 2 ? 0.0f : i == 3 ? 1.0f : 0.5f);
+				bar.Width = UI::Size::Fixed(upright ? 10.0f : size.x * 0.4f);
+				bar.Height = UI::Size::Fixed(upright ? size.y * 0.5f : 10.0f);
+				bar.Radius = 5.0f;
+				bar.Background = UI::Color::Hex(0xFF6A6A, share[i] * vitals.Hurting() * 0.9f);
+				ui.PushID(i);
+				ui.BeginBox("cote", bar);
+				ui.EndBox();
+				ui.PopID();
+			}
 		}
 		UI::BoxStyle row = Pinned(0.0f, 1.0f);
 		row.Offset = { 4.0f, -62.0f };
@@ -966,6 +1004,31 @@ private:
 		}
 	}
 
+	// The place of the wing. A click with one in hand puts it on; a click on the worn one takes it off.
+	void WingPlace(UI::Context& ui, Player& player)
+	{
+		UI::BoxStyle place = SlotStyle(false);
+		place.Width = UI::Size::Fixed(58.0f);
+		place.Height = UI::Size::Fixed(36.0f);
+		const bool clicked = ui.BeginButtonBox("aile", place).Clicked;
+		if (!player.Sail.Empty()) ui.Image(Picture(*player.Sail.What), { 28.0f, 28.0f });
+		else ui.Text("Wing", 13.0f, Ink().WithAlpha(0.45f));
+		ui.EndBox();
+		const Wing* worn = player.Sails();
+		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a wing: hold the jump in the air to fly"));
+		if (!clicked) return;
+		if (m_Carried >= 0)
+		{
+			const Item* carried = player.Bag().At(m_Carried).What;
+			if (!dynamic_cast<const Wing*>(carried) || carried == worn) return;
+			player.Bag().TakeOne(m_Carried);
+			if (worn) player.Bag().Add(*worn, 1);   // where the other one was
+			player.Sail = { carried, 1, 0 };
+			m_Carried = -1;
+		}
+		else if (worn && player.Bag().Add(*worn, 1) == 0) player.Sail = {};
+	}
+
 	// The three callings and the mantle, over the bag.
 	void Person(UI::Context& ui, GameSession& session)
 	{
@@ -976,6 +1039,7 @@ private:
 		if (const ItemStack& worn = session.GetPlayer().Worn; !worn.Empty()) ui.Image(Picture(*worn.What), { 26.0f, 26.0f });
 		ui.EndBox();
 		Player& player = session.GetPlayer();
+		WingPlace(ui, player);
 		for (std::size_t i = 0; i < player.Trinkets.size(); ++i)   // a click takes one off
 		{
 			ItemStack& worn = player.Trinkets[i];

@@ -230,7 +230,7 @@ namespace Strates
 		{
 			const BodyPart& part = m_View.Bodies[i];
 			parts[i] = { glm::vec4(part.Center - m_View.Eye, float(part.Tile)), glm::vec4(part.Turn[0] * part.Half.x, part.Sky), glm::vec4(part.Turn[1] * part.Half.y, part.Lamp),
-				glm::vec4(part.Turn[2] * part.Half.z, part.Glow), glm::vec4(part.Color, 0.0f) };
+				glm::vec4(part.Turn[2] * part.Half.z, part.Glow), glm::vec4(part.Color, part.Whole ? 1.0f : 0.0f) };
 		}
 		buffer->Upload(parts.data(), parts.size() * sizeof(PartData));
 		cmd.BindPipeline(m_Creatures->Get());

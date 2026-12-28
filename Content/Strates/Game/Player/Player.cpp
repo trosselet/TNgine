@@ -27,6 +27,9 @@ namespace Strates
 		Yaw = std::remainder(Yaw + intent.Turn.x, 6.2831853f);
 		Pitch = std::clamp(Pitch + intent.Turn.y, -1.55f, 1.55f);
 		if (intent.ToggleFlight) { Flying = !Flying; m_Body.Velocity.y = 0.0f; }
+		m_Lean *= std::exp(-9.0f * dt);
+		if (m_Vitals.Hurting() <= 0.0f) m_BlowSide = glm::vec2(0.0f);
+		m_Stagger = std::max(0.0f, m_Stagger - dt);
 		if (!Seated) Walk(world, intent, dt);
 		Work(world, intent, dt);
 	}
@@ -53,7 +56,7 @@ namespace Strates
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
 		glm::vec3& velocity = m_Body.Velocity;
-		const float grip = m_Soaring || m_Hook.On ? 0.0f : Flying ? 8.0f : m_Body.OnGround() ? 16.0f : swimming ? 6.0f : 4.0f;
+		const float grip = m_Soaring || m_Hook.On ? 0.0f : m_Stagger > 0.0f && !swimming ? 1.2f : Flying ? 8.0f : m_Body.OnGround() ? 16.0f : swimming ? 6.0f : 4.0f;
 		velocity.x = Ease(velocity.x, wanted.x, grip, dt);
 		velocity.z = Ease(velocity.z, wanted.z, grip, dt);
 
@@ -74,9 +77,9 @@ namespace Strates
 			float below = 0.0f;
 			if (const BlockTraits* draft = intent.Dive ? nullptr : Draft(world, below); draft && draft->Blows) velocity.y = Ease(velocity.y, 10.0f * (1.0f - below / float(draft->Lifts)) + 2.0f, 12.0f, dt);
 			const bool opens = !m_Soaring;
-			m_Soaring = !Riding() && Helped.Soars && intent.Jump && !m_Body.OnGround() && (m_Soaring || velocity.y < -1.0f);
+			m_Soaring = !Riding() && Sails() && intent.Jump && !m_Body.OnGround() && (m_Soaring || velocity.y < -1.0f);
 			if (m_Soaring && opens) m_WingPace = glm::length(velocity);
-			if (m_Soaring) Wing(world, dt);
+			if (m_Soaring) Fly(world, *Sails(), dt);
 		}
 		if (Flying || swimming || m_Hook.On) m_Soaring = false;
 		m_JumpHeld = intent.Jump;
@@ -92,7 +95,8 @@ namespace Strates
 			velocity.y = intent.Jump ? 19.0f : fall * 0.6f;
 			if (Heard) Heard(Sound::Throw, m_Body.Position);
 		}
-		else if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
+		else if (!Flying && !swimming && m_Body.OnGround() && fall > 7.0f) Shake({ 0.0f, -std::min(0.10f, (fall - 7.0f) * 0.008f) });
+		if (!Flying && !swimming && m_Body.OnGround() && !under.Springs) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
 		// Steps, and the water it goes into.
 		m_Stride += m_Body.OnGround() && !Flying ? glm::length(glm::vec2(velocity.x, velocity.z)) * dt : 0.0f;
 		if (m_Stride > 2.1f)
@@ -141,7 +145,26 @@ namespace Strates
 		velocity = { Ease(velocity.x, wanted.x, 7.0f, dt), Ease(velocity.y, wanted.y, 7.0f, dt), Ease(velocity.z, wanted.z, 7.0f, dt) };
 	}
 
-	void Player::Wing(const World& world, float dt)
+	void Player::Shove(const glm::vec3& from, float harm)
+	{
+		if (Flying) return;
+		glm::vec3 away = m_Body.Position - from;
+		away.y = 0.0f;
+		if (glm::dot(away, away) < 1e-4f) away = -glm::vec3(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
+		away = glm::normalize(away);
+		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
+		m_BlowSide = { -glm::dot(away, right), -glm::dot(away, ahead) };
+		const float hard = glm::clamp(harm / 20.0f, 0.15f, 1.0f);
+		Shake({ -m_BlowSide.x * (0.03f + 0.07f * hard), m_BlowSide.y * (0.02f + 0.06f * hard) });
+		if (Seated || m_Hook.On) return;
+		m_Stagger = 0.12f + 0.16f * hard;
+		const float push = 3.5f + 5.0f * hard;
+		m_Body.Velocity.x = away.x * push;
+		m_Body.Velocity.z = away.z * push;
+		if (!m_Body.InFluid()) m_Body.Velocity.y = std::max(m_Body.Velocity.y, 2.0f + 2.5f * hard);
+	}
+
+	void Player::Fly(const World& world, const Strates::Wing& wing, float dt)
 	{
 		// Speed is bought with height, and height with speed; the air keeps a share each time.
 		glm::vec3& velocity = m_Body.Velocity;
@@ -149,9 +172,9 @@ namespace Strates
 		const glm::vec3 toward = Forward();
 		float& pace = m_WingPace;
 		pace = std::min(pace, glm::length(velocity) + 7.0f);   // stopped by a wall
-		pace = std::clamp(pace + (-toward.y * 20.0f + 3.5f - 0.022f * pace * pace) * dt, 3.0f, 32.0f);
+		pace = std::clamp(pace + (-toward.y * 20.0f + wing.Thrust() - 0.022f * pace * pace) * dt, 3.0f, 32.0f);
 		glm::vec3 wanted = toward * pace;
-		wanted.y -= 1.0f + std::max(0.0f, 9.0f - pace) * 0.9f;   // too slow, it sinks
+		wanted.y -= wing.Sink() + std::max(0.0f, 9.0f - pace) * 0.9f;   // too slow, it sinks
 		float below = 0.0f;
 		if (const BlockTraits* draft = Draft(world, below)) wanted.y += 9.0f * (1.0f - below / float(draft->Lifts));
 		for (int axis = 0; axis < 3; ++axis) velocity[axis] = Ease(velocity[axis], wanted[axis], 5.0f, dt);
@@ -243,6 +266,7 @@ namespace Strates
 		UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
 		context.Drawn = drawn;
 		context.Trinkets = &Trinkets;
+		context.Sail = &Sail;
 		context.Drunk = &Drunk;
 		context.Eye = Eye();
 		context.Forward = Forward();
@@ -250,7 +274,7 @@ namespace Strates
 		const Sound noise = m_Bag.Held().What->UseSound();
 		const bool spent = m_Bag.Held().What->Use(context);
 		if (spent) m_Bag.TakeOne(m_Bag.Selected());
-		if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; m_UseWait = 0.42f; m_Drawing = true; }
+		if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; Shake({ 0.0f, 0.018f }); m_UseWait = 0.42f; m_Drawing = true; }
 		if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 		if (!context.Called.empty()) m_Called = context.Called;
 		if (!context.Given.empty()) m_Given = context.Given;

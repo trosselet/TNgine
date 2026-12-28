@@ -116,7 +116,7 @@ namespace Strates
 					if (Across(m_Body.Velocity) < kSlide * 0.6f) { m_State = State::Dizzy; m_Until = 3.0f; if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position); return; }
 					m_Body.Velocity.x = std::sin(Yaw) * kSlide;
 					m_Body.Velocity.z = std::cos(Yaw) * kSlide;
-					if (!m_Struck && senses.Prey && distance < 1.2f && std::abs(toward.y) < 1.0f) { m_Struck = true; senses.Prey->Hurt(13.0f); senses.Prey->Chill(12.0f); }
+					if (!m_Struck && senses.Prey && distance < 1.2f && std::abs(toward.y) < 1.0f) { m_Struck = true; senses.Prey->Blow(m_Body.Position, 13.0f); senses.Prey->Chill(12.0f); }
 					if (m_Until <= 0.0f) { m_State = State::Calm; m_Until = 1.6f; }
 					return;
 				case State::Dizzy:
@@ -228,7 +228,7 @@ namespace Strates
 				m_Rest -= dt;
 				if (m_Awake <= 0.0f || m_Open < 0.8f || !senses.Prey) { m_Body.Velocity.x = m_Body.Velocity.z = 0.0f; return; }
 				Go(senses.Where, std::atan2(toward.x, toward.z), distance > 1.2f ? 3.3f : 0.0f, dt);
-				if (distance < 1.6f && m_Rest <= 0.0f) { senses.Prey->Hurt(10.0f); m_Rest = 1.3f; }
+				if (distance < 1.6f && m_Rest <= 0.0f) { senses.Prey->Blow(m_Body.Position, 10.0f); m_Rest = 1.3f; }
 			}
 
 		private:
@@ -309,7 +309,7 @@ namespace Strates
 					if (!before || mark.Age < kWarning) continue;
 					if (senses.Heard) senses.Heard(Sound::Slam, mark.At);
 					const vec3 away = senses.Player - mark.At;
-					if (senses.Prey && Across(away) < kWide && away.y > -1.0f && away.y < 1.8f) senses.Prey->Hurt(18.0f);
+					if (senses.Prey && Across(away) < kWide && away.y > -1.0f && away.y < 1.8f) senses.Prey->Blow(mark.At, 18.0f);
 					if (m_Cracked <= 0.0f && Across(m_Body.Position - mark.At) < kWide + 0.8f && std::abs(m_Body.Position.y - mark.At.y) < 2.5f) { m_Cracked = 4.5f; m_Until = 1.2f; }
 				}
 				std::erase_if(m_Marks, [](const Mark& mark) { return mark.Age > kWarning + 0.35f; });
@@ -329,7 +329,7 @@ namespace Strates
 				velocity.z += (way.z * speed - velocity.z) * std::min(1.0f, 5.0f * dt);
 				Yield(toward, distance);
 				if (m_Body.OnGround() && speed > 0.0f && senses.Where.TraitsAt(BlockAt(m_Body.Position + way * 1.5f + vec3(0.0f, 0.3f, 0.0f))).Solid) velocity.y = 9.0f;
-				if (senses.Prey && distance < kNear + 0.3f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(5.0f); m_Grip = 1.2f; }
+				if (senses.Prey && distance < kNear + 0.3f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Blow(m_Body.Position, 5.0f); m_Grip = 1.2f; }
 				if ((m_Until -= dt) > 0.0f || distance > 18.0f) return;
 				m_Until = 1.5f + 1.1f * Greatness();
 				Call(senses, senses.Player);

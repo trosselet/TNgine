@@ -174,7 +174,7 @@ namespace Strates
 				if (distance < 1.9f)
 				{
 					senses.Prey->Chill(14.0f * dt);
-					if (senses.Prey->Warmth() <= 0.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(9.0f); m_Grip = 1.2f; }
+					if (senses.Prey->Warmth() <= 0.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Blow(m_Body.Position, 9.0f); m_Grip = 1.2f; }
 				}
 			}
 
@@ -230,7 +230,7 @@ namespace Strates
 					m_Rising = false;
 					m_Open = 3.0f;
 					if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position);
-					if (senses.Prey && distance < 6.0f && std::abs(toward.y) < 1.2f) senses.Prey->Hurt(30.0f * (1.0f - distance / 9.0f));   // a jump avoids it
+					if (senses.Prey && distance < 6.0f && std::abs(toward.y) < 1.2f) senses.Prey->Blow(m_Body.Position, 30.0f * (1.0f - distance / 9.0f));   // a jump avoids it
 					velocity = vec3(0.0f);
 				}
 				m_Air = m_Rising ? m_Air + dt : 0.0f;
@@ -247,7 +247,7 @@ namespace Strates
 				velocity.x += (way.x * speed - velocity.x) * std::min(1.0f, 5.0f * dt);
 				velocity.z += (way.z * speed - velocity.z) * std::min(1.0f, 5.0f * dt);
 				if (m_Body.OnGround() && senses.Where.TraitsAt(BlockAt(m_Body.Position + way * 1.8f + vec3(0.0f, 0.3f, 0.0f))).Solid) velocity.y = 9.0f;
-				if (senses.Prey && distance < 2.4f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Hurt(10.0f); m_Grip = 1.0f; }
+				if (senses.Prey && distance < 2.4f && std::abs(toward.y) < 3.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Blow(m_Body.Position, 10.0f); m_Grip = 1.0f; }
 				if ((m_Until -= dt) <= 0.0f && m_Body.OnGround() && distance < 14.0f)
 				{
 					m_Until = 3.0f + 2.5f * Greatness();
@@ -298,7 +298,7 @@ namespace Strates
 				if (m_Diving)
 				{
 					wanted = distance > 0.01f ? toward / distance * 9.5f : vec3(0.0f);
-					if (senses.Prey && distance < 1.3f) { senses.Prey->Hurt(9.0f); m_Diving = false; m_Until = 4.0f + 3.0f * senses.Dice.Unit(); }
+					if (senses.Prey && distance < 1.3f) { senses.Prey->Blow(m_Body.Position, 9.0f); m_Diving = false; m_Until = 4.0f + 3.0f * senses.Dice.Unit(); }
 					else if (m_Until <= 0.0f || !senses.Prey) { m_Diving = false; m_Until = 3.0f; }
 				}
 				else
@@ -439,7 +439,7 @@ namespace Strates
 				{
 					float harm = glm::length(chest - head) < 1.9f ? (m_State == State::Sweeping ? 22.0f : 12.0f) : 0.0f;
 					for (const vec3& plate : m_Ribbon) if (harm == 0.0f && glm::length(chest - plate) < 1.1f) harm = 9.0f;
-					if (harm > 0.0f) { senses.Prey->Hurt(harm); m_Grip = 1.3f; }
+					if (harm > 0.0f) { senses.Prey->Blow(m_Body.Position, harm); m_Grip = 1.3f; }
 				}
 				// Halfway, others come to its call.
 				if (!m_Called && Greatness() < 0.5f && senses.Calls)
@@ -518,7 +518,7 @@ namespace Strates
 					m_Rest = 1.3f;
 					if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position);
 					// Only what is before it: one can step aside.
-					if (senses.Prey && distance < 2.9f && glm::dot(glm::normalize(toward + vec3(0.0f, 1e-3f, 0.0f)), vec3(std::sin(Yaw), 0.0f, std::cos(Yaw))) > 0.5f) senses.Prey->Hurt(19.0f);
+					if (senses.Prey && distance < 2.9f && glm::dot(glm::normalize(toward + vec3(0.0f, 1e-3f, 0.0f)), vec3(std::sin(Yaw), 0.0f, std::cos(Yaw))) > 0.5f) senses.Prey->Blow(m_Body.Position, 19.0f);
 					return;
 				}
 				if (!senses.Prey || distance > 20.0f) { Walker::Think(senses, dt); return; }
@@ -566,7 +566,7 @@ namespace Strates
 					m_Way = m_Darting ? toward / std::max(distance, 0.01f) : glm::normalize(vec3(senses.Dice.Unit() - 0.5f, (senses.Dice.Unit() - 0.5f) * 0.6f + (hunts ? 0.15f : 0.0f), senses.Dice.Unit() - 0.5f) + vec3(1e-4f));
 				}
 				wanted = m_Way * (m_Darting ? 9.0f : 1.5f);
-				if (m_Darting && senses.Prey && distance < 0.95f) { senses.Prey->Hurt(4.0f); m_Darting = false; m_Way = -m_Way; m_Until = 1.0f; }
+				if (m_Darting && senses.Prey && distance < 0.95f) { senses.Prey->Blow(m_Body.Position, 4.0f); m_Darting = false; m_Way = -m_Way; m_Until = 1.0f; }
 				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-(m_Darting ? 12.0f : 3.0f) * dt));
 				if (distance < 13.0f) TurnTo(std::atan2(toward.x, toward.z), 6.0f, dt);
 			}
@@ -632,7 +632,7 @@ namespace Strates
 				if (Bound) m_Angry = 1.0f;
 				if (m_Angry <= 0.0f || !senses.Prey || distance > 22.0f) { Walker::Think(senses, dt); return; }
 				Go(senses.Where, yaw, distance > 1.3f ? 4.3f : 0.0f, dt);
-				if (distance < 1.8f && (m_Bite -= dt) <= 0.0f) { senses.Prey->Hurt(10.0f); m_Bite = 1.1f; }
+				if (distance < 1.8f && (m_Bite -= dt) <= 0.0f) { senses.Prey->Blow(m_Body.Position, 10.0f); m_Bite = 1.1f; }
 			}
 
 		private:
@@ -677,7 +677,7 @@ namespace Strates
 				const vec3 wanted = gap * std::min(2.5f, 5.5f / std::max(glm::length(gap), 0.01f));
 				m_Body.Velocity += (wanted - m_Body.Velocity) * (1.0f - std::exp(-4.0f * dt));
 				TurnTo(std::atan2(toward.x, toward.z), 6.0f, dt);
-				if (senses.Prey && (m_Rest -= dt) <= 0.0f && glm::length(toward) < 1.5f) { senses.Prey->Hurt(5.0f); m_Rest = 1.5f; }
+				if (senses.Prey && (m_Rest -= dt) <= 0.0f && glm::length(toward) < 1.5f) { senses.Prey->Blow(m_Body.Position, 5.0f); m_Rest = 1.5f; }
 			}
 
 		private:
@@ -742,7 +742,7 @@ namespace Strates
 					const float before = wave.Wide;
 					wave.Wide += kSpeed * dt;
 					const float away = glm::length(glm::vec2(senses.Player.x - wave.From.x, senses.Player.z - wave.From.z)), up = senses.Player.y - wave.From.y;
-					if (senses.Prey && before < away && wave.Wide >= away && up > -1.0f && up < 0.45f) senses.Prey->Hurt(16.0f);
+					if (senses.Prey && before < away && wave.Wide >= away && up > -1.0f && up < 0.45f) senses.Prey->Blow(wave.From, 16.0f);
 				}
 				std::erase_if(m_Waves, [](const Wave& wave) { return wave.Wide > kFar; });
 
@@ -931,6 +931,7 @@ namespace Strates
 		kinds.push_back({ "tierfolk", "Tierfolk", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Tierfolk>(tiles, n++); } });   // in their hamlets (GameSession::Settle)
 		AddFarKinds(kinds, set);
 		AddCasters(kinds, set);
+		AddWaningCrown(kinds, set);
 		for (CreatureKind& kind : kinds) if (kind.Key == "grisou") kind.Hostile = true;
 		return kinds;
 	}

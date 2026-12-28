@@ -25,6 +25,8 @@
 #include "Freight.h"
 #include "StorageNetwork.h"
 #include "GameServices.h"
+#include "Debris.h"
+#include "HandView.h"
 #include "Omens.h"
 #include "Weather.h"
 
@@ -99,6 +101,8 @@ namespace Strates
 		Omen Tonight() const { return m_Here == 0 ? m_Omens.Now(m_Day.Day, m_Day.Time) : Omen::None; }
 		int Beaten() const { return m_Beaten; }   // night creatures, since this Restless Night began
 		static constexpr int kToBeat = 5;
+		float SinceHit() const { return m_SinceHit; }   // since it last struck a creature, seconds
+		bool HitFell() const { return m_HitFell; }      // and that one fell
 		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
 		bool CampIsHere() const { return m_CampRealm == m_Here; }
@@ -123,6 +127,8 @@ namespace Strates
 		void Shoot();                        // what the player just threw, and the arrows it finds again
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
+		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
+		void Struck(const Creature& who);
 		void Watch(float dt);                // the nights that are not like the others
 		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
@@ -181,6 +187,10 @@ namespace Strates
 		bool m_Gone = false;                 // slept or fainted: the night was not held
 		float m_NextStar = 6.0f, m_Swing = 0.0f;
 		bool m_Swinging = false;
+		mutable HandView m_HandView;
+		Debris m_Debris;
+		float m_SinceHit = 10.0f, m_Chips = 0.0f;
+		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;
 		std::unique_ptr<Volley> m_Volley;
 		Angling m_Angling{ 1 };
 		std::uint16_t m_LineTile = 0;

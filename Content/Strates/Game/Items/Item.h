@@ -32,6 +32,7 @@ namespace Strates
 		Vitals* Who = nullptr;              // who uses it
 		Inventory* Bag = nullptr;
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
+		ItemStack* Sail = nullptr;          // the wing on its back
 		std::array<ItemStack, 3>* Trinkets = nullptr;   // what else it wears (Trinket.h)
 		std::string Told;                   // out: something to say about it
 		Draughts* Drunk = nullptr;          // the brews at work in it
@@ -92,6 +93,7 @@ namespace Strates
 	{
 	public:
 		explicit BlockItem(const Block& block) : Item(block.Key(), block.Name()), m_Block(block) {}
+		const Block& Builds() const { return m_Block; }
 		bool Use(UseContext& context) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 

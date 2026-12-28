@@ -41,6 +41,8 @@ namespace Strates
 		void Update(Senses& senses, float dt);
 		// A blow, pushing it away.
 		virtual void Strike(float strength, const glm::vec3& from);
+		// A shot just reached it, before it is struck.
+		virtual void Met(const Shot& /*shot*/) {}
 		// Sets it on fire, or numbs it, for that many seconds. The great ones do not feel it.
 		void Afflict(float burn, float chill);
 		virtual bool Suffers() const { return Greatness() < 0.0f; }

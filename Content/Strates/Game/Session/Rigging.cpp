@@ -34,7 +34,7 @@ namespace Strates
 			add(hand + along * 0.5f, { 0.012f, 0.012f, glm::length(along) * 0.5f }, { 0.96f, 0.86f, 0.70f }, turn, 0.2f);
 			add(hook.At, { 0.09f, 0.09f, 0.14f }, { 0.80f, 0.72f, 0.70f }, turn, 0.1f);
 		}
-		if (player.Soaring())
+		if (player.Soaring() && player.Sails())
 		{
 			// Over the head, a little ahead: its edge shows at the top of the view.
 			const vec3 forward = player.Forward(), right(std::cos(player.Yaw), 0.0f, -std::sin(player.Yaw)), up = glm::cross(right, forward);
@@ -43,7 +43,7 @@ namespace Strates
 				{
 					const float out_ = 0.30f + 0.46f * float(rib), droop = 0.05f * float(rib * rib) - 0.02f * std::sin(time * 9.0f + float(rib));
 					const glm::mat3 turn = glm::mat3(right, up, -forward) * glm::mat3(glm::rotate(glm::mat4(1.0f), -0.10f * float(side * (rib + 1)), vec3(0, 0, 1)));
-					add(player.Eye() + forward * (0.86f - 0.10f * float(rib)) + right * (out_ * float(side)) + up * (0.60f - droop), { 0.225f, 0.012f, 0.30f - 0.05f * float(rib) }, vec3(0.98f, 0.62f, 0.74f) * (1.0f - 0.10f * float(rib)), turn, 0.15f);
+					add(player.Eye() + forward * (0.86f - 0.10f * float(rib)) + right * (out_ * float(side)) + up * (0.60f - droop), { 0.225f, 0.012f, 0.30f - 0.05f * float(rib) }, player.Sails()->Color() * (1.0f - 0.10f * float(rib)), turn, 0.15f);
 				}
 		}
 	}

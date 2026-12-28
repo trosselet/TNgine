@@ -7,6 +7,7 @@
 #include "Mantle.h"
 #include "Archery.h"
 #include "Grapple.h"
+#include "Wing.h"
 #include "Sling.h"
 #include "Tool.h"
 #include "Trinket.h"
@@ -24,6 +25,7 @@ namespace Strates
 			{ "verdine", "Jade", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
 			{ "coeur", "Heart Stone", { 4, 9.0f, 1800, { 1.0f, 0.55f, 0.36f } }, "coeur_strate" },
 			{ "ardent", "Ember", { 5, 12.0f, 2800, { 1.0f, 0.40f, 0.18f } }, "noyau_ardent" },
+			{ "etoile", "Star", { 6, 15.0f, 4200, { 0.70f, 0.82f, 1.0f } }, "eclat_couronne" },
 		};
 	}
 
@@ -117,7 +119,13 @@ namespace Strates
 		items.Add<Flask>("flacon_souffle", "Blast Flask", Shot{ .Harm = 30.0f, .Speed = 15.0f, .Color = { 1.0f, 0.62f, 0.40f }, .As = Shot::Look::Flask, .Weight = 16.0f, .Burst = 3.2f, .Digs = 2 });
 
 		// ---- Trinkets: only found, in reliquaries ----
-		items.Add<Trinket>("aile_pli", "Silk Wing", "hold the jump in the air to fly; dive to go faster", Boons{ .Soars = true }, Trinket::Shape::Wing, glm::vec3(0.98f, 0.62f, 0.74f));
+		items.Add<Bell>("cloche_etoile", "Star Bell", "couronne");
+		items.Add<Material>("eclat_couronne", "Crown Shard", Material::Shape::Shard, glm::vec3(0.66f, 0.76f, 1.0f));
+		items.Add<Bow>("arc_couronne", "Crown Bow", 4.2f, 0.50f, 3200, glm::vec3(0.62f, 0.76f, 1.0f));
+		items.Add<Staff>("baton_couronne", "Crown Staff", Shot{ .Harm = 38.0f, .Speed = 30.0f, .Color = { 1.0f, 0.88f, 0.55f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Pierce = 2, .Burst = 0.0f, .Size = 1.6f }, 6.0f, 0.50f, 1600);
+		items.Add<Wing>("aile_feuille", "Leaf Wing", "hold the jump in the air to fly", 1.6f, 2.4f, glm::vec3(0.52f, 0.78f, 0.60f));
+		items.Add<Wing>("aile_pli", "Silk Wing", "hold the jump in the air to fly; dive to go faster", 3.5f, 1.0f, glm::vec3(0.98f, 0.62f, 0.74f));
+		items.Add<Wing>("aile_couronne", "Crown Wing", "flies further and faster than any other", 6.0f, 0.6f, glm::vec3(0.66f, 0.76f, 1.0f));
 		items.Add<Grapple>("grappin", "Grappling Hook", 20.0f, 13.0f, 180, glm::vec3(0.80f, 0.72f, 0.70f));
 		items.Add<Grapple>("grappin_verdine", "Jade Grappling Hook", 32.0f, 19.0f, 600, glm::vec3(0.36f, 0.82f, 0.62f));
 		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
@@ -249,8 +257,13 @@ namespace Strates
 		book.Add(Station::Press, "baton_ardent", 1, { { "hampe", 2 }, { "ecaille_braise", 3 }, { "noyau_ardent", 2 } });
 		book.Add(Station::Press, "baton_creux", 1, { { "hampe", 2 }, { "echo", 1 }, { "voix_creuse", 3 } });
 
+		book.Add(Station::Press, "cloche_etoile", 1, { { "plaque_aurine", 1 }, { "echo", 1 }, { "poussiere_etoile", 4 } });
+		book.Add(Station::Press, "arc_couronne", 1, { { "arc_pli", 1 }, { "eclat_couronne", 4 } });
+		book.Add(Station::Press, "baton_couronne", 1, { { "hampe", 2 }, { "eclat_couronne", 3 }, { "poussiere_etoile", 4 } });
 		book.Add(Station::Press, "grappin", 1, { { "plaque_ferrane", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "grappin_verdine", 1, { { "grappin", 1 }, { "plaque_verdine", 3 }, { "echo", 1 } });
+		book.Add(Station::Press, "aile_feuille", 1, { { "lamelles", 10 }, { "hampe", 4 } });
+		book.Add(Station::Press, "aile_couronne", 1, { { "aile_pli", 1 }, { "eclat_couronne", 3 } });
 		book.Add(Station::Press, "aile_pli", 1, { { "soie_pli", 4 }, { "plume", 4 }, { "hampe", 4 } });
 		book.Add(Station::Press, "souffleur", 1, { { "plaque_ferrane", 2 }, { "appareil", 3 }, { "eclat_luminelle", 1 } });
 		book.Add(Station::Press, "tremplin", 1, { { "planches", 2 }, { "lamelles", 6 }, { "plaque_ferrane", 1 } });

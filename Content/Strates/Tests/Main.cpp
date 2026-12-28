@@ -787,7 +787,7 @@ namespace
 		Vitals prey;
 		volley.Quarry = &target;
 		int wounds = 0;
-		volley.OnWound = [&](const Shot& shot, float share) { ++wounds; prey.Hurt(shot.Harm * share); };
+		volley.OnWound = [&](const Shot& shot, float share, const glm::vec3&) { ++wounds; prey.Hurt(shot.Harm * share); };
 		const float dt = 1.0f / 60.0f;
 		const auto step = [&](const glm::vec3& at) { target.Position = at; creatures.Update(world, at, &prey, 1.0f, dt); volley.Update(world, creatures, dt); };
 		Random dice(4);
@@ -833,6 +833,146 @@ namespace
 		target.Position = { 16.5f, 10.0f, 16.5f };
 		for (int i = 0; i < 120; ++i) volley.Update(world, creatures, dt);
 		CHECK(fell == 1 && wounds == 0);
+	}
+
+	void TestWaningCrown(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		const float dt = 1.0f / 60.0f;
+		// Someone who strikes back what is golden, or someone who only shoots.
+		const auto fight = [&](bool returns, float most, float& left, int& wounds)
+		{
+			Population creatures(MakeBestiary(tiles), 21);
+			creatures.Appearing = false;
+			Volley volley(tiles);
+			creatures.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { volley.Throw(from, velocity, shot, true); };
+			Drop fell;
+			creatures.OnFell = [&](const Drop& drop) { fell = drop; };
+			Body me;
+			me.Position = { 14.5f, 10.0f, 14.5f };
+			volley.Quarry = &me;
+			Vitals prey;
+			wounds = 0;
+			volley.OnWound = [&](const Shot&, float, const glm::vec3&) { ++wounds; };
+			const CreatureKind& kind = *creatures.Find("couronne");
+			Creature& boss = creatures.Add(kind, { 14.5f, 13.0f, 24.5f });
+			float time = 0.0f, nearest = 100.0f;
+			for (int i = 0; time < most && fell.Item.empty(); ++i, time += dt)
+			{
+				creatures.Update(world, me.Position, &prey, 1.0f, dt);
+				volley.Update(world, creatures, dt);
+				if (!creatures.Great()) break;
+				const glm::vec3 eye = me.Position + glm::vec3(0.0f, 1.6f, 0.0f), aim = glm::normalize(boss.GetBody().Position + glm::vec3(0.0f, 1.2f, 0.0f) - eye);
+				if (i > 120) nearest = std::min(nearest, glm::length(boss.GetBody().Position - me.Position));
+				if (returns) volley.Return(eye, aim, 3.4f, 1.0f);
+				const bool down = boss.GetBody().OnGround();
+				if (i % 24 == 0) { if (returns && down) creatures.Strike(boss, 12.0f, eye); else if (!returns) creatures.Strike(boss, 12.0f, eye); }
+			}
+			left = creatures.Great() ? boss.Greatness() : 0.0f;
+			if (!returns) CHECK(nearest > 4.0f);
+			else CHECK(fell.Item == "eclat_couronne" && fell.Count >= 6);
+			return time;
+		};
+		float left = 1.0f;
+		int wounds = 0;
+		const float time = fight(true, 240.0f, left, wounds);
+		std::printf("the Waning Crown: beaten in %.0f s, struck %d times\n", time, wounds);
+		CHECK(left == 0.0f && time > 25.0f && time < 200.0f);
+		fight(false, 60.0f, left, wounds);
+		std::printf("only blows for 60 s: %.2f left, struck %d times\n", left, wounds);
+		CHECK(left > 0.5f && wounds > 10);
+		std::vector<BodyPart> parts;
+		Population(MakeBestiary(tiles), 1).Find("couronne")->Make()->Build(parts);
+		CHECK(parts.size() >= 20 && parts.size() <= 60);
+	}
+
+	void TestFeel(const Fixture& f)
+	{
+		const float dt = 1.0f / 60.0f;
+		World world(f.Blocks);
+		Flatland(world, f);
+		// Pushed away from the blow, further by a harder one, and one stands again soon after.
+		float went[2];
+		for (const bool hard : { false, true })
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			for (int i = 0; i < 10; ++i) player.Update(world, {}, dt);
+			player.Health().Blow({ 13.5f, 10.0f, 16.5f }, hard ? 20.0f : 4.0f);
+			const Vitals::Push push = player.Health().TakePush();
+			CHECK(push.Harm > 0.0f && player.Health().TakePush().Harm == 0.0f);
+			player.Shove(push.From, push.Harm);
+			CHECK(player.BlowSide().x < -0.9f && player.Lean().x > 0.0f);   // from the left
+			for (int i = 0; i < 60; ++i) player.Update(world, {}, dt);
+			went[hard] = player.GetBody().Position.x - 16.5f;
+			CHECK(std::abs(player.GetBody().Position.z - 16.5f) < 0.05f && glm::length(player.GetBody().Velocity) < 1.0f && glm::length(player.Lean()) < 0.001f);
+		}
+		std::printf("pushed by %.2f and %.2f blocks\n", went[0], went[1]);
+		CHECK(went[0] > 0.3f && went[1] > went[0] + 0.4f && went[1] < 4.0f);
+		{
+			Player player;   // not into a wall, nor while it flies
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			world.SetBlock({ 17, 10, 16 }, f.Blocks.Find("schiste"));
+			world.SetBlock({ 17, 11, 16 }, f.Blocks.Find("schiste"));
+			player.Shove({ 13.5f, 10.0f, 16.5f }, 20.0f);
+			for (int i = 0; i < 30; ++i) player.Update(world, {}, dt);
+			CHECK(player.GetBody().Position.x < 16.75f);
+			player.Flying = true;
+			player.GetBody().Velocity = glm::vec3(0.0f);
+			player.Shove({ 13.5f, 10.0f, 16.5f }, 20.0f);
+			CHECK(player.GetBody().Velocity == glm::vec3(0.0f));
+		}
+		// Everything that can be held has a shape in the hand, in few enough boxes.
+		TileSet tiles;
+		HandView view(tiles);
+		std::size_t most = 0;
+		for (std::size_t id = 0; id < f.Items.Count(); ++id)
+		{
+			const auto cut = HandView::Shape(f.Items.Get(ItemId(id)), f.Tiles);
+			most = std::max(most, cut.size());
+			if (cut.empty()) { std::printf("no shape: %s\n", f.Items.Get(ItemId(id)).Key().c_str()); CHECK(false); }
+		}
+		std::printf("in the hand: at most %d boxes\n", int(most));
+		CHECK(most <= HandView::kMostPieces);
+		// It stays nearer than any wall, held still or swung.
+		Player player;
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Bag().Add(*f.Items.Find("burin_ferrane"), 1);
+		float far = 0.0f;
+		for (int i = 0; i < 120; ++i)
+		{
+			view.Update(player, i > 60, i == 100, dt);
+			std::vector<BodyPart> parts;
+			view.Build(world, player, f.Tiles, parts);
+			CHECK(parts.size() >= 3);
+			for (const BodyPart& part : parts) far = std::max(far, glm::dot(part.Center - player.Eye(), player.Forward()));
+		}
+		std::printf("the hand reaches %.2f ahead\n", far);
+		CHECK(far > 0.2f && far < 0.5f);
+		// Bits fly, and are gone soon.
+		Debris debris;
+		debris.Burst(world, { 16.5f, 12.0f, 16.5f }, { 0, 1, 0 }, 2.0f, 500, {});
+		CHECK(debris.Count() == Debris::kMost);
+		for (int i = 0; i < 60; ++i) debris.Update(world, dt);
+		CHECK(debris.Count() == 0);
+		// The wing has its own place: put on by use, the other one comes back to the bag.
+		{
+			Player wearer;
+			wearer.GetBody().Position = { 10.5f, 10.0f, 10.5f };
+			wearer.Bag().Add(*f.Items.Find("aile_feuille"), 1);
+			wearer.Bag().Add(*f.Items.Find("aile_pli"), 1);
+			PlayerIntent use;
+			use.Use = true;
+			wearer.Bag().Select(0);
+			wearer.Update(world, use, dt);
+			CHECK(wearer.Sails() == f.Items.Find("aile_feuille") && wearer.Trinkets[0].Empty());
+			wearer.Update(world, {}, dt);
+			wearer.Bag().Select(1);
+			wearer.Update(world, use, dt);
+			CHECK(wearer.Sails() == f.Items.Find("aile_pli") && wearer.Bag().CountOf(*f.Items.Find("aile_feuille")) == 1 && wearer.Bag().CountOf(*f.Items.Find("aile_pli")) == 0);
+		}
 	}
 
 	void TestWays(const Fixture& f)
@@ -883,7 +1023,7 @@ namespace
 		{
 			Player player;
 			player.GetBody().Position = { 16.5f, 90.0f, 16.5f };
-			player.Helped.Soars = true;
+			player.Sail = { f.Items.Find("aile_pli"), 1, 0 };
 			PlayerIntent hold;
 			hold.Jump = true;
 			highest = 0.0f;
@@ -914,7 +1054,7 @@ namespace
 				world.SetBlock({ 26, 9, 26 }, f.Blocks.Find(key));
 				Player player;
 				player.GetBody().Position = { 26.5f, 10.0f, 26.5f };
-				player.Helped.Soars = wing;
+				if (wing) player.Sail = { f.Items.Find("aile_pli"), 1, 0 };
 				PlayerIntent hold;
 				hold.Jump = wing;
 				player.Pitch = 1.5f;
@@ -2843,6 +2983,8 @@ int main(int argc, char** argv)
 		[&] { TestCasters(f); },
 		[&] { TestOmens(); },
 		[&] { TestWays(f); },
+		[&] { TestFeel(f); },
+		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);

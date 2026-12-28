@@ -5,6 +5,7 @@
 
 #include <Game/Items/Brew.h>
 #include <Game/Items/Trinket.h>
+#include <Game/Items/Wing.h>
 
 #include "Body.h"
 #include "BlockRay.h"
@@ -49,12 +50,21 @@ namespace Strates
 		bool Soaring() const { return m_Soaring; }                // on its wing
 		const UseContext::Bite& Hook() const { return m_Hook; }   // what it hangs from, when On
 		void LetGo() { m_Hook.On = false; }
+		// Pushed by a blow that comes from there: it loses its footing for a moment, and its head goes with it.
+		void Shove(const glm::vec3& from, float harm);
+		// Moves the view a little: x leans it to the side, y tips it. It comes back by itself.
+		void Shake(const glm::vec2& lean) { m_Lean = glm::clamp(m_Lean + lean, -0.16f, 0.16f); }
+		const glm::vec2& Lean() const { return m_Lean; }
+		// Where the last blow came from, seen from above: x to the right, y ahead.
+		glm::vec2 BlowSide() const { return m_BlowSide; }
 		void Open(Station station, const glm::ivec3& at) { m_Opened = station; m_OpenedAt = at; }
 		bool Flying = false;
 		bool Seated = false;                  // in something that moves it (Vehicles/Fleet)
 		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle
+		ItemStack Sail;                       // a wing, on its back
+		const Strates::Wing* Sails() const { return dynamic_cast<const Strates::Wing*>(Sail.What); }
 		Trinket::Set Trinkets;                // and what hangs with it
 		Draughts Drunk;                       // and what it drank
 		Boons Helped;                         // what those are worth
@@ -83,7 +93,7 @@ namespace Strates
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
 		void Soar(const World& world, const PlayerIntent& intent, const glm::vec3& ahead, bool pushing, float dt);   // what trinkets do in the air
 		void Hang(const PlayerIntent& intent, float dt);          // pulled by its grapple
-		void Wing(const World& world, float dt);
+		void Fly(const World& world, const Strates::Wing& wing, float dt);
 		// The block whose air rises where it is, if any, and how far below: null when there is none.
 		const BlockTraits* Draft(const World& world, float& below) const;
 		void Work(World& world, const PlayerIntent& intent, float dt);
@@ -108,6 +118,8 @@ namespace Strates
 		int m_HookSlot = 0;
 		bool m_Soaring = false;
 		float m_WingPace = 0.0f;
+		float m_Stagger = 0.0f;             // seconds before its feet hold again
+		glm::vec2 m_Lean{ 0.0f }, m_BlowSide{ 0.0f };
 		float m_Stride = 0.0f;
 		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
 		int m_Blocked = 0;

@@ -32,6 +32,7 @@ namespace Strates
 			const float far = glm::length(gap);
 			if (!flight.Hostile || far > reach || glm::dot(gap, forward) < 0.6f * far) continue;
 			flight.Hostile = false;
+			flight.What.Returned = true;
 			flight.Origin = eye;
 			flight.Age = 0.0f;
 			flight.Velocity = forward * std::max(20.0f, glm::length(flight.Velocity) * 1.4f) + glm::vec3(0.0f, flight.What.Weight * 0.15f, 0.0f);
@@ -47,6 +48,7 @@ namespace Strates
 		if (OnHit) OnHit(at, who != nullptr);
 		if (who)
 		{
+			who->Met(shot);
 			who->Afflict(shot.Burn, shot.Chill);
 			creatures.Strike(*who, shot.Harm, flight.Origin);
 			flight.Last = who;
@@ -54,7 +56,7 @@ namespace Strates
 		if (shot.Burst > 0.0f && flight.Hostile)
 		{
 			if (Quarry && OnWound)
-				if (const float far = glm::length(Quarry->Position + glm::vec3(0.0f, 0.8f, 0.0f) - at); far < shot.Burst) OnWound(shot, 1.0f - 0.6f * far / shot.Burst);
+				if (const float far = glm::length(Quarry->Position + glm::vec3(0.0f, 0.8f, 0.0f) - at); far < shot.Burst) OnWound(shot, 1.0f - 0.6f * far / shot.Burst, at);
 			m_Puffs.push_back({ at, shot.Color, shot.Burst });
 			if (OnBurst) OnBurst(at, shot);
 			return true;
@@ -96,7 +98,7 @@ namespace Strates
 				if (Quarry && Meets(*Quarry, flight.At, way, reach) <= reach)
 				{
 					if (flight.What.Burst > 0.0f) Land(creatures, flight, flight.At, nullptr);
-					else if (OnWound) OnWound(flight.What, 1.0f);
+					else if (OnWound) OnWound(flight.What, 1.0f, flight.Origin);
 					return true;
 				}
 			}
@@ -168,7 +170,7 @@ namespace Strates
 				{
 					const bool star = bits > 3;
 					part.Center = flight.At - flight.Velocity * ((star ? 0.028f : 0.012f) * float(i));
-					part.Half = glm::vec3(star ? 0.42f * (1.0f - float(i) / float(bits)) : 0.15f - 0.04f * float(i));
+					part.Half = glm::vec3(star ? 0.42f * (1.0f - float(i) / float(bits)) : (0.15f - 0.04f * float(i)) * flight.What.Size);
 					out.push_back(part);
 				}
 				continue;

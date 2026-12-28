@@ -208,6 +208,9 @@ does where it lands), `Creatures/Volley`.
 - Flintspitters (dark places), Cinderjacks (Cinder Barrens) and Rimewisps (Shiver Fields) strike from afar. Keep moving,
   put a wall between, or strike at the right time: what they throw goes back where one looks.
 
+- The Star Bell, made of Star Dust, calls The Waning Crown. Its rings turn blows aside: strike its golden lights back
+  at it until it falls (`Creatures/WaningCrown`).
+
 In the code: `Session/Omens` (which night is which: the seed and the date, nothing saved), `Creatures/Casters` (derive
 from `Caster` for another one), `Volley::Return`.
 
@@ -219,6 +222,16 @@ from `Caster` for another one), `Volley::Return`.
 
 In the code: `Player::Hang`, `Player::Wing`, `Player::Draft`; `Items/Grapple`; `DraftBlock` and `SpringBlock`; what one sees
 of it is in `Session/Rigging`.
+
+## What one feels
+
+- A blow pushes one away from where it came, tips the view and lights that side of the screen. Blows that land shake off
+  bits and mark the sight; digging throws chips.
+- The hand shows what it holds, and swings with it. Nothing is drawn for that: `Session/HandView` cuts the item's picture.
+- A wing has its own place in the bag. Leaf Wing, Silk Wing, Crown Wing: each flies better than the one before.
+
+In the code: `Vitals::Blow` (hurts and pushes; `Hurt` only hurts), `Player::Shove`, `Player::Shake`, `Session/Debris`,
+`GameSession::Feel`, `Items/Wing`.
 
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--omen=1|2` the kind of night, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
