@@ -46,6 +46,9 @@ namespace Strates
 		// there is no room.
 		bool Ride(const World& world, float saddle);
 		bool Riding() const { return m_Saddle > 0.0f; }
+		bool Soaring() const { return m_Soaring; }                // on its wing
+		const UseContext::Bite& Hook() const { return m_Hook; }   // what it hangs from, when On
+		void LetGo() { m_Hook.On = false; }
 		void Open(Station station, const glm::ivec3& at) { m_Opened = station; m_OpenedAt = at; }
 		bool Flying = false;
 		bool Seated = false;                  // in something that moves it (Vehicles/Fleet)
@@ -79,6 +82,10 @@ namespace Strates
 	private:
 		void Walk(const World& world, const PlayerIntent& intent, float dt);
 		void Soar(const World& world, const PlayerIntent& intent, const glm::vec3& ahead, bool pushing, float dt);   // what trinkets do in the air
+		void Hang(const PlayerIntent& intent, float dt);          // pulled by its grapple
+		void Wing(const World& world, float dt);
+		// The block whose air rises where it is, if any, and how far below: null when there is none.
+		const BlockTraits* Draft(const World& world, float& below) const;
 		void Work(World& world, const PlayerIntent& intent, float dt);
 		void UseHeld(World& world, float drawn, bool pressed);
 
@@ -97,6 +104,10 @@ namespace Strates
 		Shot m_Thrown;
 		UseContext::Ring m_Wave;
 		bool m_Line = false;
+		UseContext::Bite m_Hook;
+		int m_HookSlot = 0;
+		bool m_Soaring = false;
+		float m_WingPace = 0.0f;
 		float m_Stride = 0.0f;
 		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
 		int m_Blocked = 0;

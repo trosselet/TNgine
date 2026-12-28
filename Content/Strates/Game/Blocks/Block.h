@@ -31,6 +31,9 @@ namespace Strates
 		bool Shaped = false;          // solid where its boxes are (Block::Boxes)
 		bool Tall = false;            // shaped, and half a cell too high to be jumped over
 		bool Climbs = false;          // a ladder
+		bool Springs = false;         // throws back up who falls on it
+		bool Blows = false;           // lifts who stands over it, as high as `Lifts`
+		std::uint8_t Lifts = 0;       // how many blocks up its warm air holds a wing
 		bool Ticks = false;           // changes by itself, a little at a time (OnTick)
 		bool Tinted = false;          // coloured by the climate
 		std::uint8_t LightLoss = kMaxLight;   // light lost going through it

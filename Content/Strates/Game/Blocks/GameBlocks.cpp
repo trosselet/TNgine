@@ -105,7 +105,7 @@ namespace Strates
 		blocks.Add<PillarBlock>("basalte", "Basalt").Tiles("basalte_coupe", "basalte", "basalte_coupe").Hard(1.9f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("etoile", "Fallen Star").Tile("etoile").Hard(1.6f).Glow(14).Of(Matter::Rock).Drops("poussiere_etoile", 2);
 		blocks.Add<SolidBlock>("lampe_etoile", "Star Lamp").Tile("lampe_etoile").Hard(0.6f).Glow(15).Of(Matter::Rock);
-		blocks.Add<SolidBlock>("brasier", "Ember Rock").Tile("brasier").Hard(1.5f).Glow(12).Of(Matter::Rock).Drops("eclat_braisite", 3);
+		blocks.Add<DraftBlock>("brasier", "Ember Rock", 24, false).Tile("brasier").Hard(1.5f).Glow(12).Of(Matter::Rock).Drops("eclat_braisite", 3);
 		blocks.Add<SolidBlock>("glace", "Ice").Tile("glace").Hard(0.6f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Hard(0.6f).Of(Matter::Earth);
 		blocks.Add<SolidBlock>("cristal_sel", "Salt Crystal").Tile("cristal_sel").Hard(0.8f).Glow(9).Of(Matter::Rock);
@@ -132,6 +132,10 @@ namespace Strates
 		blocks.Add<HarvesterBlock>("moissonneur", "Harvester").Tiles("moissonneur", "machine", "appareil").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<CrafterBlock>("fabricant", "Crafter", "fabricant", "machine").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
+
+		// ---- To go up ----
+		blocks.Add<DraftBlock>("souffleur", "Air Vent", 18, true).Tiles("souffleur", "machine", "appareil").Hard(1.0f).Glow(5).Of(Matter::Rock);
+		blocks.Add<SpringBlock>("tremplin", "Bounce Pad").Tiles("tremplin", "machine", "planches").Hard(0.8f).Of(Matter::Fibre);
 
 		// ---- Rails: the bar above, the sleepers below ----
 		blocks.Add<RailBlock>("rail", "Rail", false).Tiles("rail", "rail", "planches").Hard(0.3f).Of(Matter::Rock);

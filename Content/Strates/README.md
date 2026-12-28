@@ -211,6 +211,15 @@ does where it lands), `Creatures/Volley`.
 In the code: `Session/Omens` (which night is which: the seed and the date, nothing saved), `Creatures/Casters` (derive
 from `Caster` for another one), `Volley::Return`.
 
+## Getting around
+
+- Grappling Hooks: aim at a wall and hold the use button to be pulled there; the jump lets go with a leap.
+- The Silk Wing: hold the jump in the air to fly. Dive to go faster, look up to climb with that speed.
+- An Air Vent lifts who stands over it (Ctrl to go down); hot rock lifts wings. A Bounce Pad throws back up who falls on it.
+
+In the code: `Player::Hang`, `Player::Wing`, `Player::Draft`; `Items/Grapple`; `DraftBlock` and `SpringBlock`; what one sees
+of it is in `Session/Rigging`.
+
 Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--omen=1|2` the kind of night, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called

@@ -9,6 +9,7 @@ namespace Strates
 		bool Climbs = false;       // goes up walls, the jump held
 		bool Slips = false;        // darts forward from the air (sinking key)
 		bool Glides = false;       // falls slowly, the jump held
+		bool Soars = false;        // flies on a wing, the jump held in the air
 		float Reach = 0.0f;        // blocks
 		float Dig = 0.0f, Force = 0.0f, Pace = 0.0f;   // shares added
 		float Insulation = 0.0f;   // share of the lost warmth it saves

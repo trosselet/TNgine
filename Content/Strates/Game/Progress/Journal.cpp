@@ -29,6 +29,7 @@ namespace Strates
 			{ "gardien", 1, "Open a Guarded Chest", "In towers and wells; beat its guards first", Deed::Open, "reliquaire_ouvert", 1, { "infusion", 3 } },
 			{ "pioche_jade", 1, "Make a Jade Pickaxe", "Smelt raw jade into plates", Deed::Own, "burin_verdine", 1, { "echo", 1 } },
 			{ "arc", 1, "Make a Bow", "Sticks and leaves; it needs arrows", Deed::Own, "arc_bois", 1, { "fleche", 12 } },
+			{ "grappin", 1, "Make a Grappling Hook", "Aim at a wall and hold the right button", Deed::Own, "grappin", 1, { "plaque_ferrane", 3 } },
 			{ "trempe", 1, "Upgrade a tool", "At an Upgrade Stone, with Upgrade Salt", Deed::Upgrade, "", 1, { "sel_trempe", 3 } },
 
 			{ "bateau", 2, "Row a Boat", "Planks and sticks; use it on the water", Deed::Ride, "bateau", 1, { "ligne", 1 } },
@@ -53,6 +54,7 @@ namespace Strates
 			{ "long_pli", 4, "Beat what the High Bell wakes", "Ring it in the Upper Fold", Deed::Fell, "long_pli", 1, { "sel_trempe", 4 } },
 			{ "inextinguible", 4, "Beat The Quenchless", "Lure it onto its own fire", Deed::Fell, "inextinguible", 1, { "plaque_aurine", 6 } },
 			{ "veillee", 4, "Hold out a Restless Night", "Beat five night creatures and see the morning", Deed::Endure, "", 1, { "infusion", 4 } },
+			{ "aile", 4, "Make a Silk Wing", "Fold silk and feathers", Deed::Own, "aile_pli", 1, { "brasier", 6 } },
 			{ "etoile", 4, "Make a Star Charm", "Stars fall on some nights", Deed::Own, "charme_etoile", 1, { "sel_trempe", 3 } },
 		};
 		return all;

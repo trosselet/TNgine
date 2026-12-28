@@ -12,6 +12,7 @@ namespace Strates
 		Leaps += other.Leaps;
 		Climbs |= other.Climbs;
 		Glides |= other.Glides;
+		Soars |= other.Soars;
 		Warding = 1.0f - (1.0f - Warding) * (1.0f - other.Warding);
 		Mends += other.Mends;
 		Slips |= other.Slips;
@@ -69,6 +70,13 @@ namespace Strates
 			if (m_Shape == Shape::Bead) in = glm::length(q) / 0.46f;
 			else if (m_Shape == Shape::Ring) { const float r = glm::length(q); in = r > 0.24f ? r / 0.50f : 2.0f; }
 			else in = (std::abs(q.x) * 1.9f + std::max(0.0f, q.y) * 0.55f + std::max(0.0f, -q.y) * 1.3f) / 0.46f;
+			if (m_Shape == Shape::Wing)   // two sails, and the ribs that stretch them
+			{
+				const float side = std::abs(p.x), top = -0.42f + 0.55f * side * side, edge = 0.34f - 0.50f * side + 0.10f * std::abs(std::sin(side * 9.4f));
+				if (side < 0.05f && p.y > -0.50f && p.y < 0.55f) return vec3(0.72f, 0.54f, 0.46f);
+				if (side < 0.98f && p.y > top && p.y < edge) return p.y < top + 0.09f || glm::fract(side * 3.0f) < 0.13f ? m_Color * 0.68f : m_Color * (1.10f - 0.25f * p.y);
+				return vec3(-1.0f);
+			}
 			if (in < 1.0f)
 			{
 				if (m_Shape != Shape::Ring && glm::length(q - vec2(-0.12f, -0.12f)) < 0.11f) return glm::min(m_Color * 1.5f + 0.15f, vec3(1.0f));

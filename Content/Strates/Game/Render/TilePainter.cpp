@@ -539,6 +539,8 @@ namespace Strates
 				{ "fil", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6C4FA8), Rgb(0xC9A2FF), c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "noyau", [](Canvas& c) { Beds(Rgb(0x3A2F55), Rgb(0x6E5A96), 4, 0.02f, 0.4f)(c); c.Dab(vec2(0.5f), vec2(0.36f), vec4(Rgb(0x241A3A), 1.0f)); c.Dab(vec2(0.5f), vec2(0.27f), vec4(Rgb(0x9A6CF0), 1.0f)); c.Dab(vec2(0.46f, 0.44f), vec2(0.13f), vec4(Rgb(0xF1E2FF), 1.0f)); } },
 				{ "terminal", [](Canvas& c) { Beds(Rgb(0x4B3F58), Rgb(0x8E7F96), 4, 0.02f, 0.5f)(c); c.Fill([base = c.Pixels()](vec2 p) { const auto& own = base[std::size_t(int(p.y * float(kTileSize))) * kTileSize + std::size_t(int(p.x * float(kTileSize)))]; vec3 color(float(own.R) / 255.0f, float(own.G) / 255.0f, float(own.B) / 255.0f); if (p.x > 0.14f && p.x < 0.86f && p.y > 0.16f && p.y < 0.80f) { const vec2 cell = glm::fract((p - vec2(0.14f, 0.16f)) * vec2(4.0f / 0.72f, 3.0f / 0.64f)); color = cell.x > 0.2f && cell.x < 0.8f && cell.y > 0.2f && cell.y < 0.8f ? Rgb(0xB99CFF) : Rgb(0x2A1F45); } return vec4(color, 1.0f); }); } },
+				{ "souffleur", [](Canvas& c) { Rings(Rgb(0x3A3550), Rgb(0xBFD8FF))(c); c.Dab(vec2(0.5f), vec2(0.12f), vec4(Rgb(0xF2FAFF), 1.0f)); } },
+				{ "tremplin", Rings(Rgb(0xC9566A), Rgb(0xFFC3A8)) },
 				{ "ascenseur", [](Canvas& c) { Rings(Rgb(0x2F4A5C), Rgb(0x9FF0E4))(c); } },
 				{ "chantepierre", Seams(Rgb(0x3B7F86)) },
 				{ "chantepierre_vive", Seams(Rgb(0xA8FFF0)) },

@@ -835,6 +835,118 @@ namespace
 		CHECK(fell == 1 && wounds == 0);
 	}
 
+	void TestWays(const Fixture& f)
+	{
+		const float dt = 1.0f / 60.0f;
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId rock = f.Blocks.Find("schiste");
+		// A wall ten high: the hook takes one to its top, no other way.
+		for (int y = 10; y < 20; ++y) for (int x = 12; x < 21; ++x) world.SetBlock({ x, y, 8 }, rock);
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 15.5f };
+			player.Pitch = 0.85f;
+			player.Bag().Add(*f.Items.Find("grappin"), 1);
+			for (int i = 0; i < 20; ++i) player.Update(world, {}, dt);
+			PlayerIntent hold;
+			hold.Use = true;
+			player.Update(world, hold, dt);
+			CHECK(player.Hook().On && player.Bag().Held().Wear == 1);
+			for (int i = 0; i < 90; ++i) player.Update(world, hold, dt);
+			CHECK(player.Hook().On && player.GetBody().Position.y > 14.0f && glm::length(player.GetBody().Velocity) < 1.0f);   // it hangs there
+			CHECK(player.Bag().Held().Wear == 1);
+			PlayerIntent leap = hold;
+			leap.Jump = true;
+			const float hung = player.GetBody().Position.y;
+			player.Update(world, leap, dt);
+			CHECK(!player.Hook().On && player.GetBody().Velocity.y > 6.0f);
+			for (int i = 0; i < 12; ++i) player.Update(world, leap, dt);
+			CHECK(!player.Hook().On && player.GetBody().Position.y > hung + 0.8f);   // it does not bite again by itself
+			// Let go, one falls; the block taken away, too.
+			for (int i = 0; i < 120; ++i) player.Update(world, {}, dt);
+			CHECK(player.GetBody().Position.y < 10.1f);
+			player.Update(world, hold, dt);
+			CHECK(player.Hook().On);
+			world.SetBlock(player.Hook().Block, kAir);
+			player.Update(world, hold, dt);
+			CHECK(!player.Hook().On);
+			// Nothing to bite in the sky.
+			player.Update(world, {}, dt);
+			player.Pitch = 1.5f;
+			player.Yaw = 3.14f;
+			player.Update(world, hold, dt);
+			CHECK(!player.Hook().On && !player.TakeTold().empty());
+		}
+		// The wing: far for a little height, never higher than where it left, and a thrust of speed downwards.
+		const auto fly = [&](auto pitch, float seconds, float& farthest, float& highest)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 90.0f, 16.5f };
+			player.Helped.Soars = true;
+			PlayerIntent hold;
+			hold.Jump = true;
+			highest = 0.0f;
+			float fastest = 0.0f;
+			for (int i = 0; i < int(seconds * 60.0f); ++i)
+			{
+				player.Pitch = pitch(float(i) * dt);
+				player.Update(world, hold, dt);
+				if (i > 60) highest = std::max(highest, player.GetBody().Position.y);
+				fastest = std::max(fastest, glm::length(player.GetBody().Velocity));
+				farthest = glm::length(glm::vec2(player.GetBody().Position.x - 16.5f, player.GetBody().Position.z - 16.5f));
+			}
+			CHECK(player.Soaring());
+			return fastest;
+		};
+		float far = 0.0f, high = 0.0f;
+		const float level = fly([](float) { return 0.0f; }, 8.0f, far, high);
+		std::printf("level: %.0f blocks in 8 s, at most %.1f a second\n", far, level);
+		CHECK(far > 45.0f && high < 90.0f);
+		const float dive = fly([](float t) { return t < 2.0f ? -0.9f : 0.35f; }, 6.0f, far, high);
+		std::printf("dive: %.0f blocks in 6 s, at most %.1f a second, highest %.1f\n", far, dive, high);
+		CHECK(dive > level + 6.0f && high < 90.0f);
+		for (const float turn : { 1.0f, 2.0f, 4.0f }) { fly([&](float t) { return 0.7f * std::sin(t * turn); }, 5.0f, far, high); CHECK(high < 90.0f); }
+		// Over a vent one goes up and stays there; over hot rock, only with a wing.
+		for (const char* key : { "souffleur", "brasier" })
+			for (const bool wing : { false, true })
+			{
+				world.SetBlock({ 26, 9, 26 }, f.Blocks.Find(key));
+				Player player;
+				player.GetBody().Position = { 26.5f, 10.0f, 26.5f };
+				player.Helped.Soars = wing;
+				PlayerIntent hold;
+				hold.Jump = wing;
+				player.Pitch = 1.5f;
+				float top = 0.0f;
+				for (int i = 0; i < 60 * 8; ++i) { player.Update(world, hold, dt); player.GetBody().Position.x = player.GetBody().Position.z = 26.5f; top = std::max(top, player.GetBody().Position.y - 10.0f); }
+				std::printf("%s%s: up to %.1f\n", key, wing ? " with a wing" : "", top);
+				if (std::string(key) == "souffleur") CHECK(top > 8.0f && top < 24.0f);
+				else CHECK(wing ? top > 3.0f && top < 26.0f : top < 0.5f);
+			}
+		// A pad throws back up, higher with the jump, and nobody is hurt.
+		world.SetBlock({ 26, 9, 26 }, f.Blocks.Find("tremplin"));
+		float tops[2];
+		for (const bool jump : { false, true })
+		{
+			Player player;
+			player.GetBody().Position = { 26.5f, 22.0f, 26.5f };
+			PlayerIntent hold;
+			hold.Jump = jump;
+			bool down = false;
+			tops[jump] = 0.0f;
+			for (int i = 0; i < 60 * 3; ++i)
+			{
+				player.Update(world, hold, dt);
+				down |= player.GetBody().Position.y < 10.3f;
+				if (down) tops[jump] = std::max(tops[jump], player.GetBody().Position.y - 10.0f);
+			}
+			CHECK(player.Health().Vigour() == 100.0f);
+		}
+		std::printf("bounce: %.1f, with the jump %.1f\n", tops[0], tops[1]);
+		CHECK(tops[0] > 3.0f && tops[1] > 6.0f && tops[1] < 7.5f);
+	}
+
 	void TestOmens()
 	{
 		const Omens omens(42);
@@ -2730,6 +2842,7 @@ int main(int argc, char** argv)
 		[&] { TestGiftsAtWork(); },
 		[&] { TestCasters(f); },
 		[&] { TestOmens(); },
+		[&] { TestWays(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);

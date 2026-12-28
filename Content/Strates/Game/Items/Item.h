@@ -43,6 +43,7 @@ namespace Strates
 		glm::vec3 Eye{ 0.0f }, Forward{ 0.0f, 0.0f, -1.0f };
 		Body* Moves = nullptr;              // the body of who uses it
 		std::string Given;                  // out: what comes in its place, an item
+		struct Bite { bool On = false; glm::vec3 At{ 0.0f }; glm::ivec3 Block{ 0 }; float Pull = 0.0f; } Hook;   // out: hangs from there
 		std::string Launched;               // out: the vehicle it puts there (Vehicles/Vehicle.h)
 		glm::vec3 LaunchedAt{ 0.0f };
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
@@ -66,6 +67,8 @@ namespace Strates
 		virtual bool Use(UseContext& /*context*/) const { return false; }
 		// Seconds to draw it fully: it is then used when the button is let go. 0: used at once.
 		virtual float DrawTime() const { return 0.0f; }
+		// Whether it goes on being used while the button is held.
+		virtual bool Repeats() const { return true; }
 		virtual Sound UseSound() const { return Sound::Build; }
 		// How much faster than the hand it breaks a block.
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }

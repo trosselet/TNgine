@@ -1,5 +1,7 @@
 #include "GameSession.h"
 
+#include "Rigging.h"
+
 #include <optional>
 
 #include <algorithm>
@@ -174,6 +176,7 @@ namespace Strates
 		m_Volley->Clear();
 		m_Vein.clear();
 		m_Angling.Cut();
+		m_Player.LetGo();
 
 		m_Here = m_Creatures->Realm = realm;
 		m_Player.GetBody().Position = to;
@@ -1040,6 +1043,7 @@ namespace Strates
 		m_Creatures->DismissKeepers();
 		m_Warded.reset();
 		Dismount();
+		m_Player.LetGo();
 		if (m_CampRealm != m_Here) Travel(m_CampRealm, m_Camp, false);
 		m_Player.GetBody().Position = m_Camp;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
@@ -1151,6 +1155,7 @@ namespace Strates
 		Here().Goods.Build(m_World, view.Eye, m_Tiles, m_LineTile, m_Time, view.Bodies);
 		Here().Vehicles.Build(m_World, view.Eye, m_VehicleTiles, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
+		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;
 	}

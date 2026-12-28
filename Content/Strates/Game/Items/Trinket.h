@@ -14,7 +14,7 @@ namespace Strates
 	public:
 		static constexpr int kWorn = 3;
 		using Set = std::array<ItemStack, kWorn>;
-		enum class Shape { Bead, Ring, Fang };
+		enum class Shape { Bead, Ring, Fang, Wing };
 
 		Trinket(std::string key, std::string name, std::string told, const Boons& boons, Shape shape, glm::vec3 color)
 			: Item(std::move(key), std::move(name)), m_Told(std::move(told)), m_Boons(boons), m_Shape(shape), m_Color(color) {}

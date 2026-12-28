@@ -53,15 +53,16 @@ namespace Strates
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
 		glm::vec3& velocity = m_Body.Velocity;
-		const float grip = Flying ? 8.0f : m_Body.OnGround() ? 16.0f : swimming ? 6.0f : 4.0f;
+		const float grip = m_Soaring || m_Hook.On ? 0.0f : Flying ? 8.0f : m_Body.OnGround() ? 16.0f : swimming ? 6.0f : 4.0f;
 		velocity.x = Ease(velocity.x, wanted.x, grip, dt);
 		velocity.z = Ease(velocity.z, wanted.z, grip, dt);
 
 		if (Flying) velocity.y = Ease(velocity.y, (float(intent.Jump) - float(intent.Dive)) * speed * 0.8f, 10.0f, dt);
+		else if (m_Hook.On) Hang(intent, dt);
 		else if (swimming) velocity.y = Ease(velocity.y, intent.Jump ? 3.6f : intent.Dive ? -3.6f : -0.9f, 5.0f, dt);
 		else
 		{
-			if (intent.Jump && m_Body.OnGround()) velocity.y = Riding() ? 11.0f : kJumpSpeed;
+			if (intent.Jump && m_Body.OnGround() && velocity.y < kJumpSpeed) velocity.y = Riding() ? 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 			if ((Glides || Helped.Glides) && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
 			if (!Riding() && (world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))).Climbs || world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 1.0f, 0.0f))).Climbs))
@@ -70,7 +71,14 @@ namespace Strates
 				velocity.y = intent.Jump || against ? 3.6f : intent.Dive ? 0.0f : std::max(velocity.y, -2.6f);
 			}
 			if (!Riding()) Soar(world, intent, ahead, walk.y > 0.1f, dt);
+			float below = 0.0f;
+			if (const BlockTraits* draft = intent.Dive ? nullptr : Draft(world, below); draft && draft->Blows) velocity.y = Ease(velocity.y, 10.0f * (1.0f - below / float(draft->Lifts)) + 2.0f, 12.0f, dt);
+			const bool opens = !m_Soaring;
+			m_Soaring = !Riding() && Helped.Soars && intent.Jump && !m_Body.OnGround() && (m_Soaring || velocity.y < -1.0f);
+			if (m_Soaring && opens) m_WingPace = glm::length(velocity);
+			if (m_Soaring) Wing(world, dt);
 		}
+		if (Flying || swimming || m_Hook.On) m_Soaring = false;
 		m_JumpHeld = intent.Jump;
 		m_DiveHeld = intent.Dive;
 		const float fall = -velocity.y;
@@ -78,7 +86,13 @@ namespace Strates
 		m_EyeLag = Ease(m_EyeLag + m_Body.TakeClimbed(), 0.0f, 12.0f, dt);
 		// Long legs step over what stops others.
 		if (Riding() && m_Body.OnGround() && glm::length(wanted) > 1.0f && glm::length(glm::vec2(velocity.x, velocity.z)) < glm::length(wanted) * 0.3f && m_Blocked++ > 2) { velocity.y = 9.0f; m_Blocked = 0; }
-		if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
+		const BlockTraits& under = world.TraitsAt(BlockAt(m_Body.Position - glm::vec3(0.0f, 0.1f, 0.0f)));
+		if (!Flying && !swimming && m_Body.OnGround() && under.Springs && !intent.Dive && fall > 3.0f)
+		{
+			velocity.y = intent.Jump ? 19.0f : fall * 0.6f;
+			if (Heard) Heard(Sound::Throw, m_Body.Position);
+		}
+		else if (!Flying && !swimming && m_Body.OnGround()) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
 		// Steps, and the water it goes into.
 		m_Stride += m_Body.OnGround() && !Flying ? glm::length(glm::vec2(velocity.x, velocity.z)) * dt : 0.0f;
 		if (m_Stride > 2.1f)
@@ -110,6 +124,50 @@ namespace Strates
 			if (Heard) Heard(Sound::Throw, m_Body.Position);
 		}
 		if (Helped.Climbs && intent.Jump && pushing && velocity.y < 3.2f && m_Body.Overlaps(world, m_Body.Position + ahead * 0.12f)) velocity.y = 3.2f;
+	}
+
+	void Player::Hang(const PlayerIntent& intent, float dt)
+	{
+		const glm::vec3 gap = m_Hook.At - (m_Body.Position + glm::vec3(0.0f, 1.0f, 0.0f));
+		const float far = glm::length(gap);
+		glm::vec3& velocity = m_Body.Velocity;
+		if (intent.Jump && !m_JumpHeld)   // lets go with a leap
+		{
+			m_Hook.On = false;
+			velocity.y = std::max(velocity.y, 0.0f) * 0.5f + kJumpSpeed;
+			return;
+		}
+		const glm::vec3 wanted = gap / std::max(far, 0.01f) * std::min(m_Hook.Pull, far * 5.0f);
+		velocity = { Ease(velocity.x, wanted.x, 7.0f, dt), Ease(velocity.y, wanted.y, 7.0f, dt), Ease(velocity.z, wanted.z, 7.0f, dt) };
+	}
+
+	void Player::Wing(const World& world, float dt)
+	{
+		// Speed is bought with height, and height with speed; the air keeps a share each time.
+		glm::vec3& velocity = m_Body.Velocity;
+		velocity.y += kGravity * dt;   // the wing carries
+		const glm::vec3 toward = Forward();
+		float& pace = m_WingPace;
+		pace = std::min(pace, glm::length(velocity) + 7.0f);   // stopped by a wall
+		pace = std::clamp(pace + (-toward.y * 20.0f + 3.5f - 0.022f * pace * pace) * dt, 3.0f, 32.0f);
+		glm::vec3 wanted = toward * pace;
+		wanted.y -= 1.0f + std::max(0.0f, 9.0f - pace) * 0.9f;   // too slow, it sinks
+		float below = 0.0f;
+		if (const BlockTraits* draft = Draft(world, below)) wanted.y += 9.0f * (1.0f - below / float(draft->Lifts));
+		for (int axis = 0; axis < 3; ++axis) velocity[axis] = Ease(velocity[axis], wanted[axis], 5.0f, dt);
+	}
+
+	const BlockTraits* Player::Draft(const World& world, float& below) const
+	{
+		constexpr int kMostLift = 24;
+		const glm::ivec3 feet = BlockAt(m_Body.Position + glm::vec3(0.0f, 0.01f, 0.0f));
+		for (int down = 1; down <= kMostLift; ++down)
+		{
+			const BlockTraits& there = world.TraitsAt(feet - glm::ivec3(0, down, 0));
+			if (there.Lifts >= down) { below = m_Body.Position.y - float(feet.y - down + 1); return &there; }
+			if (there.Solid || there.Fluid) return nullptr;
+		}
+		return nullptr;
 	}
 
 	void Player::Work(World& world, const PlayerIntent& intent, float dt)
@@ -145,6 +203,11 @@ namespace Strates
 		const bool pressed = intent.Use && !m_Using;
 		m_Using = intent.Use;
 		m_Drawing = m_Drawing && m_UseWait > 0.0f;
+		if (m_Hook.On)
+		{
+			if (intent.Use && !Flying && !Seated && m_Bag.Selected() == m_HookSlot && world.TraitsAt(m_Hook.Block).Solid) return;
+			m_Hook.On = false;
+		}
 		const float drawTime = m_Bag.Held().Empty() ? 0.0f : m_Bag.Held().What->DrawTime();
 		if (drawTime <= 0.0f || m_Bag.Selected() != m_DrawnSlot) m_Drawn = 0.0f;   // put away: nothing leaves
 		if (m_Drawn > 0.0f)
@@ -167,7 +230,7 @@ namespace Strates
 			}
 			m_UseWait = 0.22f;
 		}
-		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty())
+		else if (m_UseWait <= 0.0f && !m_Bag.Held().Empty() && (pressed || m_Bag.Held().What->Repeats()))
 		{
 			if (drawTime > 0.0f) { m_Drawn = 0.001f; m_DrawnSlot = m_Bag.Selected(); }
 			else UseHeld(world, 1.0f, pressed);
@@ -193,6 +256,12 @@ namespace Strates
 		if (!context.Given.empty()) m_Given = context.Given;
 		if (!context.Launched.empty()) { m_Launched = context.Launched; m_LaunchedAt = context.LaunchedAt; }
 		m_Line |= context.Line && pressed;
+		if (context.Hook.On && pressed && !Flying && !Riding())
+		{
+			m_Hook = context.Hook;
+			m_HookSlot = m_Bag.Selected();
+			if (Heard) Heard(noise, m_Hook.At);
+		}
 		if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
 		if (!context.Told.empty()) m_Told = context.Told;
 		if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }

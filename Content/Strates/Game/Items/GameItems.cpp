@@ -6,6 +6,7 @@
 #include "Implements.h"
 #include "Mantle.h"
 #include "Archery.h"
+#include "Grapple.h"
 #include "Sling.h"
 #include "Tool.h"
 #include "Trinket.h"
@@ -116,6 +117,9 @@ namespace Strates
 		items.Add<Flask>("flacon_souffle", "Blast Flask", Shot{ .Harm = 30.0f, .Speed = 15.0f, .Color = { 1.0f, 0.62f, 0.40f }, .As = Shot::Look::Flask, .Weight = 16.0f, .Burst = 3.2f, .Digs = 2 });
 
 		// ---- Trinkets: only found, in reliquaries ----
+		items.Add<Trinket>("aile_pli", "Silk Wing", "hold the jump in the air to fly; dive to go faster", Boons{ .Soars = true }, Trinket::Shape::Wing, glm::vec3(0.98f, 0.62f, 0.74f));
+		items.Add<Grapple>("grappin", "Grappling Hook", 20.0f, 13.0f, 180, glm::vec3(0.80f, 0.72f, 0.70f));
+		items.Add<Grapple>("grappin_verdine", "Jade Grappling Hook", 32.0f, 19.0f, 600, glm::vec3(0.36f, 0.82f, 0.62f));
 		items.Add<Trinket>("perle_rebond", "Jump Bead", "jump once more in the air", Boons{ .Leaps = 1 }, Trinket::Shape::Bead, glm::vec3(0.56f, 0.86f, 0.98f));
 		items.Add<Trinket>("crampon", "Climbing Hook", "hold the jump against a wall to climb", Boons{ .Climbs = true }, Trinket::Shape::Fang, glm::vec3(0.72f, 0.66f, 0.84f));
 		items.Add<Trinket>("ruban", "Dash Ribbon", "Ctrl in the air darts forward", Boons{ .Slips = true, .Pace = 0.05f }, Trinket::Shape::Ring, glm::vec3(0.98f, 0.56f, 0.70f));
@@ -245,6 +249,11 @@ namespace Strates
 		book.Add(Station::Press, "baton_ardent", 1, { { "hampe", 2 }, { "ecaille_braise", 3 }, { "noyau_ardent", 2 } });
 		book.Add(Station::Press, "baton_creux", 1, { { "hampe", 2 }, { "echo", 1 }, { "voix_creuse", 3 } });
 
+		book.Add(Station::Press, "grappin", 1, { { "plaque_ferrane", 3 }, { "lamelles", 6 } });
+		book.Add(Station::Press, "grappin_verdine", 1, { { "grappin", 1 }, { "plaque_verdine", 3 }, { "echo", 1 } });
+		book.Add(Station::Press, "aile_pli", 1, { { "soie_pli", 4 }, { "plume", 4 }, { "hampe", 4 } });
+		book.Add(Station::Press, "souffleur", 1, { { "plaque_ferrane", 2 }, { "appareil", 3 }, { "eclat_luminelle", 1 } });
+		book.Add(Station::Press, "tremplin", 1, { { "planches", 2 }, { "lamelles", 6 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Press, "fleche_etoile", 4, { { "fleche", 4 }, { "poussiere_etoile", 1 } });
 		book.Add(Station::Press, "lampe_etoile", 2, { { "vitrail", 2 }, { "poussiere_etoile", 1 }, { "vitrail", 2 } });
 		book.Add(Station::Press, "charme_etoile", 1, { { "plaque_aurine", 2 }, { "poussiere_etoile", 6 }, { "echo", 1 } });

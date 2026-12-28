@@ -19,6 +19,20 @@ namespace Strates
 		using Block::Block;
 	};
 
+	// Its air rises: it holds wings up, and everybody when it `blows`.
+	class DraftBlock final : public SolidBlock
+	{
+	public:
+		DraftBlock(std::string id, std::string name, int high, bool blows) : SolidBlock(std::move(id), std::move(name)) { m_Traits.Lifts = std::uint8_t(high); m_Traits.Blows = blows; }
+	};
+
+	// Throws back up who falls on it, higher when they hold the jump.
+	class SpringBlock final : public SolidBlock
+	{
+	public:
+		SpringBlock(std::string id, std::string name) : SolidBlock(std::move(id), std::move(name)) { m_Traits.Springs = true; }
+	};
+
 	// A block to work at.
 	class StationBlock final : public SolidBlock
 	{
