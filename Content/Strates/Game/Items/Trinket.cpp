@@ -21,6 +21,7 @@ namespace Strates
 		Pace += other.Pace;
 		Swims += other.Swims;
 		Clear |= other.Clear;
+		Fireproof |= other.Fireproof;
 		Insulation = std::min(1.0f, Insulation + other.Insulation);
 		Lungs = std::min(1.0f, Lungs + other.Lungs);
 		Ballast = std::min(1.0f, Ballast + other.Ballast);

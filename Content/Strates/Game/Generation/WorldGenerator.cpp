@@ -317,6 +317,30 @@ namespace Strates
 				}
 	}
 
+	void WorldGenerator::Grow(ColumnBuilder& out, const std::vector<Biome>& biomes, std::uint32_t seed, int lowest) const
+	{
+		const glm::ivec3 origin = out.Origin();
+		for (int pass = 0; pass < 2; ++pass)
+			for (std::size_t kind = 0; kind < biomes.size(); ++kind)
+				for (std::size_t g = 0; g < biomes[kind].Growths.size(); ++g)
+				{
+					const Biome::Growth& growth = biomes[kind].Growths[g];
+					if ((growth.Spacing == 1) != (pass == 1)) continue;
+					const int reach = growth.Spacing == 1 ? 0 : Feature::kReach;
+					const auto cell = [&](int v) { return int(std::floor(float(v) / float(growth.Spacing))); };
+					for (int cz = cell(origin.z - reach); cz <= cell(origin.z + kSectionSize - 1 + reach); ++cz)
+						for (int cx = cell(origin.x - reach); cx <= cell(origin.x + kSectionSize - 1 + reach); ++cx)
+						{
+							Random dice(HashCell(cx, 5, cz, seed + std::uint32_t(kind * 31 + g * 7)));
+							if (!dice.Chance(growth.Chance)) continue;
+							const int wx = cx * growth.Spacing + dice.Range(0, growth.Spacing - 1), wz = cz * growth.Spacing + dice.Range(0, growth.Spacing - 1);
+							const int ground = GroundHeight(wx, wz);
+							if (ground < lowest || &BiomeAt(wx, wz) != &biomes[kind]) continue;
+							growth.What->Place(out, { wx, ground, wz }, dice);
+						}
+				}
+	}
+
 	std::optional<glm::ivec3> WorldGenerator::HouseOf(const glm::ivec3& hamlet, int house) const
 	{
 		const glm::ivec2 spot = Hamlet::Spot(house);

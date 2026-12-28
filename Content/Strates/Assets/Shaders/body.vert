@@ -30,7 +30,7 @@ void main()
     sky = sky * sky * (0.35 + 0.65 * sky);
     vec3 light = frame.skyLight.rgb * sky * (0.80 + 0.20 * normal.y - 0.07 * abs(normal.x));
     light += frame.sunLight.rgb * max(dot(normal, frame.sunDirection.xyz), 0.0) * smoothstep(0.55, 1.0, sky);
-    light += vec3(1.35, 0.82, 0.46) * lamp * lamp + vec3(0.010, 0.011, 0.018);
+    light += vec3(1.35, 0.82, 0.46) * lamp * lamp + vec3(0.010, 0.011, 0.018) + vec3(0.62, 0.34, 0.30) * (0.80 + 0.20 * normal.y) * frame.horizon.w;
     outLight = mix(light, vec3(1.15), glow) * part.color.rgb * part.color.rgb;
 
     // The tile keeps its grain: a small box shows a small piece of it.

@@ -27,6 +27,7 @@ namespace Strates
 			{ "verdine", "Jade", { 3, 6.5f, 700, { 0.34f, 0.80f, 0.60f } }, "plaque_verdine" },
 			{ "coeur", "Heart Stone", { 4, 9.0f, 1800, { 1.0f, 0.55f, 0.36f } }, "coeur_strate" },
 			{ "ardent", "Ember", { 5, 12.0f, 2800, { 1.0f, 0.40f, 0.18f } }, "noyau_ardent" },
+			{ "cobalt", "Cobalt", { 5, 13.5f, 3600, { 0.30f, 0.48f, 0.98f } }, "plaque_cobalt" },
 			{ "etoile", "Star", { 6, 15.0f, 4200, { 0.70f, 0.82f, 1.0f } }, "eclat_couronne" },
 		};
 	}
@@ -173,6 +174,13 @@ namespace Strates
 		suit("ardent", "Ember", "strikes harder", Boons{ .Insulation = 0.04f, .Warding = 0.09f }, Boons{ .Force = 0.15f }, glm::vec3(0.32f, 0.25f, 0.34f), glm::vec3(1.0f, 0.48f, 0.20f));
 		suit("pli", "Silk", "one more jump in the air", Boons{ .Pace = 0.02f, .Warding = 0.08f }, Boons{ .Leaps = 1, .Ballast = 0.4f }, glm::vec3(0.88f, 0.52f, 0.68f), glm::vec3(0.86f, 0.82f, 1.0f));
 
+		suit("cobalt", "Cobalt", "molten glass does not burn you", Boons{ .Warding = 0.09f }, Boons{ .Fireproof = true, .Warding = 0.05f }, glm::vec3(0.24f, 0.38f, 0.86f), glm::vec3(1.0f, 0.66f, 0.40f));
+
+		// ---- From the Kiln ----
+		items.Add<Material>("eclat_cobalt", "Raw Cobalt", Material::Shape::Shard, glm::vec3(0.30f, 0.48f, 0.98f));
+		items.Add<Material>("plaque_cobalt", "Cobalt Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.54f, 1.0f));
+		items.Add<Brew>("breuvage_four", "Fireproof Potion", "molten glass does not burn you", Boons{ .Fireproof = true }, 120.0f, glm::vec3(1.0f, 0.66f, 0.28f));
+
 		// ---- From the field to the pot ----
 		items.Add<Food>("racine_rouge", "Red Root", Material::Shape::Rod, glm::vec3(0.90f, 0.32f, 0.38f), 10.0f, 6.0f);
 		items.Add<Food>("courge_fruit", "Gourd", Material::Shape::Drop, glm::vec3(0.96f, 0.76f, 0.32f), 14.0f, 4.0f);
@@ -255,6 +263,9 @@ namespace Strates
 		book.Add(Station::Press, "manteau_coeur", 1, { { "manteau_ferrane", 1 }, { "plaque_verdine", 2 }, { "coeur_strate", 4 } });
 		book.Add(Station::Press, "manteau_plume", 1, { { "manteau_ferrane", 1 }, { "plaque_aurine", 2 }, { "plume", 6 } });
 		book.Add(Station::Press, "pli", 1, { { "appareil", 2 }, { "echo", 1 }, { "eclat_luminelle", 4 }, { "appareil", 2 } });
+		book.Add(Station::Press, "four", 1, { { "appareil", 2 }, { "noyau_ardent", 1 }, { "plaque_aurine", 2 }, { "appareil", 2 } });
+		book.Add(Station::Hearth, "plaque_cobalt", 1, { { "eclat_braisite", 2 }, { "eclat_cobalt", 3 } });
+		book.Add(Station::Still, "breuvage_four", 2, { { "fiole", 2 }, { "fleur_verre", 2 }, { "eclat_braisite", 1 } });
 		book.Add(Station::Press, "cloche_haute", 1, { { "plaque_aurine", 2 }, { "echo", 1 }, { "plume", 4 } });
 		book.Add(Station::Press, "manteau_pli", 1, { { "manteau_plume", 1 }, { "soie_pli", 4 } });
 		book.Add(Station::Press, "aiguille", 1, { { "plaque_aurine", 1 }, { "soie_pli", 3 }, { "hampe", 1 } });
@@ -360,6 +371,7 @@ namespace Strates
 			book.Add(Station::Press, part + "creux", 1, { { part + "ferrane", 1 }, { "voix_creuse", 2 } });
 			book.Add(Station::Press, part + "ardent", 1, { { part + "ferrane", 1 }, { "ecaille_braise", 3 }, { "noyau_ardent", 1 } });
 			book.Add(Station::Press, part + "pli", 1, { { part + "ferrane", 1 }, { "soie_pli", 3 } });
+			book.Add(Station::Press, part + "cobalt", 1, { { part + "ferrane", 1 }, { "plaque_cobalt", 3 } });
 		}
 		book.Add(Station::Press, "marmite", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 } });
 		book.Add(Station::Pot, "ragout", 1, { { "racine_rouge", 2 }, { "filet_grille", 1 } });

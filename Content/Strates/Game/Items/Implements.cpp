@@ -1,5 +1,7 @@
 #include "Implements.h"
 
+#include <Game/Blocks/KilnBlocks.h>
+
 #include <cmath>
 
 #include <Game/Blocks/RailBlock.h>
@@ -20,6 +22,13 @@ namespace Strates
 		const auto still = [&](const glm::ivec3& at) { return world.GetBlock(at) == water && world.GetMeta(at) == 0; };
 		if (m_Full)
 		{
+			// Poured on molten glass, it sets it: a slab to stand on.
+			if (const BlockHit glass = CastBlockRay(world, context.Eye, context.Forward, kReach, true); glass.Hit && world.TraitsAt(glass.Block).Hot)
+			{
+				for (int z = -1; z <= 1; ++z) for (int x = -1; x <= 1; ++x) MoltenBlock::Harden(world, glass.Block + glm::ivec3(x, 0, z));
+				context.Given = m_Other;
+				return true;
+			}
 			if (!context.Target.Hit) return false;
 			glm::ivec3 at = context.Target.Block;
 			if (!world.TraitsAt(at).Replaceable) at += FaceNormal(context.Target.Side);
@@ -109,6 +118,7 @@ namespace Strates
 	{
 		const BlockHit hit = CastBlockRay(context.Where, context.Eye, context.Forward, kReach, !m_Rails);
 		if (!hit.Hit) return false;
+		if (context.Where.TraitsAt(hit.Block).Hot) return false;
 		const bool water = context.Where.TraitsAt(hit.Block).Fluid;
 		if (m_Rails ? !RailBlock::IsRail(context.Where, hit.Block) : !water && hit.Side != Face::Up) return false;
 		context.Launched = Key();

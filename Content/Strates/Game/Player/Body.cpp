@@ -107,5 +107,6 @@ namespace Strates
 		const glm::vec3 waist = Position + glm::vec3(0.0f, Height * 0.45f, 0.0f);
 		const glm::ivec3 cell = BlockAt(waist);
 		m_InFluid = world.TraitsAt(cell).Fluid && (world.TraitsAt(cell + glm::ivec3(0, 1, 0)).Fluid || world.GetMeta(cell) == 0 || waist.y - float(cell.y) < FluidBlock::Level(world.GetMeta(cell)));
+		m_InHot = m_InFluid && world.TraitsAt(cell).Hot;
 	}
 }

@@ -934,6 +934,7 @@ namespace Strates
 		AddWaningCrown(kinds, set);
 		AddOldGeode(kinds, set);
 		AddRaiders(kinds, set);
+		AddKilnKinds(kinds, set);
 		AddSeaKinds(kinds, set);
 		AddReefKinds(kinds, set);
 		AddHollowKinds(kinds, set);

@@ -22,6 +22,7 @@ namespace Strates
 			{ "Dustfall", { 0.030f, 0.012f, 0.030f }, { 5.5f, -1.4f, 2.0f }, { 0.96f, 0.62f, 0.48f }, { 0.86f, 0.58f, 0.44f }, 0.0f, 0.45f, 0.55f, 0.0f, 260 },
 			{ "Rimefall", { 0.026f, 0.026f, 0.026f }, { 0.7f, -2.2f, 0.5f }, { 0.90f, 0.95f, 1.0f }, { 0.72f, 0.78f, 0.88f }, -0.28f, 0.45f, 0.35f, 0.0f, 300 },
 			{ "Sporefall", { 0.022f, 0.022f, 0.022f }, { 0.3f, -0.7f, 0.2f }, { 0.70f, 0.95f, 0.80f }, { 0.46f, 0.46f, 0.66f }, 0.22f, 0.35f, 0.20f, 0.8f, 200 },
+			{ "Clear", {}, {}, {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0 },   // under a roof of rock
 		};
 		const Look& LookOf(Fall fall) { return kLooks[std::size_t(fall)]; }
 	}
@@ -31,6 +32,7 @@ namespace Strates
 	void Weather::Update(float date, Fall country, bool forced, float dt)
 	{
 		float wanted = forced ? 1.0f : glm::smoothstep(0.10f, 0.28f, m_Noise.At(date * 3.0f, 7.5f));
+		if (country == Fall::None) wanted = 0.0f;
 		if (country != m_Kind)   // the old one stops before the new one starts
 		{
 			if (m_Strength <= 0.0f) m_Kind = country;

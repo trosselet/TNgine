@@ -4,6 +4,7 @@
 
 #include "BlockKinds.h"
 #include "FluidBlock.h"
+#include "KilnBlocks.h"
 #include "SignalBlocks.h"
 #include "MachineBlocks.h"
 #include "NetworkBlocks.h"
@@ -75,6 +76,18 @@ namespace Strates
 		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Hard(0.6f).Tint().Of(Matter::Earth);
 		blocks.Add<SolidBlock>("aurine", "Gold Vein").Tile("aurine").Hard(2.8f).Glow(4).Of(Matter::Rock, 3).Drops("eclat_aurine", 2);
 		blocks.Add<PlantBlock>("plumeau", "Sky Flower", 0.95f).Tile("plumeau").Hard(0.05f).Glow(7);
+
+		// ---- The Kiln ----
+		blocks.Add<SolidBlock>("terre_cuite", "Baked Clay").Tile("terre_cuite").Hard(1.6f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("emaillee", "Glazed Clay").Tiles("email", "email_cote", "terre_cuite").Hard(1.7f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("suie", "Soot Rock").Tile("suie").Hard(2.0f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("cobalt", "Cobalt Vein").Tile("cobalt").Hard(3.2f).Of(Matter::Rock, 4).Drops("eclat_cobalt", 2);
+		blocks.Add<PillarBlock>("cheminee", "Clay Chimney").Tiles("cheminee_coupe", "cheminee", "cheminee_coupe").Hard(1.6f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("verre_souffle", "Blown Glass").Tile("verre_souffle").Hard(0.7f).Glow(11).Of(Matter::Rock);
+		blocks.Add<MoltenBlock>("verre_fondu", "Molten Glass").Tile("verre_fondu").Hard(-1.0f).Glow(14);
+		blocks.Add<PlantBlock>("fleur_verre", "Glass Flower", 0.8f).Tile("fleur_verre").Hard(0.05f).Glow(8);
+		blocks.Add<JarBlock>("jarre", "Old Jar").Tiles("jarre_dessus", "jarre", "terre_cuite").Hard(0.3f).Of(Matter::Rock);
+		blocks.Add<StationBlock>("four", "Kiln Gate", Station::Kiln).Tiles("four_dessus", "four_cote", "four_cote").Hard(1.6f).Glow(12).Of(Matter::Rock);
 
 		// ---- Sown ----
 		blocks.Add<CropBlock>("thermelle", "Grain Seeds", "epi_thermelle", false).Tiles("thermelle_jeune", "thermelle_mure", "thermelle_verte").Hard(0.05f).Of(Matter::Fibre);

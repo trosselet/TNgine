@@ -17,7 +17,7 @@
 namespace Strates
 {
 	// What the sky of a country lets fall.
-	enum class Fall : std::uint8_t { Rain, Dust, Rime, Spores };
+	enum class Fall : std::uint8_t { Rain, Dust, Rime, Spores, None };
 
 	// A kind of country: its ground, its colour and what grows there.
 	struct Biome
@@ -60,6 +60,10 @@ namespace Strates
 		std::optional<glm::ivec3> HouseOf(const glm::ivec3& hamlet, int house) const;
 		// The nearest hamlet of the nine squares around, and its square.
 		std::optional<glm::ivec3> NearestHamlet(const glm::vec3& at, glm::ivec2* square = nullptr) const;
+
+	protected:
+		// What grows in each country, on its ground from `lowest` up. Large things first.
+		void Grow(ColumnBuilder& out, const std::vector<Biome>& biomes, std::uint32_t seed, int lowest) const;
 	};
 
 	// The first dimension: terraces of coloured rock, laid in beds that show on every cliff.

@@ -8,6 +8,7 @@
 #include <set>
 
 #include <Game/Blocks/FluidBlock.h>
+#include <Game/Blocks/KilnBlocks.h>
 #include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Blocks/RailBlock.h>
@@ -606,11 +607,12 @@ namespace
 	}
 
 	// StratesTests --find=block --seed=N: where the nearest ones are, to go and look at them.
-	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed, bool above)
+	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed, const std::string& where)
 	{
 		const TerraceGenerator terraces(f.Blocks, seed);
 		const FoldGenerator fold(f.Blocks, seed);
-		const WorldGenerator& generator = above ? static_cast<const WorldGenerator&>(fold) : terraces;
+		const KilnGenerator kiln(f.Blocks, seed);
+		const WorldGenerator& generator = where == "--above" ? static_cast<const WorldGenerator&>(fold) : where == "--below" ? static_cast<const WorldGenerator&>(kiln) : terraces;
 		const BlockId wanted = f.Blocks.Find(key);
 		for (int z = -14; z < 14; ++z)
 			for (int x = -14; x < 14; ++x)
@@ -1826,6 +1828,152 @@ namespace
 		CHECK(siege.Wave() == 1 && population.Count() == 4);
 		siege.Update(world, population, glm::vec3(hearth) + glm::vec3(80.0f, 0.0f, 0.0f), 1.0f / 60.0f);
 		CHECK(!siege.On() && population.Count() == 0);
+	}
+
+	void TestKiln(const Fixture& f)
+	{
+		const KilnGenerator kiln(f.Blocks, 42);
+		const BlockId ore = f.Blocks.Find("cobalt"), molten = f.Blocks.Find("verre_fondu");
+		int land = 0, sea = 0, pillars = 0, ores = 0, wrong = 0, jars = 0;
+		std::map<std::string, int> countries;
+		constexpr int kCells = 64 * kSectionSize * kSectionSize;
+		for (int cz = -4; cz < 4; ++cz)
+			for (int cx = -4; cx < 4; ++cx)
+			{
+				const ColumnData column = kiln.Generate({ cx, cz });
+				for (int k = 0; k < kSectionSize * kSectionSize; ++k)
+				{
+					const int x = k % kSectionSize, z = k / kSectionSize, wx = cx * kSectionSize + x, wz = cz * kSectionSize + z, ground = kiln.GroundHeight(wx, wz);
+					const auto at = [&](int h) { return column.Blocks[std::size_t(h >> kSectionBits)]->Ids[std::size_t(CellIndex(x, h & kSectionMask, z))]; };
+					++countries[kiln.BiomeAt(wx, wz).Name];
+					pillars += ground < 0;
+					sea += ground >= 0 && ground < KilnGenerator::kGlass;
+					land += ground >= KilnGenerator::kGlass;
+					wrong += at(0) == kAir || !f.Blocks.Traits(at(KilnGenerator::kTop)).Solid || (ground >= 0 && !f.Blocks.Traits(at(ground)).Solid);
+					wrong += ground >= 0 && ground < KilnGenerator::kGlass && at(ground + 1) != molten;
+					for (int y = 1; y < kWorldHeight; ++y) { ores += at(y) == ore; jars += f.Blocks.Get(at(y)).Key() == "jarre"; }
+				}
+			}
+		std::printf("the Kiln: %d%% land, %d%% molten glass, %d%% pillars, %d ores, %d jars, %d countries\n", land * 100 / kCells, sea * 100 / kCells, pillars * 100 / kCells, ores, jars, int(countries.size()));
+		CHECK(wrong == 0 && ores > 100 && jars > 4 && countries.size() == 2);
+		CHECK(land > kCells * 3 / 10 && sea > kCells / 10 && sea < kCells * 6 / 10 && pillars < kCells / 4);
+	}
+
+	void TestMolten(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId molten = f.Blocks.Find("verre_fondu"), glass = f.Blocks.Find("vitrail"), water = f.Blocks.Find("eau");
+		const auto run = [&](float seconds) { for (float t = 0.0f; t < seconds; t += 0.05f) world.Advance(0.05f); };
+		// It flows, more slowly than water, and sets where they meet.
+		world.SetBlock({ 4, 10, 4 }, molten);
+		run(1.0f);
+		CHECK(world.GetBlock({ 5, 10, 4 }) == molten && world.GetBlock({ 7, 10, 4 }) == kAir);
+		run(8.0f);
+		CHECK(world.GetBlock({ 8, 10, 4 }) == molten);
+		world.SetBlock({ 12, 10, 4 }, water);
+		run(12.0f);
+		int set = 0, touching = 0;
+		for (int x = -8; x < 24; ++x) for (int z = -8; z < 20; ++z)
+		{
+			set += world.GetBlock({ x, 10, z }) == glass;
+			for (const Face side : { Face::East, Face::South }) touching += (world.TraitsAt({ x, 10, z }).Hot && world.GetBlock(glm::ivec3(x, 10, z) + FaceNormal(side)) == water) || (world.GetBlock({ x, 10, z }) == water && world.TraitsAt(glm::ivec3(x, 10, z) + FaceNormal(side)).Hot);
+		}
+		CHECK(set > 0 && touching == 0);
+		CHECK(!MoltenBlock::Harden(world, { 0, 30, 0 }) && MoltenBlock::Harden(world, { 4, 10, 4 }) && world.GetBlock({ 4, 10, 4 }) == glass);
+
+		// Those of the Terraces burn in it; those of the Kiln do not mind.
+		World pool(f.Blocks);
+		Flatland(pool, f);
+		for (int z = 2; z < 14; ++z) for (int x = 2; x < 14; ++x) for (int y = 7; y < 10; ++y) pool.SetBlock({ x, y, z }, molten);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 5);
+		population.Appearing = false;
+		Creature& there = population.Add(*population.Find("potelin"), { 6.5f, 8.0f, 6.5f });
+		population.Add(*population.Find("feuilletin"), { 10.5f, 8.0f, 10.5f });
+		for (int i = 0; i < 300; ++i) population.Update(pool, { 8.0f, 40.0f, 8.0f }, nullptr, 0.0f, 1.0f / 60.0f);
+		CHECK(population.Count() == 1 && there.Alive());
+
+		// The three pieces of cobalt together, or the potion.
+		Armour::Suit suit{};
+		int worn = 0;
+		for (const char* part : { "casque_cobalt", "jambieres_cobalt", "bottes_cobalt" }) { CHECK(!Armour::Sum(suit).Fireproof); suit[std::size_t(worn++)] = { f.Items.Find(part), 1, 0 }; }
+		CHECK(Armour::Sum(suit).Fireproof);
+
+		// They hunt whoever is near, and strike.
+		for (const char* key : { "verrin", "chauffeur" })
+		{
+			World floor(f.Blocks);
+			Flatland(floor, f);
+			Population hunters(MakeBestiary(tiles), 9);
+			hunters.Appearing = false;
+			int shots = 0;
+			hunters.Shoots = [&](const glm::vec3&, const glm::vec3&, const Shot&) { ++shots; };
+			hunters.Add(*hunters.Find(key), { 2.5f, 10.0f, 2.5f });
+			Vitals prey;
+			for (int i = 0; i < 900; ++i) hunters.Update(floor, { 12.5f, 10.0f, 12.5f }, &prey, 0.5f, 1.0f / 60.0f);
+			CHECK(std::string(key) == "verrin" ? prey.Vigour() < Vitals::kFull : shots >= 6 && shots % 3 == 0);
+		}
+	}
+
+	// Down there and back, with what was left in each world, over a save.
+	void TestKilnTrip()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_kiln";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Kiln";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		const auto gates = [](GameSession& session)
+		{
+			int count = 0;
+			const glm::ivec3 at = BlockAt(session.GetPlayer().GetBody().Position);
+			for (int y = -6; y <= 6; ++y) for (int z = -8; z <= 8; ++z) for (int x = -8; x <= 8; ++x) count += session.GetWorld().BlockAt(at + glm::ivec3(x, y, z)).Key() == "four";
+			return count;
+		};
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			session.ShelfAt({ 1, 2, 3 }).Add(*session.Items().Find("planches"), 7);
+			session.Travel(2, session.GetPlayer().GetBody().Position, true);
+			wait(session);
+			CHECK(session.WhichRealm() == 2 && gates(session) == 1);
+			session.GetPlayer().Flying = false;
+			for (int i = 0; i < 120; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(session.GetPlayer().GetBody().OnGround() && !session.GetPlayer().GetBody().InHot());
+			session.ShelfAt({ 1, 2, 3 }).Add(*session.Items().Find("schiste"), 5);
+			session.NameWay({ 4, 40, 4 }, "Deep");
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			CHECK(session.WhichRealm() == 2 && gates(session) == 1 && session.Ways().size() == 1);
+			CHECK(session.ShelfAt({ 1, 2, 3 }).CountOf(*session.Items().Find("schiste")) == 5);
+			session.Travel(0, session.GetPlayer().GetBody().Position, true);
+			wait(session);
+			CHECK(session.WhichRealm() == 0 && gates(session) == 1 && session.Ways().empty());
+			CHECK(session.ShelfAt({ 1, 2, 3 }).CountOf(*session.Items().Find("planches")) == 7);
+			// In the glass, one burns; not with what protects from it.
+			const glm::ivec3 feet = BlockAt(session.GetPlayer().GetBody().Position);
+			const auto bathe = [&]
+			{
+				for (int y = 0; y < 3; ++y) for (int z = -1; z <= 1; ++z) for (int x = -1; x <= 1; ++x) session.GetWorld().SetBlock(feet + glm::ivec3(x, y, z), session.Blocks().Find("verre_fondu"));
+				session.GetPlayer().GetBody().Position = glm::vec3(feet) + glm::vec3(0.5f, 0.1f, 0.5f);
+				session.GetPlayer().Health().Wake();
+				for (int i = 0; i < 70; ++i) session.Update({}, 1.0f / 60.0f);
+				return session.GetPlayer().Health().Vigour();
+			};
+			session.GetPlayer().Flying = false;
+			const float bare = bathe();
+			session.GetPlayer().Drunk.Drink(*dynamic_cast<const Brew*>(session.Items().Find("breuvage_four")), 120.0f);
+			const float safe = bathe();
+			std::printf("in molten glass: %.0f left, %.0f with the potion\n", bare, safe);
+			CHECK(bare < 85.0f && safe > 95.0f);
+		}
+		std::filesystem::remove_all(folder);
 	}
 
 	void TestWays()
@@ -3724,7 +3872,7 @@ namespace
 int main(int argc, char** argv)
 {
 	const Fixture f;
-	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3); return 0; }
+	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
 	// --part=1/3: a third of them, so that three can run at once; the timings only when all run together.
 	const std::string only = argc > 1 ? argv[1] : "";
@@ -3769,6 +3917,9 @@ int main(int argc, char** argv)
 		[&] { TestElites(f); },
 		[&] { TestWays(); },
 		[&] { TestSiege(f); },
+		[&] { TestKiln(f); },
+		[&] { TestMolten(f); },
+		[&] { TestKilnTrip(); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },

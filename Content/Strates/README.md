@@ -65,6 +65,9 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
   they become meals, which feed and then help for minutes; one meal at a time (`Meal` in `Items/Brew`).
 - A Travel Stone stands in the middle of each hamlet, and more can be made. Once used, each is known: from any of them one
   goes to any other, for a little warmth. They can be named, and the map shows them.
+- The Kiln, a third world far below (`Generation/KilnGenerator`): steps of clay over a sea of molten glass. A Kiln Gate leads
+  there. Water sets the glass; cobalt armour or a Fireproof Potion lets one bathe in it. To add a world: a `WorldGenerator`,
+  one more `Realm` and its suffix in `GameSession`.
 - Raids: from the third night on, one night in four, three waves go for the hearth of the hamlet one is in. Keep it alight.
   A Raid Drum calls one at any time (`Session/Siege`, waves at the top of the file).
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;

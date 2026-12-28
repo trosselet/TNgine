@@ -23,7 +23,9 @@ namespace Strates
 		glm::vec3 Zenith{ 0.2f, 0.4f, 0.8f };
 		glm::vec3 Horizon{ 0.7f, 0.8f, 0.9f };
 		float Night = 0.0f;                // 0 day .. 1 night: stars and the ring
+		float Embers = 0.0f;               // the light there is where no lamp and no sky shines
 		bool Underwater = false;
+		bool Molten = false;               // and it is not water
 		float WaterSight = 26.0f;          // where the fog closes there
 
 		bool HasTarget = false;            // the block aimed at, outlined

@@ -49,6 +49,7 @@ namespace Strates
 		m_Age += dt;
 		if (glm::length(m_At - hand) > kLongest || !world.IsLoaded(BlockAt(m_At))) { Cut(); return; }
 		const glm::ivec3 cell = BlockAt(m_At);
+		if (world.TraitsAt(cell).Hot) { Cut(); return; }   // the line burns
 		const bool wet = world.TraitsAt(cell).Fluid;
 		if (wet && !m_Floating && Heard) Heard(Sound::Splash, m_At);
 		m_Floating = wet || (m_Floating && world.TraitsAt(BlockAt(m_At - vec3(0.0f, 0.15f, 0.0f))).Fluid);

@@ -89,26 +89,7 @@ namespace Strates
 				}
 			}
 
-		// What grows, on the highest isle of each place. Large things first.
-		for (int pass = 0; pass < 2; ++pass)
-			for (std::size_t kind = 0; kind < m_Biomes.size(); ++kind)
-				for (std::size_t g = 0; g < m_Biomes[kind].Growths.size(); ++g)
-				{
-					const Biome::Growth& growth = m_Biomes[kind].Growths[g];
-					if ((growth.Spacing == 1) != (pass == 1)) continue;
-					const int reach = growth.Spacing == 1 ? 0 : Feature::kReach;
-					const auto cell = [&](int v) { return int(std::floor(float(v) / float(growth.Spacing))); };
-					for (int cz = cell(origin.z - reach); cz <= cell(origin.z + kSectionSize - 1 + reach); ++cz)
-						for (int cx = cell(origin.x - reach); cx <= cell(origin.x + kSectionSize - 1 + reach); ++cx)
-						{
-							Random dice(HashCell(cx, 5, cz, m_Seed + std::uint32_t(kind * 31 + g * 7)));
-							if (!dice.Chance(growth.Chance)) continue;
-							const int wx = cx * growth.Spacing + dice.Range(0, growth.Spacing - 1), wz = cz * growth.Spacing + dice.Range(0, growth.Spacing - 1);
-							const int ground = GroundHeight(wx, wz);
-							if (ground < 0 || &BiomeAt(wx, wz) != &m_Biomes[kind]) continue;
-							growth.What->Place(out, { wx, ground, wz }, dice);
-						}
-				}
+		Grow(out, m_Biomes, m_Seed, 0);   // on the highest isle of each place
 		return out.Finish();
 	}
 

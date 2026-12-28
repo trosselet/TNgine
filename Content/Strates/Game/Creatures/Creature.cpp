@@ -43,8 +43,9 @@ namespace Strates
 
 	bool Creature::Smoulder(float dt)
 	{
-		if (m_Burn <= 0.0f || !Alive()) return false;
-		m_Burn = m_Body.InFluid() ? 0.0f : m_Burn - dt;
+		if (Alive() && m_Body.InHot() && !Fireproof() && !m_Friend && Suffers()) { m_Burn = 1.5f; m_Vigour -= 10.0f * dt; }
+		if (m_Burn <= 0.0f || !Alive()) return m_Burn > 0.0f && !Alive();
+		m_Burn = m_Body.InFluid() && !m_Body.InHot() ? 0.0f : m_Burn - dt;
 		m_Vigour -= 4.0f * dt;
 		return !Alive();
 	}

@@ -120,7 +120,7 @@ namespace Strates
 	};
 
 	// A small standing box (lanterns, pots).
-	class PropBlock final : public GroundedBlock
+	class PropBlock : public GroundedBlock
 	{
 	public:
 		PropBlock(std::string id, std::string name, glm::vec3 low, glm::vec3 high);

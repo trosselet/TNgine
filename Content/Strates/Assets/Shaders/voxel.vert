@@ -39,7 +39,7 @@ void main()
     vec3 light = frame.skyLight.rgb * sky * side;
     light += frame.sunLight.rgb * facing * smoothstep(0.55, 1.0, sky);
     light += vec3(1.35, 0.82, 0.46) * glow;
-    light += vec3(0.010, 0.011, 0.018);
+    light += vec3(0.010, 0.011, 0.018) + vec3(0.62, 0.34, 0.30) * side * frame.horizon.w;
     light *= mix(0.42, 1.0, shade);
     if ((flags & 4u) != 0u) light = max(light, vec3(1.05));
 

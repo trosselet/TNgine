@@ -253,8 +253,8 @@ namespace Strates
 		frame.SunDirection = glm::vec4(m_View.SunDirection, m_View.Night);
 		frame.SunLight = glm::vec4(m_View.SunLight, fogStart);
 		frame.SkyLight = glm::vec4(m_View.SkyLight, fogEnd);
-		frame.Zenith = glm::vec4(m_View.Zenith, m_View.Underwater ? 1.0f : 0.0f);
-		frame.Horizon = glm::vec4(m_View.Horizon, 1.0f);
+		frame.Zenith = glm::vec4(m_View.Zenith, m_View.Molten ? 2.0f : m_View.Underwater ? 1.0f : 0.0f);
+		frame.Horizon = glm::vec4(m_View.Horizon, m_View.Embers);
 
 		const std::size_t slots = m_Device.GetFramesInFlight() + 1;
 		if (m_Frames.size() != slots) m_Frames.assign(slots, nullptr);

@@ -46,8 +46,9 @@ namespace Strates
 		renderer.SetTiles(m_Tiles);
 
 		const std::filesystem::path folder = PathOf(saveFolder) / PathOf(options.World);
-		m_Realms[0].Storage = std::make_unique<FileWorldStorage>(folder, m_Blocks);   // also keeps the state of the game
-		m_Realms[1].Storage = std::make_unique<FileWorldStorage>(folder / "pli", m_Blocks);
+		m_Realms[1].Suffix = "pli";
+		m_Realms[2].Suffix = "four";
+		for (Realm& realm : m_Realms) realm.Storage = std::make_unique<FileWorldStorage>(realm.Suffix.empty() ? folder : folder / realm.Suffix, m_Blocks);   // the first also keeps the state of the game
 		const WorldStorage::Values values = m_Realms[0].Storage->LoadValues();
 		const auto seed = values.find("graine");
 		m_Seed = seed != values.end() ? std::uint32_t(std::stoul(seed->second)) : options.Seed ? options.Seed : FreshSeed();
@@ -56,6 +57,7 @@ namespace Strates
 		else if (!values.empty()) m_Edition = 1;
 		m_Realms[0].Land = std::make_unique<TerraceGenerator>(m_Blocks, m_Seed, m_Edition);
 		m_Realms[1].Land = std::make_unique<FoldGenerator>(m_Blocks, m_Seed);
+		m_Realms[2].Land = std::make_unique<KilnGenerator>(m_Blocks, m_Seed);
 
 		m_Sounds = sounds;
 		m_Errands = Errands(m_Seed);
@@ -126,6 +128,11 @@ namespace Strates
 		{
 			const int height = land->GroundHeight(x, z);
 			return height < 0 ? glm::vec3(0.13f, 0.10f, 0.20f) : land->BiomeAt(x, z).PlantColor * (0.45f + 0.005f * float(height));
+		};
+		m_Realms[2].Map.ColorAt = [land = m_Realms[2].Land.get()](int x, int z)
+		{
+			const int height = land->GroundHeight(x, z);
+			return height < 0 ? glm::vec3(0.16f, 0.10f, 0.13f) : height < KilnGenerator::kGlass ? glm::vec3(1.0f, 0.56f, 0.20f) : land->BiomeAt(x, z).PlantColor * (0.42f + 0.010f * float(height - KilnGenerator::kGlass)) * (height / 4 % 2 ? 1.0f : 0.88f);
 		};
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return Here().Land->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
@@ -224,6 +231,7 @@ namespace Strates
 		m_Angling.Cut();
 		m_Player.LetGo();
 
+		m_Gate = m_Blocks.Find(realm == 2 || m_Here == 2 ? "four" : "pli");
 		m_Here = m_Creatures->Realm = realm;
 		m_Player.GetBody().Position = to;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
@@ -231,7 +239,7 @@ namespace Strates
 		{
 			// The nearest firm and dry ground.
 			const glm::ivec3 from = BlockAt(to);
-			const int lowest = realm == 0 ? kSeaLevel + 2 : 1;
+			const int lowest = realm == 0 ? kSeaLevel + 2 : realm == 2 ? KilnGenerator::kGlass + 2 : 1;
 			const auto firm = [&](int x, int z) { return Here().Land->GroundHeight(x, z) >= lowest && Here().Land->GroundHeight(x + 2, z) >= lowest; };
 			bool found = false;
 			for (int radius = 0; radius <= 512 && !found; radius += 4)
@@ -283,7 +291,7 @@ namespace Strates
 		m_Arriving = false;
 		if (m_ByGate)
 		{
-			const BlockId gate = m_Blocks.Find("pli");
+			const BlockId gate = m_Gate;
 			std::optional<glm::ivec3> stone;
 			for (int y = -24; y <= 24 && !stone; ++y)
 				for (int z = -kAround; z <= kAround && !stone; ++z)
@@ -357,40 +365,38 @@ namespace Strates
 				who.GetBody().Position = tie.Post;
 			}
 		}
-		m_Here = std::atoi(text("monde").c_str()) == 1 ? 1 : 0;
+		const auto world = [this](int realm) { return realm > 0 && realm < int(m_Realms.size()) ? realm : 0; };
+		m_Here = world(std::atoi(text("monde").c_str()));
 		if (std::istringstream in(text("camp")); in)
 		{
 			glm::vec3 at;
 			if (in >> at.x >> at.y >> at.z) m_Camp = at;
-			if (int realm; in >> realm) m_CampRealm = realm == 1 ? 1 : 0;
+			if (int realm; in >> realm) m_CampRealm = world(realm);
 		}
 		m_Player.Bag().Load(text("sac"), m_Items);
 		m_Callings.Load(text("voies"));
 		m_Talents.Load(text("talents"));
-		LoadShelves(m_Realms[0], text("rangements"));
-		LoadShelves(m_Realms[1], text("rangements_pli"));
-		LoadNotes(m_Realms[0].Notes, text("panneaux"));
-		LoadNotes(m_Realms[1].Notes, text("panneaux_pli"));
-		LoadNotes(m_Realms[0].Ways, text("bornes"));
-		LoadNotes(m_Realms[1].Ways, text("bornes_pli"));
+		for (Realm& realm : m_Realms)
+		{
+			const auto of = [&](const char* key) { return text(realm.Suffix.empty() ? key : (std::string(key) + '_' + realm.Suffix).c_str()); };
+			LoadShelves(realm, of("rangements"));
+			LoadNotes(realm.Notes, of("panneaux"));
+			LoadNotes(realm.Ways, of("bornes"));
+			realm.Kept.Load(of("elevage"));
+			realm.Goods.Load(of("machines"), m_Items);
+			realm.Map.Load(of("carte"));
+			realm.Vehicles.Load(of("vehicules"));
+		}
 		{
 			std::istringstream in(text("terminal"));
 			if (glm::ivec3 at; in >> m_TerminalRealm >> at.x >> at.y >> at.z) m_Terminal = at;
 		}
-		m_Realms[0].Kept.Load(text("elevage"));
-		m_Realms[1].Kept.Load(text("elevage_pli"));
-		m_Realms[0].Goods.Load(text("machines"), m_Items);
-		m_Realms[1].Goods.Load(text("machines_pli"), m_Items);
-		m_Realms[0].Map.Load(text("carte"));
-		m_Realms[1].Map.Load(text("carte_pli"));
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 		if (const Item* wing = m_Items.Find(text("aile")); dynamic_cast<const Wing*>(wing)) m_Player.Sail = { wing, 1, 0 };
 		m_Player.Drunk.Load(text("breuvages"), m_Items);
 		m_Player.Suit = Armour::Load(text("armure"), m_Items);
 		m_Errands.Load(text("services"));
 		m_Journal.Load(text("journal"));
-		m_Realms[0].Vehicles.Load(text("vehicules"));
-		m_Realms[1].Vehicles.Load(text("vehicules_pli"));
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
@@ -412,8 +418,20 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0].Notes) }, { "panneaux_pli", SaveNotes(m_Realms[1].Notes) }, { "bornes", SaveNotes(m_Realms[0].Ways) }, { "bornes_pli", SaveNotes(m_Realms[1].Ways) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
-			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
+		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
+			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
+		for (Realm& realm : m_Realms)
+		{
+			const auto keep = [&](const char* key, std::string value) { values[realm.Suffix.empty() ? std::string(key) : std::string(key) + '_' + realm.Suffix] = std::move(value); };
+			keep("rangements", SaveShelves(realm));
+			keep("panneaux", SaveNotes(realm.Notes));
+			keep("bornes", SaveNotes(realm.Ways));
+			keep("elevage", realm.Kept.Save(*m_Creatures));
+			keep("machines", realm.Goods.Save());
+			keep("carte", realm.Map.Save());
+			keep("vehicules", realm.Vehicles.Save());
+		}
+		m_Realms[0].Storage->SaveValues(values);
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
 	}
@@ -475,7 +493,14 @@ namespace Strates
 		{
 			m_Player.TakeOpened();
 			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.5f, 1.6f);
-			Travel(1 - m_Here, m_Player.GetBody().Position, true);
+			Travel(m_Here == 1 ? 0 : 1, m_Player.GetBody().Position, true);
+			return false;
+		}
+		if (m_Player.LastOpened() == Station::Kiln)
+		{
+			m_Player.TakeOpened();
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.5f, 0.6f);
+			Travel(m_Here == 2 ? 0 : 2, m_Player.GetBody().Position, true);
 			return false;
 		}
 		if (m_Here == 1 && m_Player.GetBody().Position.y < -6.0f)   // off the edge: back to the ground, softly
@@ -754,8 +779,10 @@ namespace Strates
 		around.Lamp = float(light & 15) / 15.0f;
 		around.Sheltered = (light >> 4) < 12;
 		around.Weather = m_Weather->WarmthRate();
-		around.InWater = body.InFluid() && !m_Player.Seated;
+		around.InWater = body.InFluid() && !body.InHot() && !m_Player.Seated;
 		around.HeadInWater = m_World.TraitsAt(head).Fluid;
+		m_Scald -= dt;
+		if (body.InHot() && !m_Player.Helped.Fireproof && m_Scald <= 0.0f) { m_Player.Health().Hurt(11.0f); m_Scald = 0.5f; }
 		m_Player.Health().Update(around, dt);
 		if (m_Player.Health().Fainted()) WakeAtCamp();
 	}
@@ -827,6 +854,7 @@ namespace Strates
 		m_Journal.Look([this](const char* key) { const Item* item = m_Items.Find(key); return item ? m_Player.Bag().CountOf(*item) : 0; });
 		m_Journal.Note(Deed::Reach, BiomeName());
 		if (m_Here == 1) m_Journal.Note(Deed::Reach, "Upper Fold");
+		if (m_Here == 2) m_Journal.Note(Deed::Reach, "The Kiln");
 		const int due = m_Journal.Due();
 		if (due < 0) return;
 		// Its reward waits for a place in the bag.
@@ -1265,7 +1293,7 @@ namespace Strates
 		m_CampRealm = m_Here;
 		if (m_Creatures->Great()) Tell("Not with that thing awake");
 		else if (m_Siege.On()) Tell("Not during a raid");
-		else if (m_Here == 1) Tell("Night never comes here. You will wake up here if you faint");
+		else if (m_Here != 0) Tell("Night never comes here. You will wake up here if you faint");
 		else if (m_Day.Night() <= 0.2f) Tell("It is not dark yet. You will wake up here if you faint");
 		else
 		{
@@ -1328,7 +1356,9 @@ namespace Strates
 		view.ViewDistance = float(m_Streamer->ViewDistance() * kSectionSize);
 		view.Time = m_Time;
 		view.Underwater = m_World.TraitsAt(BlockAt(view.Eye)).Fluid;
-		if (m_Player.Helped.Clear) view.WaterSight = 52.0f;
+		view.Molten = m_World.TraitsAt(BlockAt(view.Eye)).Hot;
+		if (view.Molten) view.WaterSight = m_Player.Helped.Fireproof ? 14.0f : 5.0f;
+		else if (m_Player.Helped.Clear) view.WaterSight = 52.0f;
 		m_Day.Light(view);
 		if (m_Here == 1)   // the dusk of the Upper Fold never ends
 		{
@@ -1338,6 +1368,15 @@ namespace Strates
 			view.Zenith = glm::vec3(0.10f, 0.06f, 0.22f);
 			view.Horizon = glm::vec3(0.72f, 0.42f, 0.50f);
 			view.Night = 0.5f;
+		}
+
+		if (m_Here == 2)   // no sky: a red haze, and the glow of the walls
+		{
+			view.SunLight = view.SkyLight = glm::vec3(0.0f);
+			view.Zenith = glm::vec3(0.16f, 0.06f, 0.07f);
+			view.Horizon = glm::vec3(0.30f, 0.105f, 0.07f);
+			view.Night = 0.0f;
+			view.Embers = 0.42f;
 		}
 
 		Omens::Light(Tonight(), view);

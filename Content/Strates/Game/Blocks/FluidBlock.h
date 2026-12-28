@@ -6,7 +6,7 @@ namespace Strates
 {
 	// Water. Meta 0: still, it stays there for ever. 1..kReach: flowing, thinner and thinner. kFalling: a
 	// fall, that starts again at full strength on the ground it reaches.
-	class FluidBlock final : public Block
+	class FluidBlock : public Block
 	{
 	public:
 		static constexpr int kReach = 5;

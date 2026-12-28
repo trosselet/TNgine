@@ -14,6 +14,7 @@
 #include <Game/Progress/Callings.h>
 #include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
+#include <Game/Generation/KilnGenerator.h>
 #include <Game/Progress/Journal.h>
 #include <Game/Progress/Talents.h>
 #include <Game/Vehicles/Fleet.h>
@@ -36,9 +37,10 @@
 namespace Strates
 {
 	// One of the worlds of a game: its land, and what is kept of it. The first is the Terraces, the second
-	// the Upper Fold.
+	// the Upper Fold, the third the Kiln.
 	struct Realm
 	{
+		std::string Suffix;                  // of its folder and of its values in the save; the first has none
 		std::unique_ptr<WorldStorage> Storage;
 		std::unique_ptr<WorldGenerator> Land;
 		std::map<std::array<int, 3>, Inventory> Shelves;
@@ -109,7 +111,7 @@ namespace Strates
 		// The great ruin nearby, if there is one.
 		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }
 		const Weather& Sky() const { return *m_Weather; }
-		// What kind of night it is; None by day, and in the Upper Fold.
+		// What kind of night it is; None by day, and in the other worlds.
 		Omen Tonight() const { return m_Here == 0 ? m_Omens.Now(m_Day.Day, m_Day.Time) : Omen::None; }
 		const Siege& Raid() const { return m_Siege; }
 		int Beaten() const { return m_Beaten; }   // night creatures, since this Restless Night began
@@ -120,7 +122,7 @@ namespace Strates
 		const glm::vec3& Camp() const { return m_Camp; }
 		bool CampIsHere() const { return m_CampRealm == m_Here; }
 		int WhichRealm() const { return m_Here; }
-		// Goes to the other world, near the same place. `gate`: comes out of a Fold Stone, made if need be.
+		// Goes to the other world, near the same place. `gate`: comes out of a Portal Stone or a Kiln Gate, made if need be.
 		void Travel(int realm, const glm::vec3& to, bool gate);
 		// What is kept on the shelf that stands there.
 		Inventory& ShelfAt(const glm::ivec3& at) { return Here().Shelves[{ at.x, at.y, at.z }]; }
@@ -176,7 +178,7 @@ namespace Strates
 		const Realm& Here() const { return m_Realms[std::size_t(m_Here)]; }
 		void StartStreaming();
 		bool Arrive();                       // false until the place is there
-		float Night() const { return m_Here == 0 ? m_Day.Night() : 0.35f; }   // always dusk up there
+		float Night() const { return m_Here == 0 ? m_Day.Night() : m_Here == 1 ? 0.35f : 0.5f; }   // always dusk up there, and never day below
 
 		TileSet m_Tiles;
 		BlockRegistry m_Blocks;
@@ -184,7 +186,9 @@ namespace Strates
 		RecipeBook m_Recipes{ m_Items };
 		std::uint32_t m_Seed = 0;
 		int m_Edition = TerraceGenerator::kEdition;   // of the land
-		std::array<Realm, 2> m_Realms;
+		std::array<Realm, 3> m_Realms;
+		BlockId m_Gate = kAir;               // which one it comes out of
+		float m_Scald = 0.0f;                // seconds before molten glass burns again
 		Siege m_Siege;
 		int m_RaidNight = -1;                // the last night it was asked whether one comes
 		std::optional<glm::ivec3> m_Leaving;   // for that Travel Stone, at the next update

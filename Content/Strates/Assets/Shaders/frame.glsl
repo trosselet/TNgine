@@ -14,8 +14,8 @@ struct FrameData
     vec4 sunDirection;   // xyz, w: night
     vec4 sunLight;       // rgb, w: fog start
     vec4 skyLight;       // rgb, w: fog end
-    vec4 zenith;         // rgb, w: under water
-    vec4 horizon;
+    vec4 zenith;         // rgb, w: under water (2: molten glass)
+    vec4 horizon;        // rgb, w: the light there always is
 };
 
 layout(set = 0, binding = 0) uniform texture2D textures[];
@@ -41,6 +41,7 @@ vec3 SkyColor(vec3 direction)
     // Warmer towards the sun when it is low.
     float toward = max(dot(direction, frame.sunDirection.xyz), 0.0);
     color += frame.sunLight.rgb * pow(toward, 6.0) * 0.16 * (1.0 - up);
+    if (frame.zenith.w > 1.5) return vec3(0.95, 0.36, 0.08);
     if (frame.zenith.w > 0.5) color = vec3(0.02, 0.16, 0.20) * (0.25 + frame.skyLight.g);
     return color;
 }

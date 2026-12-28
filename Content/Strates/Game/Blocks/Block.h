@@ -27,6 +27,7 @@ namespace Strates
 		bool Targetable = true;       // can be aimed at
 		bool Replaceable = false;     // building there takes its place (tufts, water)
 		bool Fluid = false;
+		bool Hot = false;             // burns who is in it (molten glass)
 		bool Wet = false;             // stands in the water of its cell, and leaves it there (WetBlock)
 		bool Layered = false;         // solid up to a quarter of its cell for each layer: meta + 1 of them (LayerBlock)
 		bool Shaped = false;          // solid where its boxes are (Block::Boxes)
@@ -66,7 +67,7 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note, Trough, Lock, Pot, Way };   // Trough feeds those kept around it (Session/Herds.h), Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note, Trough, Lock, Pot, Way, Kiln };   // Trough feeds those kept around it (Session/Herds.h), Shelf keeps things, Fold and Kiln lead to other worlds, Trade is with a Pedlar, Ward wakes those who keep a reliquary
 
 	// What a broken block leaves.
 	struct Drop

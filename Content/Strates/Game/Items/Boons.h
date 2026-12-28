@@ -14,6 +14,7 @@ namespace Strates
 		float Insulation = 0.0f;   // share of the lost warmth it saves
 		float Lungs = 0.0f;        // share of the breath it saves
 		float Swims = 0.0f;        // share added in the water
+		bool Fireproof = false;    // molten glass does nothing to it
 		bool Clear = false;        // sees far under water
 		float Ballast = 0.0f;      // share of a fall it takes
 		float Warding = 0.0f;      // share of a blow it takes

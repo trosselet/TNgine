@@ -20,6 +20,7 @@ namespace Strates
 		glm::vec3 High() const { return Position + glm::vec3(Width * 0.5f, Height, Width * 0.5f); }
 		bool OnGround() const { return m_OnGround; }
 		bool InFluid() const { return m_InFluid; }
+		bool InHot() const { return m_InHot; }      // and that one burns
 
 		// Moves by Velocity x dt, one axis after the other, stopping at what is solid.
 		void Move(const World& world, float dt);
@@ -35,7 +36,7 @@ namespace Strates
 		template <class Fn> void Meet(const World& world, const glm::vec3& position, bool all, Fn&& fn) const;
 		bool Free(const World& world, const glm::vec3& position) const;
 		void Slide(const World& world, int axis, float distance);
-		bool m_OnGround = false, m_InFluid = false;
+		bool m_OnGround = false, m_InFluid = false, m_InHot = false;
 		float m_Climbed = 0.0f;
 	};
 }
