@@ -4,10 +4,26 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <Game/Render/TileSet.h>
 #include <Game/World/World.h>
 
 namespace Strates
 {
+	Debris::Look Debris::Of(const TileSet& tiles, std::uint16_t tile, std::uint16_t plain, float size)
+	{
+		glm::vec3 sum(0.0f);
+		int seen = 0, count = 0;
+		for (const Pixel& pixel : tiles.Pixels(tile))
+		{
+			++count;
+			if (pixel.A <= 127) continue;
+			++seen;
+			sum += glm::vec3(pixel.R, pixel.G, pixel.B) / 255.0f;
+		}
+		if (seen == count || seen == 0) return { tile, glm::vec3(1.0f), 0.0f, size };
+		return { plain, sum / float(seen), 0.0f, size };
+	}
+
 	void Debris::Burst(const World& world, const glm::vec3& at, const glm::vec3& toward, float spread, int count, const Look& look)
 	{
 		const std::uint8_t light = world.GetLight(BlockAt(at + (glm::length(toward) > 0.01f ? glm::normalize(toward) * 0.3f : glm::vec3(0.0f))));

@@ -159,6 +159,7 @@ namespace Strates
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
 		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
+		Debris::Look ChipsOf(const BlockTraits& traits, const glm::ivec3& at, float size) const;   // what flies off a block there
 		void Struck(const Creature& who);
 		bool CallRaid();
 		struct Stronghold { glm::ivec3 At; const char* What; };

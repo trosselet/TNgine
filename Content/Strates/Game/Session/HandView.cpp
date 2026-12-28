@@ -95,7 +95,9 @@ namespace Strates
 		if (shieldOnly) return;   // it is that one, no other
 		if (!motion.Held) { arm(fist + vec3(-0.005f, 0.030f, 0.0f), 1.0f, true); return; }
 
-		arm(fist, 1.0f, false);
+		const bool shoots = models.Of(*motion.Held).Is == ItemModel::Kind::Bow;
+		const vec3 bow = shoots ? vec3(-0.035f, 0.030f, -0.085f) : vec3(0.0f);   // at arm's length: its string comes back this way
+		arm(fist + bow, 1.0f, false);
 		switch (models.Of(*motion.Held).Is)
 		{
 		case ItemModel::Kind::Block:   // on the fist, a corner ahead
@@ -104,6 +106,12 @@ namespace Strates
 		case ItemModel::Kind::Tool:    // by the foot of its handle, the head up and ahead
 			place(*motion.Held, fist, lean * Turned(2.38f, kY) * Turned(0.16f, kZ), 0.250f, { -0.27f, -0.27f, 0.0f });
 			break;
+		case ItemModel::Kind::Bow:     // by the middle of its wood, upright, the string towards who draws it
+		{
+			const glm::mat3 upright = glm::mat3(-kZ, kY, kX) * glm::transpose(ItemModel::BowAxes());
+			place(*motion.Held, fist + bow, lean * Turned(0.75f - 0.45f * drawn, kY) * Turned(-0.22f, kZ) * upright, 0.200f, { -0.21f, 0.21f, 0.0f });
+			break;
+		}
 		case ItemModel::Kind::Flat:    // shown to who holds it
 			place(*motion.Held, fist, lean * Turned(0.42f, kY) * Turned(-0.12f, kX), 0.120f, { 0.0f, -0.46f, 0.0f });
 			break;

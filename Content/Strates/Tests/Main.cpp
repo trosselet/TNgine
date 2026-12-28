@@ -1686,7 +1686,7 @@ namespace
 		const auto model = [&](const char* key) { return ItemModel::Of(*f.Items.Find(key), f.Tiles, 0); };
 		CHECK(model("schiste").Is == ItemModel::Kind::Block && model("schiste").Pieces.size() == 1);
 		CHECK(model("escalier_schiste").Is == ItemModel::Kind::Block && model("escalier_schiste").Pieces.size() == 2);
-		CHECK(model("burin_ferrane").Is == ItemModel::Kind::Tool && model("frisette").Is == ItemModel::Kind::Flat);
+		CHECK(model("arc_bois").Is == ItemModel::Kind::Bow && model("burin_ferrane").Is == ItemModel::Kind::Tool && model("frisette").Is == ItemModel::Kind::Flat);
 		// It stays nearer than any wall, held still or swung.
 		Player player;
 		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
@@ -1716,6 +1716,15 @@ namespace
 		std::printf("the hand reaches %.2f ahead\n", far);
 		CHECK(far > 0.2f && far < 0.5f);
 		// Bits fly, and are gone soon.
+		{
+			TileSet painted;
+			const std::uint16_t plain = painted.Index("lueur"), stone = painted.Index("schiste"), tuft = painted.Index("frisette");
+			CHECK(Debris::Of(painted, stone, plain, 0.05f).Tile == stone);
+			const Debris::Look bits = Debris::Of(painted, tuft, plain, 0.05f);
+			CHECK(bits.Tile == plain);
+			CHECK(bits.Color.g > 0.2f);
+			CHECK(bits.Color.g < 0.95f);
+		}
 		Debris debris;
 		debris.Burst(world, { 16.5f, 12.0f, 16.5f }, { 0, 1, 0 }, 2.0f, 500, {});
 		CHECK(debris.Count() == Debris::kMost);

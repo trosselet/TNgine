@@ -14,7 +14,9 @@ namespace Strates
 	// all else its picture given some thickness. In a cell of side 1 around the middle, y up.
 	struct ItemModel
 	{
-		enum class Kind { Block, Tool, Flat };   // a tool is held by the foot of its picture, lower left
+		// In the picture of a bow: where it shoots, its length, its side.
+		static glm::mat3 BowAxes() { return { glm::vec3(-0.70711f, 0.70711f, 0.0f), glm::vec3(0.70711f, 0.70711f, 0.0f), glm::vec3(0.0f, 0.0f, -1.0f) }; }
+		enum class Kind { Block, Tool, Bow, Flat };   // a tool is held by the foot of its picture, lower left
 		struct Piece
 		{
 			glm::vec3 Low, High, Color;

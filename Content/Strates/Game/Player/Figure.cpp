@@ -178,6 +178,8 @@ namespace Strates
 			case ItemModel::Kind::Block: place(Turned(Moved(palm, { 0.0f, -0.08f, -0.10f }), 0.78f, kY), 0.30f, vec3(0.0f)); break;
 			// The picture stands in the plane of the walk: its right goes ahead.
 			case ItemModel::Kind::Tool: place(Turned(Turned(palm, 1.5708f, kY), -0.62f, kZ), 0.92f, { -0.27f, -0.27f, 0.0f }); break;
+			// It shoots along the arm, across the hand.
+			case ItemModel::Kind::Bow: place(palm * mat4(glm::mat3(-kY, -kZ, kX) * glm::transpose(ItemModel::BowAxes())), 0.80f, { -0.21f, 0.21f, 0.0f }); break;
 			case ItemModel::Kind::Flat: place(Turned(Turned(Moved(palm, { 0.0f, -0.04f, -0.08f }), 1.5708f, kY), -0.5f, kZ), 0.40f, { 0.0f, -0.2f, 0.0f }); break;
 			}
 		}

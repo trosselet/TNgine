@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <Game/Items/Archery.h>
 #include <Game/Items/Inventory.h>
 #include <Game/Meshing/ShapeBuilder.h>
 
@@ -103,7 +104,7 @@ namespace Strates
 			model.Pieces = Built(block->Builds());
 			if (!model.Pieces.empty()) return model;
 		}
-		model.Is = item.Lifetime() > 0 && item.Guards() <= 0.0f ? Kind::Tool : Kind::Flat;
+		model.Is = dynamic_cast<const Bow*>(&item) ? Kind::Bow : item.Lifetime() > 0 && item.Guards() <= 0.0f ? Kind::Tool : Kind::Flat;
 		model.Pieces = Cut(Sampled(item, tiles), kFine, plain, 1.0f / float(kFine));
 		if (model.Pieces.empty()) model.Pieces = Cut(item.Picture(tiles, kFine), kFine, plain, 1.0f / float(kFine));
 		return model;

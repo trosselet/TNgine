@@ -188,7 +188,7 @@ namespace Strates
 		m_Delve->Heard = [this](Sound sound, const glm::vec3& at) { if (m_Sounds) m_Sounds->Play(sound, at, 0.8f, 1.0f); };
 		m_World.OnBroken = [this](const BrokenBlock& broken, const Block& block)
 		{
-			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, { block.Traits().Tiles[0], glm::vec3(1.0f), 0.0f, 0.06f });
+			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, ChipsOf(block.Traits(), broken.At, 0.06f));
 			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
 			for (Drop drop : block.Leaves(broken, m_Dice))
 			{
@@ -623,6 +623,13 @@ namespace Strates
 				}
 	}
 
+	Debris::Look GameSession::ChipsOf(const BlockTraits& traits, const glm::ivec3& at, float size) const
+	{
+		Debris::Look look = Debris::Of(m_Tiles, traits.Tiles[0], m_LineTile, size);
+		if (traits.Tinted && traits.Pass != RenderPass::Opaque) look.Color *= m_World.PlantsAt(at.x, at.z);
+		return look;
+	}
+
 	void GameSession::Struck(const Creature& who)
 	{
 		const Body& body = who.GetBody();
@@ -664,7 +671,7 @@ namespace Strates
 			m_Chips = 0.0f;
 			const BlockHit& target = m_Player.Target();
 			const glm::vec3 at = m_Player.Eye() + m_Player.Forward() * std::max(0.0f, target.Distance - 0.05f);
-			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, { m_World.TraitsAt(target.Block).Tiles[0], glm::vec3(1.0f), 0.0f, 0.035f });
+			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, ChipsOf(m_World.TraitsAt(target.Block), target.Block, 0.035f));
 		}
 		m_Debris.Update(m_World, dt);
 	}

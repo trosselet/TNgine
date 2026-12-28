@@ -44,6 +44,7 @@ namespace Strates
 		// How high the highest thing is that stops what falls from the sky there: ground, roof, leaves, glass,
 		// water. The top of the world where nothing is loaded.
 		float RoofOver(int x, int z) const;
+		glm::vec3 PlantsAt(int x, int z) const;             // the colour the climate gives them there
 
 		// ---- Changing ----
 		// Puts a block and tells its neighbours. False when the place is not loaded.

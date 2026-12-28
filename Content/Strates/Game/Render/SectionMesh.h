@@ -35,5 +35,6 @@ namespace Strates
 	{
 		return std::uint16_t(int(r * 31.0f + 0.5f) | (int(g * 63.0f + 0.5f) << 5) | (int(b * 31.0f + 0.5f) << 11));
 	}
+	inline glm::vec3 UnpackColor(std::uint16_t color) { return { float(color & 31) / 31.0f, float((color >> 5) & 63) / 63.0f, float(color >> 11) / 31.0f }; }
 	inline constexpr std::uint16_t kWhite = 0xFFFF;
 }

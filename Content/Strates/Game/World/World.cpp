@@ -4,6 +4,7 @@
 #include <atomic>
 
 #include <Game/Blocks/BlockKinds.h>
+#include <Game/Render/SectionMesh.h>
 
 namespace Strates
 {
@@ -64,6 +65,13 @@ namespace Strates
 		float top = 0.0f;
 		for (const CellBox& box : BoxesAt(at)) top = std::max(top, box.High.y);
 		return top;
+	}
+
+	glm::vec3 World::PlantsAt(int x, int z) const
+	{
+		const Column* column = Find(ColumnPos::Of(x, z));
+		if (!column || !column->Generated || !column->Data.Tint) return glm::vec3(1.0f);
+		return UnpackColor((*column->Data.Tint)[std::size_t((x & (kSectionSize - 1)) + (z & (kSectionSize - 1)) * kSectionSize)]);
 	}
 
 	float World::RoofOver(int x, int z) const
