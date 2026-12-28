@@ -49,6 +49,17 @@ namespace Strates
 		bool OnHead(glm::vec2 p) const override;
 	};
 
+	// For rock too, nine blocks at a time: a heavy head across the handle.
+	class Hammer final : public Tool
+	{
+	public:
+		Hammer(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Rock, grade) {}
+		float Strength() const override { return Tool::Strength() + 3.0f; }
+		int Wide() const override { return 1; }
+	protected:
+		bool OnHead(glm::vec2 p) const override;
+	};
+
 	// For wood and leaves: a crescent.
 	class Serpe final : public Tool
 	{

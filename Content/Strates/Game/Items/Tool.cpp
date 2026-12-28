@@ -62,6 +62,12 @@ namespace Strates
 		return at.x >= 0.0f && std::abs(at.y) < 0.27f * (1.0f - at.x) + 0.02f;
 	}
 
+	bool Hammer::OnHead(vec2 p) const
+	{
+		const vec2 along = glm::normalize(vec2(1.0f, -1.0f)), at = p - vec2(0.42f, -0.42f);
+		return std::abs(glm::dot(at, along)) < 0.26f && std::abs(at.x * along.y - at.y * along.x) < 0.52f;
+	}
+
 	bool Serpe::OnHead(vec2 p) const
 	{
 		return glm::length(p - vec2(0.16f, -0.32f)) < 0.62f && glm::length(p - vec2(0.02f, -0.06f)) > 0.56f && p.x > -0.42f;

@@ -132,7 +132,8 @@ namespace Strates
 					velocity.y = std::min(velocity.y, 6.0f);
 					const bool near = senses.Prey && toward.y < 0.0f && toward.y > -16.0f && flat < 2.2f;
 					m_Warned = std::max(0.0f, m_Warned + (near ? dt : -dt));
-					if (m_Warned > 0.45f) Fall();
+					m_Climb = velocity.y > 1.0f ? m_Climb + dt : 0.0f;
+					if (m_Warned > 0.45f || m_Climb > 2.5f) Fall();   // or nothing to hang from
 					return;
 				}
 				if (m_State == State::Falls && m_Body.OnGround()) { m_State = State::Hops; m_Until = 9.0f; if (senses.Heard) senses.Heard(Sound::Slam, m_Body.Position); }
@@ -148,11 +149,11 @@ namespace Strates
 			}
 
 		private:
-			void Fall() { m_State = State::Falls; m_Warned = 0.0f; m_Body.Velocity = vec3(0.0f, -4.0f, 0.0f); }
+			void Fall() { m_State = State::Falls; m_Warned = m_Climb = 0.0f; m_Body.Velocity = vec3(0.0f, -4.0f, 0.0f); }
 
 			Tiles m_Tiles;
 			State m_State = State::Hangs;
-			float m_Warned = 0.0f, m_Until = 0.0f, m_Hop = 0.0f, m_Bite = 0.0f;
+			float m_Warned = 0.0f, m_Until = 0.0f, m_Hop = 0.0f, m_Bite = 0.0f, m_Climb = 0.0f;
 		};
 	}
 

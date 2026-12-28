@@ -62,6 +62,8 @@ namespace Strates
 			{ "long_pli", 4, "Beat what the High Bell wakes", "Ring it in the Upper Fold", Deed::Fell, "long_pli", 1, { "sel_trempe", 4 } },
 			{ "inextinguible", 4, "Beat The Quenchless", "Lure it onto its own fire", Deed::Fell, "inextinguible", 1, { "plaque_aurine", 6 } },
 			{ "couronne", 4, "Beat The Waning Crown", "Strike its golden lights back at it", Deed::Fell, "couronne", 1, { "sel_trempe", 6 } },
+			{ "vieille_geode", 4, "Beat The Old Geode", "Ring the Crystal Bell, then have it roll into a wall", Deed::Fell, "vieille_geode", 1, { "sel_trempe", 5 } },
+			{ "marteau_geode", 4, "Make a Geode Hammer", "It digs nine blocks at a time", Deed::Own, "marteau_geode", 1, { "plaque_aurine", 3 } },
 			{ "veillee", 4, "Hold out a Restless Night", "Beat five night creatures and see the morning", Deed::Endure, "", 1, { "infusion", 4 } },
 			{ "aile", 4, "Make a Silk Wing", "Fold silk and feathers; it has its own place in the bag", Deed::Own, "aile_pli", 1, { "brasier", 6 } },
 			{ "etoile", 4, "Make a Star Charm", "Stars fall on some nights", Deed::Own, "charme_etoile", 1, { "sel_trempe", 3 } },

@@ -151,6 +151,11 @@ namespace Strates
 		items.Add<Trinket>("lentille", "Miner Lens", "digs faster, and finds twice as much more often", Boons{ .Dig = 0.20f, .Finds = 0.20f }, Trinket::Shape::Ring, glm::vec3(0.56f, 0.80f, 1.0f));
 		items.Add<Staff>("baton_cristal", "Crystal Staff", Shot{ .Harm = 13.0f, .Speed = 38.0f, .Color = { 0.62f, 0.76f, 1.0f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Pierce = 1, .Size = 0.7f }, 2.0f, 0.22f, 900);
 
+		items.Add<Bell>("cloche_creuse", "Crystal Bell", "vieille_geode");
+		items.Add<Material>("noyau_geode", "Geode Core", Material::Shape::Drop, glm::vec3(0.70f, 0.66f, 1.0f));
+		items.Add<Hammer>("marteau_geode", "Geode Hammer", ToolGrade{ 4, 7.0f, 6000, { 0.62f, 0.70f, 1.0f } });
+		items.Add<Trinket>("coque_geode", "Geode Shell", "takes a fifth of every blow", Boons{ .Warding = 0.20f }, Trinket::Shape::Bead, glm::vec3(0.62f, 0.54f, 0.86f));
+
 		// ---- The sea ----
 		items.Add<Material>("perle", "Pearl", Material::Shape::Drop, glm::vec3(0.94f, 0.92f, 1.0f));
 		items.Add<Material>("nageoire", "Fin", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.48f));
@@ -292,6 +297,9 @@ namespace Strates
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
 		book.Add(Station::Hearth, "chapeau_grille", 1, { { "chapeau", 2 } });
 		book.Add(Station::Press, "lampe_cristal", 2, { { "eclat_creux", 2 }, { "appareil", 2 } });
+		book.Add(Station::Press, "cloche_creuse", 1, { { "plaque_verdine", 1 }, { "echo", 1 }, { "eclat_creux", 6 } });
+		book.Add(Station::Press, "marteau_geode", 1, { { "hampe", 2 }, { "noyau_geode", 4 }, { "plaque_verdine", 2 } });
+		book.Add(Station::Press, "coque_geode", 1, { { "noyau_geode", 3 }, { "plaque_aurine", 1 } });
 		book.Add(Station::Press, "lentille", 1, { { "eclat_creux", 6 }, { "plaque_aurine", 1 } });
 		book.Add(Station::Press, "baton_cristal", 1, { { "eclat_creux", 5 }, { "hampe", 2 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Hand, "rouleau_algue", 1, { { "filet_grille", 1 }, { "algue", 2 } });

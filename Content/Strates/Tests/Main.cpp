@@ -1108,6 +1108,81 @@ namespace
 		}
 	}
 
+	void TestOldGeode(const Fixture& f)
+	{
+		TileSet tiles;
+		const float dt = 1.0f / 60.0f;
+		// Someone with a wall behind who steps aside, or someone who stands in the open and strikes.
+		const auto fight = [&](bool lures, float most, float& left, float& harm)
+		{
+			World world(f.Blocks);
+			Flatland(world, f);
+			if (lures) for (int y = 10; y < 15; ++y) for (int i = -14; i <= 30; ++i) for (const glm::ivec3& at : { glm::ivec3(i, y, -14), glm::ivec3(i, y, 30), glm::ivec3(-14, y, i), glm::ivec3(30, y, i) }) world.SetBlock(at, f.Blocks.Find("schiste"));
+			Population creatures(MakeBestiary(tiles), 21);
+			creatures.Appearing = false;
+			Volley volley(tiles);
+			creatures.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { volley.Throw(from, velocity, shot, true); };
+			Drop fell;
+			creatures.OnFell = [&](const Drop& drop) { if (drop.Item == "noyau_geode") fell = drop; };
+			Vitals prey;
+			harm = 0.0f;
+			glm::vec3 me(8.5f, 10.0f, 27.0f);
+			Creature& boss = creatures.Add(*creatures.Find("vieille_geode"), { 8.5f, 10.5f, 14.5f });
+			float time = 0.0f;
+			for (int i = 0; time < most && fell.Item.empty(); ++i, time += dt)
+			{
+				const float before = prey.Vigour();
+				creatures.Update(world, me, &prey, 1.0f, dt);
+				harm += before - prey.Vigour();
+				prey = Vitals();
+				volley.Update(world, creatures, dt);
+				if (!creatures.Great()) break;
+				const glm::vec3 way = boss.GetBody().Velocity, gap = me - boss.GetBody().Position;
+				if (lures && glm::length(glm::vec2(way.x, way.z)) > 3.0f && glm::length(gap) < 12.0f)
+				{
+					const glm::vec3 aside = glm::normalize(glm::vec3(-way.z, 0.0f, way.x));
+					me += aside * ((glm::dot(aside, gap) >= 0.0f ? 1.0f : -1.0f) * 4.3f * dt);
+					me = glm::clamp(me, glm::vec3(-12.5f, 10.0f, -12.5f), glm::vec3(28.5f, 10.0f, 28.5f));
+				}
+				if (i % 24 == 0) creatures.Strike(boss, 12.0f, me);
+			}
+			left = creatures.Great() ? boss.Greatness() : 0.0f;
+			if (lures) CHECK(fell.Item == "noyau_geode" && fell.Count >= 5);
+			return time;
+		};
+		float left = 1.0f, harm = 0.0f;
+		const float time = fight(true, 240.0f, left, harm);
+		std::printf("the Old Geode: beaten in %.0f s, %.0f taken\n", time, harm);
+		CHECK(left == 0.0f && time > 20.0f && time < 200.0f);
+		fight(false, 40.0f, left, harm);
+		std::printf("in the open for 40 s: %.2f left, %.0f taken\n", left, harm);
+		CHECK(left > 0.3f && harm > 60.0f);
+		std::vector<BodyPart> parts;
+		Population(MakeBestiary(tiles), 1).Find("vieille_geode")->Make()->Build(parts);
+		CHECK(parts.size() >= 18 && parts.size() <= 40);
+
+		// The hammer: nine at a time, rock only, and never a chest.
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		player.Pitch = -1.55f;
+		player.Bag() = {};
+		player.Bag().Add(*f.Items.Find("marteau_geode"), 1);
+		world.SetBlock({ 7, 9, 8 }, f.Blocks.Find("rangement"));
+		world.SetBlock({ 9, 9, 8 }, f.Blocks.Find("terreau"));
+		PlayerIntent mine;
+		mine.Break = true;
+		int frames = 0;
+		while (world.GetBlock({ 8, 9, 8 }) != kAir && ++frames < 300) player.Update(world, mine, dt);
+		mine.Break = false;
+		int most = 0, gone = 0;
+		const auto count = [&] { int holes = 0; for (int z = 7; z <= 9; ++z) for (int x = 7; x <= 9; ++x) holes += world.GetBlock({ x, 9, z }) == kAir; return holes; };
+		for (int i = 0, last = count(); i < 12; ++i) { player.Update(world, mine, dt); gone = count(); most = std::max(most, gone - last); last = gone; }
+		CHECK(frames < 60 && gone == 7 && most == 1);
+		CHECK(world.GetBlock({ 7, 9, 8 }) == f.Blocks.Find("rangement") && world.GetBlock({ 9, 9, 8 }) == f.Blocks.Find("terreau") && world.GetBlock({ 8, 8, 8 }) != kAir);
+	}
+
 	void TestSea(const Fixture& f)
 	{
 		// What grows there, and that older worlds keep theirs as it was near the start.
@@ -3370,6 +3445,7 @@ int main(int argc, char** argv)
 		[&] { TestFriends(f); },
 		[&] { TestHerds(f); },
 		[&] { TestHollows(f); },
+		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

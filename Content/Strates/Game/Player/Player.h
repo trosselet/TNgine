@@ -105,6 +105,8 @@ namespace Strates
 		Vitals m_Vitals;
 		BlockHit m_Target;
 		glm::ivec3 m_Breaking{ 0, -1, 0 };
+		std::vector<glm::ivec3> m_Around;   // what a wide tool still has to break: one a frame
+		void BreakAround(World& world);
 		float m_BreakProgress = 0.0f;
 		float m_UseWait = 0.0f, m_BreakWait = 0.0f;
 		bool m_Using = false;

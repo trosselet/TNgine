@@ -932,6 +932,7 @@ namespace Strates
 		AddFarKinds(kinds, set);
 		AddCasters(kinds, set);
 		AddWaningCrown(kinds, set);
+		AddOldGeode(kinds, set);
 		AddSeaKinds(kinds, set);
 		AddReefKinds(kinds, set);
 		AddHollowKinds(kinds, set);

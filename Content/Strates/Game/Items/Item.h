@@ -76,6 +76,8 @@ namespace Strates
 		virtual float BreakingSpeed(const Block& /*block*/) const { return 1.0f; }
 		// Whether what it breaks leaves something.
 		virtual bool Harvests(const Block& block) const { return block.Grade() == 0; }
+		// How many blocks further it digs on every side of the face it strikes.
+		virtual int Wide() const { return 0; }
 		// The force of a blow with it.
 		virtual float Strength() const { return 2.0f; }
 		// How many blocks it breaks before it is worn out (0: never wears).

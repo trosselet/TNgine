@@ -193,8 +193,26 @@ namespace Strates
 		return nullptr;
 	}
 
+	void Player::BreakAround(World& world)
+	{
+		while (!m_Around.empty())
+		{
+			const glm::ivec3 at = m_Around.back();
+			m_Around.pop_back();
+			const ItemStack& held = m_Bag.Held();
+			const Block& block = world.BlockAt(at);
+			// Only what it is made for; never what is of use, nor what holds something.
+			if (held.Empty() || held.What->Wide() == 0 || block.Hardness() < 0.0f || held.What->BreakingSpeed(block) <= 1.0f || !held.What->Harvests(block)
+				|| block.Usable() || block.GetStation() != Station::Hand || (Keeps && Keeps(at))) continue;
+			world.Break(at);
+			m_Bag.WearOut(m_Bag.Selected());
+			return;
+		}
+	}
+
 	void Player::Work(World& world, const PlayerIntent& intent, float dt)
 	{
+		BreakAround(world);
 		m_Target = CastBlockRay(world, Eye(), Forward(), kReach + Helped.Reach);
 		m_UseWait = std::max(0.0f, m_UseWait - dt);
 		m_BreakWait = std::max(0.0f, m_BreakWait - dt);
@@ -213,6 +231,13 @@ namespace Strates
 				if (m_BreakProgress >= 1.0f)
 				{
 					const bool wasted = held.Empty() ? block.Grade() > 0 : !held.What->Harvests(block);
+					if (const int wide = held.Empty() || wasted || tool <= 1.0f ? 0 : held.What->Wide(); wide > 0)
+					{
+						// Across the face it struck.
+						const glm::ivec3 out = glm::abs(FaceNormal(int(m_Target.Side))), u = out.x ? glm::ivec3(0, 1, 0) : glm::ivec3(1, 0, 0), v = out.z ? glm::ivec3(0, 1, 0) : glm::ivec3(0, 0, 1);
+						for (int b = -wide; b <= wide; ++b)
+							for (int a = -wide; a <= wide; ++a) if (a || b) m_Around.push_back(m_Target.Block + u * a + v * b);
+					}
 					world.Break(m_Target.Block, wasted);
 					m_Bag.WearOut(m_Bag.Selected());
 					m_BreakProgress = 0.0f;

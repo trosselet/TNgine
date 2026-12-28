@@ -238,6 +238,10 @@ Great rooms lie deep down, some full of Glowcaps, some of crystals, with a pool 
 grows crystals (it likes Glowcaps), and a Dripfang hangs from the ceiling: look up. Worlds made before have them away from
 the start. In the code: `Generation/Hollows`, `Creatures/HollowBestiary`.
 
+- The Crystal Bell calls The Old Geode, which rolls straight at whoever rang. Shut, blows do nearly nothing: step aside with
+  a wall behind, it splits open against it (`Creatures/OldGeode`).
+- Its cores make the Geode Hammer, which digs nine blocks at a time (`Item::Wide`), and the Geode Shell.
+
 ## Under the sea
 
 - Kelp, sea grass, corals and Lamp Weed grow on the sea bed. Pearl Shells hold pearls, and wrecks a sealed chest. Worlds made
