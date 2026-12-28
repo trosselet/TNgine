@@ -68,6 +68,7 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 - The Kiln, a third world far below (`Generation/KilnGenerator`): steps of clay over a sea of molten glass. A Kiln Gate leads
   there. Water sets the glass; cobalt armour or a Fireproof Potion lets one bathe in it. To add a world: a `WorldGenerator`,
   one more `Realm` and its suffix in `GameSession`.
+- The Unfired, the great one of the Kiln (`Creatures/Unfired`): blows only count once it has burst, or once frost has cracked it.
 - Raids: from the third night on, one night in four, three waves go for the hearth of the hamlet one is in. Keep it alight.
   A Raid Drum calls one at any time (`Session/Siege`, waves at the top of the file).
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;

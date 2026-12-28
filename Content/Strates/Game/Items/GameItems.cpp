@@ -179,6 +179,11 @@ namespace Strates
 		// ---- From the Kiln ----
 		items.Add<Material>("eclat_cobalt", "Raw Cobalt", Material::Shape::Shard, glm::vec3(0.30f, 0.48f, 0.98f));
 		items.Add<Material>("plaque_cobalt", "Cobalt Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.54f, 1.0f));
+		items.Add<Bell>("cloche_four", "Kiln Bell", "cru");
+		items.Add<Material>("coeur_four", "Kiln Heart", Material::Shape::Drop, glm::vec3(1.0f, 0.60f, 0.30f));
+		items.Add<Blade>("lame_four", "Molten Sword", 24.0f, 4600, glm::vec3(1.0f, 0.62f, 0.26f), 0.6f);
+		items.Add<Staff>("baton_four", "Glass Staff", Shot{ .Harm = 34.0f, .Speed = 24.0f, .Color = { 1.0f, 0.70f, 0.32f }, .As = Shot::Look::Orb, .Weight = 5.0f, .Burst = 3.0f, .Burn = 5.0f }, 7.0f, 0.60f, 1500);
+		items.Add<Trinket>("anneau_four", "Kiln Ring", "molten glass does not burn you, strikes harder", Boons{ .Force = 0.12f, .Fireproof = true }, Trinket::Shape::Ring, glm::vec3(1.0f, 0.60f, 0.30f));
 		items.Add<Brew>("breuvage_four", "Fireproof Potion", "molten glass does not burn you", Boons{ .Fireproof = true }, 120.0f, glm::vec3(1.0f, 0.66f, 0.28f));
 
 		// ---- From the field to the pot ----
@@ -264,6 +269,10 @@ namespace Strates
 		book.Add(Station::Press, "manteau_plume", 1, { { "manteau_ferrane", 1 }, { "plaque_aurine", 2 }, { "plume", 6 } });
 		book.Add(Station::Press, "pli", 1, { { "appareil", 2 }, { "echo", 1 }, { "eclat_luminelle", 4 }, { "appareil", 2 } });
 		book.Add(Station::Press, "four", 1, { { "appareil", 2 }, { "noyau_ardent", 1 }, { "plaque_aurine", 2 }, { "appareil", 2 } });
+		book.Add(Station::Press, "cloche_four", 1, { { "plaque_cobalt", 2 }, { "echo", 1 }, { "fleur_verre", 4 } });
+		book.Add(Station::Press, "lame_four", 1, { { "lame_cobalt", 1 }, { "coeur_four", 4 } });
+		book.Add(Station::Press, "baton_four", 1, { { "baton_ardent", 1 }, { "coeur_four", 3 }, { "plaque_cobalt", 2 } });
+		book.Add(Station::Press, "anneau_four", 1, { { "coeur_four", 3 }, { "plaque_aurine", 2 } });
 		book.Add(Station::Hearth, "plaque_cobalt", 1, { { "eclat_braisite", 2 }, { "eclat_cobalt", 3 } });
 		book.Add(Station::Still, "breuvage_four", 2, { { "fiole", 2 }, { "fleur_verre", 2 }, { "eclat_braisite", 1 } });
 		book.Add(Station::Press, "cloche_haute", 1, { { "plaque_aurine", 2 }, { "echo", 1 }, { "plume", 4 } });

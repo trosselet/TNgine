@@ -1830,6 +1830,61 @@ namespace
 		CHECK(!siege.On() && population.Count() == 0);
 	}
 
+	void TestUnfired(const Fixture& f)
+	{
+		TileSet tiles;
+		const float dt = 1.0f / 60.0f;
+		// Someone who goes round it and strikes; `frost`: also with something cold, once it is hot.
+		const auto fight = [&](bool frost, float most, float& left, float& harm)
+		{
+			World world(f.Blocks);
+			Flatland(world, f);
+			Population creatures(MakeBestiary(tiles), 21);
+			creatures.Appearing = false;
+			Volley volley(tiles);
+			int lumps = 0;
+			creatures.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { ++lumps; volley.Throw(from, velocity, shot, true); };
+			Body mine;
+			Vitals prey;
+			volley.Quarry = &mine;
+			volley.OnWound = [&](const Shot& shot, float share, const glm::vec3& from) { prey.Blow(from, shot.Harm * share); };
+			Drop fell;
+			creatures.OnFell = [&](const Drop& drop) { if (drop.Item == "coeur_four") fell = drop; };
+			Creature& boss = creatures.Add(*creatures.Find("cru"), { 8.5f, 10.5f, 8.5f });
+			Shot cold;
+			cold.Chill = 3.0f;
+			float time = 0.0f;
+			harm = 0.0f;
+			for (int i = 0; time < most && fell.Item.empty(); ++i, time += dt)
+			{
+				const float around = frost ? time * 0.5f : 0.0f;   // the lumps only find who stays there
+				const glm::vec3 me(8.5f + 9.0f * std::sin(around), 10.0f, 8.5f + 9.0f * std::cos(around));
+				mine.Position = me;
+				creatures.Update(world, me, &prey, 0.5f, dt);
+				volley.Update(world, creatures, dt);
+				harm += Vitals::kFull - prey.Vigour();
+				prey = Vitals();
+				if (!creatures.Great()) break;
+				if (frost && i % 60 == 0) boss.Met(cold);
+				if (i % 24 == 0) creatures.Strike(boss, 20.0f, me);
+			}
+			left = creatures.Great() ? boss.Greatness() : 0.0f;
+			if (left == 0.0f) CHECK(fell.Item == "coeur_four" && fell.Count >= 5);
+			if (!frost) CHECK(lumps >= 18);
+			return time;
+		};
+		float left = 1.0f, harm = 0.0f;
+		const float plain = fight(false, 240.0f, left, harm);
+		std::printf("the Unfired: beaten in %.0f s, %.0f taken\n", plain, harm);
+		CHECK(left == 0.0f && plain > 20.0f && harm > 10.0f);
+		const float cold = fight(true, 240.0f, left, harm);
+		std::printf("the Unfired with frost: %.0f s, %.0f taken\n", cold, harm);
+		CHECK(left == 0.0f && cold < plain * 0.8f && harm < 10.0f);
+		std::vector<BodyPart> parts;
+		Population(MakeBestiary(tiles), 1).Find("cru")->Make()->Build(parts);
+		CHECK(parts.size() >= 14 && parts.size() <= 40);
+	}
+
 	void TestKiln(const Fixture& f)
 	{
 		const KilnGenerator kiln(f.Blocks, 42);
@@ -3917,6 +3972,7 @@ int main(int argc, char** argv)
 		[&] { TestElites(f); },
 		[&] { TestWays(); },
 		[&] { TestSiege(f); },
+		[&] { TestUnfired(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

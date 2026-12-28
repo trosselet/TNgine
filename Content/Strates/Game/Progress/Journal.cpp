@@ -69,6 +69,7 @@ namespace Strates
 			{ "sous_chant", 4, "Beat what the Blind Bell wakes", "Ring it far below the ground", Deed::Fell, "sous_chant", 1, { "sel_trempe", 4 } },
 			{ "four", 4, "Go down to the Kiln", "A Kiln Gate leads there; it takes an Ember Core", Deed::Reach, "The Kiln", 1, { "breuvage_four", 2 } },
 			{ "cobalt", 4, "Make a Cobalt Plate", "Blue veins in the walls of the Kiln", Deed::Own, "plaque_cobalt", 1, { "plaque_cobalt", 2 } },
+			{ "cru", 4, "Beat The Unfired", "Ring the Kiln Bell in the Kiln. Frost cracks it while it is hot", Deed::Fell, "cru", 1, { "sel_trempe", 6 } },
 			{ "long_pli", 4, "Beat what the High Bell wakes", "Ring it in the Upper Fold", Deed::Fell, "long_pli", 1, { "sel_trempe", 4 } },
 			{ "inextinguible", 4, "Beat The Quenchless", "Lure it onto its own fire", Deed::Fell, "inextinguible", 1, { "plaque_aurine", 6 } },
 			{ "couronne", 4, "Beat The Waning Crown", "Strike its golden lights back at it", Deed::Fell, "couronne", 1, { "sel_trempe", 6 } },
