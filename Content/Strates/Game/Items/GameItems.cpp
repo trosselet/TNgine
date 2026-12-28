@@ -11,6 +11,7 @@
 #include "Wing.h"
 #include "Sling.h"
 #include "Tool.h"
+#include "Armour.h"
 #include "Trinket.h"
 
 namespace Strates
@@ -144,6 +145,21 @@ namespace Strates
 		items.Add<Collar>("collier_ferrane", "Iron Collar", 1, glm::vec3(0.72f, 0.70f, 0.82f));
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
+
+		// ---- Armour: three pieces of a matter, worth more together ----
+		const auto suit = [&](const std::string& matter, const std::string& name, const char* told, const Boons& piece, const Boons& whole, glm::vec3 color, glm::vec3 edge)
+		{
+			const auto set = std::make_shared<const ArmourSet>(ArmourSet{ name, told, whole, color, edge });
+			items.Add<Armour>("casque_" + matter, name + " Helmet", Armour::Part::Head, piece, set);
+			items.Add<Armour>("jambieres_" + matter, name + " Leggings", Armour::Part::Legs, piece, set);
+			items.Add<Armour>("bottes_" + matter, name + " Boots", Armour::Part::Feet, piece, set);
+		};
+		suit("ferrane", "Iron", "blows hurt less", Boons{ .Warding = 0.05f }, Boons{ .Warding = 0.10f }, glm::vec3(0.66f, 0.60f, 0.62f), glm::vec3(0.90f, 0.82f, 0.78f));
+		suit("fourrure", "Fur", "warm, and quicker on your feet", Boons{ .Insulation = 0.05f, .Warding = 0.03f }, Boons{ .Pace = 0.08f, .Insulation = 0.15f }, glm::vec3(0.66f, 0.76f, 0.90f), glm::vec3(1.0f, 0.98f, 0.96f));
+		suit("verdine", "Jade", "digs faster", Boons{ .Dig = 0.03f, .Warding = 0.07f }, Boons{ .Dig = 0.15f, .Warding = 0.05f }, glm::vec3(0.30f, 0.70f, 0.54f), glm::vec3(0.72f, 0.96f, 0.78f));
+		suit("creux", "Hollow", "each creature that falls heals you", Boons{ .Warding = 0.08f }, Boons{ .Warding = 0.05f, .Spoils = 6.0f }, glm::vec3(0.28f, 0.34f, 0.58f), glm::vec3(0.56f, 0.90f, 0.94f));
+		suit("ardent", "Ember", "strikes harder", Boons{ .Insulation = 0.04f, .Warding = 0.09f }, Boons{ .Force = 0.15f }, glm::vec3(0.32f, 0.25f, 0.34f), glm::vec3(1.0f, 0.48f, 0.20f));
+		suit("pli", "Silk", "one more jump in the air", Boons{ .Pace = 0.02f, .Warding = 0.08f }, Boons{ .Leaps = 1, .Ballast = 0.4f }, glm::vec3(0.88f, 0.52f, 0.68f), glm::vec3(0.86f, 0.82f, 1.0f));
 
 		// ---- From the field to the pot ----
 		items.Add<Food>("racine_rouge", "Red Root", Material::Shape::Rod, glm::vec3(0.90f, 0.32f, 0.38f), 10.0f, 6.0f);
@@ -315,6 +331,19 @@ namespace Strates
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
+		book.Add(Station::Press, "casque_ferrane", 1, { { "plaque_ferrane", 4 } });
+		book.Add(Station::Press, "jambieres_ferrane", 1, { { "plaque_ferrane", 5 } });
+		book.Add(Station::Press, "bottes_ferrane", 1, { { "plaque_ferrane", 3 } });
+		book.Add(Station::Press, "casque_fourrure", 1, { { "fourrure_givre", 4 }, { "lamelles", 2 } });
+		book.Add(Station::Press, "jambieres_fourrure", 1, { { "fourrure_givre", 5 }, { "lamelles", 2 } });
+		book.Add(Station::Press, "bottes_fourrure", 1, { { "fourrure_givre", 3 }, { "lamelles", 2 } });
+		for (const std::string part : { "casque_", "jambieres_", "bottes_" })   // the better ones are made over the iron ones
+		{
+			book.Add(Station::Press, part + "verdine", 1, { { part + "ferrane", 1 }, { "plaque_verdine", 3 } });
+			book.Add(Station::Press, part + "creux", 1, { { part + "ferrane", 1 }, { "voix_creuse", 2 } });
+			book.Add(Station::Press, part + "ardent", 1, { { part + "ferrane", 1 }, { "ecaille_braise", 3 }, { "noyau_ardent", 1 } });
+			book.Add(Station::Press, part + "pli", 1, { { part + "ferrane", 1 }, { "soie_pli", 3 } });
+		}
 		book.Add(Station::Press, "marmite", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 } });
 		book.Add(Station::Pot, "ragout", 1, { { "racine_rouge", 2 }, { "filet_grille", 1 } });
 		book.Add(Station::Pot, "soupe_courge", 2, { { "courge_fruit", 2 }, { "clochelume", 1 } });

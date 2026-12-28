@@ -291,6 +291,7 @@ namespace Strates
 		UseContext context{ world, m_Target, m_Body.Low(), m_Body.High(), &m_Vitals, &m_Bag, &Worn };
 		context.Drawn = drawn;
 		context.Trinkets = &Trinkets;
+		context.Suit = &Suit;
 		context.Sail = &Sail;
 		context.Drunk = &Drunk;
 		context.Eye = Eye();

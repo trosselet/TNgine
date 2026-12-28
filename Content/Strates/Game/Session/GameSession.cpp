@@ -339,6 +339,7 @@ namespace Strates
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 		if (const Item* wing = m_Items.Find(text("aile")); dynamic_cast<const Wing*>(wing)) m_Player.Sail = { wing, 1, 0 };
 		m_Player.Drunk.Load(text("breuvages"), m_Items);
+		m_Player.Suit = Armour::Load(text("armure"), m_Items);
 		m_Errands.Load(text("services"));
 		m_Journal.Load(text("journal"));
 		m_Realms[0].Vehicles.Load(text("vehicules"));
@@ -364,7 +365,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -400,6 +401,7 @@ namespace Strates
 		m_NoticeAge += dt;
 		m_Player.Drunk.Update(dt);
 		m_Player.Helped = Trinket::Sum(m_Player.Trinkets);
+		m_Player.Helped += Armour::Sum(m_Player.Suit);
 		m_Player.Helped += m_Talents.Sum();
 		const Boons& helped = m_Player.Helped += m_Player.Drunk.Sum();
 		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);

@@ -1029,6 +1029,39 @@ private:
 		else if (worn && player.Bag().Add(*worn, 1) == 0) player.Sail = {};
 	}
 
+	// The armour, a place for each part, and what it is worth.
+	void Suit(UI::Context& ui, Player& player, const UI::BoxStyle& peg)
+	{
+		ui.BeginRow(14.0f);
+		for (std::size_t i = 0; i < player.Suit.size(); ++i)   // a click takes one off, or puts on the one carried
+		{
+			ItemStack& worn = player.Suit[i];
+			const auto* piece = dynamic_cast<const Armour*>(worn.What);
+			ui.PushID(int(i) + 970);
+			const bool clicked = ui.BeginButtonBox("armure", peg).Clicked;
+			if (piece) ui.Image(Picture(*piece), { 26.0f, 26.0f });
+			else ui.Text(Armour::PartName(Armour::Part(i)), 11.0f, Ink().WithAlpha(0.45f));
+			ui.EndBox();
+			if (piece) ui.SetTooltip(piece->Name() + ". " + piece->Of().Name + " Set: " + piece->Of().Told);
+			ui.PopID();
+			if (!clicked) continue;
+			if (m_Carried >= 0)
+			{
+				const auto* carried = dynamic_cast<const Armour*>(player.Bag().At(m_Carried).What);
+				if (!carried || std::size_t(carried->Goes()) != i || carried == piece) continue;
+				player.Bag().TakeOne(m_Carried);
+				if (piece) player.Bag().Add(*piece, 1);   // where the other one was
+				worn = { carried, 1, 0 };
+				m_Carried = -1;
+			}
+			else if (piece && player.Bag().Add(*piece, 1) == 0) worn = {};
+		}
+		const ArmourSet* set = Armour::Whole(player.Suit);
+		const std::string kept = std::format("Protection {:.0f}%", 100.0f * player.Health().Warding);
+		ui.Text(set ? std::format("{}   {} Set: {}", kept, set->Name, set->Told) : kept, 13.0f, Ink());
+		ui.EndRow();
+	}
+
 	// The three callings and the mantle, over the bag.
 	void Person(UI::Context& ui, GameSession& session)
 	{
@@ -1071,6 +1104,7 @@ private:
 			ui.PopID();
 		}
 		ui.EndRow();
+		Suit(ui, player, peg);
 	}
 
 	void Fainted(UI::Context& ui, float since) const

@@ -4,6 +4,7 @@
 #include <utility>
 
 #include <Game/Items/Brew.h>
+#include <Game/Items/Armour.h>
 #include <Game/Items/Trinket.h>
 #include <Game/Items/Wing.h>
 
@@ -66,6 +67,7 @@ namespace Strates
 		ItemStack Sail;                       // a wing, on its back
 		const Strates::Wing* Sails() const { return dynamic_cast<const Strates::Wing*>(Sail.What); }
 		Trinket::Set Trinkets;                // and what hangs with it
+		Armour::Suit Suit;                    // its armour
 		Draughts Drunk;                       // and what it drank
 		Boons Helped;                         // what those are worth
 		// Something it just learnt about what it used, once.

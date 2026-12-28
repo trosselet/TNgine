@@ -34,6 +34,7 @@ namespace Strates
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
 		ItemStack* Sail = nullptr;          // the wing on its back
 		std::array<ItemStack, 3>* Trinkets = nullptr;   // what else it wears (Trinket.h)
+		std::array<ItemStack, 3>* Suit = nullptr;       // its armour, by part (Armour.h)
 		std::string Told;                   // out: something to say about it
 		Draughts* Drunk = nullptr;          // the brews at work in it
 		bool Line = false;                  // out: throws its line, or takes it back

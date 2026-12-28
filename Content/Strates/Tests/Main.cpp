@@ -2238,6 +2238,36 @@ namespace
 		CHECK(player.Drunk.All().empty() && player.Drunk.Sum().Pace == 0.0f);
 	}
 
+	void TestArmour(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.Bag() = {};
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		const char* const keys[] = { "casque_verdine", "jambieres_verdine", "bottes_verdine", "bottes_pli" };
+		for (const char* key : keys) player.Bag().Add(*f.Items.Find(key), 1);
+		PlayerIntent use;
+		use.Use = true;
+		const auto wear = [&](int slot) { player.Bag().Select(slot); for (int i = 0; i < 60; ++i) player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); };
+		wear(0);
+		wear(1);
+		CHECK(!Armour::Whole(player.Suit) && Armour::Sum(player.Suit).Dig < 0.07f);
+		wear(2);
+		const Boons whole = Armour::Sum(player.Suit);
+		CHECK(Armour::Whole(player.Suit) && whole.Dig > 0.2f && whole.Warding > 0.2f && whole.Warding < 0.3f);
+		const Armour::Suit again = Armour::Load(Armour::Save(player.Suit), f.Items);
+		for (std::size_t i = 0; i < again.size(); ++i) CHECK(again[i].What == player.Suit[i].What && !again[i].Empty());
+		wear(3);                                                       // other boots: no set any more, and the old ones come back
+		CHECK(!Armour::Whole(player.Suit) && player.Bag().CountOf(*f.Items.Find("bottes_verdine")) == 1 && player.Bag().CountOf(*f.Items.Find("bottes_pli")) == 0);
+		CHECK(Armour::Load("casque_ferrane marteau rien", f.Items)[0].What == f.Items.Find("casque_ferrane"));
+		for (const char* matter : { "ferrane", "fourrure", "verdine", "creux", "ardent", "pli" }) for (const char* part : { "casque_", "jambieres_", "bottes_" })
+		{
+			const Item* piece = f.Items.Find(std::string(part) + matter);
+			CHECK(dynamic_cast<const Armour*>(piece) != nullptr);
+		}
+	}
+
 	void TestMeals(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -3569,6 +3599,7 @@ int main(int argc, char** argv)
 		[&] { TestAngling(f); },
 		[&] { TestBrews(f); },
 		[&] { TestMeals(f); },
+		[&] { TestArmour(f); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },
