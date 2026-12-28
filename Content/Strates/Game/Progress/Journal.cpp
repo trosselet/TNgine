@@ -63,6 +63,7 @@ namespace Strates
 			{ "noyau", 3, "Make a Storage Core", "All your chests in one place", Deed::Own, "noyau", 1, { "fil", 12 } },
 			{ "poche", 3, "Make a Pocket Terminal", "Your chests, from anywhere near", Deed::Own, "terminal_poche", 1, { "plaque_aurine", 2 } },
 
+			{ "raid", 3, "Hold a hamlet against a raid", "They come some nights; a Raid Drum calls them", Deed::Fell, "raid", 1, { "medaille_hameau", 1 } },
 			{ "elite", 3, "Bring down an elite creature", "Three gems turn over it, and it is worth three", Deed::Fell, "elite", 1, { "sel_trempe", 3 } },
 			{ "morterrain", 4, "Beat the caller of the Deep Bell", "Iron, an echo stone and glow shards", Deed::Fell, "morterrain", 1, { "breuvage_baume", 2 } },
 			{ "sous_chant", 4, "Beat what the Blind Bell wakes", "Ring it far below the ground", Deed::Fell, "sous_chant", 1, { "sel_trempe", 4 } },

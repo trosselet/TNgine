@@ -139,6 +139,18 @@ namespace Strates
 		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); m_Journal.Note(Deed::Fell, kind.Key); m_Beaten += kind.Hostile && m_Omen == Omen::Restless; if (m_Player.Helped.Spoils > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Spoils); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank) + (m_Talents.Waiting(m_Callings) > 0 ? ": a talent to choose  [K]" : "")); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
+		m_Siege.Tells = [this](const std::string& text) { Tell(text); };
+		m_Siege.Heard = heard;
+		m_Siege.OnHeld = [this]
+		{
+			Give({ "plaque_aurine", 2 });
+			Give({ "sel_trempe", 2 });
+			Give({ "feuillet", 8 });
+			Tell("The hamlet is safe  +2 Gold Plate  +2 Upgrade Salt  +8 Soft Flake");
+			m_Journal.Note(Deed::Fell, "raid");
+			m_Callings.Learn(Calling::Keeper, 40.0f);
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.6f);
+		};
 		if (options.Elites) m_Creatures->Rare = 1.0f;
 		m_Creatures->OnElite = [this](const EliteTrait& trait, const CreatureKind& kind)
 		{
@@ -201,6 +213,7 @@ namespace Strates
 		m_World.ForgetAll();
 		m_Networks.clear();
 		m_Creatures->DismissKeepers();
+		m_Siege.End(*m_Creatures);
 		m_Delve->Rest();
 		m_Warded.reset();
 		Here().Kept.Rest(*m_Creatures);
@@ -254,6 +267,7 @@ namespace Strates
 	{
 		if (!Here().Ways.contains({ stone.x, stone.y, stone.z })) return false;
 		if (m_Creatures->Great()) { Tell("Not with that thing awake"); return false; }
+		if (m_Siege.On()) { Tell("Not during a raid"); return false; }
 		if (!m_Player.Flying && !m_Player.Health().Spend(kWayWarmth)) { Tell("Too cold for that: warm up first"); return false; }
 		m_Leaving = stone;
 		return true;
@@ -473,6 +487,7 @@ namespace Strates
 		}
 		Shoot();
 		Watch(dt);
+		Defend(dt);
 		m_Volley->Quarry = m_Player.Flying ? nullptr : &m_Player.GetBody();
 		m_Volley->Update(m_World, *m_Creatures, dt);
 		if (m_Player.TakeWhistle())
@@ -585,6 +600,25 @@ namespace Strates
 			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, { m_World.TraitsAt(target.Block).Tiles[0], glm::vec3(1.0f), 0.0f, 0.035f });
 		}
 		m_Debris.Update(m_World, dt);
+	}
+
+	bool GameSession::CallRaid()
+	{
+		const auto hamlet = m_Here == 0 ? NearestHamlet() : std::nullopt;
+		if (!hamlet || glm::length(glm::vec3(*hamlet) - m_Player.GetBody().Position) > Siege::kNear) { Tell("Beat it near the hearth of a hamlet"); return false; }
+		if (m_Creatures->Great()) { Tell("Not with that thing awake"); return false; }
+		return m_Siege.Begin(*hamlet + glm::ivec3(0, 1, 0));
+	}
+
+	void GameSession::Defend(float dt)
+	{
+		m_Siege.Update(m_World, *m_Creatures, m_Player.GetBody().Position, dt);
+		// From the third night on, one out of four has a raid for who is in a hamlet then.
+		if (m_Here != 0 || m_Siege.On() || m_Omen != Omen::None || m_Day.Night() < 0.9f || m_Day.Day < 3 || m_RaidNight == m_Day.Day) return;
+		const auto hamlet = NearestHamlet();
+		if (!hamlet || glm::length(glm::vec3(*hamlet) - m_Player.GetBody().Position) > Siege::kNear) return;
+		m_RaidNight = m_Day.Day;
+		if (HashCell(m_Day.Day, 17, 0, m_Seed) % 4 == 0) CallRaid();
 	}
 
 	void GameSession::Watch(float dt)
@@ -1117,7 +1151,8 @@ namespace Strates
 	void GameSession::AnswerBell()
 	{
 		const CreatureKind* kind = nullptr;
-		if (const std::string called = m_Player.TakeCalled(); !called.empty())
+		if (const std::string called = m_Player.TakeCalled(); called == "raid") { if (!CallRaid()) Give({ "tambour", 1 }); }
+		else if (!called.empty())
 		{
 			kind = m_Creatures->Find(called);
 			const glm::vec3 ahead = m_Player.Forward();
@@ -1229,6 +1264,7 @@ namespace Strates
 		m_Camp = m_Player.GetBody().Position;
 		m_CampRealm = m_Here;
 		if (m_Creatures->Great()) Tell("Not with that thing awake");
+		else if (m_Siege.On()) Tell("Not during a raid");
 		else if (m_Here == 1) Tell("Night never comes here. You will wake up here if you faint");
 		else if (m_Day.Night() <= 0.2f) Tell("It is not dark yet. You will wake up here if you faint");
 		else

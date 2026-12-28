@@ -1017,15 +1017,17 @@ private:
 		const CreatureKind* kind = nullptr;
 		const Creature* great = session.Creatures().Great(&kind);
 		if (!great) great = session.Creatures().Elite(session.GetPlayer().GetBody().Position, 18.0f, &kind);   // or a rare one near by
-		if (great)
+		const Siege& raid = session.Raid();
+		if (raid.On()) great = nullptr;   // the hearth matters more
+		if (great || raid.On())
 		{
 			UI::BoxStyle top = Pinned(0.5f, 0.0f);
 			top.CrossAlign = UI::Align::Center;
 			top.Gap = 4.0f;
 			ui.BeginBox("colosse", top);
-			const EliteTrait* trait = great->Elite();
-			const float left = trait ? great->Left() : great->Greatness();
-			ui.Text(trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
+			const EliteTrait* trait = great ? great->Elite() : nullptr;
+			const float left = raid.On() ? raid.Hearth() : trait ? great->Left() : great->Greatness();
+			ui.Text(raid.On() && raid.Wave() == 0 ? std::string("Hearth   a raid is coming") : raid.On() ? std::format("Hearth   wave {} of {}   {} left", raid.Wave(), Siege::kWaves, raid.Left()) : trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
 			UI::BoxStyle row;
 			row.Dir = UI::Direction::Row;
 			row.Gap = 3.0f;
@@ -1049,7 +1051,7 @@ private:
 		{
 			const float alpha = std::min(1.0f, (4.0f - session.NoticeAge()) * 1.5f);
 			UI::BoxStyle note = Pinned(0.5f, 0.0f);
-			note.Offset = { 0.0f, great ? 52.0f : 8.0f };
+			note.Offset = { 0.0f, great || raid.On() ? 52.0f : 8.0f };
 			note.Pad = UI::Padding::XY(16.0f, 7.0f);
 			note.Radius = 13.0f;
 			note.Background = Plum(0.8f * alpha);

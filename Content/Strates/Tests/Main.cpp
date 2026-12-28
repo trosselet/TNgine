@@ -1774,6 +1774,60 @@ namespace
 		std::filesystem::remove_all(folder);
 	}
 
+	void TestSiege(const Fixture& f)
+	{
+		World world(f.Blocks);
+		for (int z = -3; z <= 3; ++z) for (int x = -3; x <= 3; ++x)
+		{
+			ColumnBuilder builder({ x, z });
+			for (int y = 0; y < 10; ++y) for (int k = 0; k < kSectionSize * kSectionSize; ++k) builder.Set(k % kSectionSize, y, k / kSectionSize, f.Blocks.Find("schiste"));
+			Column& column = world.Add({ x, z });
+			column.Data = builder.Finish();
+			column.Generated = column.Lit = true;
+		}
+		const glm::ivec3 hearth(8, 10, 8);
+		world.SetBlock(hearth, f.Blocks.Find("foyer"));
+		for (int x = 4; x <= 12; ++x) for (int y = 10; y < 13; ++y) world.SetBlock({ x, y, 16 }, f.Blocks.Find("appareil"));   // a wall in the way
+		TileSet tiles;
+		// Nobody keeps it: they put it out. Then someone who strikes each one that comes near.
+		for (const bool kept : { false, true })
+		{
+			Population population(MakeBestiary(tiles), 5);
+			population.Appearing = false;
+			Siege siege;
+			int held = 0;
+			siege.OnHeld = [&] { ++held; };
+			CHECK(siege.Begin(hearth) && !siege.Begin(hearth));
+			const glm::vec3 player = kept ? glm::vec3(10.5f, 10.0f, 8.5f) : glm::vec3(8.5f, 60.0f, 8.5f);
+			float time = 0.0f, next = 0.0f;
+			int most = 0;
+			for (; siege.On() && time < 600.0f; time += 1.0f / 60.0f)
+			{
+				population.Update(world, player, nullptr, 1.0f, 1.0f / 60.0f);
+				siege.Update(world, population, player, 1.0f / 60.0f);
+				most = std::max(most, siege.Left());
+				if (!kept || (next -= 1.0f / 60.0f) > 0.0f) continue;
+				next = 0.5f;
+				population.StrikeAround(glm::vec3(hearth) + 0.5f, 5.0f, 14.0f);
+				if (int(time) % 20 == 0) population.StrikeAround(glm::vec3(hearth) + 0.5f, 26.0f, 14.0f);   // and those that keep away
+			}
+			std::printf("raid %s: %.0f s, wave %d, hearth %.0f%%, at most %d\n", kept ? "held" : "left alone", time, siege.Wave(), siege.Hearth() * 100.0f, most);
+			CHECK(!siege.On() && held == (kept ? 1 : 0) && (siege.Hearth() > 0.0f) == kept && most >= 4 && time < 400.0f);
+			int left = 0;
+			population.EachOne([&](Creature& who, const CreatureKind&) { left += who.Assails != nullptr; });
+			CHECK(left == 0);
+		}
+		// Whoever goes away gives it up.
+		Population population(MakeBestiary(tiles), 5);
+		population.Appearing = false;
+		Siege siege;
+		siege.Begin(hearth);
+		for (int i = 0; i < 600; ++i) siege.Update(world, population, glm::vec3(hearth), 1.0f / 60.0f);
+		CHECK(siege.Wave() == 1 && population.Count() == 4);
+		siege.Update(world, population, glm::vec3(hearth) + glm::vec3(80.0f, 0.0f, 0.0f), 1.0f / 60.0f);
+		CHECK(!siege.On() && population.Count() == 0);
+	}
+
 	void TestWays()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_ways";
@@ -3179,7 +3233,7 @@ namespace
 		{
 			CHECK(keys.insert(goal.Key).second && f.Items.Find(goal.Reward.Item) && goal.Count > 0);
 			if (goal.What == Deed::Own) CHECK(f.Items.Find(goal.Of) != nullptr);
-			if (goal.What == Deed::Fell) CHECK(goal.Of == "elite" || bestiary.Find(goal.Of) != nullptr);
+			if (goal.What == Deed::Fell) CHECK(goal.Of == "elite" || goal.Of == "raid" || bestiary.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Open) CHECK(f.Blocks.Find(goal.Of) != kAir);
 			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr);
 		}
@@ -3714,6 +3768,7 @@ int main(int argc, char** argv)
 		[&] { TestArmour(f); },
 		[&] { TestElites(f); },
 		[&] { TestWays(); },
+		[&] { TestSiege(f); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },

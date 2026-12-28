@@ -146,6 +146,9 @@ namespace Strates
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
+		items.Add<Bell>("tambour", "Raid Drum", "raid");
+		items.Add<Trinket>("medaille_hameau", "Hamlet Medal", "strikes harder, blows hurt less, vigour comes back", Boons{ .Warding = 0.08f, .Mends = 0.25f, .Blows = 0.08f }, Trinket::Shape::Ring, glm::vec3(1.0f, 0.80f, 0.44f));
+
 		// ---- What the rare creatures leave (Creatures/Elite) ----
 		items.Add<Material>("noyau_elite", "Elite Core", Material::Shape::Drop, glm::vec3(1.0f, 0.80f, 0.46f));
 		items.Add<Trinket>("relique_vif", "Swift Band", "quicker, and digs a little faster", Boons{ .Dig = 0.08f, .Pace = 0.12f }, Trinket::Shape::Ring, glm::vec3(1.0f, 0.92f, 0.40f));
@@ -289,6 +292,7 @@ namespace Strates
 			book.Add(Station::Press, std::string("enduit_") + color.Key, 8, { { "poudrelle", 4 }, { "bleuargile", 4 }, { color.Pigment, 1 } });
 			book.Add(Station::Press, std::string("verre_") + color.Key, 4, { { "vitrail", 4 }, { color.Pigment, 1 } });
 		}
+		book.Add(Station::Press, "tambour", 1, { { "planches", 4 }, { "lamelles", 4 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Press, "borne", 1, { { "appareil", 4 }, { "echo", 1 }, { "plaque_ferrane", 2 }, { "eclat_luminelle", 4 } });
 		book.Add(Station::Press, "trempoir", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 }, { "appareil", 4 } });
 		book.Add(Station::Press, "convoyeur", 8, { { "planches", 3 }, { "plaque_ferrane", 1 }, { "eclat_luminelle", 1 } });

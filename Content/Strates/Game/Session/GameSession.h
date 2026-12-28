@@ -30,6 +30,7 @@
 #include "Delve.h"
 #include "Herds.h"
 #include "Omens.h"
+#include "Siege.h"
 #include "Weather.h"
 
 namespace Strates
@@ -110,6 +111,7 @@ namespace Strates
 		const Weather& Sky() const { return *m_Weather; }
 		// What kind of night it is; None by day, and in the Upper Fold.
 		Omen Tonight() const { return m_Here == 0 ? m_Omens.Now(m_Day.Day, m_Day.Time) : Omen::None; }
+		const Siege& Raid() const { return m_Siege; }
 		int Beaten() const { return m_Beaten; }   // night creatures, since this Restless Night began
 		static constexpr int kToBeat = 5;
 		float SinceHit() const { return m_SinceHit; }   // since it last struck a creature, seconds
@@ -140,6 +142,8 @@ namespace Strates
 		void FollowVein();
 		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
 		void Struck(const Creature& who);
+		bool CallRaid();                     // on the hamlet one is in
+		void Defend(float dt);
 		void Watch(float dt);                // the nights that are not like the others
 		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
@@ -181,6 +185,8 @@ namespace Strates
 		std::uint32_t m_Seed = 0;
 		int m_Edition = TerraceGenerator::kEdition;   // of the land
 		std::array<Realm, 2> m_Realms;
+		Siege m_Siege;
+		int m_RaidNight = -1;                // the last night it was asked whether one comes
 		std::optional<glm::ivec3> m_Leaving;   // for that Travel Stone, at the next update
 		int m_Here = 0, m_CampRealm = 0;
 		bool m_Arriving = false, m_ByGate = false;

@@ -58,6 +58,7 @@ namespace Strates
 		template<typename Visit> void EachOne(Visit visit) { for (Living& living : m_Living) visit(*living.Who, *living.Kind); }
 		void PutAway(const Creature& who) { std::erase_if(m_Living, [&](const Living& living) { return living.Who.get() == &who; }); }
 		void Dismiss(const CreatureKind& kind);
+		void Disperse();                                      // the raiders leave
 		// Whether this one of a hamlet is about.
 		bool IsAbout(const glm::vec3& home) const { return std::any_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
 		// Those bound to a reliquary.
@@ -69,6 +70,7 @@ namespace Strates
 	private:
 		struct Living { std::unique_ptr<Creature> Who; const CreatureKind* Kind; };
 		void Fell(Creature& who);
+		void Raid(Living& living, Senses& senses, float dt);  // after the hearth, or who is near
 		void Act(Living& living, Senses& senses, float dt);   // it thinks and moves, a rare one with what it has of its own
 		void TryToAppear(const World& world, const glm::vec3& player, float night);
 

@@ -23,7 +23,8 @@ namespace Strates
 				Creature* foe = living.Who->IsFriend() ? FoeOf(*living.Who, player) : nullptr;
 				senses.Foe = foe;
 				senses.Bites = false;
-				Act(living, senses, dt);
+				if (living.Who->Assails) Raid(living, senses, dt);
+				else Act(living, senses, dt);
 				if (senses.Bites && foe) Bite(*living.Who, *living.Kind, *foe);
 				if (living.Who->Smoulder(dt)) Fell(*living.Who);
 			}
@@ -38,6 +39,27 @@ namespace Strates
 			if (living.Who->Kept) return !living.Who->Alive();
 			return !living.Who->Alive() || at.y < -8.0f || glm::length(glm::vec2(at.x - player.x, at.z - player.z)) > kForgotten;
 		});
+	}
+
+	void Population::Raid(Living& living, Senses& senses, float dt)
+	{
+		Creature& who = *living.Who;
+		const auto shoots = senses.Shoots;
+		const glm::vec3 player = senses.Player;
+		Vitals* prey = senses.Prey;
+		const float night = senses.Night;
+		senses.Night = 1.0f;   // the morning does not stop them
+		if (!prey || glm::length(player - who.GetBody().Position) > 8.0f)
+		{
+			senses.Player = who.Goal;
+			senses.Prey = who.Assails;
+			if (shoots) senses.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { who.Assails->Blow(from, 0.5f * shot.Harm); shoots(from, velocity, shot); };
+		}
+		Act(living, senses, dt);
+		senses.Shoots = shoots;
+		senses.Player = player;
+		senses.Prey = prey;
+		senses.Night = night;
 	}
 
 	void Population::Act(Living& living, Senses& senses, float dt)
@@ -292,6 +314,11 @@ namespace Strates
 	void Population::Dismiss(const CreatureKind& kind)
 	{
 		std::erase_if(m_Living, [&](const Living& living) { return living.Kind == &kind; });
+	}
+
+	void Population::Disperse()
+	{
+		std::erase_if(m_Living, [](const Living& living) { return living.Who->Assails != nullptr; });
 	}
 
 	int Population::CountOf(const CreatureKind& kind) const

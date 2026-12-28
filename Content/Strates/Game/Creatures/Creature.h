@@ -88,6 +88,8 @@ namespace Strates
 		void Drink(float share) { if (Alive()) m_Vigour = std::min(m_Whole, m_Vigour + share * m_Whole); }
 		float Yaw = 0.0f;
 		bool Bound = false;   // keeps a reliquary: it stays there, and hunts whoever woke it
+		Vitals* Assails = nullptr;   // in a raid: the hearth it is after, when nobody is near, and where that is (Session/Siege.h)
+		glm::vec3 Goal{ 0.0f };
 		int Kept = 0;         // around a trough: which one it is there (Session/Herds.h)
 		float Growth = 1.0f;  // under 1: a young one
 		int House = -1;       // of those who live in a hamlet, and where that is
