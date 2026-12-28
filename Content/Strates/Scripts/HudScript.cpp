@@ -79,7 +79,7 @@ public:
 			if (player) player->SetTyping(false);
 			if (player && player->IsJournalOpen())   // alone: it takes the whole view
 			{
-				Goals(ui, *session);
+				Goals(ui, *session, player->Chapter());
 				Tidings(ui, *session);
 				return;
 			}
@@ -416,67 +416,74 @@ private:
 		ui.EndBox();
 	}
 
-	// The journal: each chapter in its column, and how to do the next thing of each.
-	void Goals(UI::Context& ui, GameSession& session) const
+	// The journal: a chapter at a time (1 to 5, or the wheel), and how to do each thing.
+	void Goals(UI::Context& ui, GameSession& session, int shown) const
 	{
 		const Journal& journal = session.Goals();
 		const auto& all = Journal::All();
 		UI::BoxStyle panel = Pinned(0.5f, 0.5f);
-		panel.Pad = UI::Padding::All(18.0f);
+		panel.Pad = UI::Padding::XY(18.0f, 14.0f);
 		panel.Radius = 22.0f;
-		panel.Gap = 10.0f;
+		panel.Gap = 9.0f;
 		panel.Background = Plum(0.93f);
 		ui.BeginBox("journal", panel);
-		ui.Text(std::format("Goals  {} / {}", journal.Done(), all.size()), 21.0f, Peach());
-		constexpr int kRows[2][3] = { { 0, 1, 2 }, { 3, 4, -1 } };
-		for (const auto& chapters : kRows)
+		UI::BoxStyle row;
+		row.Dir = UI::Direction::Row;
+		row.Gap = 20.0f;
+		ui.BeginBox("chapitres", row);
+		for (int chapter = 0; chapter < Journal::kChapters; ++chapter)
 		{
-			ui.PushID(chapters[0] + 4000);
-			UI::BoxStyle row;
-			row.Dir = UI::Direction::Row;
-			row.Gap = 16.0f;
-			ui.BeginBox("rang", row);
-			for (const int chapter : chapters)
-			{
-				if (chapter < 0) continue;
-				UI::BoxStyle column;
-				column.Width = UI::Size::Fixed(262.0f);
-				column.Gap = 3.0f;
-				ui.PushID(chapter);
-				ui.BeginBox("chapitre", column);
-				ui.Text(Journal::ChapterName(chapter), 16.0f, Peach());
-				const int next = journal.Next(chapter);
-				for (std::size_t i = 0; i < all.size(); ++i)
-				{
-					if (all[i].Chapter != chapter) continue;
-					const bool done = journal.IsDone(i);
-					UI::BoxStyle line;
-					line.Dir = UI::Direction::Row;
-					line.CrossAlign = UI::Align::Center;
-					line.Gap = 7.0f;
-					ui.PushID(int(i) + 10);
-					ui.BeginBox("but", line);
-					UI::BoxStyle dot;
-					dot.Width = dot.Height = UI::Size::Fixed(9.0f);
-					dot.Radius = 4.5f;
-					dot.Background = done ? UI::Color::Hex(0x7FE0B0) : Plum(0.6f);
-					dot.BorderWidth = 1.0f;
-					dot.BorderColor = done ? UI::Color::Hex(0x7FE0B0) : Ink().WithAlpha(0.4f);
-					ui.BeginBox("point", dot);
-					ui.EndBox();
-					ui.Text(all[i].Count > 1 && !done ? std::format("{} ({}/{})", all[i].Title, journal.Progress(i), all[i].Count) : std::string(all[i].Title), 13.0f, done ? UI::Color::Hex(0x7FE0B0).WithAlpha(0.75f) : Ink());
-					ui.EndBox();
-					if (int(i) == next) ui.Text(std::string("     ") + all[i].Hint, 12.0f, Ink().WithAlpha(0.6f));
-					ui.PopID();
-				}
-				ui.EndBox();
-				ui.PopID();
-			}
+			int done = 0, count = 0;
+			for (std::size_t i = 0; i < all.size(); ++i) if (all[i].Chapter == chapter) { ++count; done += journal.IsDone(i); }
+			ui.Text(std::format("{}  {}  {}/{}", chapter + 1, Journal::ChapterName(chapter), done, count), 15.0f, chapter == shown ? Peach() : Ink().WithAlpha(0.55f));
+		}
+		ui.EndBox();
+
+		std::vector<std::size_t> goals;
+		for (std::size_t i = 0; i < all.size(); ++i) if (all[i].Chapter == shown) goals.push_back(i);
+		const std::size_t half = (goals.size() + 1) / 2;
+		row.CrossAlign = UI::Align::Start;
+		ui.BeginBox("buts", row);
+		for (std::size_t side = 0; side < 2; ++side)
+		{
+			UI::BoxStyle column;
+			column.Width = UI::Size::Fixed(385.0f);
+			column.Gap = 1.0f;
+			ui.PushID(int(side));
+			ui.BeginBox("colonne", column);
+			for (std::size_t at = side * half; at < std::min(goals.size(), (side + 1) * half); ++at) Aim(ui, journal, goals[at]);
 			ui.EndBox();
 			ui.PopID();
 		}
-		ui.Text("In any order. Each one gives you something. J to close.", 12.0f, Ink().WithAlpha(0.6f));
 		ui.EndBox();
+		ui.Text("In any order. Each one gives you something. 1 to 5 or the wheel to turn the pages, J to close.", 12.0f, Ink().WithAlpha(0.6f));
+		ui.EndBox();
+	}
+
+	// A goal of the journal, and how to go about it while it is not done.
+	static void Aim(UI::Context& ui, const Journal& journal, std::size_t which)
+	{
+		const Goal& goal = Journal::All()[which];
+		const bool done = journal.IsDone(which);
+		const UI::Color color = done ? UI::Color::Hex(0x7FE0B0) : Ink();
+		UI::BoxStyle line;
+		line.Dir = UI::Direction::Row;
+		line.CrossAlign = UI::Align::Center;
+		line.Gap = 7.0f;
+		ui.PushID(int(which) + 10);
+		ui.BeginBox("but", line);
+		UI::BoxStyle dot;
+		dot.Width = dot.Height = UI::Size::Fixed(9.0f);
+		dot.Radius = 4.5f;
+		dot.Background = done ? color : Plum(0.6f);
+		dot.BorderWidth = 1.0f;
+		dot.BorderColor = done ? color : Ink().WithAlpha(0.4f);
+		ui.BeginBox("point", dot);
+		ui.EndBox();
+		ui.Text(goal.Count > 1 && !done ? std::format("{} ({}/{})", goal.Title, journal.Progress(which), goal.Count) : std::string(goal.Title), 13.0f, done ? color.WithAlpha(0.75f) : color);
+		ui.EndBox();
+		if (!done) ui.Text(std::string("     ") + goal.Hint, 12.0f, Ink().WithAlpha(0.6f));
+		ui.PopID();
 	}
 
 	// The talents: a column for each calling, two by two. A click takes one.
@@ -988,7 +995,12 @@ private:
 		column.Background = Plum(0.45f);
 		ui.BeginBox("services", column);
 		if (waiting > 0) ui.Text(waiting > 1 ? std::format("{} talents to choose  [K]", waiting) : std::string("A talent to choose  [K]"), 13.0f, UI::Color::Hex(0x7FE0B0));
-		if (next >= 0) ui.Text(std::format("Next: {}  [J]", Journal::All()[std::size_t(next)].Title), 13.0f, Peach());
+		if (next >= 0)
+		{
+			const Goal& goal = Journal::All()[std::size_t(next)];
+			ui.Text(std::format("Next: {}  [J]", goal.Title), 13.0f, Peach());
+			if (goal.Chapter == 0) ui.Text(goal.Hint, 12.0f, Ink().WithAlpha(0.75f));   // the first days show the way
+		}
 		for (const Errands::Taken& taken : errands.All())
 		{
 			const int progress = errands.Progress(taken, session.GetPlayer().Bag(), session.Items());

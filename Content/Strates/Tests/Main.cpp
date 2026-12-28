@@ -672,6 +672,67 @@ namespace
 		}
 	}
 
+	// StratesTests --duels: someone who walks up to each creature and strikes, with what one has by then. How long it
+	// takes, and what it costs: the outliers show at once.
+	void SurveyDuels(const Fixture& f)
+	{
+		struct Gear { const char* Name; float Strength, Warding; };
+		static const Gear none{ "stone", 7.5f, 0.12f }, iron{ "iron", 10.0f, 0.47f }, jade{ "jade", 12.5f, 0.48f }, heart{ "heart", 15.0f, 0.60f }, ember{ "ember", 17.5f, 0.63f };
+		const std::map<std::string, Gear> later = { { "morterrain", iron }, { "voilier", jade }, { "plieuse", jade }, { "long_pli", jade }, { "sous_chant", jade }, { "choriste", jade }, { "inextinguible", heart }, { "vieille_geode", heart }, { "couronne", heart },
+			{ "potelin", ember }, { "verrin", ember }, { "chauffeur", ember }, { "cru", ember }, { "frappeur", iron }, { "belier", iron }, { "veilleur", iron }, { "esquille", iron }, { "croc_goutte", iron }, { "salin", iron }, { "glissegivre", iron }, { "fournel", iron } };
+		TileSet tiles;
+		const Population list(MakeBestiary(tiles), 1);
+		for (const CreatureKind& kind : list.Kinds())
+		{
+			if (kind.Make()->Swims() || kind.Make()->Guards() > 0.0f) continue;
+			const auto known = later.find(kind.Key);
+			const Gear& gear = known == later.end() ? none : known->second;
+			float times = 0.0f, harms = 0.0f, worst = 0.0f;
+			int won = 0;
+			constexpr int kTries = 5;
+			for (int attempt = 0; attempt < kTries; ++attempt)
+			{
+				TileSet own;
+				World world(f.Blocks);
+				Flatland(world, f);
+				Population creatures(MakeBestiary(own), 21 + attempt);
+				creatures.Appearing = false;
+				Volley volley(own);
+				creatures.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { volley.Throw(from, velocity, shot, true); };
+				Body mine;
+				Vitals prey;
+				prey.Warding = gear.Warding;
+				volley.Quarry = &mine;
+				volley.OnWound = [&](const Shot& shot, float share, const glm::vec3& from) { prey.Blow(from, shot.Harm * share); };
+				glm::vec3 me(8.5f, 10.0f, 8.5f + 8.0f);
+				Creature* foe = &creatures.Add(*creatures.Find(kind.Key), { 8.5f, 10.5f, 8.5f });
+				float time = 0.0f, harm = 0.0f, wait = 0.0f;
+				const float dt = 1.0f / 60.0f;
+				bool fell = false;
+				for (; time < 120.0f && !fell; time += dt)
+				{
+					mine.Position = me;
+					creatures.Update(world, me, &prey, 1.0f, dt);
+					volley.Update(world, creatures, dt);
+					harm += Vitals::kFull - prey.Vigour();
+					prey = Vitals();
+					prey.Warding = gear.Warding;
+					if (creatures.CountOf(*creatures.Find(kind.Key)) == 0) break;
+					const glm::vec3 to = foe->GetBody().Position + glm::vec3(0.0f, 0.5f * foe->GetBody().Height, 0.0f) - (me + glm::vec3(0.0f, 1.6f, 0.0f));
+					const float flat = glm::length(glm::vec2(to.x, to.z)), reach = glm::length(to) - 0.5f * foe->GetBody().Width;
+					if (flat > 0.01f) me += glm::vec3(to.x, 0.0f, to.z) / flat * 4.5f * dt * (reach > 2.4f ? 1.0f : reach < 1.6f ? -0.6f : 0.0f);
+					me = glm::clamp(me, glm::vec3(-12.0f, 10.0f, -12.0f), glm::vec3(28.0f, 10.0f, 28.0f));
+					if ((wait -= dt) > 0.0f) continue;
+					if (reach < 3.6f) { fell = creatures.Strike(*foe, gear.Strength, me); wait = 0.45f; }
+					else if (reach < 24.0f) { fell = creatures.Strike(*foe, gear.Strength * 0.6f, me); wait = 1.2f; }   // an arrow, one in two or so
+				}
+				won += time < 120.0f;
+				times += time; harms += harm; worst = std::max(worst, harm);
+			}
+			std::printf("%-20s %-6s %5.1f s  costs %4.0f, %4.0f at worst  %d/%d\n", kind.Name.c_str(), gear.Name, times / kTries, harms / kTries, worst, won, kTries);
+		}
+	}
+
 	void TestSounds()
 	{
 		for (std::size_t i = 0; i < kSounds; ++i)
@@ -4268,6 +4329,7 @@ int main(int argc, char** argv)
 {
 	const Fixture f;
 	if (argc > 1 && std::string(argv[1]) == "--start") { SurveyStart(f); return 0; }
+	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
 	// --part=1/3: a third of them, so that three can run at once; the timings only when all run together.

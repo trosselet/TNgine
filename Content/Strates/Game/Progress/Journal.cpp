@@ -17,10 +17,10 @@ namespace Strates
 			{ "bois", 0, "Gather wood", "Hold the left button on a trunk", Deed::Own, "lamellier", 4, { "feuillete", 2 } },
 			{ "presse", 0, "Make a Crafting Table", "Open the bag with E", Deed::Own, "presse", 1, { "hampe", 6 } },
 			{ "pioche", 0, "Make a Stone Pickaxe", "Yellow stone and sticks, at the table", Deed::Own, "burin_ocrelle", 1, { "lampion", 6 } },
-			{ "foyer", 0, "Make a Furnace", "Blue clay and violet stone", Deed::Own, "foyer", 1, { "eclat_braisite", 8 } },
+			{ "foyer", 0, "Make a Furnace", "Violet stone, and blue clay from high hills or 20 blocks down", Deed::Own, "foyer", 1, { "eclat_braisite", 8 } },
 			{ "lit", 0, "Make a Bed", "Sleep in it when it is dark", Deed::Own, "lit", 1, { "infusion", 2 } },
 			{ "coffre", 0, "Make a Chest", "Tables use what is in the chests nearby", Deed::Own, "rangement", 1, { "planches", 20 } },
-			{ "pain", 0, "Bake Flat Bread", "Grain, in a furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
+			{ "pain", 0, "Bake Flat Bread", "Break tall grass for seeds, plant them, bake the grain in a Furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
 			{ "talent", 0, "Choose a talent", "Rank 3 in a calling, then K", Deed::Learn, "", 1, { "infusion", 2 } },
 
 			{ "fer", 1, "Smelt an Iron Plate", "Raw iron lies below the sea level", Deed::Own, "plaque_ferrane", 1, { "eclat_ferrane", 6 } },

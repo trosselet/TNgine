@@ -23,7 +23,11 @@ void PlayerScript::OnUpdate(float dt)
 	if (!m_Typing && KeyDown(Key::K)) { m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; m_Free = false; }
 	if (!m_BagOpen) m_TalentsOpen = false;
 	if (!m_Typing && (KeyDown(Key::M) || KeyDown(Key::Semicolon))) { m_MapOpen = !m_MapOpen; m_JournalOpen = false; }   // the M of every keyboard
-	if (!m_Typing && KeyDown(Key::J)) m_JournalOpen = !m_JournalOpen;
+	if (!m_Typing && KeyDown(Key::J))
+	{
+		m_JournalOpen = !m_JournalOpen;
+		if (const int next = session->Goals().Next(-1); next >= 0) m_Chapter = Strates::Journal::All()[std::size_t(next)].Chapter;
+	}
 	if (KeyDown(Key::Escape) && m_JournalOpen && !m_BagOpen) m_JournalOpen = false;
 	else if (KeyDown(Key::Escape))
 	{
@@ -48,6 +52,13 @@ void PlayerScript::OnUpdate(float dt)
 	// ---- Hands ----
 	m_Intent.Break = platform.ButtonHeld(0) && !caught;
 	m_Intent.Use = platform.ButtonHeld(1);
+	if (IsJournalOpen())   // the wheel and the numbers turn its pages
+	{
+		if (const float wheel = platform.Wheel(); wheel != 0.0f) m_Chapter = (m_Chapter + (wheel > 0.0f ? Strates::Journal::kChapters - 1 : 1)) % Strates::Journal::kChapters;
+		for (int i = 0; i < Strates::Journal::kChapters; ++i)
+			if (KeyDown(static_cast<Key>(static_cast<int>(Key::D1) + i))) m_Chapter = i;
+		return;
+	}
 	if (const float wheel = platform.Wheel(); wheel != 0.0f) bag.Select(bag.Selected() + (wheel > 0.0f ? -1 : 1));
 	for (int i = 0; i < Strates::Inventory::kBelt; ++i)
 		if (KeyDown(static_cast<Key>(static_cast<int>(Key::D1) + i))) bag.Select(i);
