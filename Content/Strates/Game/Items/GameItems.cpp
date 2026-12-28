@@ -428,19 +428,19 @@ namespace Strates
 		book.Add(Station::Still, "breuvage_ardeur", 2, { { "fiole", 2 }, { "anguille", 1 }, { "eclat_verdine", 1 } });
 
 		// ---- With a Pedlar: a few of these each day (GameSession::Offers) ----
-		book.Add(Station::Trade, "echo", 1, { { "eclat_ferrane", 12 }, { "nectar", 3 } });
+		book.Add(Station::Trade, "echo", 1, { { "eclat_ferrane", 26 }, { "nectar", 4 } });
 		book.Add(Station::Trade, "marqueterie", 8, { { "ocrelle", 6 }, { "rosepierre", 6 } });
 		book.Add(Station::Trade, "marqueterie", 16, { { "galette", 3 } });
 		book.Add(Station::Trade, "perlune", 3, { { "clochelume", 6 } });
 		book.Add(Station::Trade, "thermelle", 4, { { "feuillet", 5 } });
 		book.Add(Station::Trade, "eclat_verdine", 4, { { "feuillete", 6 } });
-		book.Add(Station::Trade, "eclat_luminelle", 6, { { "gousse_perlune", 5 } });
-		book.Add(Station::Trade, "eclat_braisite", 8, { { "lamellier", 10 } });
-		book.Add(Station::Trade, "vitrail", 12, { { "poudrelle", 16 }, { "eclat_braisite", 2 } });
+		book.Add(Station::Trade, "eclat_luminelle", 5, { { "gousse_perlune", 6 } });
+		book.Add(Station::Trade, "eclat_braisite", 5, { { "lamellier", 10 } });
+		book.Add(Station::Trade, "vitrail", 10, { { "poudrelle", 16 }, { "eclat_braisite", 2 } });
 		book.Add(Station::Trade, "infusion", 2, { { "epi_thermelle", 8 } });
 		book.Add(Station::Trade, "plaque_ferrane", 3, { { "eclat_verdine", 2 }, { "feuillet", 4 } });
-		book.Add(Station::Trade, "nacre", 20, { { "eclat_luminelle", 3 } });
-		book.Add(Station::Trade, "plume", 1, { { "echo", 1 }, { "galette", 4 } });
+		book.Add(Station::Trade, "nacre", 16, { { "eclat_luminelle", 3 } });
+		book.Add(Station::Trade, "plume", 6, { { "echo", 1 }, { "galette", 4 } });
 		book.Add(Station::Trade, "cruche", 1, { { "bleuargile", 10 } });
 
 		// ---- At the hearth: the shard of braisite under the pile burns ----

@@ -631,6 +631,47 @@ namespace
 			if (const auto hamlet = generator.HamletIn(x, z)) std::printf("hamlet %d %d %d (%s)\n", hamlet->x, hamlet->y, hamlet->z, generator.BiomeAt(hamlet->x, hamlet->z).Name.c_str());
 	}
 
+	// StratesTests --start: what the first minutes ask for, and how far it is from where one appears, in many worlds.
+	void SurveyStart(const Fixture& f)
+	{
+		static const char* wanted[] = { "lamellier", "ocrelle", "schiste", "bleuargile", "braisite", "ferrane", "verdine", "frisette", "bulbe" };
+		std::printf("steps to the nearest one in the open (and to the nearest at all, with its depth)\nseed");
+		for (const char* key : wanted) std::printf(" %17s", key);
+		std::printf("  hamlet\n");
+		for (std::uint32_t seed = 1; seed <= 12; ++seed)
+		{
+			const TerraceGenerator generator(f.Blocks, seed);
+			const glm::ivec3 from(generator.SpawnPoint());
+			std::map<BlockId, std::array<float, 3>> best;
+			for (const char* key : wanted) best[f.Blocks.Find(key)] = { 999.0f, 999.0f, 0.0f };
+			for (int z = -6; z < 7; ++z) for (int x = -6; x < 7; ++x)
+			{
+				const ColumnData column = generator.Generate({ (from.x >> kSectionBits) + x, (from.z >> kSectionBits) + z });
+				const auto at = [&](int bx, int by, int bz) { return column.Blocks[std::size_t(by >> kSectionBits)]->Ids[std::size_t(((by & kSectionMask) << (2 * kSectionBits)) | (bz << kSectionBits) | bx)]; };
+				for (int bz = 0; bz < kSectionSize; ++bz) for (int bx = 0; bx < kSectionSize; ++bx)
+				{
+					int ground = -1;
+					for (int by = kSectionsHigh * kSectionSize - 1; by > 0; --by)
+					{
+						const BlockId id = at(bx, by, bz);
+						if (ground < 0 && f.Blocks.Traits(id).Solid && f.Blocks.Get(id).GetMatter() != Matter::Fibre) ground = by;   // not the trees
+						const auto found = best.find(id);
+						if (found == best.end()) continue;
+						const glm::vec3 gap = glm::vec3(((from.x >> kSectionBits) + x) * kSectionSize + bx, by, ((from.z >> kSectionBits) + z) * kSectionSize + bz) - glm::vec3(from);
+						const float far = glm::length(glm::vec2(gap.x, gap.z));
+						if (ground - by < 2) found->second[0] = std::min(found->second[0], far);
+						if (const float all = glm::length(gap); all < found->second[1]) { found->second[1] = all; found->second[2] = float(std::max(0, ground - by)); }
+					}
+				}
+			}
+			std::printf("%4u", seed);
+			for (const char* key : wanted) { const auto& one = best[f.Blocks.Find(key)]; std::printf("  %4.0f (%3.0f, %3.0f)", one[0], one[1], one[2]); }
+			float hamlet = 9999.0f;
+			for (int z = -3; z < 4; ++z) for (int x = -3; x < 4; ++x) if (const auto there = generator.HamletIn(x, z)) hamlet = std::min(hamlet, glm::length(glm::vec2(there->x - from.x, there->z - from.z)));
+			std::printf("  %.0f  %s\n", hamlet, generator.BiomeAt(from.x, from.z).Name.c_str());
+		}
+	}
+
 	void TestSounds()
 	{
 		for (std::size_t i = 0; i < kSounds; ++i)
@@ -1906,7 +1947,7 @@ namespace
 		for (int i = 0; i < 4; ++i) homes.Traded(sign);
 		CHECK(homes.Offers(sign, f.Items).size() == 4);
 		Inventory bag;
-		bag.Add(iron, 3);
+		bag.Add(iron, 6);
 		CHECK(RecipeBook::Make(*homes.Offers(sign, f.Items).front(), bag) && bag.CountOf(*f.Items.Find("plaque_ferrane")) == 2 && bag.CountOf(iron) == 0);
 
 		// Kept with the world.
@@ -1975,6 +2016,67 @@ namespace
 		CHECK(fell == 1 && population.CountOf(*population.Find("feuilletin")) == 1);   // and leaves the others alone
 		run(watch, 20, 20);
 		population.EachOne([&](Creature& one, const CreatureKind& of) { if (&of == &guard) CHECK(glm::length(one.GetBody().Position - post) < 9.0f); });
+	}
+
+	// Every way to make or trade a thing, and the seconds it takes to gather the rest. Nothing may be had by going
+	// round between recipes and traders: prices would then fall without end.
+	void TestPrices(const Fixture& f)
+	{
+		RecipeBook book(f.Items);
+		RegisterGameRecipes(book);
+		std::vector<Recipe> made, traded;
+		for (const Recipe& recipe : book.All()) (recipe.Where == Station::Trade ? traded : made).push_back(recipe);
+		Lodgings homes;
+		for (const Trade& trade : Lodgings::Trades())
+		{
+			homes.Load("0 0 0 " + std::string(trade.Key) + " 99 0");
+			for (const Recipe* deal : homes.Offers({ 0, 0, 0 }, f.Items)) traded.push_back(*deal);
+		}
+		// What is found, dug, caught or left by a creature: seconds for one, about.
+		static const std::pair<const char*, float> found[] = {
+			{ "schiste", 1 }, { "ocrelle", 1 }, { "rosepierre", 1 }, { "nacre", 2 }, { "poudrelle", 1 }, { "bleuargile", 2 }, { "terreau", 1 }, { "givrine", 1 }, { "lamellier", 3 }, { "lamelles", 1 }, { "flutier", 2 },
+			{ "bulbe", 6 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
+			{ "echo", 240 }, { "feuillet", 10 }, { "nectar", 12 }, { "epi_thermelle", 6 }, { "gousse_perlune", 12 }, { "racine_rouge", 10 }, { "courge_fruit", 10 }, { "piment_feu", 10 }, { "baie_givre", 10 }, { "spore_douce", 20 }, { "bouton_spore", 8 },
+			{ "chapeau", 6 }, { "raie_schiste", 25 }, { "corallin", 25 }, { "givrelle", 25 }, { "anguille", 40 }, { "aveugline", 40 }, { "voilefin", 40 }, { "plume", 40 }, { "soie_pli", 90 }, { "fourrure_givre", 30 }, { "ecaille_braise", 30 }, { "fleur_verre", 15 },
+			{ "perle", 60 }, { "nageoire", 40 }, { "dent_mer", 60 }, { "poussiere_etoile", 90 }, { "noyau_elite", 150 }, { "coeur_strate", 150 }, { "noyau_ardent", 150 }, { "voix_creuse", 150 }, { "noyau_geode", 150 }, { "eclat_couronne", 200 }, { "coeur_four", 200 } };
+		std::map<const Item*, float> alone, along;
+		for (const auto& [key, seconds] : found) { const Item* item = f.Items.Find(key); CHECK(item != nullptr); if (item) alone[item] = along[item] = seconds; }
+		const auto settle = [](std::map<const Item*, float>& price, const std::vector<const std::vector<Recipe>*>& ways)
+		{
+			for (int round = 0; round < 60; ++round)
+			{
+				bool moved = false;
+				for (const auto* list : ways) for (const Recipe& recipe : *list)
+				{
+					float sum = 0.5f;
+					bool can = true;
+					for (const Layer& layer : recipe.Pile) if (const auto known = price.find(layer.What); known != price.end()) sum += known->second * float(layer.Count); else can = false;
+					if (!can) continue;
+					const auto [at, added] = price.emplace(recipe.Result, 1e9f);
+					if (sum / float(recipe.Count) < at->second * 0.999f) { at->second = sum / float(recipe.Count); moved = true; }
+				}
+				if (!moved) return round;
+			}
+			return 60;
+		};
+		const int first = settle(alone, { &made }), then = settle(along, { &made, &traded });
+		CHECK(first < 60 && then < 60);
+		for (const auto& [item, cost] : along)
+		{
+			const auto before = alone.find(item);
+			if (before == alone.end()) continue;
+			CHECK(cost > before->second * 0.45f);   // a trader spares time, not the game
+		}
+		for (const Recipe& recipe : made) CHECK(alone.contains(recipe.Result));   // nothing asks for what cannot be had
+		for (const Recipe& deal : traded)
+		{
+			float asked = 0.0f;
+			for (const Layer& layer : deal.Pile) asked += alone.contains(layer.What) ? alone[layer.What] * float(layer.Count) : 0.0f;
+			const float given = alone.contains(deal.Result) ? alone[deal.Result] * float(deal.Count) : 0.0f;
+			// Never more than was asked: with that, no round of trades can pay.
+			if (given > asked * 1.0001f) std::printf("  gives too much: %s\n", deal.Result->Name().c_str());
+			CHECK(given <= asked * 1.0001f);
+		}
 	}
 
 	void TestPaint(const Fixture& f)
@@ -4165,6 +4267,7 @@ namespace
 int main(int argc, char** argv)
 {
 	const Fixture f;
+	if (argc > 1 && std::string(argv[1]) == "--start") { SurveyStart(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
 	// --part=1/3: a third of them, so that three can run at once; the timings only when all run together.
@@ -4213,6 +4316,7 @@ int main(int argc, char** argv)
 		[&] { TestUnfired(f); },
 		[&] { TestPaint(f); },
 		[&] { TestLodgings(f); },
+		[&] { TestPrices(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

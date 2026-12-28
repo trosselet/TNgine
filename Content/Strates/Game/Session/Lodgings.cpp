@@ -38,22 +38,22 @@ namespace Strates
 	{
 		// The first one that suits the room; the last one suits any.
 		static const std::vector<Trade> trades = {
-			{ "garde", "Guard", Station::Hand, "ratelier", "fleche", 2, { { { "fleche", 12, "eclat_ferrane", 3 }, { "fronde", 1, "eclat_ferrane", 4 }, { "breuvage_pierre", 1, "plaque_ferrane", 3 },
-				{ "fleche_ardente", 8, "plaque_ferrane", 1 }, { "fleche_givre", 8, "plaque_verdine", 1 }, { "tambour", 1, "plaque_verdine", 3 } } }, "garde", true },
-			{ "brasseur", "Brewer", Station::Still, "", "fiole", 2, { { { "fiole", 4, "eclat_luminelle", 1 }, { "infusion", 3, "clochelume", 4 }, { "breuvage_baume", 1, "nectar", 3 },
-				{ "breuvage_pierre", 1, "eclat_ferrane", 6 }, { "breuvage_foulee", 2, "plaque_aurine", 1 }, { "breuvage_ardeur", 1, "plaque_verdine", 1 } } } },
-			{ "cuisinier", "Cook", Station::Pot, "", "galette", 2, { { { "galette", 3, "epi_thermelle", 6 }, { "filet_grille", 3, "eclat_braisite", 4 }, { "ragout", 1, "racine_rouge", 3 },
-				{ "tarte_baies", 2, "baie_givre", 5 }, { "tourte", 2, "plaque_ferrane", 1 }, { "festin", 1, "plaque_aurine", 2 } } } },
-			{ "eleveur", "Rancher", Station::Trough, "", "feuillet", 2, { { { "feuillet", 4, "epi_thermelle", 5 }, { "nectar", 3, "clochelume", 5 }, { "soie_pli", 1, "eclat_verdine", 4 },
-				{ "fourrure_givre", 1, "plaque_ferrane", 2 }, { "collier_ferrane", 1, "eclat_ferrane", 10 }, { "sifflet", 1, "plaque_verdine", 2 } } } },
-			{ "forgeron", "Smith", Station::Hearth, "", "eclat_ferrane", 2, { { { "plaque_ferrane", 2, "eclat_ferrane", 3 }, { "eclat_braisite", 6, "planches", 12 }, { "eclat_verdine", 3, "plaque_ferrane", 2 },
-				{ "plaque_verdine", 1, "plaque_ferrane", 4 }, { "sel_trempe", 1, "plaque_verdine", 2 }, { "plaque_aurine", 1, "plaque_verdine", 3 } } } },
-			{ "conteur", "Scholar", Station::Hand, "bibliotheque", "eclat_luminelle", 1, { { { "eclat_luminelle", 3, "feuillet", 4 }, { "echo", 1, "eclat_luminelle", 8 }, { "sel_trempe", 1, "eclat_creux", 4 },
-				{ "poussiere_etoile", 1, "sel_trempe", 2 }, { "perle", 1, "echo", 1 }, { "coeur_strate", 1, "echo", 3, "plaque_aurine", 1 } } } },
-			{ "batisseur", "Builder", Station::Press, "", "planches", 6, { { { "planches", 24, "eclat_ferrane", 2 }, { "vitrail", 12, "eclat_luminelle", 2 }, { "lampion", 6, "eclat_braisite", 4 },
-				{ "marqueterie", 16, "plaque_ferrane", 1 }, { "nacre", 20, "eclat_luminelle", 3 }, { "echelle", 12, "planches", 8 } } } },
-			{ "fermier", "Farmer", Station::Hand, "", "epi_thermelle", 3, { { { "epi_thermelle", 8, "eclat_braisite", 2 }, { "racine_rouge", 3, "epi_thermelle", 4 }, { "courge_fruit", 2, "epi_thermelle", 5 },
-				{ "piment_feu", 3, "eclat_ferrane", 2 }, { "baie_givre", 4, "eclat_ferrane", 2 }, { "nectar", 4, "plaque_ferrane", 1 } } } },
+			{ "garde", "Guard", Station::Hand, "ratelier", "fleche", 2, { { { "fleche", 12, "eclat_ferrane", 3 }, { "fronde", 1, "eclat_ferrane", 2 }, { "breuvage_pierre", 1, "plaque_ferrane", 1 },
+				{ "fleche_ardente", 8, "plaque_ferrane", 2 }, { "fleche_givre", 8, "plaque_verdine", 1 }, { "tambour", 1, "plaque_ferrane", 2 } } }, "garde", true },
+			{ "brasseur", "Brewer", Station::Still, "", "fiole", 2, { { { "fiole", 4, "eclat_luminelle", 1 }, { "infusion", 2, "epi_thermelle", 9 }, { "breuvage_baume", 1, "nectar", 2 },
+				{ "breuvage_pierre", 1, "eclat_ferrane", 3 }, { "breuvage_foulee", 2, "plaque_ferrane", 2 }, { "breuvage_ardeur", 2, "plaque_verdine", 1 } } } },
+			{ "cuisinier", "Cook", Station::Pot, "", "galette", 2, { { { "galette", 2, "epi_thermelle", 6 }, { "filet_grille", 2, "plaque_ferrane", 3 }, { "ragout", 1, "racine_rouge", 5 },
+				{ "tarte_baies", 2, "baie_givre", 9 }, { "tourte", 2, "plaque_ferrane", 3 }, { "festin", 1, "plaque_aurine", 1 } } } },
+			{ "eleveur", "Rancher", Station::Trough, "", "feuillet", 2, { { { "feuillet", 3, "epi_thermelle", 6 }, { "nectar", 2, "clochelume", 10 }, { "soie_pli", 1, "eclat_verdine", 4 },
+				{ "fourrure_givre", 1, "plaque_ferrane", 2 }, { "collier_ferrane", 1, "eclat_ferrane", 10 }, { "sifflet", 1, "plaque_ferrane", 2 } } } },
+			{ "forgeron", "Smith", Station::Hearth, "", "eclat_ferrane", 2, { { { "plaque_ferrane", 2, "eclat_ferrane", 6 }, { "eclat_braisite", 3, "planches", 16 }, { "eclat_verdine", 2, "plaque_ferrane", 3 },
+				{ "plaque_verdine", 1, "plaque_ferrane", 4 }, { "sel_trempe", 1, "plaque_verdine", 1 }, { "plaque_aurine", 1, "plaque_verdine", 2 } } } },
+			{ "conteur", "Scholar", Station::Hand, "bibliotheque", "eclat_luminelle", 1, { { { "eclat_luminelle", 3, "feuillet", 4 }, { "echo", 1, "eclat_luminelle", 24 }, { "sel_trempe", 1, "eclat_creux", 4 },
+				{ "poussiere_etoile", 1, "sel_trempe", 2 }, { "perle", 3, "echo", 1 }, { "coeur_strate", 2, "echo", 1, "plaque_aurine", 1 } } } },
+			{ "batisseur", "Builder", Station::Press, "", "planches", 6, { { { "planches", 24, "eclat_ferrane", 4 }, { "vitrail", 12, "eclat_luminelle", 3 }, { "lampion", 6, "eclat_braisite", 5 },
+				{ "marqueterie", 16, "plaque_ferrane", 1 }, { "nacre", 16, "eclat_luminelle", 3 }, { "echelle", 12, "planches", 10 } } } },
+			{ "fermier", "Farmer", Station::Hand, "", "epi_thermelle", 3, { { { "epi_thermelle", 8, "eclat_braisite", 10 }, { "racine_rouge", 2, "epi_thermelle", 4 }, { "courge_fruit", 2, "epi_thermelle", 5 },
+				{ "piment_feu", 3, "eclat_ferrane", 4 }, { "baie_givre", 4, "eclat_ferrane", 6 }, { "nectar", 4, "plaque_ferrane", 3 } } } },
 		};
 		return trades;
 	}
