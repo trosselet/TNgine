@@ -797,7 +797,7 @@ namespace Strates
 		};
 
 		// One of the Tierfolk: small, wide, under a stack of flat hats. Never far from its house.
-		class Tierfolk final : public Walker
+		class Tierfolk : public Walker
 		{
 		public:
 			Tierfolk(const Tiles& tiles, int look) : Walker(40.0f, 0.7f, 1.5f), m_Tiles(tiles), m_Look(look) { m_Pace = 1.0f; }
@@ -842,7 +842,7 @@ namespace Strates
 					TurnTo(std::atan2(toward.x, toward.z), 4.0f, dt);
 					m_Body.Velocity.x = m_Body.Velocity.z = 0.0f;
 				}
-				else if (House >= 0 && glm::length(glm::vec2(home.x, home.z)) > 9.0f) Go(senses.Where, std::atan2(home.x, home.z), 1.8f, dt);
+				else if (House >= 0 && glm::length(glm::vec2(home.x, home.z)) > m_Strays) Go(senses.Where, std::atan2(home.x, home.z), 1.8f, dt);
 				else Walker::Think(senses, dt);
 			}
 
@@ -850,6 +850,17 @@ namespace Strates
 			Tiles m_Tiles;
 			int m_Look;
 			bool m_Near = false;
+
+		protected:
+			float m_Strays = 9.0f;   // how far from its home
+		};
+
+		// One of them who came to live in a house of the player's, with things to trade.
+		class Settler final : public Tierfolk
+		{
+		public:
+			Settler(const Tiles& tiles, int look) : Tierfolk(tiles, look) { m_Strays = 3.5f; }
+			Station Opens() const override { return Station::Barter; }
 		};
 
 		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
@@ -929,6 +940,7 @@ namespace Strates
 		kinds.push_back({ "sous_chant", "The Undersong", 1, 1.7f, 1.7f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Undersong>(tiles, choir); }, 0, "cloche_aveugle", 1.0f, float(kSeaLevel - 6) });
 		kinds.push_back({ "choriste", "Chorister", 3, 0.7f, 1.2f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Chorister>(tiles, choir); } });
 		kinds.push_back({ "tierfolk", "Tierfolk", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Tierfolk>(tiles, n++); } });   // in their hamlets (GameSession::Settle)
+		kinds.push_back({ "locataire", "Settler", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Settler>(tiles, n++); } });   // in the player's houses (Session/Lodgings)
 		AddFarKinds(kinds, set);
 		AddCasters(kinds, set);
 		AddWaningCrown(kinds, set);

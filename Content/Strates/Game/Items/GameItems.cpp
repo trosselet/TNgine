@@ -304,6 +304,7 @@ namespace Strates
 		book.Add(Station::Press, "lit", 1, { { "planches", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "table", 1, { { "hampe", 2 }, { "planches", 2 } });
 		book.Add(Station::Press, "chaise", 1, { { "hampe", 2 }, { "planches", 1 } });
+		book.Add(Station::Press, "enseigne", 1, { { "hampe", 1 }, { "planches", 3 }, { "feuillet", 1 } });
 		book.Add(Station::Press, "panneau", 2, { { "hampe", 1 }, { "planches", 2 } });
 		book.Add(Station::Press, "bibliotheque", 1, { { "planches", 4 }, { "lamelles", 3 } });
 		book.Add(Station::Press, "bougie", 3, { { "nectar", 1 }, { "hampe", 1 } });

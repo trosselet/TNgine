@@ -30,6 +30,7 @@
 #include "HandView.h"
 #include "Delve.h"
 #include "Herds.h"
+#include "Lodgings.h"
 #include "Omens.h"
 #include "Siege.h"
 #include "Weather.h"
@@ -51,6 +52,7 @@ namespace Strates
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
 		Herds Kept;                          // around its troughs
+		Lodgings Homes;                      // the houses, and who came to live there
 	};
 
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing
@@ -83,6 +85,10 @@ namespace Strates
 		float SinceFainted() const { return m_SinceFainted; }   // seconds
 		// Who is being talked to, and what they ask.
 		const Giver& Talking() const { return m_Talking; }
+		// The one who lives in a house, and is spoken to.
+		std::string HostName() const { return Here().Homes.TitleOf(m_Host); }
+		int HostUntilMore() const { return Here().Homes.UntilMore(m_Host); }
+		void Traded() { Here().Homes.Traded(m_Host); }
 		Errands& Asked() { return m_Errands; }
 		// Ends the errand of who is being talked to, when it is done, and gives the thanks.
 		bool FinishErrand();
@@ -233,6 +239,7 @@ namespace Strates
 		bool m_Boarding = false;             // the use button is still held since
 		VehicleTiles m_VehicleTiles;
 		Giver m_Talking;
+		glm::ivec3 m_Host{ 0 };              // the sign of the house of who is spoken to
 		struct Seen { StorageNetwork What; float When = -1.0f; };
 		std::map<std::array<int, 3>, Seen> m_Networks;
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same

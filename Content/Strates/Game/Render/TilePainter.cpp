@@ -637,6 +637,13 @@ namespace Strates
 				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 q = glm::fract(p * 4.0f); return vec4(Rgb(q.x < 0.25f || q.y < 0.25f ? (q.x < 0.25f && q.y < 0.25f ? 0xF4D7C0 : 0x8FB0BE) : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },   // the same whichever way it is turned
 				{ "oreiller", Plaster(Rgb(0xF6EDE2)) },
 				{ "panneau", [](Canvas& c) { Planks()(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.15f + 0.13f * float(i)), vec2(0.34f - 0.06f * float(i), 0.03f), vec4(Rgb(0x57384A), 1.0f)); } },
+				{ "enseigne", [](Canvas& c)   // a small house
+				{
+					Planks()(c);
+					for (int i = 0; i < 5; ++i) c.Dab(vec2(0.5f, 0.14f + 0.06f * float(i)), vec2(0.07f + 0.065f * float(i), 0.035f), vec4(Rgb(0xD9694A), 1.0f));
+					for (int i = 0; i < 4; ++i) c.Dab(vec2(0.5f, 0.48f + 0.08f * float(i)), vec2(0.24f, 0.05f), vec4(Rgb(0xF6E3C0), 1.0f));
+					for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.58f + 0.06f * float(i)), vec2(0.07f, 0.04f), vec4(Rgb(0x57384A), 1.0f));
+				} },
 				{ "bibliotheque", Books },
 				{ "bougie", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(p.y < 0.60f ? glm::mix(Rgb(0xFFF6D8), Rgb(0xFF9E3A), p.y / 0.60f) : Rgb(0xF2E3CC) * (0.9f + 0.1f * c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "bougie_dessus", Plaster(Rgb(0xFFF0C0)) },

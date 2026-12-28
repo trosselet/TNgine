@@ -1830,6 +1830,121 @@ namespace
 		CHECK(!siege.On() && population.Count() == 0);
 	}
 
+	void TestLodgings(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		const auto put = [&](const glm::ivec3& at, const char* key, std::uint8_t meta = 0) { CHECK(world.SetBlock(at, f.Blocks.Find(key), meta)); };
+		// A room of five by four, three high.
+		for (int y = 10; y <= 13; ++y) for (int z = 4; z <= 9; ++z) for (int x = 4; x <= 10; ++x)
+			if (y == 13 || x == 4 || x == 10 || z == 4 || z == 9) put({ x, y, z }, "planches");
+		const glm::ivec3 sign(6, 10, 6), chest(9, 10, 8);
+		put(sign, "enseigne");
+		using Lack = Room::Lack;
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Door && Lodgings::Survey(world, sign).Cells == 60);
+		put({ 7, 10, 4 }, "porte", 2);
+		put({ 7, 11, 4 }, "porte", 10);
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Bed);
+		put({ 9, 10, 5 }, "lit", 2);
+		put({ 9, 10, 6 }, "lit", 10);
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Light);
+		put({ 5, 10, 8 }, "lampion");
+		put(chest, "rangement");
+		// A roof of thin layers is a roof; a chair under a hole is not.
+		put({ 8, 13, 7 }, "couche_ocrelle");
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Nothing);
+		put({ 8, 13, 7 }, "chaise");
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Walls);
+		put({ 8, 13, 7 }, "planches");
+		const Room room = Lodgings::Survey(world, sign);
+		CHECK(room.Lacks == Lack::Nothing && room.Chest == chest && std::string(Lodgings::Trades()[room.Does].Key) == "fermier");
+		put({ 8, 10, 8 }, "enseigne");
+		CHECK(Lodgings::Survey(world, sign).Lacks == Lack::Shared);
+		world.SetBlock({ 8, 10, 8 }, kAir);
+		put({ 5, 10, 5 }, "foyer");
+		CHECK(std::string(Lodgings::Trades()[Lodgings::Survey(world, sign).Does].Key) == "forgeron");
+
+		Inventory store;
+		int moved = 0;
+		std::string told;
+		const auto wire = [&](Lodgings& homes)
+		{
+			homes.ChestAt = [&](const glm::ivec3& at) { return at == chest ? &store : nullptr; };
+			homes.Tells = [&](const std::string& what) { told = what; };
+			homes.OnMovedIn = [&] { ++moved; };
+		};
+		Lodgings homes;
+		wire(homes);
+		homes.Notice(sign);
+		const glm::vec3 near(7.5f, 10.0f, -4.5f);
+		const CreatureKind& kind = *population.Find("locataire");
+		const auto run = [&](Lodgings& which, int seconds, int day) { for (int i = 0; i < seconds; ++i) { which.Update(world, population, f.Items, near, day, 1.01f); for (int k = 0; k < 10; ++k) population.Update(world, near, nullptr, 0.0f, 0.1f); } };
+		run(homes, 20, 3);
+		CHECK(homes.Lodgers() == 0 && homes.Say(world, sign) == "A good room. A Smith will come soon");
+		run(homes, 25, 3);
+		CHECK(homes.Lodgers() == 1 && moved == 1 && told == "A Smith moved in" && population.CountOf(kind) == 1 && homes.TitleOf(sign) == "Smith");
+		run(homes, 120, 3);
+		CHECK(population.CountOf(kind) == 1 && store.IsEmpty());
+		const Creature* who = nullptr;
+		population.EachOne([&](Creature& one, const CreatureKind& of) { if (&of == &kind) who = &one; });
+		CHECK(who && homes.SignOf(*who) == sign);
+		if (who) { const glm::vec3 at = who->GetBody().Position; CHECK(at.x > 5.0f && at.x < 10.0f && at.z > 5.0f && at.z < 9.0f && at.y < 11.0f); }
+
+		// A gift a day, three at most.
+		run(homes, 2, 4);
+		const Item& iron = *f.Items.Find("eclat_ferrane");
+		CHECK(store.CountOf(iron) == 2);
+		run(homes, 2, 20);
+		CHECK(store.CountOf(iron) == 8);
+
+		// Three deals, one more every four trades, six in the end.
+		CHECK(homes.Offers(sign, f.Items).size() == 3 && homes.UntilMore(sign) == 4);
+		for (int i = 0; i < 4; ++i) homes.Traded(sign);
+		CHECK(homes.Offers(sign, f.Items).size() == 4);
+		Inventory bag;
+		bag.Add(iron, 3);
+		CHECK(RecipeBook::Make(*homes.Offers(sign, f.Items).front(), bag) && bag.CountOf(*f.Items.Find("plaque_ferrane")) == 2 && bag.CountOf(iron) == 0);
+
+		// Kept with the world.
+		Lodgings again;
+		wire(again);
+		again.Load(homes.Save());
+		CHECK(again.Lodgers() == 1 && again.Offers(sign, f.Items).size() == 4 && again.Save() == homes.Save());
+		for (int i = 0; i < 20; ++i) again.Traded(sign);
+		CHECK(again.Offers(sign, f.Items).size() == 6 && again.UntilMore(sign) == 0);
+
+		// A hole in the wall: it leaves after a while, and comes back once that is mended.
+		world.SetBlock({ 4, 11, 7 }, kAir);
+		CHECK(homes.Say(world, sign) == "This room is open somewhere, or too big");
+		run(homes, 10, 20);
+		CHECK(homes.Lodgers() == 1);
+		run(homes, 20, 20);
+		CHECK(homes.Lodgers() == 0 && population.CountOf(kind) == 0);
+		put({ 4, 11, 7 }, "planches");
+		run(homes, 45, 20);
+		CHECK(homes.Lodgers() == 1 && moved == 2);
+		world.SetBlock(sign, kAir);
+		run(homes, 2, 20);
+		CHECK(homes.Lodgers() == 0 && population.CountOf(kind) == 0 && homes.Save().empty());
+
+		// Every trade: its things exist, and nothing comes out of going round in one house.
+		Lodgings all;
+		int count = 0;
+		for (const Trade& trade : Lodgings::Trades())
+		{
+			const glm::ivec3 at(count++, 0, 0);
+			all.Load("0 0 0 " + std::string(trade.Key) + " 99 0");
+			const auto deals = all.Offers({ 0, 0, 0 }, f.Items);
+			CHECK(deals.size() == 6 && f.Items.Find(trade.Gift) != nullptr);
+			for (const Recipe* one : deals) for (const Recipe* two : deals)
+				if (one->Result == two->Pile[0].What && two->Result == one->Pile[0].What) CHECK(one->Count * two->Count <= one->Pile[0].Count * two->Pile[0].Count);
+		}
+		CHECK(count == 7);
+	}
+
 	void TestUnfired(const Fixture& f)
 	{
 		TileSet tiles;
@@ -3973,6 +4088,7 @@ int main(int argc, char** argv)
 		[&] { TestWays(); },
 		[&] { TestSiege(f); },
 		[&] { TestUnfired(f); },
+		[&] { TestLodgings(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

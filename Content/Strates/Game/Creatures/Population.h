@@ -63,6 +63,7 @@ namespace Strates
 		bool IsAbout(const glm::vec3& home) const { return std::any_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
 		// Those bound to a reliquary.
 		int Keepers() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->Bound; })); }
+		void Leave(const glm::vec3& home) { std::erase_if(m_Living, [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
 		void DismissKeepers() { std::erase_if(m_Living, [](const Living& living) { return living.Who->Bound; }); }
 		int CountOf(const CreatureKind& kind) const;          // but for those kept around a trough
 		std::size_t Count() const { return m_Living.size(); }

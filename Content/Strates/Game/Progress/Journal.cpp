@@ -49,6 +49,8 @@ namespace Strates
 			{ "eclat_creux", 2, "Find a Cave Crystal", "Great rooms lie deep under the ground", Deed::Own, "eclat_creux", 1, { "lampion", 8 } },
 			{ "mangeoire", 2, "Make a Trough", "Put what a creature likes in it: it comes and stays", Deed::Own, "mangeoire", 1, { "epi_thermelle", 12 } },
 			{ "petit", 2, "Have a young one born", "Two of a kind around a full Trough", Deed::Breed, "", 1, { "nectar", 4 } },
+			{ "logis", 2, "Have someone move in", "A House Sign in a closed room, with a door, a bed and a light", Deed::Host, "", 1, { "lampion", 8 } },
+			{ "village", 3, "Found a village of five", "What stands in the room decides what they do", Deed::Host, "", 5, { "sel_trempe", 5 } },
 			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },
 			{ "fort", 2, "Find an Old Keep", "Four towers around a hall", Deed::Reach, "Old Keep", 1, { "breuvage_pierre", 2 } },
 			{ "viaduc", 2, "Find a Viaduct", "Its rails still work", Deed::Reach, "Viaduct", 1, { "rail_vif", 8 } },

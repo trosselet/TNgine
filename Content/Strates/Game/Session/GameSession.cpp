@@ -89,12 +89,15 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
 			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
 			realm.Kept.TroughAt = [inside](const glm::ivec3& at) { return inside(Station::Trough, at); };
 			realm.Kept.ChestAt = [inside](const glm::ivec3& at) { return inside(Station::Shelf, at); };
+			realm.Homes.ChestAt = realm.Kept.ChestAt;
+			realm.Homes.Tells = [this](const std::string& what) { Tell(what); };
+			realm.Homes.OnMovedIn = [this] { m_Journal.Note(Deed::Host, ""); if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.4f, 1.3f); };
 			realm.Kept.OnBorn = [this](const std::string& key) { m_Journal.Note(Deed::Breed, key); if (const CreatureKind* kind = m_Creatures->Find(key)) Tell("A young " + kind->Name + " is born"); m_Callings.Learn(Calling::Keeper, 6.0f); };
 			realm.Goods.ChestAt = [inside](const glm::ivec3& at) { Inventory* chest = inside(Station::Shelf, at); return chest ? chest : inside(Station::Trough, at); };
 			realm.Goods.Known = [this](const std::string& key) { return m_Items.Find(key); };
@@ -383,6 +386,7 @@ namespace Strates
 			LoadNotes(realm.Notes, of("panneaux"));
 			LoadNotes(realm.Ways, of("bornes"));
 			realm.Kept.Load(of("elevage"));
+			realm.Homes.Load(of("logis"));
 			realm.Goods.Load(of("machines"), m_Items);
 			realm.Map.Load(of("carte"));
 			realm.Vehicles.Load(of("vehicules"));
@@ -427,6 +431,7 @@ namespace Strates
 			keep("panneaux", SaveNotes(realm.Notes));
 			keep("bornes", SaveNotes(realm.Ways));
 			keep("elevage", realm.Kept.Save(*m_Creatures));
+			keep("logis", realm.Homes.Save());
 			keep("machines", realm.Goods.Save());
 			keep("carte", realm.Map.Save());
 			keep("vehicules", realm.Vehicles.Save());
@@ -489,6 +494,7 @@ namespace Strates
 		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
 		if (m_Player.LastOpened() == Station::Way) FindWay(m_Player.OpenedAt());
 		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
+		if (m_Player.LastOpened() == Station::Home) { m_Player.TakeOpened(); Tell(Here().Homes.Say(m_World, m_Player.OpenedAt())); }
 		if (m_Player.LastOpened() == Station::Fold)
 		{
 			m_Player.TakeOpened();
@@ -789,6 +795,7 @@ namespace Strates
 
 	std::vector<const Recipe*> GameSession::Offers(Station station) const
 	{
+		if (station == Station::Barter) return Here().Homes.Offers(m_Host, m_Items);
 		std::vector<const Recipe*> all = m_Recipes.At(station);
 		if (station != Station::Trade) return all;
 		constexpr std::size_t kToday = 6;
@@ -918,6 +925,7 @@ namespace Strates
 			m_Talking = { square.x, square.y, met->House };
 			if (const auto from = m_Errands.Reach(square)) Tell("The parcel from " + Errands::NameOf(*from) + " is delivered");
 		}
+		if (met->Opens() == Station::Barter) { if (const auto sign = Here().Homes.SignOf(*met)) m_Host = *sign; else return intent; }
 		if (met->Opens() != Station::Hand) m_Player.Open(met->Opens(), BlockAt(met->GetBody().Position));
 		else if (const auto* collar = met->IsFriend() && !held.Empty() ? dynamic_cast<const Collar*>(held.What) : nullptr)
 		{
@@ -985,6 +993,7 @@ namespace Strates
 	{
 		Here().Goods.Update(m_World, dt);
 		Here().Kept.Update(m_World, *m_Creatures, m_Items, m_Player.GetBody().Position, dt);
+		Here().Homes.Update(m_World, *m_Creatures, m_Items, m_Player.GetBody().Position, m_Day.Day, dt);
 		if (!m_Player.Flying) Freight::Carry(m_World, m_Player.GetBody(), m_Sinks, dt);
 		m_Creatures->Each([&](Body& body) { Freight::Carry(m_World, body, false, dt); });
 	}

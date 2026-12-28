@@ -716,7 +716,9 @@ private:
 		ui.BeginBox("atelier", panel);
 		const bool terminal = station == Station::Network;
 		if (terminal) { Tabs(ui); Search(ui, 230.0f); }
-		else ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Pot ? "Cooking Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
+		else ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Pot ? "Cooking Pot" : station == Station::Trade ? "Trader" : station == Station::Barter ? session.HostName() : "By hand", 20.0f, Peach());
+		if (station == Station::Barter)
+			if (const int left = session.HostUntilMore(); left > 0) ui.Text(std::format("Another deal after {} more trade{}", left, left > 1 ? "s" : ""), 13.0f, Ink().WithAlpha(0.75f));
 		if (!terminal && network && network->Chests() > 0) ui.Text(std::format("With {} chest{} nearby", network->Chests(), network->Chests() > 1 ? "s" : ""), 13.0f, Ink().WithAlpha(0.75f));
 
 		constexpr std::size_t kPerRow = 6;
@@ -781,9 +783,9 @@ private:
 			if (ui.BeginButtonBox("assembler", button).Clicked)
 			{
 				if (network) network->Make(*m_Chosen, bag);
-				else RecipeBook::Make(*m_Chosen, bag);
+				else if (RecipeBook::Make(*m_Chosen, bag) && station == Station::Barter) session.Traded();
 			}
-			ui.Text(station == Station::Trade ? "Trade" : "Craft", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
+			ui.Text(station == Station::Trade || station == Station::Barter ? "Trade" : "Craft", 15.0f, Ink().WithAlpha(possible ? 1.0f : 0.4f));
 			ui.EndBox();
 		}
 		ui.EndBox();
