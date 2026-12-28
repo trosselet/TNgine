@@ -82,7 +82,9 @@ namespace Strates
 		else m_Up = std::min(1.0f, m_Up + dt * 6.0f);
 		if (const Item* raised = player.Raised()) { m_Shield = raised; m_Raised = std::min(1.0f, m_Raised + dt * 9.0f); }
 		else m_Raised = std::max(0.0f, m_Raised - dt * 7.0f);
-		m_Swing = std::min(1.0f, m_Swing + dt / 0.30f);
+		m_Slow = m_Held ? glm::clamp(m_Held->Rest() * 0.66f, 0.15f, 0.60f) : 0.30f;
+		m_Thrust = m_Held && m_Held->Reach() > 5.0f ? 1.0f : 0.0f;
+		m_Swing = std::min(1.0f, m_Swing + dt / m_Slow);
 		m_Push = std::min(1.0f, m_Push + dt / 0.22f);
 		if (strikes && m_Swing >= 1.0f) m_Swing = 0.0f;
 		if (uses) m_Push = 0.0f;
@@ -103,10 +105,10 @@ namespace Strates
 		const float swing = std::sin(m_Swing * 3.14159f), wind = std::sin(m_Swing * 6.2831853f), push = std::sin(m_Push * 3.14159f), drawn = player.Drawn();
 		vec3 at(0.170f, -0.108f, -0.245f);
 		at += vec3(std::sin(m_Walk) * 0.007f, -std::abs(std::cos(m_Walk)) * 0.007f, 0.0f) * m_Sway;
-		at += vec3(-0.075f * swing, 0.030f * wind, -0.030f * swing) + vec3(-0.02f, 0.015f, -0.035f) * push;
+		at += glm::mix(vec3(-0.075f * swing, 0.030f * wind, -0.030f * swing), vec3(-0.060f * swing, 0.035f * swing, -0.130f * swing), m_Thrust) + vec3(-0.02f, 0.015f, -0.035f) * push;
 		at += vec3(-0.045f * drawn, 0.035f * drawn + (drawn >= 1.0f ? 0.0015f * std::sin(m_Walk + float(m_Sway) + player.Yaw * 90.0f) : 0.0f), 0.03f * drawn);
 		at.y -= 0.20f * (1.0f - m_Up) * (1.0f - m_Up) + m_Fall;
-		const glm::mat3 lean = Turned(-0.85f * swing - 0.25f * push, vec3(1, 0, 0)) * Turned(0.45f * swing, vec3(0, 1, 0));
+		const glm::mat3 lean = Turned(-(m_Thrust > 0.0f ? 0.12f : 0.85f) * swing - 0.25f * push, vec3(1, 0, 0)) * Turned((m_Thrust > 0.0f ? 0.10f : 0.45f) * swing, vec3(0, 1, 0));
 
 		const auto add = [&](const vec3& center, const vec3& half, const glm::mat3& turn, const vec3& color, std::uint16_t tile, float glow, bool whole)
 		{

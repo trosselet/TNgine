@@ -4400,6 +4400,45 @@ namespace
 			session.ShelfAt(close) = {};
 			session.GetWorld().Break(close);
 			CHECK(session.NetworkAt(table).Chests() == 0);                 // known at once
+
+			// Each arm in its own way: the seconds it takes to bring down the same foe, held at that distance.
+			Player& fighter = session.GetPlayer();
+			session.Creatures().Appearing = false;
+			fighter.Flying = true;
+			fighter.GetBody().Position.y += 24.0f;
+			fighter.Pitch = 0.0f;
+			const auto bring = [&](const std::string& key, float far, bool dazed)
+			{
+				Inventory& bag = fighter.Bag();
+				bag.Select(7);
+				while (!bag.Held().Empty()) bag.TakeOne(7);
+				ItemStack arm;
+				arm.What = session.Items().Find(key);
+				arm.Count = 1;
+				bag.Put(arm);
+				for (int i = 0; i < Inventory::kSlots; ++i) if (bag.At(i).What == arm.What) { bag.Swap(i, 7); break; }
+				for (int i = 0; i < 70; ++i) session.Update({}, 1.0f / 60.0f);
+				const CreatureKind& kind = *session.Creatures().Find("chauffeur");
+				Creature& foe = session.Creatures().Add(kind, fighter.GetBody().Position);
+				PlayerIntent strike;
+				strike.Break = true;
+				float time = 0.0f;
+				for (; time < 8.0f && session.Creatures().CountOf(kind) > 0; time += 1.0f / 60.0f)
+				{
+					foe.GetBody().Position = fighter.Eye() + fighter.Forward() * far - glm::vec3(0.0f, 1.0f, 0.0f);
+					if (dazed) foe.Daze(fighter.Eye(), 1.0f);
+					session.Update(strike, 1.0f / 60.0f);
+				}
+				if (time >= 8.0f) { foe.Strike(9999.0f, {}); session.Update({}, 1.0f / 60.0f); }
+				return time;
+			};
+			const float sword = bring("lame_ferrane", 2.4f, false), spear = bring("lance_ferrane", 2.4f, false), dagger = bring("dague_ferrane", 2.4f, false), maul = bring("masse_ferrane", 2.4f, false);
+			const float reeling = bring("dague_ferrane", 2.4f, true), far = bring("lance_ferrane", 5.2f, false), missed = bring("lame_ferrane", 5.2f, false);
+			std::printf("to bring down a Stoker: sword %.1f s, spear %.1f, dagger %.1f (%.1f reeling), maul %.1f; from afar: spear %.1f, sword %.1f\n", sword, spear, dagger, reeling, maul, far, missed);
+			for (const float time : { spear, dagger, maul }) CHECK(time > sword * 0.75f && time < sword * 1.6f);   // none makes the others useless
+			CHECK(reeling < dagger * 0.6f && far < 8.0f && missed >= 8.0f);
+			fighter.Flying = false;
+			fighter.GetBody().Position.y -= 24.0f;
 		}
 		{
 			GameSession session(renderer, options, folder.string());

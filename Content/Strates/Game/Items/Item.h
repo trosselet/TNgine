@@ -85,6 +85,12 @@ namespace Strates
 		virtual int Wide() const { return 0; }
 		// The share of a blow that also reaches those around whoever is struck.
 		virtual float Sweeps() const { return 0.0f; }
+		// How far it strikes, the seconds before it can again, how long whoever it strikes reels, and how much harder it
+		// is on whoever does (Arms.h).
+		virtual float Reach() const { return 3.6f; }
+		virtual float Rest() const { return 0.45f; }
+		virtual float Dazes() const { return 0.0f; }
+		virtual float OnDazed() const { return 1.0f; }
 		// The share of a blow from the front it takes while held up (Buckler.h); 0: it is no shield.
 		virtual float Guards() const { return 0.0f; }
 		// Whether one can hold up the shield of one's belt with this in hand.

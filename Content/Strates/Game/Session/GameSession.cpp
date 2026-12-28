@@ -768,18 +768,22 @@ namespace Strates
 		}
 		if (!intent.Break) return intent;
 		const BlockHit& wall = m_Player.Target();
-		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, 3.6f) : 3.6f);
+		const ItemStack& with = m_Player.Bag().Held();
+		const float reach = with.Empty() ? 3.6f : with.What->Reach();
+		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, reach) : reach);
 		if (!aimed || aimed == m_Creatures->Ridden) return intent;
 		intent.Break = false;   // not the block behind it
 		if (aimed->IsFriend()) return intent;
 		if (m_StrikeWait > 0.0f) return intent;
-		m_StrikeWait = 0.45f;
+		m_StrikeWait = with.Empty() ? 0.45f : with.What->Rest();
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		m_Fought = true;
 		Inventory& bag = m_Player.Bag();
 		Struck(*aimed);
 		m_Creatures->Mark(*aimed);
-		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
+		const float dazes = with.Empty() ? 0.0f : with.What->Dazes(), more = aimed->Dazed() && !with.Empty() ? with.What->OnDazed() : 1.0f;
+		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * more * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
+		if (!m_HitFell && dazes > 0.0f) aimed->Daze(m_Player.GetBody().Position, dazes, false);
 		if (const float sweeps = bag.Held().Empty() ? 0.0f : bag.Held().What->Sweeps(); sweeps > 0.0f)
 			m_Creatures->StrikeAround(aimedAt + glm::vec3(0.0f, 0.5f, 0.0f), 2.2f, bag.Held().What->Strength() * bag.Held().Power() * sweeps * Might(m_Player.Helped.Blows), 0.0f, 0.0f, aimed);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());

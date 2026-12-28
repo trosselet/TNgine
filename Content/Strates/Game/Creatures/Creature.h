@@ -49,7 +49,8 @@ namespace Strates
 		virtual void Strike(float strength, const glm::vec3& from);
 		// A shot just reached it, before it is struck.
 		// Its blow was turned back: it reels for a while. A great one hardly does.
-		void Daze(const glm::vec3& from, float seconds);
+		// `always`: else it keeps its feet for a while after the last time.
+		void Daze(const glm::vec3& from, float seconds, bool always = true);
 		bool Dazed() const { return m_Shoved > 0.25f; }
 		virtual void Met(const Shot& /*shot*/) {}
 		// Sets it on fire, or numbs it, for that many seconds. The great ones do not feel it.
@@ -123,7 +124,7 @@ namespace Strates
 		float m_Vigour;
 		float m_Age = 0.0f, m_Flash = 0.0f;   // m_Flash: just struck
 		static constexpr float kBraced = 1.3f;   // seconds before a blow can throw it back again
-		float m_Shoved = 0.0f, m_Braced = 0.0f;
+		float m_Shoved = 0.0f, m_Braced = 0.0f, m_Steady = 0.0f;
 		float m_Burn = 0.0f, m_Chill = 0.0f;   // seconds left
 		int m_Trust = 0;
 		bool m_Friend = false;

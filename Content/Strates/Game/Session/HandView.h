@@ -36,6 +36,7 @@ namespace Strates
 		std::unordered_map<const Item*, std::vector<Piece>> m_Cut;
 		const Item* m_Held = nullptr;    // what is shown: the other one goes down first
 		const Item* m_Shield = nullptr;   // held up in front, on the left
+		float m_Slow = 0.30f, m_Thrust = 0.0f;   // seconds of a swing; 1: it goes straight ahead
 		float m_Raised = 0.0f;           // 0 out of the view .. 1
 		float m_Up = 0.0f;               // 0 out of the view .. 1
 		float m_Swing = 1.0f, m_Push = 1.0f, m_Walk = 0.0f, m_Sway = 0.0f, m_Fall = 0.0f;

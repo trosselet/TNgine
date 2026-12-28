@@ -8,6 +8,7 @@
 #include "Implements.h"
 #include "Mantle.h"
 #include "Archery.h"
+#include "Arms.h"
 #include "Grapple.h"
 #include "Company.h"
 #include "Wing.h"
@@ -250,6 +251,10 @@ namespace Strates
 			items.Add<Serpe>("serpe_" + key, name + " Axe", head.Grade);
 			items.Add<Racloir>("racloir_" + key, name + " Shovel", head.Grade);
 			items.Add<Blade>("lame_" + key, name + " Sword", 5.0f + 2.5f * float(head.Grade.Grade), head.Grade.Lifetime, head.Grade.Color);
+			const float strength = 5.0f + 2.5f * float(head.Grade.Grade);   // of a sword; as much a second for each, more or less
+			items.Add<Spear>("lance_" + key, name + " Spear", strength * 1.1f, head.Grade);
+			items.Add<Dagger>("dague_" + key, name + " Dagger", strength * 0.45f, head.Grade);
+			items.Add<Maul>("masse_" + key, name + " Maul", strength * 1.75f, head.Grade);
 		}
 	}
 
@@ -268,6 +273,9 @@ namespace Strates
 			book.Add(Station::Press, "burin_" + key, 1, { { "hampe", 2 }, { head.Material, 3 } });
 			book.Add(Station::Press, "serpe_" + key, 1, { { "hampe", 1 }, { head.Material, 2 }, { "hampe", 1 } });
 			book.Add(Station::Press, "lame_" + key, 1, { { "hampe", 1 }, { head.Material, 4 } });
+			book.Add(Station::Press, "lance_" + key, 1, { { "hampe", 3 }, { head.Material, 3 } });
+			book.Add(Station::Press, "dague_" + key, 1, { { "hampe", 1 }, { head.Material, 2 } });
+			book.Add(Station::Press, "masse_" + key, 1, { { "hampe", 2 }, { head.Material, 6 } });
 			book.Add(Station::Press, "racloir_" + key, 1, { { "hampe", 2 }, { head.Material, 1 }, { "lamelles", 2 } });
 		}
 		book.Add(Station::Press, "bouclier_bois", 1, { { "planches", 5 }, { "hampe", 2 }, { "planches", 1 } });

@@ -17,6 +17,7 @@ namespace Strates
 		m_Flash = std::max(0.0f, m_Flash - dt * 4.0f);
 		m_Shoved = std::max(0.0f, m_Shoved - dt);
 		m_Braced = std::max(0.0f, m_Braced - dt);
+		m_Steady = std::max(0.0f, m_Steady - dt);
 		if (m_Shoved <= 0.0f) Think(senses, dt);
 		m_Body.Velocity.y = std::max(m_Body.Velocity.y - Gravity() * dt, -40.0f);
 		if (m_Body.InFluid() && Floats()) m_Body.Velocity.y = std::min(m_Body.Velocity.y + 40.0f * dt, 2.0f);   // floats
@@ -30,15 +31,17 @@ namespace Strates
 		m_Flash = 1.0f;
 		if (m_Braced > 0.0f) return;   // it holds its ground: a rain of blows does not keep it away
 		m_Braced = kBraced;
-		m_Shoved = 0.22f;
+		m_Shoved = std::max(m_Shoved, 0.22f);
 		glm::vec3 away = m_Body.Position - from;
 		away.y = 0.0f;
 		if (glm::dot(away, away) > 0.0001f) away = glm::normalize(away) * 5.0f;
 		m_Body.Velocity = glm::vec3(away.x, 4.0f, away.z);
 	}
 
-	void Creature::Daze(const glm::vec3& from, float seconds)
+	void Creature::Daze(const glm::vec3& from, float seconds, bool always)
 	{
+		if (!always && m_Steady > 0.0f) return;
+		m_Steady = seconds + 1.8f;
 		glm::vec3 away = m_Body.Position - from;
 		away.y = 0.0f;
 		m_Flash = 1.0f;
