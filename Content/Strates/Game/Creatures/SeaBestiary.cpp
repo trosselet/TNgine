@@ -156,6 +156,8 @@ namespace Strates
 		public:
 			explicit Broadsail(const Tiles& tiles) : Swimmer(30.0f, 1.7f, 0.6f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return { "nageoire", dice.Range(3, 5) }; }
+			const char* Craves() const override { return "corallin"; }
+			const char* Sheds() const override { return "nageoire"; }
 
 			void Build(std::vector<BodyPart>& out) const override
 			{
@@ -183,6 +185,7 @@ namespace Strates
 		protected:
 			void Think(Senses& senses, float dt) override
 			{
+				if (Attend(senses, dt)) return;
 				if ((m_Until -= dt) <= 0.0f) { m_Until = 5.0f + 5.0f * senses.Dice.Unit(); m_Heading += 1.6f * (senses.Dice.Unit() - 0.5f); m_Rise = 0.7f * (senses.Dice.Unit() - 0.5f); }
 				if (!Swim(senses.Where, { std::sin(m_Heading) * 1.5f, m_Rise, std::cos(m_Heading) * 1.5f }, 1.5f, dt)) m_Heading += 1.2f * dt;
 			}
@@ -206,6 +209,7 @@ namespace Strates
 		add("rubanelle", "Ribbonfin", 8, 0.35f, 0.35f, [tiles, school, n = 0]() mutable { return std::make_unique<Ribbonfin>(tiles, school, n++); }, 1.0f);
 		add("cloche_mer", "Bellmote", 4, 0.7f, 1.0f, [tiles] { return std::make_unique<Bellmote>(tiles); }, 0.7f);
 		add("machoire", "Snagjaw", 2, 0.95f, 0.7f, [tiles] { return std::make_unique<Snagjaw>(tiles); }, 0.4f);
+		kinds.back().Hostile = true;
 		add("grande_voile", "Broadsail", 1, 1.7f, 0.6f, [tiles] { return std::make_unique<Broadsail>(tiles); }, 0.25f);
 	}
 }

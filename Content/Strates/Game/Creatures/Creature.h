@@ -66,6 +66,7 @@ namespace Strates
 		virtual const char* Craves() const { return ""; }       // the item that wins it over; empty: nothing does
 		virtual const char* Sheds() const { return ""; }        // what it gives its friend now and then
 		virtual float Saddle() const { return 0.0f; }           // how high one rides it; 0: one does not
+		virtual bool Swims() const { return false; }            // lives in the water: there it follows, fights and is ridden
 		virtual Station Opens() const { return Station::Hand; } // what talking to it opens
 		static constexpr int kTrust = 3;
 		// Fed what it craves. True: it is a friend from now on.
@@ -86,6 +87,16 @@ namespace Strates
 	protected:
 		virtual void Think(Senses& senses, float dt) = 0;
 		virtual float Gravity() const { return 24.0f; }
+
+		// What its friend, or its post, asks of it now.
+		struct Duty
+		{
+			glm::vec3 Toward{ 0.0f };   // where it has to be, or whom it has to fight
+			float Far = 0.0f;
+			bool Fights = false, Close = false;   // Close: near enough to bite
+			bool Goes = false, Stays = false;     // neither: as it likes
+		};
+		Duty Attends(Senses& senses, float dt);
 		virtual bool Floats() const { return Gravity() > 0.0f; }   // water carries it up
 		virtual bool Ghostly() const { return false; }   // goes through everything
 
@@ -100,6 +111,10 @@ namespace Strates
 		float m_Burn = 0.0f, m_Chill = 0.0f;   // seconds left
 		int m_Trust = 0;
 		bool m_Friend = false;
+
+	private:
+		float m_Jaws = 0.0f;        // seconds before it can bite again
+		bool m_Following = false;
 	};
 
 	// Goes about on the ground: strolls, climbs steps, runs from who struck it.
@@ -118,8 +133,7 @@ namespace Strates
 
 	private:
 		float m_Goal = 0.0f, m_Until = 0.0f, m_Afraid = 0.0f, m_Stride = 0.0f;
-		bool m_Strolling = false, m_Following = false;
-		float m_Jaws = 0.0f;   // seconds before it can bite again
+		bool m_Strolling = false;
 		bool Attend(Senses& senses, float dt);   // what a friend does. False: nothing now
 		glm::vec3 m_Danger{ 0.0f };
 	};

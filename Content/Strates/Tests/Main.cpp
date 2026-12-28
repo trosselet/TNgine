@@ -2923,6 +2923,56 @@ namespace
 			session.Update(down, 1.0f / 60.0f);
 			CHECK(!player.Riding() && !creatures.Ridden && player.GetBody().Height < 1.8f);
 
+			// Ctrl and use: one order after the other. A collar, better ones only. The whistle.
+			PlayerIntent order = use;
+			order.Dive = true;
+			const auto tell = [&] { walker.GetBody().Position = player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f); session.Update({}, 1.0f / 60.0f); session.Update(order, 1.0f / 60.0f); };
+			tell();
+			CHECK(walker.Tie.Does == Bond::Order::Wait && !player.Riding());
+			tell();
+			CHECK(walker.Tie.Does == Bond::Order::Guard);
+			const Inventory kept = player.Bag();
+			const auto hold = [&](const char* key, int count = 1) { player.Bag() = {}; player.Bag().Add(*session.Items().Find(key), count); };
+			hold("collier_verdine");
+			meet();
+			CHECK(walker.Tie.Collar == 2 && player.Bag().Held().Empty());
+			hold("collier_ferrane");
+			meet();
+			CHECK(walker.Tie.Collar == 2 && !player.Bag().Held().Empty());
+			walker.GetBody().Position = player.GetBody().Position + glm::vec3(7.0f, 0.0f, 0.0f);
+			hold("sifflet");
+			player.Pitch = 1.2f;                                       // at the sky
+			for (int i = 0; i < 90; ++i) session.Update({}, 1.0f / 60.0f);
+			for (int i = 0; i < 3; ++i) session.Update(use, 1.0f / 60.0f);
+			CHECK(walker.Tie.Does == Bond::Order::Follow && glm::length(walker.GetBody().Position - player.GetBody().Position) < 4.0f);
+			player.Pitch = 0.0f;
+
+			// A pool, and a Mossback to ride in it.
+			clear();
+			{
+				const glm::ivec3 at = BlockAt(player.GetBody().Position);
+				for (int y = 0; y < 8; ++y) for (int z = -8; z <= 8; ++z) for (int x = -8; x <= 8; ++x) session.GetWorld().SetBlock(at + glm::ivec3(x, y, z), session.Blocks().Find(std::max(std::abs(x), std::abs(z)) == 8 ? "schiste" : "eau"));
+			}
+			session.Update({}, 1.0f / 60.0f);
+			Creature& moss = creatures.Add(*creatures.Find("dos_mousse"), player.GetBody().Position + glm::vec3(0.0f, 1.2f, -2.2f));
+			walker.GetBody().Position = player.GetBody().Position + glm::vec3(0.0f, 9.0f, 5.0f);
+			const auto swimUp = [&](const PlayerIntent& what) { moss.GetBody().Position = player.GetBody().Position + glm::vec3(0.0f, 1.2f, -2.2f); session.Update({}, 1.0f / 60.0f); session.Update(what, 1.0f / 60.0f); };
+			hold("herbe_mer", 3);
+			for (int i = 0; i < 3; ++i) swimUp(use);
+			CHECK(moss.IsFriend());
+			swimUp(use);
+			CHECK(player.Riding() && creatures.Ridden == &moss);
+			const float breath = player.Health().Breath();
+			PlayerIntent rise;
+			rise.Jump = true;
+			for (int i = 0; i < 40; ++i) session.Update(rise, 1.0f / 60.0f);
+			CHECK(player.Riding() && player.GetBody().InFluid() && player.Health().Breath() >= breath - 0.5f);
+			for (int i = 0; i < 240 && player.Riding(); ++i) session.Update(down, 1.0f / 60.0f);
+			CHECK(!player.Riding() && !creatures.Ridden && player.GetBody().InFluid());
+			clear();
+			creatures.Dismiss(*creatures.Find("dos_mousse"));
+			player.Bag() = kept;
+
 			// A boat put there, got into, left, and taken back.
 			{
 				Fleet& fleet = session.Vehicles();

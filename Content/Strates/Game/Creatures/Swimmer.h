@@ -13,12 +13,25 @@ namespace Strates
 	{
 	public:
 		using Creature::Creature;
+		bool Swims() const override { return true; }
 
 	protected:
 		float Gravity() const override { return m_Body.InFluid() ? 0.0f : 24.0f; }
 		static bool Wet(const World& world, const glm::vec3& at) { return world.TraitsAt(BlockAt(at)).Fluid; }
 		// Whether the player is there to be hunted: in the water too, and this one is no friend.
 		bool Hunts(const Senses& senses) const { return senses.Prey && !m_Friend && Wet(senses.Where, senses.Player + glm::vec3(0.0f, 0.3f, 0.0f)); }
+
+		// What a friend does. False: nothing now.
+		bool Attend(Senses& senses, float dt)
+		{
+			if (!m_Friend) return false;
+			const Duty duty = Attends(senses, dt);
+			const glm::vec3 way = glm::normalize(duty.Toward + glm::vec3(1e-3f));
+			if (duty.Fights) Swim(senses.Where, duty.Close ? glm::vec3(0.0f) : way * 5.6f, 5.0f, dt);
+			else if (duty.Goes) Swim(senses.Where, way * (duty.Far > 9.0f ? 6.8f : 3.6f), 4.0f, dt);
+			else if (duty.Stays) Swim(senses.Where, glm::vec3(0.0f), 4.0f, dt);
+			return duty.Fights || duty.Goes || duty.Stays;
+		}
 
 		// Goes that way, but not out of the water nor into what stands there. False: it was turned back.
 		bool Swim(const World& world, glm::vec3 wanted, float haste, float dt)

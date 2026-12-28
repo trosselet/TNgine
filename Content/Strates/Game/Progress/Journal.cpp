@@ -37,6 +37,7 @@ namespace Strates
 			{ "masque", 2, "Make a Diving Mask", "Glass, kelp and a pearl", Deed::Own, "masque", 1, { "gousse_perlune", 4 } },
 			{ "service", 2, "Do an errand", "Talk to the people of a hamlet", Deed::Help, "", 1, { "breuvage_foulee", 1 } },
 			{ "ami", 2, "Tame a creature", "Each one likes a food of its own", Deed::Tame, "", 1, { "nectar", 3 } },
+			{ "dos_mousse", 2, "Tame a Mossback", "It likes Sea Grass, and carries you under water", Deed::Tame, "dos_mousse", 1, { "perle", 2 } },
 			{ "sifflet", 2, "Make a Whistle", "It calls your friends back from anywhere", Deed::Own, "sifflet", 1, { "nectar", 2 } },
 			{ "rang_ami", 2, "Raise a friend to rank 3", "It fights beside you; Ctrl and use tells it what to do", Deed::Raise, "", 3, { "collier_ferrane", 1 } },
 			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },

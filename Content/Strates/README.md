@@ -90,7 +90,9 @@ and `SignalBlocks.h` are built on it.
 ## Company
 
 Three times what it craves and a creature follows you for good, up to three of them, from one world to the
-other: Glow Flowers for a Shalecoat, Grain for a Dishwalker. They shed something for you now and then,
+other: Glow Flowers for a Shalecoat, Grain for a Dishwalker, Sea Grass for a Mossback, Coral Fish for a Broadsail, a
+Pearl for a Longcoil if you dare. Those of the sea stay in it and come back when you dive; a Mossback can be ridden there,
+and gives air (Ctrl on the bottom to get down). They shed something for you now and then,
 and a Dishwalker can be ridden (use it; Ctrl to get down). A Trader passes from time to time by day: use it
 to see the six things it trades that day.
 

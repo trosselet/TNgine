@@ -98,6 +98,7 @@ namespace Strates
 				const float angle = float(turn++) * 2.4f, far = i < 12 ? 2.2f : 1.2f;
 				const glm::vec3 there = player + glm::vec3(std::sin(angle) * far, 0.1f + 0.5f * float(i % 4), std::cos(angle) * far);
 				if (!world.IsLoaded(BlockAt(there)) || body.Overlaps(world, there)) continue;
+				if (living.Who->Swims() && !(world.TraitsAt(BlockAt(there)).Fluid && world.TraitsAt(BlockAt(there + glm::vec3(0.0f, body.Height, 0.0f))).Fluid)) continue;   // it waits for who dives
 				body.Position = there;
 				body.Velocity = glm::vec3(0.0f);
 				break;
@@ -190,6 +191,7 @@ namespace Strates
 		{
 			Creature& who = *living.Who;
 			if (who.IsFriend() || !who.Alive() || who.House >= 0) continue;
+			if (who.GetBody().InFluid() != friendly.Swims()) continue;   // each fights where it lives
 			if (!living.Kind->Hostile && !who.Bound && who.Greatness() < 0.0f && &who != m_Marked) continue;
 			const glm::vec3 gap = who.GetBody().Position - around;
 			if (const float far = glm::length(gap); far < (&who == m_Marked ? nearest : std::min(nearest, 10.0f)) && std::abs(who.GetBody().Position.y - friendly.GetBody().Position.y) < 4.0f) { nearest = far; best = &who; }

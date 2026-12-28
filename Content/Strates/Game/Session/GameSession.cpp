@@ -647,7 +647,7 @@ namespace Strates
 		const auto* mantle = dynamic_cast<const Mantle*>(m_Player.Worn.What);
 		m_Player.Glides = mantle && mantle->Glides();
 		m_Player.Health().Insulation = 1.0f - (1.0f - (mantle ? mantle->Insulation() : 0.0f)) * (1.0f - m_Player.Helped.Insulation);
-		m_Player.Health().Lungs = m_Player.Helped.Lungs;
+		m_Player.Health().Lungs = m_Creatures->Ridden && m_Creatures->Ridden->Swims() ? 1.0f : m_Player.Helped.Lungs;
 		m_Player.Health().Ballast = m_Player.Helped.Ballast;
 		m_Player.Health().Warding = 1.0f - (1.0f - (mantle ? mantle->Warding() : 0.0f)) * (1.0f - m_Callings.Endurance()) * (1.0f - m_Player.Helped.Warding);
 		if (m_Player.Helped.Mends > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Mends * dt);
@@ -777,7 +777,13 @@ namespace Strates
 
 	PlayerIntent GameSession::Meet(PlayerIntent intent)
 	{
-		if (m_Player.Riding() && (intent.Dive || intent.ToggleFlight || m_Player.GetBody().InFluid())) { Dismount(); intent.Dive = false; }
+		if (m_Player.Riding() && !Here().Vehicles.Driven)
+		{
+			// In the water Ctrl goes down first: one gets down on the bottom, or on the bank.
+			const Body& body = m_Player.GetBody();
+			const bool swims = m_Creatures->Ridden && m_Creatures->Ridden->Swims();
+			if (intent.ToggleFlight || (swims ? body.OnGround() && (intent.Dive || !body.InFluid()) : intent.Dive || body.InFluid())) { Dismount(); intent.Dive = false; }
+		}
 		if (!intent.Use) { m_Meeting = false; return intent; }
 		if (m_Meeting) { intent.Use = false; return intent; }
 		const BlockHit& wall = m_Player.Target();
@@ -813,9 +819,9 @@ namespace Strates
 		}
 		else if (met->IsFriend())
 		{
-			if (met->Saddle() <= 0.0f || m_Player.Riding() || m_Player.Flying) return intent;
+			if (met->Saddle() <= 0.0f || m_Player.Riding() || m_Player.Flying || (met->Swims() && !m_Player.GetBody().InFluid())) return intent;
 			if (!m_Player.Ride(m_World, met->Saddle())) Tell("There is no room to ride here");
-			else { m_Creatures->Ridden = met; m_Journal.Note(Deed::Ride, kind->Key); m_Player.GetBody().Position = met->GetBody().Position; Tell("Ctrl to get down"); }
+			else { m_Creatures->Ridden = met; m_Journal.Note(Deed::Ride, kind->Key); if (Body& body = m_Player.GetBody(); !body.Overlaps(m_World, met->GetBody().Position)) body.Position = met->GetBody().Position; Tell(met->Swims() ? "Its garden gives you air. Ctrl on the bottom to get down" : "Ctrl to get down"); }
 		}
 		else if (*met->Craves() && !held.Empty() && held.What->Key() == met->Craves())
 		{

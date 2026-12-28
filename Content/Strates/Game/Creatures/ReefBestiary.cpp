@@ -54,6 +54,10 @@ namespace Strates
 			explicit Mossback(const Tiles& tiles) : Swimmer(34.0f, 1.2f, 0.7f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.3f) ? Drop{ "perle", 1 } : Drop{ "algue", dice.Range(3, 5) }; }
 
+			const char* Craves() const override { return "herbe_mer"; }
+			const char* Sheds() const override { return "algue"; }
+			float Saddle() const override { return 0.70f; }
+
 			void Strike(float strength, const vec3& from) override
 			{
 				Swimmer::Strike(m_Shut > 0.0f ? strength * 0.25f : strength, from);
@@ -85,7 +89,9 @@ namespace Strates
 		protected:
 			void Think(Senses& senses, float dt) override
 			{
-				if ((m_Shut -= dt) > 0.0f) { Swim(senses.Where, { 0.0f, -0.9f, 0.0f }, 3.0f, dt); return; }
+				m_Shut = std::max(0.0f, m_Shut - dt);
+				if (Attend(senses, dt)) return;
+				if (m_Shut > 0.0f) { Swim(senses.Where, { 0.0f, -0.9f, 0.0f }, 3.0f, dt); return; }
 				if ((m_Until -= dt) <= 0.0f) { m_Until = 6.0f + 6.0f * senses.Dice.Unit(); m_Heading += 2.0f * (senses.Dice.Unit() - 0.5f); m_Rise = 0.6f * (senses.Dice.Unit() - 0.55f); }
 				if (!Swim(senses.Where, { std::sin(m_Heading) * 0.9f, m_Rise, std::cos(m_Heading) * 0.9f }, 1.2f, dt)) m_Heading += 1.2f * dt;
 			}
@@ -171,6 +177,8 @@ namespace Strates
 		public:
 			explicit Longcoil(const Tiles& tiles) : Swimmer(38.0f, 0.6f, 0.55f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.6f) ? Drop{ "dent_mer", dice.Range(2, 3) } : Drop{ "nageoire", 3 }; }
+			const char* Craves() const override { return "perle"; }
+			const char* Sheds() const override { return "dent_mer"; }
 
 			void Build(std::vector<BodyPart>& out) const override
 			{
@@ -200,6 +208,7 @@ namespace Strates
 		protected:
 			void Think(Senses& senses, float dt) override
 			{
+				if (Attend(senses, dt)) { m_Dart = 0.0f; m_Gape += ((senses.Foe ? 1.0f : 0.0f) - m_Gape) * (1.0f - std::exp(-6.0f * dt)); Trail(); return; }
 				const vec3 toward = senses.Player + vec3(0.0f, 0.6f, 0.0f) - m_Body.Position;
 				const float distance = glm::length(toward);
 				const bool prey = Hunts(senses) && distance < 14.0f;
@@ -272,5 +281,6 @@ namespace Strates
 		add("dos_mousse", "Mossback", 2, 1.2f, 0.7f, [tiles] { return std::make_unique<Mossback>(tiles); }, 0.4f);
 		add("marche_cote", "Sidler", 4, 0.7f, 0.45f, [tiles] { return std::make_unique<Sidler>(tiles); }, 0.7f);
 		add("longue_anguille", "Longcoil", 1, 0.6f, 0.55f, [tiles] { return std::make_unique<Longcoil>(tiles); }, 0.3f);
+		kinds.back().Hostile = true;
 	}
 }

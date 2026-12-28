@@ -102,36 +102,47 @@ namespace Strates
 		Go(senses.Where, m_Goal, m_Strolling ? m_Pace : 0.0f, dt);
 	}
 
-	bool Walker::Attend(Senses& senses, float dt)
+	Creature::Duty Creature::Attends(Senses& senses, float dt)
 	{
+		Duty duty;
 		m_Jaws -= dt;
+		const auto far = [this](const glm::vec3& gap) { return Swims() ? glm::length(gap) : glm::length(glm::vec2(gap.x, gap.z)); };
 		if (senses.Foe)
 		{
 			const Body& foe = senses.Foe->GetBody();
-			const glm::vec3 toward = foe.Position - m_Body.Position;
-			const float far = glm::length(glm::vec2(toward.x, toward.z)), reach = 0.5f * (foe.Width + m_Body.Width) + 0.7f;
-			m_Goal = std::atan2(toward.x, toward.z);
-			Go(senses.Where, m_Goal, far > reach ? 6.4f : 0.0f, dt);
-			if (far < reach + 0.25f && toward.y > -m_Body.Height - 0.6f && toward.y < m_Body.Height + 1.2f && m_Jaws <= 0.0f)
+			duty.Toward = foe.Position - m_Body.Position;
+			duty.Far = far(duty.Toward);
+			const float reach = 0.5f * (foe.Width + m_Body.Width) + 0.7f;
+			duty.Fights = true;
+			duty.Close = duty.Far <= reach;
+			if (duty.Far < reach + 0.25f && duty.Toward.y > -m_Body.Height - 0.6f && duty.Toward.y < m_Body.Height + 1.2f && m_Jaws <= 0.0f)
 			{
 				m_Jaws = 1.0f;
 				senses.Bites = true;
-				if (m_Body.OnGround()) m_Body.Velocity.y = 3.6f;   // throws itself at it
 			}
-			return true;
+			return duty;
 		}
 		const bool waits = Tie.Does == Bond::Order::Wait, guards = Tie.Does == Bond::Order::Guard;
-		const glm::vec3 toward = (Tie.Posted() ? Tie.Post : senses.Player) - m_Body.Position;
-		const float far = glm::length(glm::vec2(toward.x, toward.z));
-		m_Following = far > (waits ? (m_Following ? 0.6f : 1.4f) : guards ? (m_Following ? 2.0f : 6.0f) : m_Following ? 3.0f : 5.0f);
-		if (m_Following)
+		duty.Toward = (Tie.Posted() ? Tie.Post : senses.Player) - m_Body.Position;
+		duty.Far = far(duty.Toward);
+		m_Following = duty.Far > (waits ? (m_Following ? 0.6f : 1.4f) : guards ? (m_Following ? 2.0f : 6.0f) : m_Following ? 3.0f : 5.0f);
+		duty.Goes = m_Following;
+		duty.Stays = waits && !m_Following;
+		return duty;
+	}
+
+	bool Walker::Attend(Senses& senses, float dt)
+	{
+		const Duty duty = Attends(senses, dt);
+		if (duty.Fights || duty.Goes) m_Goal = std::atan2(duty.Toward.x, duty.Toward.z);
+		if (duty.Fights)
 		{
-			m_Goal = std::atan2(toward.x, toward.z);
-			Go(senses.Where, m_Goal, far > 9.0f ? 7.5f : waits ? 2.2f : 4.4f, dt);
-			return true;
+			Go(senses.Where, m_Goal, duty.Close ? 0.0f : 6.4f, dt);
+			if (senses.Bites && m_Body.OnGround()) m_Body.Velocity.y = 3.6f;   // throws itself at it
 		}
-		if (waits) Go(senses.Where, Yaw, 0.0f, dt);
-		return waits;
+		else if (duty.Goes) Go(senses.Where, m_Goal, duty.Far > 9.0f ? 7.5f : Tie.Does == Bond::Order::Wait ? 2.2f : 4.4f, dt);
+		else if (duty.Stays) Go(senses.Where, Yaw, 0.0f, dt);
+		return duty.Fights || duty.Goes || duty.Stays;
 	}
 
 	void Walker::Go(const World& world, float yaw, float speed, float dt)
