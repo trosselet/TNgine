@@ -21,5 +21,6 @@ namespace Strates
 		float Burn = 0.0f, Chill = 0.0f;   // seconds
 		int Digs = -1;             // the hardest grade of rock its burst breaks; under 0: none
 		std::string Leaves;        // the item found again in what stopped it
+		std::string Plants;        // the block its burst leaves there
 	};
 }

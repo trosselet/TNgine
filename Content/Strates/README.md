@@ -200,7 +200,18 @@ In the code: `Vehicles/` (derive from `Vehicle`), `Blocks/RailBlock`, `Progress/
 In the code: `Progress/Talents` (a table; what a talent does is a `Boons`), `Items/Archery`, `Items/Shot` (what a shot
 does where it lands), `Creatures/Volley`.
 
-Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--silent` mutes.
+## Nights that are not like the others
+
+- From the third day on, one night in five is a Restless Night: the sky turns red and night creatures come in numbers.
+  Beat five of them and stay up until the morning (no sleeping, no fainting) for a reward.
+- One night in five, stars fall. Dig them up where they land: Star Dust makes Star Arrows, Star Lamps and the Star Charm.
+- Flintspitters (dark places), Cinderjacks (Cinder Barrens) and Rimewisps (Shiver Fields) strike from afar. Keep moving,
+  put a wall between, or strike at the right time: what they throw goes back where one looks.
+
+In the code: `Session/Omens` (which night is which: the seed and the date, nothing saved), `Creatures/Casters` (derive
+from `Caster` for another one), `Volley::Return`.
+
+Measuring: `--tour=N` flies by itself, `--measure=N` counts while someone plays, `--storm` forces the weather, `--omen=1|2` the kind of night, `--silent` mutes.
 `StratesTests --find=cache --seed=42` tells where blocks are.
 `StratesTests --part=1/3` runs a third of the tests; `StratesTests --workshop=<folder of the worlds>` makes a world called
 Workshop with machines at work (`Strates --world=Workshop`).

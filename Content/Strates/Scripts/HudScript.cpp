@@ -1034,6 +1034,7 @@ private:
 		ui.BeginBox("lieu", corner);
 		ui.Text(session.BiomeName(), 16.0f, Ink());
 		ui.Text(std::format("Day {}, {}, {}", session.Day().Day, session.Day().Clock(), session.Sky().Name()), 13.0f, Ink().WithAlpha(0.75f));
+		if (const Omen omen = session.Tonight(); omen != Omen::None) ui.Text(omen == Omen::Restless ? std::format("{}  {} / {}", Omens::Name(omen), std::min(session.Beaten(), GameSession::kToBeat), GameSession::kToBeat) : std::string(Omens::Name(omen)), 13.0f, Peach());
 		if (m_Details)
 		{
 			const VoxelStats stats = Services()->Renderer->Stats();

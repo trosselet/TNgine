@@ -560,6 +560,8 @@ namespace Strates
 				{ "cendre", Loose(Rgb(0x3A3540), Rgb(0x5E5664), Rgb(0x8A7F8C), 6) },
 				{ "basalte", Bark(Rgb(0x2B2A38), Rgb(0x56546A), 4, false) },
 				{ "basalte_coupe", Rings(Rgb(0x2B2A38), Rgb(0x5C5A70)) },
+				{ "etoile", Vein(Beds(Rgb(0x5C76B8), Rgb(0xA9C8F6), 4, 0.3f, 0.7f), Rgb(0xFFFFFF), Rgb(0xDDF0FF), 12) },
+				{ "lampe_etoile", Panes(Rgb(0x9FC4F2), Rgb(0xF6FBFF)) },
 				{ "brasier", Vein(Beds(Rgb(0x2B2430), Rgb(0x4A3A44), 4, 0.3f, 0.7f), Rgb(0xFFE08A), Rgb(0xE8502A), 7) },
 				{ "glace", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x8FC4E6), Rgb(0xDDF3FF), c.Clouds(p, 3, 4) * 0.7f + c.Clouds(p, 9, 9, 1) * 0.3f), 1.0f); }); for (int i = 0; i < 20; ++i) { const float t = float(i) / 19.0f; c.Dab(vec2(0.1f + 0.5f * t, 0.2f + 0.6f * t), vec2(0.025f), vec4(Rgb(0xFFFFFF), 0.7f)); } } },
 				{ "sel", Loose(Rgb(0xD8CFD6), Rgb(0xFBF6F2), Rgb(0xFFFFFF), 6) },

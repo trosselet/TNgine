@@ -105,6 +105,9 @@ namespace Strates
 		arrow("fleche_ardente", "Fire Arrow", 10.0f, glm::vec3(1.0f, 0.46f, 0.20f), 0.0f, 5.0f, 0.0f);
 		arrow("fleche_givre", "Frost Arrow", 9.0f, glm::vec3(0.62f, 0.90f, 1.0f), 0.0f, 0.0f, 5.0f);
 		arrow("fleche_eclat", "Blast Arrow", 11.0f, glm::vec3(1.0f, 0.70f, 0.80f), 2.8f, 0.0f, 0.0f);
+		items.Add<Material>("poussiere_etoile", "Star Dust", Material::Shape::Shard, glm::vec3(0.80f, 0.90f, 1.0f));
+		items.Add<Arrow>("fleche_etoile", "Star Arrow", Shot{ .Harm = 16.0f, .Color = { 0.82f, 0.92f, 1.0f }, .As = Shot::Look::Arrow, .Weight = 0.0f, .Pierce = 1, .Leaves = "fleche_etoile" });
+		items.Add<Trinket>("charme_etoile", "Star Charm", "vigour comes back, shots hit harder", Boons{ .Mends = 0.6f, .Aim = 0.15f }, Trinket::Shape::Bead, glm::vec3(0.82f, 0.90f, 1.0f));
 		items.Add<Bow>("arc_bois", "Wooden Bow", 1.1f, 0.85f, 220, glm::vec3(0.86f, 0.62f, 0.46f));
 		items.Add<Bow>("arc_verdine", "Jade Bow", 1.9f, 0.80f, 800, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Bow>("arc_pli", "Silk Bow", 2.9f, 0.60f, 1600, glm::vec3(0.96f, 0.62f, 0.78f));
@@ -241,6 +244,10 @@ namespace Strates
 		book.Add(Station::Press, "flacon_souffle", 2, { { "fiole", 1 }, { "eclat_braisite", 3 }, { "poudrelle", 2 } });
 		book.Add(Station::Press, "baton_ardent", 1, { { "hampe", 2 }, { "ecaille_braise", 3 }, { "noyau_ardent", 2 } });
 		book.Add(Station::Press, "baton_creux", 1, { { "hampe", 2 }, { "echo", 1 }, { "voix_creuse", 3 } });
+
+		book.Add(Station::Press, "fleche_etoile", 4, { { "fleche", 4 }, { "poussiere_etoile", 1 } });
+		book.Add(Station::Press, "lampe_etoile", 2, { { "vitrail", 2 }, { "poussiere_etoile", 1 }, { "vitrail", 2 } });
+		book.Add(Station::Press, "charme_etoile", 1, { { "plaque_aurine", 2 }, { "poussiere_etoile", 6 }, { "echo", 1 } });
 
 		// ---- At the urn: something to carry it, something from the water, something from the land ----
 		book.Add(Station::Still, "breuvage_foulee", 2, { { "fiole", 2 }, { "corallin", 1 }, { "epi_thermelle", 2 } });

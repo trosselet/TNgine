@@ -11,9 +11,9 @@ namespace Strates
 
 	void Population::Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt)
 	{
-		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = 0.3f; TryToAppear(world, player, night); }
+		if (Appearing && (m_Wait -= dt) <= 0.0f) { m_Wait = Restless ? 0.1f : 0.3f; TryToAppear(world, player, night); }
 		std::vector<std::pair<std::string, glm::vec3>> calls;
-		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard };
+		Senses senses{ world, player, prey, night, m_Dice, &calls, Heard, Shoots };
 		for (Living& living : m_Living)
 			if (living.Who.get() != Ridden && world.IsLoaded(BlockAt(living.Who->GetBody().Position))) 
 			{
@@ -33,7 +33,7 @@ namespace Strates
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
 	{
 		const CreatureKind& kind = m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))];
-		if (kind.Realm != Realm || CountOf(kind) >= kind.Most || !m_Dice.Chance(kind.Chance)) return;
+		if (kind.Realm != Realm || CountOf(kind) >= kind.Most + (Restless && kind.Hostile ? 1 : 0) || !m_Dice.Chance(kind.Chance)) return;
 		const float angle = m_Dice.Unit() * 6.2831853f, far = kNearest + m_Dice.Unit() * (kFarthest - kNearest);
 		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far));
 		// From a height near the player's, down to a floor: caves are found as well as hills.
@@ -43,7 +43,7 @@ namespace Strates
 		if (y <= 1) return;   // no ground there
 		const std::uint8_t light = world.GetLight({ x, y, z });
 		static const std::string nowhere;
-		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f })) return;
+		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless })) return;
 		Body room;
 		room.Width = kind.Width;
 		room.Height = kind.Height;

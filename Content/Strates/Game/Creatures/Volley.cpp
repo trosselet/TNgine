@@ -7,9 +7,38 @@
 
 namespace Strates
 {
-	void Volley::Throw(const glm::vec3& from, const glm::vec3& velocity, const Shot& shot)
+	namespace
 	{
-		if (m_Flying.size() < 64) m_Flying.push_back({ from, velocity, from, shot });
+		// How far along a ray a body is met; over `reach` when it is not.
+		float Meets(const Body& body, const glm::vec3& origin, const glm::vec3& way, float reach)
+		{
+			const glm::vec3 inverse = 1.0f / (way + glm::vec3(1e-6f)), a = (body.Low() - 0.12f - origin) * inverse, b = (body.High() + 0.12f - origin) * inverse;
+			const glm::vec3 low = glm::min(a, b), high = glm::max(a, b);
+			const float in = std::max({ low.x, low.y, low.z, 0.0f }), out = std::min({ high.x, high.y, high.z });
+			return in <= out ? in : reach + 1.0f;
+		}
+	}
+
+	void Volley::Throw(const glm::vec3& from, const glm::vec3& velocity, const Shot& shot, bool hostile)
+	{
+		if (m_Flying.size() < 64) m_Flying.push_back({ from, velocity, from, shot, 0.0f, nullptr, hostile });
+	}
+
+	bool Volley::Return(const glm::vec3& eye, const glm::vec3& forward, float reach, float might)
+	{
+		for (Flight& flight : m_Flying)
+		{
+			const glm::vec3 gap = flight.At - eye;
+			const float far = glm::length(gap);
+			if (!flight.Hostile || far > reach || glm::dot(gap, forward) < 0.6f * far) continue;
+			flight.Hostile = false;
+			flight.Origin = eye;
+			flight.Age = 0.0f;
+			flight.Velocity = forward * std::max(20.0f, glm::length(flight.Velocity) * 1.4f) + glm::vec3(0.0f, flight.What.Weight * 0.15f, 0.0f);
+			flight.What.Harm *= 1.5f * might;
+			return true;
+		}
+		return false;
 	}
 
 	bool Volley::Land(Population& creatures, Flight& flight, const glm::vec3& at, Creature* who)
@@ -21,6 +50,14 @@ namespace Strates
 			who->Afflict(shot.Burn, shot.Chill);
 			creatures.Strike(*who, shot.Harm, flight.Origin);
 			flight.Last = who;
+		}
+		if (shot.Burst > 0.0f && flight.Hostile)
+		{
+			if (Quarry && OnWound)
+				if (const float far = glm::length(Quarry->Position + glm::vec3(0.0f, 0.8f, 0.0f) - at); far < shot.Burst) OnWound(shot, 1.0f - 0.6f * far / shot.Burst);
+			m_Puffs.push_back({ at, shot.Color, shot.Burst });
+			if (OnBurst) OnBurst(at, shot);
+			return true;
 		}
 		if (shot.Burst > 0.0f)
 		{
@@ -53,7 +90,17 @@ namespace Strates
 			const BlockHit wall = CastBlockRay(world, flight.At, way, step);
 			// Plants do not stop it.
 			const bool stopped = wall.Hit && world.TraitsAt(wall.Block).Solid;
-			if (Creature* who = creatures.Aimed(flight.At, way, stopped ? wall.Distance : step, flight.Last, true))
+			if (flight.Hostile)
+			{
+				const float reach = stopped ? wall.Distance : step;
+				if (Quarry && Meets(*Quarry, flight.At, way, reach) <= reach)
+				{
+					if (flight.What.Burst > 0.0f) Land(creatures, flight, flight.At, nullptr);
+					else if (OnWound) OnWound(flight.What, 1.0f);
+					return true;
+				}
+			}
+			else if (Creature* who = creatures.Aimed(flight.At, way, stopped ? wall.Distance : step, flight.Last, true))
 				if (Land(creatures, flight, flight.At, who)) return true;
 			if (stopped)
 			{
@@ -116,10 +163,12 @@ namespace Strates
 			{
 			case Shot::Look::Orb:
 				part.Glow = 1.0f;
-				for (int i = 0; i < 3; ++i)   // a bright one, and its trail
+				// A bright one, and its trail: a long one behind a star.
+				for (int i = 0, bits = flight.What.Plants.empty() ? 3 : 14; i < bits; ++i)
 				{
-					part.Center = flight.At - flight.Velocity * (0.012f * float(i));
-					part.Half = glm::vec3(0.15f - 0.04f * float(i));
+					const bool star = bits > 3;
+					part.Center = flight.At - flight.Velocity * ((star ? 0.028f : 0.012f) * float(i));
+					part.Half = glm::vec3(star ? 0.42f * (1.0f - float(i) / float(bits)) : 0.15f - 0.04f * float(i));
 					out.push_back(part);
 				}
 				continue;

@@ -13,7 +13,7 @@ namespace Strates
 	public:
 		explicit Volley(TileSet& tiles) : m_Tile(tiles.Index("lueur")) {}
 
-		void Throw(const glm::vec3& from, const glm::vec3& velocity, const Shot& shot);
+		void Throw(const glm::vec3& from, const glm::vec3& velocity, const Shot& shot, bool hostile = false);
 		void Update(const World& world, Population& creatures, float dt);
 		void Build(std::vector<BodyPart>& out) const;
 		void Clear() { m_Flying.clear(); m_Stuck.clear(); m_Puffs.clear(); }
@@ -24,9 +24,14 @@ namespace Strates
 
 		std::function<void(const glm::vec3& at, bool creature)> OnHit;
 		std::function<void(const glm::vec3& at, const Shot& shot)> OnBurst;
+		// What is hostile only hits this one (null: nobody); `share`, 0..1, is how much of it.
+		const Body* Quarry = nullptr;
+		std::function<void(const Shot& shot, float share)> OnWound;
+		// Strikes back what comes at someone, that near and in front: it belongs to them from now on.
+		bool Return(const glm::vec3& eye, const glm::vec3& forward, float reach, float might);
 
 	private:
-		struct Flight { glm::vec3 At, Velocity, Origin; Shot What; float Age = 0.0f; const Creature* Last = nullptr; };
+		struct Flight { glm::vec3 At, Velocity, Origin; Shot What; float Age = 0.0f; const Creature* Last = nullptr; bool Hostile = false; };
 		struct Rest { glm::vec3 At, Way; glm::ivec3 In; Shot What; float Age = 0.0f; };
 		struct Puff { glm::vec3 At, Color; float Wide, Age = 0.0f; };
 

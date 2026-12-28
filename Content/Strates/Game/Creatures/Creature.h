@@ -7,6 +7,7 @@
 
 #include <Game/Base/Noise.h>
 #include <Game/Blocks/Block.h>
+#include <Game/Items/Shot.h>
 #include <Game/Player/Body.h>
 #include <Game/Player/Vitals.h>
 #include <Game/Render/BodyPart.h>
@@ -27,6 +28,7 @@ namespace Strates
 		Random& Dice;
 		std::vector<std::pair<std::string, glm::vec3>>* Calls = nullptr;   // others it wants to appear
 		std::function<void(Sound, const glm::vec3&)> Heard;                // the noise it makes
+		std::function<void(const glm::vec3& from, const glm::vec3& velocity, const Shot&)> Shoots;   // at the player
 	};
 
 	// A living thing: a body, a will (Think) and a look (Build). Derive from it, or from Walker.

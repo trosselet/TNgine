@@ -52,6 +52,8 @@ namespace Strates
 			{ "sous_chant", 4, "Beat what the Blind Bell wakes", "Ring it far below the ground", Deed::Fell, "sous_chant", 1, { "sel_trempe", 4 } },
 			{ "long_pli", 4, "Beat what the High Bell wakes", "Ring it in the Upper Fold", Deed::Fell, "long_pli", 1, { "sel_trempe", 4 } },
 			{ "inextinguible", 4, "Beat The Quenchless", "Lure it onto its own fire", Deed::Fell, "inextinguible", 1, { "plaque_aurine", 6 } },
+			{ "veillee", 4, "Hold out a Restless Night", "Beat five night creatures and see the morning", Deed::Endure, "", 1, { "infusion", 4 } },
+			{ "etoile", 4, "Make a Star Charm", "Stars fall on some nights", Deed::Own, "charme_etoile", 1, { "sel_trempe", 3 } },
 		};
 		return all;
 	}

@@ -63,6 +63,7 @@ namespace Strates
 		m_Angling = Angling(FreshSeed());
 		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
 		m_Storm = options.Storm;
+		m_Omens = Omens(m_Seed, static_cast<Omen>(options.Omen));
 		m_Ticks = RandomTicks(FreshSeed());
 		m_Player.Keeps = [this](const glm::ivec3& at)
 		{
@@ -94,6 +95,12 @@ namespace Strates
 		}
 		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [heard](const glm::vec3& at, bool creature) { heard(creature ? Sound::Strike : Sound::Shatter, at); };
+		m_Creatures->Shoots = [this](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { m_Volley->Throw(from, velocity, shot, true); };
+		m_Volley->OnWound = [this](const Shot& shot, float share)
+		{
+			m_Player.Health().Hurt(shot.Harm * share);
+			if (shot.Chill > 0.0f) m_Player.Health().Chill(shot.Chill * 2.0f);
+		};
 		m_Volley->OnBurst = [this](const glm::vec3& at, const Shot& shot) { Blast(at, shot); };
 		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
 		{
@@ -110,7 +117,7 @@ namespace Strates
 		m_Creatures->CountryAt = [this](int x, int z) -> const std::string& { return Here().Land->BiomeAt(x, z).Name; };
 		m_Dice = Random(FreshSeed());
 		m_Creatures->OnFell = [this](const Drop& drop) { Give(drop); m_Callings.Learn(Calling::Keeper, 5.0f); };
-		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); m_Journal.Note(Deed::Fell, kind.Key); if (m_Player.Helped.Spoils > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Spoils); };
+		m_Creatures->OnDown = [this](const CreatureKind& kind) { m_Errands.Fell(kind.Key); m_Journal.Note(Deed::Fell, kind.Key); m_Beaten += kind.Hostile && m_Omen == Omen::Restless; if (m_Player.Helped.Spoils > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Spoils); };
 		m_Callings.OnRise = [this](Calling calling, int rank) { Tell(std::string(Callings::Name(calling)) + ", rank " + std::to_string(rank) + (m_Talents.Waiting(m_Callings) > 0 ? ": a talent to choose  [K]" : "")); if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.5f); };
 		m_Parade = options.Parade;
 		m_Camp = m_Realms[0].Land->SpawnPoint();
@@ -326,7 +333,7 @@ namespace Strates
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
 			// Those who live there by day.
 			const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
-			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, 0.0f, 0.0f, 1.0f };
+			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, Night() > 0.9f ? 1.0f : 0.0f, 0.0f, 1.0f, Tonight() == Omen::Restless };
 			float side = -3.2f;
 			for (const CreatureKind& kind : m_Creatures->Kinds())
 			{
@@ -367,6 +374,8 @@ namespace Strates
 			return false;
 		}
 		Shoot();
+		Watch(dt);
+		m_Volley->Quarry = m_Player.Flying ? nullptr : &m_Player.GetBody();
 		m_Volley->Update(m_World, *m_Creatures, dt);
 		if (const UseContext::Ring wave = m_Player.TakeWave(); wave.Harm > 0.0f)
 		{
@@ -417,6 +426,13 @@ namespace Strates
 	void GameSession::Blast(const glm::vec3& at, const Shot& shot)
 	{
 		if (m_Sounds) m_Sounds->Play(Sound::Slam, at, 0.9f, 1.2f + 0.2f * m_Dice.Unit());
+		if (!shot.Plants.empty())
+		{
+			glm::ivec3 there = BlockAt(at);
+			for (int i = 0; i < 4 && !m_World.TraitsAt(there - glm::ivec3(0, 1, 0)).Solid; ++i) --there.y;
+			const BlockTraits& now = m_World.TraitsAt(there);
+			if (m_World.IsLoaded(there) && !now.Solid && !now.Fluid && (now.Replaceable || m_World.GetBlock(there) == kAir)) m_World.SetBlock(there, m_Blocks.Find(shot.Plants));
+		}
 		if (shot.Digs < 0) return;
 		// Whoever stands too close feels it.
 		if (const float far = glm::length(m_Player.GetBody().Position + glm::vec3(0.0f, 0.9f, 0.0f) - at); far < shot.Burst && !m_Player.Flying) m_Player.Health().Hurt(22.0f * (1.0f - far / shot.Burst));
@@ -434,6 +450,51 @@ namespace Strates
 					if (!m_World.TraitsAt(there).FullCube || block.Usable() || block.GetStation() != Station::Hand) continue;
 					m_World.Break(there);
 				}
+	}
+
+	void GameSession::Watch(float dt)
+	{
+		const Omen now = Tonight(), coming = m_Here == 0 ? m_Omens.Coming(m_Day.Day, m_Day.Time) : Omen::None;
+		if (coming != m_Coming && coming == Omen::Restless) Tell("The ground hums. This will be a Restless Night");
+		if (coming != m_Coming && coming == Omen::Starfall) Tell("The sky is very clear tonight");
+		m_Coming = coming;
+		if (now != m_Omen)
+		{
+			if (now != Omen::None)
+			{
+				m_Beaten = m_Stars = 0;
+				m_Gone = false;
+				m_NextStar = 6.0f;
+				Tell(now == Omen::Restless ? "The Restless Night begins. Beat five, and see the morning" : "Stars are falling. Dig them up where they land");
+				if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.6f, now == Omen::Restless ? 0.5f : 1.5f);
+			}
+			else if (m_Omen == Omen::Restless && !m_Gone && m_Here == 0)
+			{
+				if (m_Beaten < kToBeat) Tell("The night is over");
+				else
+				{
+					Give({ "poussiere_etoile", 2 });
+					Give({ "sel_trempe", 2 });
+					Give({ "echo", 1 });
+					Tell("You held out the Restless Night  +2 Star Dust  +2 Upgrade Salt  +1 Echo Stone");
+					m_Journal.Note(Deed::Endure, "");
+					m_Callings.Learn(Calling::Keeper, 30.0f);
+					if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.6f);
+				}
+			}
+			m_Omen = now;
+		}
+		m_Creatures->Restless = now == Omen::Restless;
+		if (now != Omen::Starfall || m_Stars >= 8 || (m_NextStar -= dt) > 0.0f) return;
+		m_NextStar = 14.0f + 16.0f * m_Dice.Unit();
+		// Where one looks, more or less, so that it is seen to fall.
+		const float facing = std::atan2(m_Player.Forward().x, m_Player.Forward().z), angle = facing + (m_Dice.Unit() - 0.5f) * 1.6f, far = 12.0f + 22.0f * m_Dice.Unit();
+		const glm::vec3 player = m_Player.GetBody().Position;
+		const int x = int(std::floor(player.x + std::sin(angle) * far)), z = int(std::floor(player.z + std::cos(angle) * far)), ground = Here().Land->GroundHeight(x, z);
+		if (ground <= kSeaLevel || !m_World.IsLoaded({ x, ground, z })) { m_NextStar = 0.5f; return; }   // lost in the water: another
+		++m_Stars;
+		const glm::vec3 to(float(x) + 0.5f, float(ground), float(z) + 0.5f), from = to + glm::vec3(std::cos(facing) * 34.0f, 58.0f, -std::sin(facing) * 34.0f);
+		m_Volley->Throw(from, glm::normalize(to - from) * 30.0f, Shot{ .Harm = 14.0f, .Color = { 0.80f, 0.90f, 1.0f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Burst = 2.6f, .Plants = "etoile" });
 	}
 
 	void GameSession::FollowVein()
@@ -474,6 +535,14 @@ namespace Strates
 	PlayerIntent GameSession::Fight(PlayerIntent intent, float dt)
 	{
 		m_StrikeWait = std::max(0.0f, m_StrikeWait - dt);
+		m_Swing = intent.Break && !m_Swinging ? 0.25f : std::max(0.0f, m_Swing - dt);   // a blow just begun
+		m_Swinging = intent.Break;
+		if (m_Swing > 0.0f && m_Volley->Return(m_Player.Eye(), m_Player.Forward(), 3.4f, Might(m_Player.Helped.Blows)))
+		{
+			m_Swing = 0.0f;
+			m_StrikeWait = 0.3f;
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Strike, 0.8f, 1.5f);
+		}
 		if (!intent.Break) return intent;
 		const BlockHit& wall = m_Player.Target();
 		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, 3.6f) : 3.6f);
@@ -982,6 +1051,7 @@ namespace Strates
 	void GameSession::Morning()
 	{
 		if (m_Day.Night() <= 0.2f) return;
+		m_Gone = true;
 		if (m_Day.Time > 0.5f) ++m_Day.Day;
 		m_Day.Time = 0.30f;
 	}
@@ -1063,6 +1133,7 @@ namespace Strates
 			view.Night = 0.5f;
 		}
 
+		Omens::Light(Tonight(), view);
 		const BlockHit& target = m_Player.Target();
 		view.HasTarget = target.Hit;
 		view.TargetLow = glm::vec3(target.Block);

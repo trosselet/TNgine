@@ -103,6 +103,8 @@ namespace Strates
 		// ---- The far countries ----
 		blocks.Add<SolidBlock>("cendre", "Ash").Tile("cendre").Hard(0.4f).Of(Matter::Earth);
 		blocks.Add<PillarBlock>("basalte", "Basalt").Tiles("basalte_coupe", "basalte", "basalte_coupe").Hard(1.9f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("etoile", "Fallen Star").Tile("etoile").Hard(1.6f).Glow(14).Of(Matter::Rock).Drops("poussiere_etoile", 2);
+		blocks.Add<SolidBlock>("lampe_etoile", "Star Lamp").Tile("lampe_etoile").Hard(0.6f).Glow(15).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("brasier", "Ember Rock").Tile("brasier").Hard(1.5f).Glow(12).Of(Matter::Rock).Drops("eclat_braisite", 3);
 		blocks.Add<SolidBlock>("glace", "Ice").Tile("glace").Hard(0.6f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Hard(0.6f).Of(Matter::Earth);

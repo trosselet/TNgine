@@ -32,6 +32,7 @@ namespace Strates
 		bool Tour = false;          // the camera flies by itself (measurements)
 		bool Parade = false;               // one creature of each kind waits in front of the player
 		bool Storm = false;         // the weather is always at its strongest
+		int Omen = 0;               // every night is of this kind (Session/Omens.h); 0: as they come
 		bool Silent = false;        // no sound (tests)
 		std::string World = "Monde 1";
 		std::uint32_t Seed = 0;     // 0: chosen when the world is made

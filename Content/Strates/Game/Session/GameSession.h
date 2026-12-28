@@ -25,6 +25,7 @@
 #include "Freight.h"
 #include "StorageNetwork.h"
 #include "GameServices.h"
+#include "Omens.h"
 #include "Weather.h"
 
 namespace Strates
@@ -94,6 +95,10 @@ namespace Strates
 		// The great ruin nearby, if there is one.
 		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }
 		const Weather& Sky() const { return *m_Weather; }
+		// What kind of night it is; None by day, and in the Upper Fold.
+		Omen Tonight() const { return m_Here == 0 ? m_Omens.Now(m_Day.Day, m_Day.Time) : Omen::None; }
+		int Beaten() const { return m_Beaten; }   // night creatures, since this Restless Night began
+		static constexpr int kToBeat = 5;
 		const Atlas& Map() const { return Here().Map; }
 		const glm::vec3& Camp() const { return m_Camp; }
 		bool CampIsHere() const { return m_CampRealm == m_Here; }
@@ -118,6 +123,7 @@ namespace Strates
 		void Shoot();                        // what the player just threw, and the arrows it finds again
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
+		void Watch(float dt);                // the nights that are not like the others
 		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
@@ -169,6 +175,12 @@ namespace Strates
 		std::unique_ptr<Weather> m_Weather;
 		RandomTicks m_Ticks{ 1 };
 		bool m_Storm = false;
+		Omens m_Omens;
+		Omen m_Omen = Omen::None, m_Coming = Omen::None;   // as they were last frame
+		int m_Beaten = 0, m_Stars = 0;
+		bool m_Gone = false;                 // slept or fainted: the night was not held
+		float m_NextStar = 6.0f, m_Swing = 0.0f;
+		bool m_Swinging = false;
 		std::unique_ptr<Volley> m_Volley;
 		Angling m_Angling{ 1 };
 		std::uint16_t m_LineTile = 0;

@@ -17,6 +17,8 @@ namespace Strates
 		std::function<void(const Drop&)> OnFell;              // what one that fell leaves
 		std::function<void(const CreatureKind&)> OnDown;      // which kind it was
 		std::function<void(Sound, const glm::vec3&)> Heard;
+		std::function<void(const glm::vec3& from, const glm::vec3& velocity, const Shot&)> Shoots;
+		bool Restless = false;                                // a night when they come in numbers
 		bool Appearing = true;                                // new ones come by themselves
 		int Realm = 0;                                        // only the kinds of this world appear
 

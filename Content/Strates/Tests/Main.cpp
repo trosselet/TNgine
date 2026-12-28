@@ -774,6 +774,120 @@ namespace
 		CHECK(mage.TakeThrown().Harm == 0.0f && mage.TakeTold() == "Too cold for that");
 	}
 
+	void TestCasters(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 11);
+		creatures.Appearing = false;
+		Volley volley(tiles);
+		creatures.Shoots = [&](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { volley.Throw(from, velocity, shot, true); };
+		Body target;
+		Vitals prey;
+		volley.Quarry = &target;
+		int wounds = 0;
+		volley.OnWound = [&](const Shot& shot, float share) { ++wounds; prey.Hurt(shot.Harm * share); };
+		const float dt = 1.0f / 60.0f;
+		const auto step = [&](const glm::vec3& at) { target.Position = at; creatures.Update(world, at, &prey, 1.0f, dt); volley.Update(world, creatures, dt); };
+		Random dice(4);
+		for (const char* key : { "crachesilex", "marmitard", "feu_de_givre" })
+		{
+			const CreatureKind& kind = *creatures.Find(key);
+			CHECK(kind.Hostile && f.Items.Find(kind.Make()->Leaves(dice).Item));
+			std::vector<BodyPart> parts;
+			kind.Make()->Build(parts);
+			CHECK(parts.size() >= 5 && parts.size() <= 24);
+
+			// Whoever stands is hit, whoever keeps moving across is missed most of the time.
+			Creature& who = creatures.Add(kind, { 16.5f, 10.0f, 27.0f });
+			wounds = 0;
+			for (int i = 0; i < 60 * 12; ++i) step({ 16.5f, 10.0f, 16.5f });
+			const int still = wounds;
+			CHECK(still >= 2);
+			CHECK(glm::length(who.GetBody().Position - target.Position) > 3.5f);   // it keeps away
+			wounds = 0;
+			for (int i = 0; i < 60 * 12; ++i) step({ 16.5f + 6.0f * std::sin(float(i) * dt * 0.8f), 10.0f, 16.5f + 3.0f * std::cos(float(i) * dt * 0.8f) });
+			std::printf("%s: %d hits on who stands, %d on who moves\n", key, still, wounds);
+			CHECK(wounds < still);
+			// Not through a wall, nor at who flies.
+			creatures.Dismiss(kind);
+			volley.Clear();
+		}
+		for (int x = 0; x < 32; ++x) for (int y = 10; y < 16; ++y) world.SetBlock({ x, y, 20 }, f.Blocks.Find("schiste"));
+		creatures.Add(*creatures.Find("crachesilex"), { 16.5f, 10.0f, 27.0f });
+		wounds = 0;
+		for (int i = 0; i < 60 * 8; ++i) step({ 16.5f, 10.0f, 16.5f });
+		CHECK(wounds == 0);
+		creatures.Clear();
+		volley.Clear();
+
+		// Struck in time, a shot goes back where one looks, and hits who threw it.
+		int fell = 0;
+		creatures.OnDown = [&](const CreatureKind&) { ++fell; };
+		creatures.Add(*creatures.Find("crachesilex"), { 16.5f, 10.0f, 6.5f });
+		const glm::vec3 eye(16.5f, 11.6f, 16.5f), ahead = glm::normalize(glm::vec3(0.0f, -0.05f, -1.0f));
+		volley.Throw({ 16.5f, 11.5f, 14.0f }, { 0.0f, 0.0f, 10.0f }, Shot{ .Harm = 12.0f, .Weight = 0.0f }, true);
+		CHECK(!volley.Return(eye, -ahead, 3.4f, 1.0f) && volley.Return(eye, ahead, 3.4f, 1.0f) && !volley.Return(eye, ahead, 3.4f, 1.0f));
+		wounds = 0;
+		target.Position = { 16.5f, 10.0f, 16.5f };
+		for (int i = 0; i < 120; ++i) volley.Update(world, creatures, dt);
+		CHECK(fell == 1 && wounds == 0);
+	}
+
+	void TestOmens()
+	{
+		const Omens omens(42);
+		int restless = 0, stars = 0;
+		for (int day = 1; day <= 200; ++day)
+		{
+			restless += omens.Of(day) == Omen::Restless;
+			stars += omens.Of(day) == Omen::Starfall;
+			CHECK(omens.Now(day, 0.5f) == Omen::None && omens.Now(day, 0.9f) == omens.Now(day + 1, 0.1f));   // the same one after midnight
+		}
+		CHECK(restless >= 38 && restless <= 41 && stars >= 38 && stars <= 41);
+
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_nuits";
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 4000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2)); };
+		const auto begin = [&](int omen) { std::filesystem::remove_all(folder); GameOptions options; options.ViewDistance = 2; options.Seed = 1234; options.Omen = omen; return options; };
+		{
+			// Held out, it gives something; slept through, nothing.
+			for (const bool slept : { false, true })
+			{
+				GameSession session(renderer, begin(1), folder.string());
+				wait(session);
+				const Item& dust = *session.Items().Find("poussiere_etoile");
+				const int before = session.GetPlayer().Bag().CountOf(dust);
+				session.Creatures().Appearing = false;
+				session.Day().Time = 0.85f;
+				session.Update({}, 1.0f / 60.0f);
+				CHECK(session.Tonight() == Omen::Restless && session.Beaten() == 0);
+				const glm::vec3 at = session.GetPlayer().GetBody().Position;
+				for (int i = 0; i < 6; ++i) session.Creatures().Strike(session.Creatures().Add(*session.Creatures().Find(i % 2 ? "crachesilex" : "grisou"), at + glm::vec3(3.0f, 1.0f, 0.0f)), 900.0f, at);
+				CHECK(session.Beaten() == 6);
+				if (slept) session.GetPlayer().Open(Station::Rest, BlockAt(at));
+				else session.Day().Time = 0.215f;
+				for (int i = 0; i < 600; ++i) session.Update({}, 1.0f / 60.0f);
+				CHECK(session.Tonight() == Omen::None && session.GetPlayer().Bag().CountOf(dust) == before + (slept ? 0 : 2));
+			}
+		}
+		{
+			// A star lands near, and can be dug up.
+			GameSession session(renderer, begin(2), folder.string());
+			wait(session);
+			session.Creatures().Appearing = false;
+			session.Day().Time = 0.80f;
+			const BlockId star = session.Blocks().Find("etoile");
+			int fallen = 0;
+			session.GetWorld().OnPut = [&](const glm::ivec3&, const Block& block) { fallen += block.Id() == star; };
+			for (int i = 0; i < 60 * 150; ++i) session.Update({}, 1.0f / 60.0f);
+			std::printf("stars fallen in 150 s: %d\n", fallen);
+			CHECK(fallen >= 1 && fallen <= 8);
+		}
+		std::filesystem::remove_all(folder);
+	}
+
 	void TestTalents()
 	{
 		const auto& all = Talents::All();
@@ -2614,6 +2728,8 @@ int main(int argc, char** argv)
 		[&] { TestArchery(f); },
 		[&] { TestTalents(); },
 		[&] { TestGiftsAtWork(); },
+		[&] { TestCasters(f); },
+		[&] { TestOmens(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);

@@ -12,6 +12,7 @@ namespace Strates
 		const std::string& Country;     // the biome's key
 		float Night = 0.0f;
 		float Lamp = 0.0f, Sky = 0.0f;  // light there, 0..1
+		bool Restless = false;          // on such a night (Session/Omens.h)
 	};
 
 	struct CreatureKind
@@ -25,9 +26,11 @@ namespace Strates
 		std::string Bell;                               // the item that calls it, if any
 		float Chance = 1.0f;                            // under 1: seldom seen
 		float Highest = 1e6f;                           // its bell is not answered above this height
+		bool Hostile = false;                           // comes in numbers on a Restless Night
 	};
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.
 	std::vector<CreatureKind> MakeBestiary(TileSet& tiles);
 	void AddFarKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);   // those of the far countries (FarBestiary.cpp)
+	void AddCasters(std::vector<CreatureKind>& kinds, TileSet& tiles);    // those that strike from afar (Casters.cpp)
 }
