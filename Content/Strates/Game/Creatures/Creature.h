@@ -119,7 +119,8 @@ namespace Strates
 		Body m_Body;
 		float m_Vigour;
 		float m_Age = 0.0f, m_Flash = 0.0f;   // m_Flash: just struck
-		float m_Shoved = 0.0f;
+		static constexpr float kBraced = 1.3f;   // seconds before a blow can throw it back again
+		float m_Shoved = 0.0f, m_Braced = 0.0f;
 		float m_Burn = 0.0f, m_Chill = 0.0f;   // seconds left
 		int m_Trust = 0;
 		bool m_Friend = false;

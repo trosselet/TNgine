@@ -45,7 +45,7 @@ namespace Strates
 		class Glassling final : public Walker
 		{
 		public:
-			explicit Glassling(const Tiles& tiles) : Walker(20.0f, 0.7f, 1.1f), m_Tiles(tiles) {}
+			explicit Glassling(const Tiles& tiles) : Walker(40.0f, 0.7f, 1.1f), m_Tiles(tiles) {}
 			bool Fireproof() const override { return true; }
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.35f) ? Drop{ "eclat_cobalt", 1 } : Drop{ "eclat_luminelle", dice.Range(1, 2) }; }
 
@@ -101,7 +101,7 @@ namespace Strates
 		class Stoker final : public Walker
 		{
 		public:
-			explicit Stoker(const Tiles& tiles) : Walker(52.0f, 1.2f, 2.1f), m_Tiles(tiles) { m_Pace = 0.8f; }
+			explicit Stoker(const Tiles& tiles) : Walker(84.0f, 1.2f, 2.1f), m_Tiles(tiles) { m_Pace = 0.8f; }
 			bool Fireproof() const override { return true; }
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.30f) ? Drop{ "plaque_aurine", 1 } : Drop{ "ecaille_braise", dice.Range(1, 2) }; }
 

@@ -94,7 +94,7 @@ namespace Strates
 		class Dripfang final : public Creature
 		{
 		public:
-			explicit Dripfang(const Tiles& tiles) : Creature(18.0f, 0.7f, 0.9f), m_Tiles(tiles) {}
+			explicit Dripfang(const Tiles& tiles) : Creature(27.0f, 0.7f, 0.9f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.6f) ? Drop{ "eclat_ferrane", dice.Range(1, 2) } : Drop{ "eclat_creux", 1 }; }
 			void Strike(float strength, const vec3& from) override { Creature::Strike(strength, from); if (m_State == State::Hangs) Fall(); }
 

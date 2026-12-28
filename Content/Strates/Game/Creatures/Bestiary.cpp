@@ -268,7 +268,7 @@ namespace Strates
 		class Skimmer final : public Creature
 		{
 		public:
-			explicit Skimmer(const Tiles& tiles) : Creature(13.0f, 0.9f, 0.6f), m_Tiles(tiles) {}
+			explicit Skimmer(const Tiles& tiles) : Creature(24.0f, 0.9f, 0.6f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return { "plume", dice.Range(1, 3) }; }
 
 			void Build(std::vector<BodyPart>& out) const override
@@ -536,7 +536,7 @@ namespace Strates
 		class Splinterling final : public Creature
 		{
 		public:
-			explicit Splinterling(const Tiles& tiles) : Creature(6.0f, 0.5f, 0.5f), m_Tiles(tiles) {}
+			explicit Splinterling(const Tiles& tiles) : Creature(11.0f, 0.5f, 0.5f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return { "eclat_luminelle", dice.Range(1, 2) }; }
 
 			void Build(std::vector<BodyPart>& out) const override
@@ -582,7 +582,7 @@ namespace Strates
 		class Creaser final : public Walker
 		{
 		public:
-			explicit Creaser(const Tiles& tiles) : Walker(16.0f, 0.7f, 1.5f), m_Tiles(tiles) { m_Pace = 1.4f; }
+			explicit Creaser(const Tiles& tiles) : Walker(32.0f, 0.7f, 1.5f), m_Tiles(tiles) { m_Pace = 1.4f; }
 			Drop Leaves(Random& dice) const override { return dice.Chance(0.3f) ? Drop{ "soie_pli", 1 } : Drop{ "eclat_aurine", dice.Range(1, 2) }; }
 			void Strike(float strength, const vec3& from) override { Creature::Strike(strength, from); m_Angry = 12.0f; if (m_Wait <= 0.0f) m_Folding = true; }
 

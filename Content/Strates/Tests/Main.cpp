@@ -3723,7 +3723,7 @@ namespace
 			{
 				const float was = boss.Greatness();
 				++blows;
-				fell = population.Strike(boss, 9.0f, at);
+				fell = population.Strike(boss, 12.0f, at);   // jade, at least, by then
 				if (!fell && was - boss.Greatness() > 0.02f) cracked += 1.0f;
 			}
 		}

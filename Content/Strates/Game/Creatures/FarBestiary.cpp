@@ -65,7 +65,7 @@ namespace Strates
 		class Sleetling final : public Walker
 		{
 		public:
-			explicit Sleetling(const Tiles& tiles) : Walker(18.0f, 0.9f, 0.8f), m_Tiles(tiles) { m_Pace = 1.1f; }
+			explicit Sleetling(const Tiles& tiles) : Walker(28.0f, 0.9f, 0.8f), m_Tiles(tiles) { m_Pace = 1.1f; }
 			Drop Leaves(Random& dice) const override { return { "fourrure_givre", dice.Range(1, 2) }; }
 
 			void Build(std::vector<BodyPart>& out) const override
@@ -190,7 +190,7 @@ namespace Strates
 		class Saltling final : public Walker
 		{
 		public:
-			explicit Saltling(const Tiles& tiles) : Walker(16.0f, 0.8f, 1.1f), m_Tiles(tiles) {}
+			explicit Saltling(const Tiles& tiles) : Walker(26.0f, 0.8f, 1.1f), m_Tiles(tiles) {}
 			Drop Leaves(Random& dice) const override { return { "eclat_sel", dice.Range(2, 4) }; }
 			void Strike(float strength, const vec3& from) override { Creature::Strike(strength, from); m_Awake = kStays; }
 
@@ -356,7 +356,7 @@ namespace Strates
 				m_Marks.push_back({ vec3(at.x, float(ground.y), at.z) });
 			}
 
-			static constexpr float kWhole = 420.0f, kWarning = 1.1f, kWide = 1.9f, kNear = 2.7f;
+			static constexpr float kWhole = 560.0f, kWarning = 1.1f, kWide = 1.9f, kNear = 2.7f;
 			Tiles m_Tiles;
 			std::vector<Mark> m_Marks;
 			float m_Until = 2.5f, m_Cracked = 0.0f, m_Grip = 0.0f;
