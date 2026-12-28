@@ -1,12 +1,11 @@
 #include "Trinket.h"
 
 #include <algorithm>
-#include <cmath>
+
+#include <Game/Render/Sprites.h>
 
 namespace Strates
 {
-	using glm::vec2, glm::vec3;
-
 	Boons& Boons::operator+=(const Boons& other)
 	{
 		Leaps += other.Leaps;
@@ -60,25 +59,5 @@ namespace Strates
 		return true;
 	}
 
-	std::vector<Pixel> Trinket::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [this](vec2 p)
-		{
-			// A cord, and what hangs from it.
-			const float cord = glm::length((p - vec2(0.0f, -0.42f)) / vec2(0.56f, 0.46f));
-			const vec2 q = p - vec2(0.0f, 0.34f);
-			const float light = 1.12f - 0.35f * q.y - 0.15f * q.x;
-			float in = 2.0f;   // under 1: on it
-			if (m_Shape == Shape::Bead) in = glm::length(q) / 0.46f;
-			else if (m_Shape == Shape::Ring) { const float r = glm::length(q); in = r > 0.24f ? r / 0.50f : 2.0f; }
-			else in = (std::abs(q.x) * 1.9f + std::max(0.0f, q.y) * 0.55f + std::max(0.0f, -q.y) * 1.3f) / 0.46f;
-			if (in < 1.0f)
-			{
-				if (m_Shape != Shape::Ring && glm::length(q - vec2(-0.12f, -0.12f)) < 0.11f) return glm::min(m_Color * 1.5f + 0.15f, vec3(1.0f));
-				return m_Color * light * (glm::fract(in * 2.5f) < 0.2f ? 0.72f : 1.0f);   // in thin beds
-			}
-			if (cord < 1.0f && cord > 0.76f) return vec3(0.72f, 0.54f, 0.46f);
-			return vec3(-1.0f);
-		});
-	}
+	std::vector<Pixel> Trinket::Picture(const TileSet&, int size) const { return Sprites::DrawFor(Key(), m_Shape == Shape::Bead ? "bead" : m_Shape == Shape::Ring ? "ring" : "fang", m_Color, size); }
 }

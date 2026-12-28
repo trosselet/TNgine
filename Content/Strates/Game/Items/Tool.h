@@ -1,14 +1,9 @@
 #pragma once
 
-#include <functional>
-
 #include "Item.h"
 
 namespace Strates
 {
-	// A picture from a function of the place (-1..1, y down): a colour, or x < 0 for nothing. Outlined.
-	std::vector<Pixel> DrawPicture(int size, const std::function<glm::vec3(glm::vec2)>& color);
-
 	// What the head of a tool is made of.
 	struct ToolGrade
 	{
@@ -33,21 +28,20 @@ namespace Strates
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	protected:
-		// Whether a point of the picture (-1..1, y down) is on the head.
-		virtual bool OnHead(glm::vec2 p) const = 0;
+		virtual const char* Drawing() const = 0;   // Render/Sprites
 
 	private:
 		Matter m_Matter;
 		ToolGrade m_Grade;
 	};
 
-	// For rock: a long faceted point.
+	// For rock.
 	class Burin final : public Tool
 	{
 	public:
 		Burin(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Rock, grade) {}
 	protected:
-		bool OnHead(glm::vec2 p) const override;
+		const char* Drawing() const override { return "pickaxe"; }
 	};
 
 	// For rock too, nine blocks at a time: a heavy head across the handle.
@@ -58,25 +52,25 @@ namespace Strates
 		float Strength() const override { return Tool::Strength() + 3.0f; }
 		int Wide() const override { return 1; }
 	protected:
-		bool OnHead(glm::vec2 p) const override;
+		const char* Drawing() const override { return "hammer"; }
 	};
 
-	// For wood and leaves: a crescent.
+	// For wood and leaves.
 	class Serpe final : public Tool
 	{
 	public:
 		Serpe(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Fibre, grade) {}
 	protected:
-		bool OnHead(glm::vec2 p) const override;
+		const char* Drawing() const override { return "axe"; }
 	};
 
-	// For loose ground: a wide comb.
+	// For loose ground.
 	class Racloir final : public Tool
 	{
 	public:
 		Racloir(std::string key, std::string name, const ToolGrade& grade) : Tool(std::move(key), std::move(name), Matter::Earth, grade) {}
 	protected:
-		bool OnHead(glm::vec2 p) const override;
+		const char* Drawing() const override { return "shovel"; }
 	};
 
 	// To fight with: strikes harder than any tool of its matter, and those around too. Digs nothing.

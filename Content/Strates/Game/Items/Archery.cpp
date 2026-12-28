@@ -1,34 +1,13 @@
 #include "Archery.h"
 
-#include <cmath>
-
 #include <Game/Player/Vitals.h>
+#include <Game/Render/Sprites.h>
 
 #include "Inventory.h"
 
 namespace Strates
 {
-	using glm::vec2, glm::vec3;
-
-	namespace
-	{
-		const vec3 kNothing(-1.0f), kWood(0.80f, 0.60f, 0.50f);
-
-		// Along the rising diagonal of a picture (x: 0 at its foot .. 1 at its head), and across it.
-		vec2 Slant(vec2 p) { return { ((p.x - p.y) * 0.7071f + 1.0f) * 0.5f, (p.x + p.y) * 0.7071f }; }
-	}
-
-	std::vector<Pixel> Arrow::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [this](vec2 p)
-		{
-			const vec2 at = Slant(p);
-			if (at.x > 0.74f && at.x < 1.04f && std::abs(at.y) < (1.04f - at.x) * 0.85f) return m_Shot.Color * (at.y > 0.0f ? 0.8f : 1.15f);
-			if (at.x > -0.04f && at.x < 0.26f && std::abs(at.y) < 0.24f && std::abs(at.y) > 0.05f) return vec3(0.96f, 0.90f, 0.80f) * (at.y > 0.0f ? 0.8f : 1.0f);
-			if (at.x > 0.0f && at.x < 0.80f && std::abs(at.y) < 0.075f) return kWood;
-			return kNothing;
-		});
-	}
+	std::vector<Pixel> Arrow::Picture(const TileSet&, int size) const { return Sprites::Draw("arrow", m_Shot.Color, size); }
 
 	bool Bow::Use(UseContext& context) const
 	{
@@ -49,18 +28,7 @@ namespace Strates
 		return false;
 	}
 
-	std::vector<Pixel> Bow::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [this](vec2 p)
-		{
-			const vec2 at = Slant(p);
-			const float along = at.x * 2.0f - 1.0f, limb = -0.52f + 0.86f * along * along;   // two limbs that curl back at the tips
-			const float curl = std::abs(along) > 0.82f ? 0.16f : 0.0f;
-			if (std::abs(along) < 0.98f && std::abs(at.y - limb + curl) < 0.10f) return std::abs(along) < 0.16f ? kWood * 0.7f : m_Color * (1.1f - 0.3f * std::abs(along));
-			if (std::abs(along) < 0.86f && std::abs(at.y - 0.14f) < 0.04f) return vec3(0.97f, 0.92f, 0.84f);
-			return kNothing;
-		});
-	}
+	std::vector<Pixel> Bow::Picture(const TileSet&, int size) const { return Sprites::Draw("bow", m_Color, size); }
 
 	bool Staff::Use(UseContext& context) const
 	{
@@ -73,18 +41,7 @@ namespace Strates
 		return false;
 	}
 
-	std::vector<Pixel> Staff::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [this](vec2 p)
-		{
-			const vec2 at = Slant(p);
-			const float orb = glm::length(p - vec2(0.50f, -0.50f));
-			if (orb < 0.25f) return m_Shot.Color * (1.25f - 1.6f * orb);
-			if (orb < 0.42f && orb > 0.32f && p.x - p.y < 1.25f) return kWood * 0.8f;   // the claw that holds it
-			if (at.x > 0.0f && at.x < 0.68f && std::abs(at.y) < 0.09f) return kWood * (glm::fract(at.x * 5.0f) < 0.15f ? 0.65f : 1.0f);
-			return kNothing;
-		});
-	}
+	std::vector<Pixel> Staff::Picture(const TileSet&, int size) const { return Sprites::Draw("staff", m_Shot.Color, size); }
 
 	bool Flask::Use(UseContext& context) const
 	{
@@ -92,16 +49,5 @@ namespace Strates
 		return true;
 	}
 
-	std::vector<Pixel> Flask::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [this](vec2 p)
-		{
-			if (std::abs(p.x) < 0.15f && p.y > -0.86f && p.y < -0.62f) return kWood;
-			if (std::abs(p.x) < 0.20f && p.y >= -0.62f && p.y < -0.20f) return vec3(0.80f, 0.90f, 0.96f);
-			const float r = glm::length((p - vec2(0.0f, 0.26f)) / vec2(0.62f, 0.56f));
-			if (r > 1.0f) return kNothing;
-			if (p.y < 0.08f || r > 0.88f) return vec3(0.80f, 0.90f, 0.96f);
-			return glm::fract(p.x * 2.3f + p.y * 3.1f) < 0.22f ? vec3(1.0f, 0.92f, 0.70f) : m_Shot.Color;
-		});
-	}
+	std::vector<Pixel> Flask::Picture(const TileSet&, int size) const { return Sprites::Draw("flask", m_Shot.Color, size); }
 }

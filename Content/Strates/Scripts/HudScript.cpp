@@ -194,7 +194,7 @@ private:
 		const auto [it, added] = m_Pictures.emplace(item.Id(), 0u);
 		if (added)
 		{
-			constexpr int size = 64;
+			constexpr int size = 96;   // six for a pixel of a drawing: they stay square at any scale
 			it->second = Services()->Renderer->AddPicture(item.Picture(Session()->Tiles(), size), size);
 		}
 		return it->second;

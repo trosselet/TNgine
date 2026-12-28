@@ -12,6 +12,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Blocks/NetworkBlocks.h>
 #include <Game/Blocks/RailBlock.h>
@@ -93,7 +94,7 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (dynamic_cast<const CropBlock*>(&block) && m_World.GetMeta(at) == 0) m_Journal.Note(Deed::Sow, block.Key()); if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
 			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };

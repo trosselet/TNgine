@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include <Game/Blocks/BlockKinds.h>
+#include <Game/Render/Sprites.h>
 #include <Game/World/World.h>
 
 namespace Strates
@@ -26,12 +27,17 @@ namespace Strates
 			for (const CellBox& box : boxes)
 				if (glm::all(glm::lessThan(context.BodyLow, glm::vec3(at) + box.High)) && glm::all(glm::greaterThan(context.BodyHigh, glm::vec3(at) + box.Low))) return false;
 		}
-		if (!m_Block.CanBePut(world, at, meta)) return false;
+		if (!m_Block.CanBePut(world, at, meta))
+		{
+			context.Told = m_Block.Needs();
+			return false;
+		}
 		return world.SetBlock(at, m_Block.Id(), meta);
 	}
 
 	std::vector<Pixel> BlockItem::Picture(const TileSet& tiles, int size) const
 	{
+		if (Sprites::HasOwn(Key())) return Sprites::DrawFor(Key(), "seeds", glm::vec3(1.0f), size);   // seeds are not what they become
 		std::vector<Pixel> out(std::size_t(size) * size, Pixel{ 0, 0, 0, 0 });
 		const BlockTraits& traits = m_Block.Traits();
 		auto sample = [&](Face face, float u, float v, float shade, int box = -1)

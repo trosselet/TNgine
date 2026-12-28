@@ -22,6 +22,7 @@
 #include <Game/Meshing/Outline.h>
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
+#include <Game/Render/Sprites.h>
 #include <Game/Session/GameSession.h>
 #include <Game/Session/WorldList.h>
 
@@ -253,6 +254,20 @@ namespace
 			int painted = 0;
 			for (const Pixel& pixel : f.Items.Get(ItemId(id)).Picture(f.Tiles, 64)) painted += pixel.A > 0;
 			CHECK(painted > 100);
+		}
+		for (const std::string_view drawing : Sprites::All())
+		{
+			int seen = 0, line = 0;
+			bool edge = true;
+			// White is the hardest: the line takes a little of what it goes around.
+			for (const Pixel& pixel : Sprites::Draw(drawing, glm::vec3(1.0f), Sprites::kGrid)) { seen += pixel.A > 0; line += pixel.A > 0 && int(pixel.R) + pixel.G + pixel.B < 115; }
+			CHECK(seen > 40);
+			const std::vector<Pixel> whole = Sprites::Draw(drawing, glm::vec3(1.0f), Sprites::kGrid);
+			for (int y = 0; y < Sprites::kGrid; ++y)
+				for (int x = 0; x < Sprites::kGrid; ++x)
+					if (const Pixel& pixel = whole[std::size_t(y * Sprites::kGrid + x)]; pixel.A > 0 && (x == 0 || y == 0 || x == Sprites::kGrid - 1 || y == Sprites::kGrid - 1)) edge &= int(pixel.R) + pixel.G + pixel.B < 115;
+			CHECK(edge);
+			CHECK(line > 15 && line < seen);          // the hand leaves the line out, and only the line
 		}
 	}
 
@@ -529,6 +544,21 @@ namespace
 		const BlockId loam = f.Blocks.Find("terreau"), crop = f.Blocks.Find("thermelle"), dusk = f.Blocks.Find("perlune");
 		const auto sow = [&](const glm::ivec3& at, int beds, BlockId what) { for (int i = 1; i <= beds; ++i) world.SetBlock(at - glm::ivec3(0, i, 0), loam); world.SetBlock(at, what); };
 		CHECK(!f.Blocks.Get(crop).CanStay(world, { 3, 10, 3 }));      // not on rock
+		{
+			// Who tries is told how to do it.
+			BlockHit target;
+			target.Hit = true;
+			target.Block = { 3, 9, 3 };
+			target.Side = Face::Up;
+			UseContext context{ world, target, glm::vec3(0.0f), glm::vec3(0.0f) };
+			CHECK(!f.Items.Find("thermelle")->Use(context));
+			CHECK(context.Told.find("Dirt") != std::string::npos);
+			context.Told.clear();
+			world.SetBlock({ 12, 9, 3 }, loam);
+			context.Target.Block = { 12, 9, 3 };
+			CHECK(f.Items.Find("thermelle")->Use(context));
+			CHECK(world.GetBlock({ 12, 10, 3 }) == crop && context.Told.empty());
+		}
 		sow({ 3, 10, 3 }, 3, crop);
 		sow({ 6, 10, 3 }, 1, crop);
 		sow({ 9, 10, 3 }, 1, dusk);
@@ -757,6 +787,28 @@ namespace
 		std::ofstream out(path, std::ios::binary);
 		out << "P6\n" << kAtlasSize << ' ' << kAtlasSize << "\n255\n";
 		for (const Pixel& p : atlas) for (const std::uint8_t c : { p.R, p.G, p.B }) out.put(char(p.A > 127 ? c : 40));
+	}
+
+	// StratesTests --icons=file.ppm: the picture of every item, as in the bag; --icons=file.ppm=drawn: only what is not a block.
+	void ShowIcons(const Fixture& f, std::string path)
+	{
+		const bool drawn = path.ends_with("=drawn");
+		if (drawn) path.resize(path.size() - 6);
+		constexpr int kSize = 48, kCell = 56, kAcross = 18;
+		std::vector<const Item*> items;
+		for (std::size_t id = 0; id < f.Items.Count(); ++id)
+			if (const Item& item = f.Items.Get(ItemId(id)); !drawn || !dynamic_cast<const BlockItem*>(&item) || Sprites::HasOwn(item.Key())) items.push_back(&item);
+		const int wide = kAcross * kCell, high = (int(items.size()) + kAcross - 1) / kAcross * kCell;
+		std::vector<Pixel> sheet(std::size_t(wide * high), Pixel{ 212, 196, 160, 255 });
+		for (std::size_t i = 0; i < items.size(); ++i)
+		{
+			const std::vector<Pixel> picture = items[i]->Picture(f.Tiles, kSize);
+			const int left = int(i) % kAcross * kCell + 4, top = int(i) / kAcross * kCell + 4;
+			for (int y = 0; y < kSize; ++y) for (int x = 0; x < kSize; ++x) if (const Pixel& p = picture[std::size_t(y * kSize + x)]; p.A > 127) sheet[std::size_t((top + y) * wide + left + x)] = p;
+		}
+		std::ofstream out(path, std::ios::binary);
+		out << "P6\n" << wide << ' ' << high << "\n255\n";
+		for (const Pixel& p : sheet) for (const std::uint8_t c : { p.R, p.G, p.B }) out.put(char(c));
 	}
 
 	void SurveyStart(const Fixture& f)
@@ -4761,6 +4813,7 @@ int main(int argc, char** argv)
 	const Fixture f;
 	if (argc > 1 && std::string(argv[1]) == "--start") { SurveyStart(f); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--tiles=", 0) == 0) { ShowTiles(f, argv[1] + 8); return 0; }
+	if (argc > 1 && std::string(argv[1]).rfind("--icons=", 0) == 0) { ShowIcons(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }

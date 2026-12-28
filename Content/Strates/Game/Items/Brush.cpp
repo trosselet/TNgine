@@ -1,9 +1,9 @@
 #include "Brush.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include <Game/Blocks/PaintedBlocks.h>
+#include <Game/Render/Sprites.h>
 #include <Game/World/World.h>
 
 #include "Inventory.h"
@@ -11,7 +11,7 @@
 
 namespace Strates
 {
-	using glm::vec2, glm::vec3;
+	using glm::vec3;
 
 	namespace { vec3 Rgb(unsigned hex) { return vec3(float(hex >> 16 & 255), float(hex >> 8 & 255), float(hex & 255)) / 255.0f; } }
 
@@ -36,16 +36,5 @@ namespace Strates
 		return false;
 	}
 
-	std::vector<Pixel> Brush::Picture(const TileSet&, int size) const
-	{
-		return DrawPicture(size, [](vec2 p)
-		{
-			// Slanted: a handle, a ring, and hair that comes to a point.
-			const float along = (p.x - p.y) * 0.7071f, across = (p.x + p.y) * 0.7071f;
-			if (along < 0.05f && along > -1.0f && std::abs(across) < 0.09f + 0.04f * std::sin(along * 3.0f)) return across < 0.0f ? vec3(0.74f, 0.48f, 0.36f) : vec3(0.56f, 0.34f, 0.30f);
-			if (along >= 0.05f && along < 0.25f && std::abs(across) < 0.17f) return across < 0.0f ? vec3(0.90f, 0.88f, 0.94f) : vec3(0.66f, 0.64f, 0.74f);
-			if (along >= 0.25f && along < 0.95f && std::abs(across) < 0.24f * std::sqrt(std::max(0.0f, 1.0f - (along - 0.25f) / 0.70f))) return along > 0.6f ? vec3(0.95f, 0.45f, 0.36f) : vec3(0.98f, 0.90f, 0.74f);
-			return vec3(-1.0f);
-		});
-	}
+	std::vector<Pixel> Brush::Picture(const TileSet&, int size) const { return Sprites::Draw("brush", glm::vec3(1.0f), glm::vec3(0.95f, 0.45f, 0.36f), size); }
 }

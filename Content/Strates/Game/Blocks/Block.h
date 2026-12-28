@@ -124,6 +124,8 @@ namespace Strates
 		virtual Station GetStation() const { return Station::Hand; }
 		virtual bool CanStay(const World& /*world*/, const glm::ivec3& /*at*/) const { return true; }
 		// Before it is there.
+		// Said to who tries to put it where it cannot stay; empty: nothing.
+		virtual const char* Needs() const { return ""; }
 		virtual bool CanBePut(const World& world, const glm::ivec3& at, std::uint8_t /*meta*/) const { return CanStay(world, at); }
 		// What fills its cell, for those that are Shaped.
 		virtual void Boxes(std::uint8_t /*meta*/, BoxList& out) const { out.Add(glm::vec3(0.0f), glm::vec3(1.0f)); }

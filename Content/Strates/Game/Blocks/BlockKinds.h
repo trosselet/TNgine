@@ -111,6 +111,7 @@ namespace Strates
 		CropBlock(std::string id, std::string name, std::string yield, bool wantsDark);
 		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
 		bool CanStay(const World& world, const glm::ivec3& at) const override;
+		const char* Needs() const override { return "Seeds grow on bare Dirt: dig off the Moss, then plant on the Dirt below"; }
 		void OnTick(World& world, const glm::ivec3& at, Random& dice) const override;
 		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
 
