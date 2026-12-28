@@ -150,7 +150,9 @@ namespace Strates
 		void FollowVein();
 		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
 		void Struck(const Creature& who);
-		bool CallRaid();                     // on the hamlet one is in
+		bool CallRaid();
+		struct Stronghold { glm::ivec3 At; const char* What; };
+		std::optional<Stronghold> Defended() const;   // the hearth of a hamlet, or a village of the player's, when one is near                     // on the hamlet one is in
 		void Defend(float dt);
 		void Watch(float dt);                // the nights that are not like the others
 		float Might(float share) const;      // what multiplies its blows, or its shots

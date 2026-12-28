@@ -20,7 +20,7 @@ namespace Strates
 		for (Living& living : m_Living)
 			if (living.Who.get() != Ridden && !Elsewhere(living) && world.IsLoaded(BlockAt(living.Who->GetBody().Position)))
 			{
-				Creature* foe = living.Who->IsFriend() ? FoeOf(*living.Who, player) : nullptr;
+				Creature* foe = living.Who->IsFriend() || living.Who->Guards() > 0.0f ? FoeOf(*living.Who, player) : nullptr;
 				senses.Foe = foe;
 				senses.Bites = false;
 				if (living.Who->Assails) Raid(living, senses, dt);
@@ -268,9 +268,11 @@ namespace Strates
 	Creature* Population::FoeOf(const Creature& friendly, const glm::vec3& player) const
 	{
 		if (friendly.Tie.Does == Bond::Order::Wait) return nullptr;
-		const glm::vec3 around = friendly.Tie.Posted() ? friendly.Tie.Post : player;
+		const bool guard = friendly.Guards() > 0.0f;
+		const glm::vec3 around = guard ? friendly.Home : friendly.Tie.Posted() ? friendly.Tie.Post : player;
+		const float keeps = guard ? 15.0f : 10.0f;
 		Creature* best = nullptr;
-		float nearest = 10.0f;   // from where it has to be: it does not go off
+		float nearest = keeps;   // from where it has to be: it does not go off
 		if (m_Marked && glm::length(m_Marked->GetBody().Position - around) < 16.0f) nearest = 16.0f;   // that one runs away
 		for (const Living& living : m_Living)
 		{
@@ -279,13 +281,19 @@ namespace Strates
 			if (who.GetBody().InFluid() != friendly.Swims()) continue;   // each fights where it lives
 			if (!living.Kind->Hostile && !who.Bound && who.Greatness() < 0.0f && &who != m_Marked) continue;
 			const glm::vec3 gap = who.GetBody().Position - around;
-			if (const float far = glm::length(gap); far < (&who == m_Marked ? nearest : std::min(nearest, 10.0f)) && std::abs(who.GetBody().Position.y - friendly.GetBody().Position.y) < 4.0f) { nearest = far; best = &who; }
+			if (const float far = glm::length(gap); far < (&who == m_Marked ? nearest : std::min(nearest, keeps)) && std::abs(who.GetBody().Position.y - friendly.GetBody().Position.y) < 4.0f) { nearest = far; best = &who; }
 		}
 		return best;
 	}
 
 	void Population::Bite(Creature& friendly, const CreatureKind& kind, Creature& foe)
 	{
+		if (friendly.Guards() > 0.0f)
+		{
+			if (Heard) Heard(Sound::Strike, foe.GetBody().Position);
+			Strike(foe, friendly.Guards(), friendly.GetBody().Position);
+			return;
+		}
 		const int rank = friendly.Tie.Rank();
 		Mark(foe);   // it is not let go
 		if (Heard) Heard(Sound::Strike, foe.GetBody().Position);

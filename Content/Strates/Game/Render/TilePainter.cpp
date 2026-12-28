@@ -637,6 +637,17 @@ namespace Strates
 				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 q = glm::fract(p * 4.0f); return vec4(Rgb(q.x < 0.25f || q.y < 0.25f ? (q.x < 0.25f && q.y < 0.25f ? 0xF4D7C0 : 0x8FB0BE) : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },   // the same whichever way it is turned
 				{ "oreiller", Plaster(Rgb(0xF6EDE2)) },
 				{ "panneau", [](Canvas& c) { Planks()(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.15f + 0.13f * float(i)), vec2(0.34f - 0.06f * float(i), 0.03f), vec4(Rgb(0x57384A), 1.0f)); } },
+				{ "ratelier", [](Canvas& c)   // three blades against the boards
+				{
+					Planks()(c);
+					for (int i = 0; i < 3; ++i)
+					{
+						const float x = 0.24f + 0.26f * float(i);
+						c.Dab(vec2(x, 0.38f), vec2(0.045f, 0.26f), vec4(Rgb(0xC9CEDD), 1.0f));
+						c.Dab(vec2(x, 0.66f), vec2(0.10f, 0.03f), vec4(Rgb(0xE0A14A), 1.0f));
+						c.Dab(vec2(x, 0.77f), vec2(0.035f, 0.09f), vec4(Rgb(0x57384A), 1.0f));
+					}
+				} },
 				{ "enseigne", [](Canvas& c)   // a small house
 				{
 					Planks()(c);

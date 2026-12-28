@@ -21,16 +21,17 @@ namespace Strates
 		};
 	}
 
-	bool Siege::Begin(const ivec3& hearth)
+	bool Siege::Begin(const ivec3& hearth, const std::string& what)
 	{
 		if (m_On) return false;
 		m_On = true;
 		m_At = hearth;
+		m_What = what;
 		m_Wave = m_Left = 0;
 		m_Wait = 4.0f;
 		m_Hearth = {};
 		m_Hearth.Warding = 0.80f;   // stone, not flesh
-		if (Tells) Tells("A raid is coming. Keep the hearth alight");
+		if (Tells) Tells(what == "hearth" ? "A raid is coming. Keep the hearth alight" : "A raid is coming. Keep the " + what + " standing");
 		if (Heard) Heard(Sound::Bell, vec3(hearth) + 0.5f);
 		return true;
 	}
@@ -81,8 +82,8 @@ namespace Strates
 	void Siege::Update(const World& world, Population& creatures, const vec3& player, float dt)
 	{
 		if (!m_On) return;
-		if (glm::length(player - vec3(m_At)) > kLeft) { End(creatures); if (Tells) Tells("You left the hamlet to the raid"); return; }
-		if (m_Hearth.Fainted()) { End(creatures); if (Tells) Tells("The hearth went dim. They leave with what they came for"); return; }
+		if (glm::length(player - vec3(m_At)) > kLeft) { End(creatures); if (Tells) Tells("You left them to the raid"); return; }
+		if (m_Hearth.Fainted()) { End(creatures); if (Tells) Tells(m_What == "hearth" ? "The hearth went dim. They leave with what they came for" : "They had the " + m_What + " down. They leave with what they came for"); return; }
 		m_Left = 0;
 		creatures.EachOne([&](Creature& who, const CreatureKind&) { m_Left += who.Assails != nullptr && who.Alive(); });
 		if (m_Left > 0)

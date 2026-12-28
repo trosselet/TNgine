@@ -25,6 +25,8 @@ namespace Strates
 		int Gifts;
 		struct Deal { const char* Gives; int Count; const char* For; int Price; const char* And = nullptr; int More = 0; };
 		std::array<Deal, 6> Deals;   // the first three at once, the others as it gets to know the player
+		const char* Kind = "locataire";       // the creature
+		bool Outside = false;                 // stands before its door
 	};
 
 	// A room, looked at from the House Sign that stands in it.
@@ -36,6 +38,7 @@ namespace Strates
 		std::size_t Does = 0;                 // the trade it suits
 		std::optional<glm::ivec3> Chest;
 		glm::vec3 Floor{ 0.0f };              // where one stands in it
+		std::optional<glm::vec3> Porch;       // and before its door
 	};
 
 	// The houses the player built in a world, and who came to live there. A House Sign in a closed room with a
@@ -58,6 +61,9 @@ namespace Strates
 		void Notice(const glm::ivec3& sign) { m_Homes[KeyOf(sign)]; }
 		void Update(const World& world, Population& creatures, const ItemRegistry& items, const glm::vec3& player, int day, float dt);
 		int Lodgers() const;
+		// The sign to defend: the nearest one, when enough of them live around there to make a village.
+		static constexpr int kVillage = 3;
+		std::optional<glm::ivec3> Village(const glm::vec3& near, float reach) const;
 		// What the sign says of its room.
 		std::string Say(const World& world, const glm::ivec3& sign) const;
 

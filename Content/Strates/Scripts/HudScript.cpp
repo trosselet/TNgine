@@ -1028,8 +1028,9 @@ private:
 			top.Gap = 4.0f;
 			ui.BeginBox("colosse", top);
 			const EliteTrait* trait = great ? great->Elite() : nullptr;
+			const std::string what = raid.What() == "hearth" ? "Hearth" : raid.What();
 			const float left = raid.On() ? raid.Hearth() : trait ? great->Left() : great->Greatness();
-			ui.Text(raid.On() && raid.Wave() == 0 ? std::string("Hearth   a raid is coming") : raid.On() ? std::format("Hearth   wave {} of {}   {} left", raid.Wave(), Siege::kWaves, raid.Left()) : trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
+			ui.Text(raid.On() && raid.Wave() == 0 ? what + "   a raid is coming" : raid.On() ? std::format("{}   wave {} of {}   {} left", what, raid.Wave(), Siege::kWaves, raid.Left()) : trait ? trait->Name + ' ' + kind->Name : kind->Name, 18.0f, Peach());
 			UI::BoxStyle row;
 			row.Dir = UI::Direction::Row;
 			row.Gap = 3.0f;

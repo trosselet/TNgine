@@ -863,6 +863,44 @@ namespace Strates
 			Station Opens() const override { return Station::Barter; }
 		};
 
+		// One who keeps watch before its door: under a helmet, with a spear longer than itself.
+		class Guard final : public Tierfolk
+		{
+		public:
+			Guard(const Tiles& tiles, int look) : Tierfolk(tiles, look), m_Tiles(tiles) { m_Strays = 3.5f; }
+			Station Opens() const override { return Station::Barter; }
+			float Guards() const override { return 11.0f; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				Tierfolk::Build(out);
+				const vec3 iron(0.72f, 0.72f, 0.80f), wood(0.62f, 0.42f, 0.32f);
+				const float thrust = m_Thrust > 0.0f ? std::sin(m_Thrust * 3.14159f) : 0.0f;
+				const float tilt = m_Fights ? 1.25f : 0.0f;
+				const vec3 grip(0.42f, 0.62f, 0.16f + 0.45f * thrust), along(0.0f, std::cos(tilt), std::sin(tilt));
+				out.push_back(Part(m_Tiles.Slab, grip + along * 0.25f, { 0.025f, 0.85f, 0.025f }, wood, { tilt, 0, 0 }));
+				out.push_back(Part(m_Tiles.Slab, grip + along * 1.20f, { 0.055f, 0.14f, 0.03f }, iron * 1.2f, { tilt, 0, 0 }));
+				out.push_back(Part(m_Tiles.Slab, { -0.42f, 0.56f, 0.20f }, { 0.05f, 0.22f, 0.18f }, iron * 0.8f, { 0, 0.25f, 0 }));
+				out.push_back(Part(m_Tiles.Slab, { -0.475f, 0.56f, 0.22f }, { 0.02f, 0.08f, 0.07f }, { 0.95f, 0.66f, 0.36f }, { 0, 0.25f, 0 }));
+				out.push_back(Part(m_Tiles.Slab, { 0, 0.62f, 0.02f }, { 0.28f, 0.13f, 0.24f }, iron * 0.9f));
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				m_Thrust = std::max(0.0f, m_Thrust - 2.5f * dt);
+				m_Fights = senses.Foe != nullptr;
+				if (!m_Fights) { Tierfolk::Think(senses, dt); return; }
+				Attend(senses, dt);
+				if (senses.Bites) { m_Thrust = 1.0f; m_Body.Velocity.y = std::min(m_Body.Velocity.y, 0.0f); }   // feet on the ground
+			}
+
+		private:
+			Tiles m_Tiles;
+			float m_Thrust = 0.0f;
+			bool m_Fights = false;
+		};
+
 		// The Pedlar of beds: walks the terraces under a stack of drawers taller than itself, and stops for
 		// whoever comes near. Blows do nothing to it.
 		class Pedlar final : public Walker
@@ -941,6 +979,7 @@ namespace Strates
 		kinds.push_back({ "choriste", "Chorister", 3, 0.7f, 1.2f, [](const Place&) { return false; }, [tiles, choir] { return std::make_unique<Chorister>(tiles, choir); } });
 		kinds.push_back({ "tierfolk", "Tierfolk", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Tierfolk>(tiles, n++); } });   // in their hamlets (GameSession::Settle)
 		kinds.push_back({ "locataire", "Settler", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Settler>(tiles, n++); } });   // in the player's houses (Session/Lodgings)
+		kinds.push_back({ "garde", "Guard", 0, 0.7f, 1.5f, [](const Place&) { return false; }, [tiles, n = 0]() mutable { return std::make_unique<Guard>(tiles, n++); } });
 		AddFarKinds(kinds, set);
 		AddCasters(kinds, set);
 		AddWaningCrown(kinds, set);

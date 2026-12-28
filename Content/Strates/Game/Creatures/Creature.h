@@ -92,6 +92,7 @@ namespace Strates
 		glm::vec3 Goal{ 0.0f };
 		int Kept = 0;         // around a trough: which one it is there (Session/Herds.h)
 		float Growth = 1.0f;  // under 1: a young one
+		virtual float Guards() const { return 0.0f; }   // over 0: it keeps the place of its home, and strikes that hard
 		int House = -1;       // of those who live in a hamlet, and where that is
 		glm::vec3 Home{ 0.0f };
 
@@ -139,6 +140,7 @@ namespace Strates
 		void Carry(const glm::vec3& at, float yaw, float dt) override;
 
 	protected:
+		bool Attend(Senses& senses, float dt);   // what a friend does. False: nothing now
 		void Think(Senses& senses, float dt) override;
 		void Go(const World& world, float yaw, float speed, float dt);
 		float Stride() const { return m_Stride; }   // for the legs
@@ -147,7 +149,6 @@ namespace Strates
 	private:
 		float m_Goal = 0.0f, m_Until = 0.0f, m_Afraid = 0.0f, m_Stride = 0.0f;
 		bool m_Strolling = false;
-		bool Attend(Senses& senses, float dt);   // what a friend does. False: nothing now
 		glm::vec3 m_Danger{ 0.0f };
 	};
 }

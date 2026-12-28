@@ -633,21 +633,29 @@ namespace Strates
 		m_Debris.Update(m_World, dt);
 	}
 
+	std::optional<GameSession::Stronghold> GameSession::Defended() const
+	{
+		if (m_Here != 0) return std::nullopt;
+		const glm::vec3& me = m_Player.GetBody().Position;
+		if (const auto hamlet = NearestHamlet(); hamlet && glm::length(glm::vec3(*hamlet) - me) <= Siege::kNear) return Stronghold{ *hamlet + glm::ivec3(0, 1, 0), "hearth" };
+		if (const auto sign = Here().Homes.Village(me, Siege::kNear + 10.0f)) return Stronghold{ *sign, "House Sign" };
+		return std::nullopt;
+	}
+
 	bool GameSession::CallRaid()
 	{
-		const auto hamlet = m_Here == 0 ? NearestHamlet() : std::nullopt;
-		if (!hamlet || glm::length(glm::vec3(*hamlet) - m_Player.GetBody().Position) > Siege::kNear) { Tell("Beat it near the hearth of a hamlet"); return false; }
+		const auto place = Defended();
+		if (!place) { Tell("Beat it near the hearth of a hamlet, or in a village of three houses"); return false; }
 		if (m_Creatures->Great()) { Tell("Not with that thing awake"); return false; }
-		return m_Siege.Begin(*hamlet + glm::ivec3(0, 1, 0));
+		return m_Siege.Begin(place->At, place->What);
 	}
 
 	void GameSession::Defend(float dt)
 	{
 		m_Siege.Update(m_World, *m_Creatures, m_Player.GetBody().Position, dt);
-		// From the third night on, one out of four has a raid for who is in a hamlet then.
+		// From the third night on, one out of four has a raid for who is in a hamlet then, or in a village.
 		if (m_Here != 0 || m_Siege.On() || m_Omen != Omen::None || m_Day.Night() < 0.9f || m_Day.Day < 3 || m_RaidNight == m_Day.Day) return;
-		const auto hamlet = NearestHamlet();
-		if (!hamlet || glm::length(glm::vec3(*hamlet) - m_Player.GetBody().Position) > Siege::kNear) return;
+		if (!Defended()) return;
 		m_RaidNight = m_Day.Day;
 		if (HashCell(m_Day.Day, 17, 0, m_Seed) % 4 == 0) CallRaid();
 	}

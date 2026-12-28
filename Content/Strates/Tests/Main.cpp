@@ -1942,7 +1942,37 @@ namespace
 			for (const Recipe* one : deals) for (const Recipe* two : deals)
 				if (one->Result == two->Pile[0].What && two->Result == one->Pile[0].What) CHECK(one->Count * two->Count <= one->Pile[0].Count * two->Pile[0].Count);
 		}
-		CHECK(count == 7);
+		CHECK(count == 8);
+
+		// Three of them make a village; the nearest sign is the one to defend.
+		all.Load("0 10 0 fermier 0 0 10 10 0 garde 0 0 20 10 0 - 0 0");
+		CHECK(all.Lodgers() == 2 && !all.Village({ 9.0f, 10.0f, 0.0f }, 40.0f));
+		all.Load("0 10 0 fermier 0 0 10 10 0 garde 0 0 20 10 0 conteur 0 0");
+		CHECK(all.Village({ 9.0f, 10.0f, 0.0f }, 40.0f) == glm::ivec3(10, 10, 0) && !all.Village({ 90.0f, 10.0f, 0.0f }, 40.0f));
+
+		// The Guard stands before its door, and brings down what comes near.
+		put(sign, "enseigne");
+		put({ 5, 10, 5 }, "ratelier");
+		Lodgings watch;
+		wire(watch);
+		watch.Notice(sign);
+		run(watch, 45, 20);
+		const CreatureKind& guard = *population.Find("garde");
+		CHECK(watch.TitleOf(sign) == "Guard" && population.CountOf(guard) == 1);
+		glm::vec3 post(0.0f);
+		population.EachOne([&](Creature& one, const CreatureKind& of) { if (&of == &guard) post = one.Home; });
+		CHECK(post.z < 4.0f && post.z > 0.0f && std::abs(post.x - 7.5f) < 1.0f);
+		const CreatureKind& bad = *population.Find("grisou");
+		int fell = 0;
+		population.OnDown = [&](const CreatureKind& of) { fell += &of == &bad; };
+		population.Add(bad, post + glm::vec3(6.0f, 0.2f, -5.0f));
+		population.Add(*population.Find("feuilletin"), post + glm::vec3(-4.0f, 0.2f, -3.0f));
+		float took = 0.0f;
+		for (; took < 60.0f && !fell; took += 1.0f / 60.0f) population.Update(world, near + glm::vec3(0.0f, 0.0f, -8.0f), nullptr, 1.0f, 1.0f / 60.0f);
+		std::printf("a Guard brings one down in %.0f s\n", took);
+		CHECK(fell == 1 && population.CountOf(*population.Find("feuilletin")) == 1);   // and leaves the others alone
+		run(watch, 20, 20);
+		population.EachOne([&](Creature& one, const CreatureKind& of) { if (&of == &guard) CHECK(glm::length(one.GetBody().Position - post) < 9.0f); });
 	}
 
 	void TestUnfired(const Fixture& f)

@@ -38,6 +38,8 @@ namespace Strates
 	{
 		// The first one that suits the room; the last one suits any.
 		static const std::vector<Trade> trades = {
+			{ "garde", "Guard", Station::Hand, "ratelier", "fleche", 2, { { { "fleche", 12, "eclat_ferrane", 3 }, { "fronde", 1, "eclat_ferrane", 4 }, { "breuvage_pierre", 1, "plaque_ferrane", 3 },
+				{ "fleche_ardente", 8, "plaque_ferrane", 1 }, { "fleche_givre", 8, "plaque_verdine", 1 }, { "tambour", 1, "plaque_verdine", 3 } } }, "garde", true },
 			{ "brasseur", "Brewer", Station::Still, "", "fiole", 2, { { { "fiole", 4, "eclat_luminelle", 1 }, { "infusion", 3, "clochelume", 4 }, { "breuvage_baume", 1, "nectar", 3 },
 				{ "breuvage_pierre", 1, "eclat_ferrane", 6 }, { "breuvage_foulee", 2, "plaque_aurine", 1 }, { "breuvage_ardeur", 1, "plaque_verdine", 1 } } } },
 			{ "cuisinier", "Cook", Station::Pot, "", "galette", 2, { { { "galette", 3, "epi_thermelle", 6 }, { "filet_grille", 3, "eclat_braisite", 4 }, { "ragout", 1, "racine_rouge", 3 },
@@ -61,6 +63,7 @@ namespace Strates
 		Room room;
 		std::set<Key> seen{ KeyOf(sign) };
 		std::vector<ivec3> open{ sign };
+		std::vector<ivec3> doors;
 		bool door = false, bed = false, light = false, shared = false;
 		std::size_t does = Trades().size() - 1;
 		const auto meets = [&](const ivec3& at)
@@ -87,6 +90,7 @@ namespace Strates
 				if (seen.contains(KeyOf(there))) continue;
 				const bool opening = dynamic_cast<const OpeningBlock*>(&world.BlockAt(there)) != nullptr;
 				door |= opening;
+				if (opening) doors.push_back(there);
 				if (opening || Seals(world, there, axis)) meets(there);
 				else if (!Seals(world, at, axis)) { seen.insert(KeyOf(there)); open.push_back(there); }
 			}
@@ -100,11 +104,36 @@ namespace Strates
 		bool stands = false;
 		for (const ivec3& at : open)
 			if (const vec3 feet = vec3(at) + vec3(0.5f, 0.02f, 0.5f); at != sign && !stands && world.TraitsAt(at - ivec3(0, 1, 0)).Solid && !body.Overlaps(world, feet)) { room.Floor = feet; stands = true; }
+		// Outside a door: the ground three steps away, a little higher or lower.
+		for (const ivec3& at : doors)
+			for (const ivec3& way : { ivec3(1, 0, 0), ivec3(-1, 0, 0), ivec3(0, 0, 1), ivec3(0, 0, -1) })
+			{
+				if (seen.contains(KeyOf(at + way)) || Seals(world, at + way, way.x ? 0 : 2)) continue;
+				for (const int far : { 3, 2 }) for (const int up : { 0, -1, 1, -2, 2 })
+					if (const ivec3 there = at + way * far + ivec3(0, up, 0); !room.Porch && !seen.contains(KeyOf(there)) && world.TraitsAt(there - ivec3(0, 1, 0)).Solid && !world.TraitsAt(there).Fluid)
+						if (const vec3 feet = vec3(there) + vec3(0.5f, 0.02f, 0.5f); !body.Overlaps(world, feet)) room.Porch = feet;
+			}
 		room.Lacks = room.Cells < kSmallest || !stands ? Room::Lack::Space : !door ? Room::Lack::Door : !bed ? Room::Lack::Bed : !light ? Room::Lack::Light : shared ? Room::Lack::Shared : Room::Lack::Nothing;
 		return room;
 	}
 
 	int Lodgings::Lodgers() const { return int(std::count_if(m_Homes.begin(), m_Homes.end(), [](const auto& home) { return home.second.Does >= 0; })); }
+
+	std::optional<ivec3> Lodgings::Village(const vec3& near, float reach) const
+	{
+		int around = 0;
+		std::optional<ivec3> best;
+		float nearest = reach;
+		for (const auto& [key, home] : m_Homes)
+		{
+			const ivec3 sign(key[0], key[1], key[2]);
+			const float far = glm::length(vec3(sign) - near);
+			if (home.Does < 0 || far > reach) continue;
+			++around;
+			if (far < nearest) { nearest = far; best = sign; }
+		}
+		return around >= kVillage ? best : std::nullopt;
+	}
 
 	std::string Lodgings::Say(const World& world, const ivec3& sign) const
 	{
@@ -151,12 +180,14 @@ namespace Strates
 		home.Since = 0.0f;
 		if (!home.Placed || !creatures.IsAbout(home.At))
 		{
-			home.At = room.Floor;
+			home.At = trade.Outside && room.Porch ? *room.Porch : room.Floor;
 			home.Placed = true;
-			Creature& who = creatures.Add(*creatures.Find("locataire"), home.At);
+			Creature& who = creatures.Add(*creatures.Find(trade.Kind), home.At);
 			who.House = home.Does;
 			who.Home = home.At;
 		}
+		// Carried far off, or fallen somewhere: it finds its way back.
+		creatures.EachOne([&](Creature& who, const CreatureKind&) { if (who.House >= 0 && who.Home == home.At && glm::length(who.GetBody().Position - home.At) > 22.0f) { who.GetBody().Position = home.At; who.GetBody().Velocity = vec3(0.0f); } });
 		// Something for the house, each day; no more than three days of it wait.
 		home.Day = std::max(home.Day, day - 3);
 		Inventory* chest = room.Chest && ChestAt ? ChestAt(*room.Chest) : nullptr;
