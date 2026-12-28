@@ -230,7 +230,7 @@ namespace Strates
 		{
 			const BodyPart& part = m_View.Bodies[i];
 			parts[i] = { glm::vec4(part.Center - m_View.Eye, float(part.Tile)), glm::vec4(part.Turn[0] * part.Half.x, part.Sky), glm::vec4(part.Turn[1] * part.Half.y, part.Lamp),
-				glm::vec4(part.Turn[2] * part.Half.z, part.Glow), glm::vec4(part.Color, part.Whole ? 1.0f : 0.0f) };
+				glm::vec4(part.Turn[2] * part.Half.z, part.Glow), glm::vec4(part.Color, part.Grain) };
 		}
 		buffer->Upload(parts.data(), parts.size() * sizeof(PartData));
 		cmd.BindPipeline(m_Creatures->Get());
@@ -302,13 +302,16 @@ namespace Strates
 			cmd.Draw(3);
 		}
 		if (m_Indices) DrawPass(cmd, RenderPass::Translucent, constants);
-		if (m_View.HasTarget && m_Outline && m_Outline->IsValid())
+		if (m_View.HasTarget && m_View.Outline && m_Outline && m_Outline->IsValid())
 		{
 			cmd.BindPipeline(m_Outline->Get());
-			constants.Origin = glm::vec4(m_View.TargetLow - m_View.Eye, 0.0f);
-			constants.Extra = glm::vec4(m_View.TargetHigh - m_View.TargetLow, m_View.Breaking);
-			cmd.PushConstants(constants);
-			cmd.Draw(48);
+			for (const Edge& edge : *m_View.Outline)
+			{
+				constants.Origin = glm::vec4(m_View.Target + edge.From - m_View.Eye, 0.0f);
+				constants.Extra = glm::vec4(edge.To - edge.From, m_View.Breaking);
+				cmd.PushConstants(constants);
+				cmd.Draw(2);
+			}
 		}
 		cmd.EndRendering();
 		return true;

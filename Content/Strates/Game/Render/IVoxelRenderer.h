@@ -4,6 +4,7 @@
 
 #include "SectionMesh.h"
 #include "BodyPart.h"
+#include "Edge.h"
 #include "TileSet.h"
 
 namespace Strates
@@ -29,7 +30,8 @@ namespace Strates
 		float WaterSight = 26.0f;          // where the fog closes there
 
 		bool HasTarget = false;            // the block aimed at, outlined
-		glm::vec3 TargetLow{ 0.0f }, TargetHigh{ 1.0f };
+		glm::vec3 Target{ 0.0f };                 // its cell
+		const std::vector<Edge>* Outline = nullptr;   // the edges of its shape, within the cell
 		float Breaking = 0.0f;             // 0..1: how far it is from giving way
 
 		std::vector<BodyPart> Bodies;      // the creatures

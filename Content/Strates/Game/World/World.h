@@ -41,6 +41,9 @@ namespace Strates
 		// What fills that cell, 0..1 within it (solid or not).
 		BoxList BoxesAt(const glm::ivec3& at) const;
 		bool IsLoaded(const glm::ivec3& at) const;
+		// How high the highest thing is that stops what falls from the sky there: ground, roof, leaves, glass,
+		// water. The top of the world where nothing is loaded.
+		float RoofOver(int x, int z) const;
 
 		// ---- Changing ----
 		// Puts a block and tells its neighbours. False when the place is not loaded.

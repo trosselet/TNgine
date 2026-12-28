@@ -66,6 +66,25 @@ namespace Strates
 		return top;
 	}
 
+	float World::RoofOver(int x, int z) const
+	{
+		const Column* column = Find(ColumnPos::Of(x, z));
+		if (!column || !column->Generated) return float(kWorldHeight);
+		for (int section = kSectionsHigh - 1; section >= 0; --section)
+		{
+			const auto& cells = column->Data.Blocks[std::size_t(section)];
+			if (cells == EmptySection()) continue;
+			for (int y = kSectionSize - 1; y >= 0; --y)
+			{
+				const BlockTraits& there = m_Blocks.Traits(cells->Ids[std::size_t(CellIndex(x & kSectionMask, y, z & kSectionMask))]);
+				if (!there.Solid && !there.Fluid) continue;
+				const glm::ivec3 at(x, section * kSectionSize + y, z);
+				return float(at.y) + (there.Layered || there.Shaped ? TopOf(at) : 1.0f);
+			}
+		}
+		return 0.0f;
+	}
+
 	BoxList World::BoxesAt(const glm::ivec3& at) const
 	{
 		BoxList out;

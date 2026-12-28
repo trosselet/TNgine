@@ -66,11 +66,13 @@ namespace Strates
 			const float haste = 0.8f + 0.4f * dice.Unit();
 			at = at * size + look.Speed * haste * std::fmod(view.Time, 2048.0f) - view.Eye;
 			at = view.Eye + at - size * glm::floor(at / size) - size * 0.5f;
+			// Whatever stands anywhere above stops it, and it ends where it lands.
+			const float roof = world.RoofOver(BlockAt(at).x, BlockAt(at).z), top = at.y + look.Half.y, foot = std::max(at.y - look.Half.y, roof);
+			if (foot >= top) continue;
 			const int light = world.GetLight(BlockAt(at));
-			if ((light >> 4) < kMaxLight || world.TraitsAt(BlockAt(at)).Fluid) continue;   // under a roof
 			BodyPart part;
-			part.Center = at;
-			part.Half = look.Half;
+			part.Center = { at.x, (top + foot) * 0.5f, at.z };
+			part.Half = { look.Half.x, (top - foot) * 0.5f, look.Half.z };
 			part.Color = look.Color;
 			part.Tile = m_Tile;
 			part.Glow = std::max(look.Glow, 0.6f * (1.0f - view.Night));   // the sky lights it from all sides

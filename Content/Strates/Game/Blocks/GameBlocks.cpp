@@ -34,6 +34,8 @@ namespace Strates
 		blocks.Add<SolidBlock>("poudrelle", "Coral Sand").Tile("poudrelle").Hard(0.45f).Of(Matter::Earth);
 		blocks.Add<SolidBlock>("givrine", "Snow").Tiles("givrine", "givrine_cote", "terreau").Hard(0.5f).Of(Matter::Earth);
 
+		blocks.Add<SnowLayer>(SnowLayer::kKey, "Snow Layer").Tile("givrine").Hard(0.08f).Of(Matter::Earth);
+
 		// ---- Veins ----
 		blocks.Add<SolidBlock>("braisite", "Coal Vein").Tile("braisite").Hard(2.0f).Glow(3).Of(Matter::Rock, 1).Drops("eclat_braisite", 2);
 		blocks.Add<SolidBlock>("verdine", "Jade Vein").Tile("verdine").Hard(2.2f).Of(Matter::Rock, 2).Drops("eclat_verdine");

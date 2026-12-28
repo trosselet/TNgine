@@ -43,6 +43,9 @@ namespace Strates
 		RegisterGameItems(m_Items);
 		RegisterGameRecipes(m_Recipes);
 		std::vector<CreatureKind> kinds = MakeBestiary(m_Tiles);
+		m_HandView = HandView(m_Tiles);
+		m_Models = ItemModels(m_Tiles);
+		m_Figure = Figure(m_Tiles);
 		renderer.Clear();
 		renderer.SetTiles(m_Tiles);
 
@@ -65,13 +68,13 @@ namespace Strates
 		m_Errands.IsHamlet = [this](glm::ivec2 square) { return HamletIn(square).has_value(); };
 		m_Volley = std::make_unique<Volley>(m_Tiles);
 		m_LineTile = m_Tiles.Index("lueur");
-		m_HandView = HandView(m_Tiles);
 		m_VehicleTiles = { m_Tiles.Index("planches"), m_Tiles.Index("machine"), m_LineTile };
 		m_Angling = Angling(FreshSeed());
 		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
 		m_Storm = options.Storm;
 		m_Omens = Omens(m_Seed, static_cast<Omen>(options.Omen));
 		m_Ticks = RandomTicks(FreshSeed());
+		m_Snow = SnowCover(FreshSeed());
 		m_Player.Keeps = [this](const glm::ivec3& at)
 		{
 			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
@@ -90,7 +93,7 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
 			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
@@ -543,6 +546,14 @@ namespace Strates
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
+		m_Snowing = true;   // nothing else has to know
+		m_Snow.Update(m_World, m_Player.GetBody().Position, m_Weather->Kind() == Fall::Rime ? m_Weather->Strength() : 0.0f, [this](int x, int z)
+		{
+			for (const glm::ivec2 near : { glm::ivec2(0, 0), glm::ivec2(12, 0), glm::ivec2(-12, 0), glm::ivec2(0, 12), glm::ivec2(0, -12) })   // it drifts over the edge of the country
+				if (Here().Land->BiomeAt(x + near.x, z + near.y).Weather == Fall::Rime) return true;
+			return false;
+		}, dt);
+		m_Snowing = false;
 		m_Ticks.Update(m_World, m_Player.GetBody().Position, m_Weather->GrowthRate(), dt);
 		Feel(intent, dt);
 		if (const std::string told = m_Player.TakeTold(); !told.empty()) Tell(told);
@@ -637,7 +648,8 @@ namespace Strates
 		if (const Vitals::Catch caught = m_Player.Health().TakeCaught(); caught.Harm > 0.0f) Parry(caught);
 		m_SinceHit += dt;
 		const bool digs = m_Player.BreakProgress() > 0.0f, fought = std::exchange(m_Fought, false);
-		m_HandView.Update(m_Player, (intent.Break && !m_UseHeld && m_Swing > 0.0f) || digs || fought, intent.Use && !m_UseHeld, dt);
+		m_Figure.Update(m_Player, dt);
+		m_Motion.Update(m_Player, (intent.Break && !m_UseHeld && m_Swing > 0.0f) || digs || fought, intent.Use && !m_UseHeld, dt);
 		m_UseHeld = intent.Use;
 		// Chips, as long as it digs.
 		m_Chips = digs ? m_Chips + dt : 0.12f;
@@ -821,7 +833,7 @@ namespace Strates
 		around.Night = Night();
 		around.Heat = Here().Land->BiomeAt(head.x, head.z).Heat;
 		around.Lamp = float(light & 15) / 15.0f;
-		around.Sheltered = (light >> 4) < 12;
+		around.Sheltered = (light >> 4) < 12 || m_World.RoofOver(head.x, head.z) > m_Player.Eye().y;
 		around.Weather = m_Weather->WarmthRate();
 		around.InWater = body.InFluid() && !body.InHot() && !m_Player.Seated;
 		around.HeadInWater = m_World.TraitsAt(head).Fluid;
@@ -1392,11 +1404,29 @@ namespace Strates
 		}
 	}
 
+	float GameSession::Room(const glm::vec3& from, const glm::vec3& way, float most) const
+	{
+		constexpr float kStep = 0.08f, kMargin = 0.22f;
+		const auto blocked = [&](const glm::vec3& at)
+		{
+			const glm::ivec3 cell = BlockAt(at);
+			const BlockTraits& there = m_World.TraitsAt(cell);
+			if (!there.Solid) return false;
+			const glm::vec3 in = at - glm::vec3(cell);
+			for (const CellBox& box : m_World.BoxesAt(cell)) if (glm::all(glm::greaterThan(in, box.Low - 0.05f)) && glm::all(glm::lessThan(in, box.High + 0.05f))) return true;
+			return false;
+		};
+		for (float far = 0.0f; far < most + kMargin; far += kStep) if (blocked(from + way * far)) return std::max(0.0f, far - kMargin);
+		return most;
+	}
+
 	FrameView GameSession::View(float fovY) const
 	{
 		FrameView view;
+		const glm::vec3 looks = m_Look == Look::Front ? -m_Player.Forward() : m_Player.Forward();
 		view.Eye = m_Player.Eye();
-		view.Rotation = glm::lookAt(glm::vec3(0.0f), m_Player.Forward(), glm::vec3(0.0f, 1.0f, 0.0f));
+		if (m_Look != Look::Eyes) view.Eye -= looks * Room(view.Eye, -looks, 3.8f);
+		view.Rotation = glm::lookAt(glm::vec3(0.0f), looks, glm::vec3(0.0f, 1.0f, 0.0f));
 		const glm::vec2 lean = m_Player.Lean();
 		view.Rotation = glm::rotate(glm::mat4(1.0f), lean.x, glm::vec3(0, 0, 1)) * glm::rotate(glm::mat4(1.0f), -lean.y, glm::vec3(1, 0, 0)) * view.Rotation;
 		view.FovY = fovY;
@@ -1428,16 +1458,9 @@ namespace Strates
 
 		Omens::Light(Tonight(), view);
 		const BlockHit& target = m_Player.Target();
-		view.HasTarget = target.Hit;
-		view.TargetLow = glm::vec3(target.Block);
-		view.TargetHigh = view.TargetLow + 1.0f;
-		if (const BlockTraits& there = m_World.TraitsAt(target.Block); target.Hit && (there.Layered || there.Shaped))
-		{
-			glm::vec3 low(1.0f), high(0.0f);
-			for (const CellBox& box : m_World.BoxesAt(target.Block)) { low = glm::min(low, box.Low); high = glm::max(high, box.High); }
-			view.TargetHigh = view.TargetLow + high;
-			view.TargetLow += low;
-		}
+		view.HasTarget = target.Hit && m_Look != Look::Front;
+		view.Target = glm::vec3(target.Block);
+		if (target.Hit) view.Outline = &m_Outline.Of(m_World, target.Block);
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);
@@ -1445,7 +1468,9 @@ namespace Strates
 		Here().Vehicles.Build(m_World, view.Eye, m_VehicleTiles, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
 		m_Debris.Build(view.Bodies);
-		if (!m_Player.Health().Fainted()) m_HandView.Build(m_World, m_Player, m_Tiles, view.Bodies);
+		if (m_Player.Health().Fainted()) {}
+		else if (m_Look == Look::Eyes) m_HandView.Build(m_World, m_Player, m_Motion, m_Models, view.Bodies);
+		else m_Figure.Build(m_World, m_Player, m_Motion, m_Models, m_Time, view.Bodies);
 		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;

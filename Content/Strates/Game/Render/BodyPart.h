@@ -12,7 +12,7 @@ namespace Strates
 		glm::mat3 Turn{ 1.0f };
 		glm::vec3 Color{ 1.0f };
 		std::uint16_t Tile = 0;
-		bool Whole = false;                    // shows its whole tile, small as it is
+		float Grain = 0.0f;                    // over 0: tiles across a block of it, as the world shows them (1 / its scale)
 		float Glow = 0.0f;                     // 1: shines by itself
 		float Sky = 1.0f, Lamp = 0.0f;         // light where it is, 0..1 (filled by the population)
 	};

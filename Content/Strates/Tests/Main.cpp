@@ -19,6 +19,8 @@
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
+#include <Game/Meshing/Outline.h>
+#include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
 
@@ -597,15 +599,86 @@ namespace
 		weather.Apply(world, view);
 		CHECK(view.Bodies.size() > 100 && view.Bodies.size() <= 300 && view.ViewDistance < far);
 		for (const BodyPart& part : view.Bodies) if (glm::length(part.Center - view.Eye) > 16.0f) CHECK(false);
-		for (auto& [at, column] : world.Columns()) column.Data.Light.fill(UniformLight(false));
+		// A pane of glass over it is enough, and what falls stops at its top.
+		const BlockId glass = f.Blocks.Find("vitrail");
+		CHECK(glass != kAir);
+		for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) world.SetBlock({ x, 30, z }, glass);
+		CHECK(world.RoofOver(16, 16) == 31.0f);
 		FrameView inside;
 		inside.Eye = view.Eye;
 		weather.Apply(world, inside);
-		CHECK(inside.Bodies.empty());                                  // not under a roof
+		CHECK(inside.Bodies.empty());
+		FrameView above;
+		above.Eye = { 16.0f, 33.0f, 16.0f };
+		weather.Apply(world, above);
+		CHECK(!above.Bodies.empty());
+		for (const BodyPart& part : above.Bodies) if (part.Center.y - part.Half.y < 30.999f) CHECK(false);
 		Surroundings open, roof;
 		open.Weather = roof.Weather = weather.WarmthRate();
 		roof.Sheltered = true;
 		CHECK(Vitals::WarmthRate(open) < Vitals::WarmthRate(roof));
+	}
+
+	void TestSnow(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (auto& [at, column] : world.Columns()) { column.Data.Light.fill(UniformLight(true)); column.Lit = true; }
+		const BlockId snow = f.Blocks.Find("neige"), glass = f.Blocks.Find("vitrail");
+		const int ground = int(world.RoofOver(5, 5));
+		const glm::ivec3 open(5, ground, 5), covered(7, ground, 5);
+		world.SetBlock({ 7, ground + 6, 5 }, glass);
+		CHECK(SnowCover::Gather(world, 5, 5, 2) && SnowCover::Gather(world, 5, 5, 2) && !SnowCover::Gather(world, 5, 5, 2));
+		CHECK(world.GetBlock(open) == snow && world.GetMeta(open) == 1 && !world.TraitsAt(open).Solid);
+		SnowCover::Gather(world, 7, 5, 3);
+		CHECK(world.GetBlock(covered) == kAir && world.GetBlock({ 7, ground + 7, 5 }) != kAir);   // on the glass, not under it
+		CHECK(world.RoofOver(5, 5) == float(ground));                  // one walks through it
+		CHECK(SnowCover::Melt(world, 5, 5) && SnowCover::Melt(world, 5, 5) && !SnowCover::Melt(world, 5, 5));
+		CHECK(world.GetBlock(open) == kAir);
+
+		SnowCover cover(3);
+		const glm::vec3 center(16.0f, float(ground), 16.0f);
+		const auto white = [&] { int count = 0; for (int z = 0; z < 16; ++z) for (int x = 0; x < 16; ++x) count += world.GetBlock({ x, ground, z }) == snow; return count; };
+		for (int i = 0; i < 1500; ++i) cover.Update(world, center, 1.0f, [](int, int) { return false; }, 0.2f);
+		CHECK(white() == 0);                                           // not in a warm country
+		for (int i = 0; i < 1500; ++i) cover.Update(world, center, 1.0f, [](int, int) { return true; }, 0.2f);
+		std::printf("snow on %d cells of 256\n", white());
+		CHECK(white() > 230);
+		for (int i = 0; i < 40000; ++i) cover.Update(world, center, 0.0f, [](int, int) { return true; }, 0.2f);
+		CHECK(white() < 20);
+	}
+
+	void TestOutline(const Fixture& f)
+	{
+		const glm::vec3 none(0.0f), all(1.0f);
+		BoxList cube, slab, stair, halves;
+		cube.Add(none, all);
+		slab.Add(none, { 1.0f, 0.5f, 1.0f });
+		stair.Add(none, { 1.0f, 0.5f, 1.0f });
+		stair.Add({ 0.5f, 0.5f, 0.0f }, all);
+		halves.Add(none, { 0.5f, 1.0f, 1.0f });
+		halves.Add({ 0.5f, 0.0f, 0.0f }, all);
+		CHECK(Outline::EdgesOf(cube).size() == 12 && Outline::EdgesOf(slab).size() == 12);
+		CHECK(Outline::EdgesOf(stair).size() == 18);                   // six corners in profile: 2 x 6 + 6
+		CHECK(Outline::EdgesOf(halves).size() == 12);                  // no line where they meet
+		for (const Edge& edge : Outline::EdgesOf(slab)) CHECK(edge.From.y <= 0.5f && edge.To.y <= 0.5f);
+
+		World world(f.Blocks);
+		Flatland(world, f);
+		std::size_t most = 0;
+		for (std::size_t id = 1; id < f.Blocks.Count(); ++id)
+			for (std::uint8_t meta = 0; meta < 4; ++meta)
+			{
+				const Block& block = f.Blocks.Get(BlockId(id));
+				if (!block.Traits().Visible || block.Traits().Fluid) continue;
+				world.SetBlock({ 5, 60, 5 }, block.Id(), meta);
+				const std::vector<Edge> edges = Outline::EdgesOf(Outline::Seen(world, { 5, 60, 5 }));
+				most = std::max(most, edges.size());
+				if (edges.size() < 12) { std::printf("%s\n", block.Key().c_str()); CHECK(false); }
+			}
+		std::printf("at most %zu edges around a block\n", most);
+		world.SetBlock({ 5, 60, 5 }, f.Blocks.Find("frisette"));
+		for (const CellBox& box : Outline::Seen(world, { 5, 60, 5 })) CHECK(box.High.y < 0.75f && box.High.x - box.Low.x < 0.75f);
 	}
 
 	// StratesTests --find=block --seed=N: where the nearest ones are, to go and look at them.
@@ -632,7 +705,16 @@ namespace
 			if (const auto hamlet = generator.HamletIn(x, z)) std::printf("hamlet %d %d %d (%s)\n", hamlet->x, hamlet->y, hamlet->z, generator.BiomeAt(hamlet->x, hamlet->z).Name.c_str());
 	}
 
+	// StratesTests --tiles=file.ppm: every tile, as the graphics card gets them.
 	// StratesTests --start: what the first minutes ask for, and how far it is from where one appears, in many worlds.
+	void ShowTiles(const Fixture& f, const std::string& path)
+	{
+		const std::vector<Pixel> atlas = f.Tiles.BuildAtlas().front();
+		std::ofstream out(path, std::ios::binary);
+		out << "P6\n" << kAtlasSize << ' ' << kAtlasSize << "\n255\n";
+		for (const Pixel& p : atlas) for (const std::uint8_t c : { p.R, p.G, p.B }) out.put(char(p.A > 127 ? c : 40));
+	}
+
 	void SurveyStart(const Fixture& f)
 	{
 		static const char* wanted[] = { "lamellier", "ocrelle", "schiste", "bleuargile", "braisite", "ferrane", "verdine", "frisette", "bulbe" };
@@ -1543,15 +1625,24 @@ namespace
 		// Everything that can be held has a shape in the hand, in few enough boxes.
 		TileSet tiles;
 		HandView view(tiles);
+		HandMotion motion;
+		ItemModels models(tiles);
+		Figure figure(tiles);
 		std::size_t most = 0;
 		for (std::size_t id = 0; id < f.Items.Count(); ++id)
 		{
-			const auto cut = HandView::Shape(f.Items.Get(ItemId(id)), f.Tiles);
+			const auto cut = ItemModel::Of(f.Items.Get(ItemId(id)), f.Tiles, 0).Pieces;
+			for (const ItemModel::Piece& piece : cut) CHECK(glm::all(glm::greaterThan(piece.High, piece.Low)));
 			most = std::max(most, cut.size());
 			if (cut.empty()) { std::printf("no shape: %s\n", f.Items.Get(ItemId(id)).Key().c_str()); CHECK(false); }
 		}
 		std::printf("in the hand: at most %d boxes\n", int(most));
-		CHECK(most <= HandView::kMostPieces);
+		CHECK(most <= ItemModel::kMostPieces);
+		// Blocks have in the hand the shape they have in the world.
+		const auto model = [&](const char* key) { return ItemModel::Of(*f.Items.Find(key), f.Tiles, 0); };
+		CHECK(model("schiste").Is == ItemModel::Kind::Block && model("schiste").Pieces.size() == 1);
+		CHECK(model("escalier_schiste").Is == ItemModel::Kind::Block && model("escalier_schiste").Pieces.size() == 2);
+		CHECK(model("burin_ferrane").Is == ItemModel::Kind::Tool && model("frisette").Is == ItemModel::Kind::Flat);
 		// It stays nearer than any wall, held still or swung.
 		Player player;
 		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
@@ -1559,12 +1650,25 @@ namespace
 		float far = 0.0f;
 		for (int i = 0; i < 120; ++i)
 		{
-			view.Update(player, i > 60, i == 100, dt);
+			motion.Update(player, i > 60, i == 100, dt);
+			figure.Update(player, dt);
 			std::vector<BodyPart> parts;
-			view.Build(world, player, f.Tiles, parts);
+			view.Build(world, player, motion, models, parts);
 			CHECK(parts.size() >= 3);
 			for (const BodyPart& part : parts) far = std::max(far, glm::dot(part.Center - player.Eye(), player.Forward()));
 		}
+		// Seen from outside, all of the player is where its body is.
+		std::vector<BodyPart> seen;
+		figure.Build(world, player, motion, models, 1.0f, seen);
+		CHECK(seen.size() > 15);
+		float top = 0.0f;
+		for (const BodyPart& part : seen)
+		{
+			const glm::vec3 from = part.Center - player.GetBody().Position;
+			top = std::max(top, from.y);
+			CHECK(from.y > -0.1f && glm::length(glm::vec2(from.x, from.z)) < 1.6f);
+		}
+		CHECK(top > 1.6f && top < 2.4f);
 		std::printf("the hand reaches %.2f ahead\n", far);
 		CHECK(far > 0.2f && far < 0.5f);
 		// Bits fly, and are gone soon.
@@ -4603,6 +4707,7 @@ int main(int argc, char** argv)
 {
 	const Fixture f;
 	if (argc > 1 && std::string(argv[1]) == "--start") { SurveyStart(f); return 0; }
+	if (argc > 1 && std::string(argv[1]).rfind("--tiles=", 0) == 0) { ShowTiles(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
@@ -4628,6 +4733,8 @@ int main(int argc, char** argv)
 		[&] { TestCrops(f); },
 		[&] { TestShelves(f); },
 		[&] { TestWeather(f); },
+		[&] { TestSnow(f); },
+		[&] { TestOutline(f); },
 		[&] { TestSounds(); },
 		[&] { TestSling(f); },
 		[&] { TestAtlas(); },

@@ -14,6 +14,7 @@ namespace Strates
 		float Insulation() const { return m_Insulation; }   // share of the lost warmth it saves
 		float Warding() const { return m_Warding; }         // share of a blow it takes
 		bool Glides() const { return m_Glides; }            // falls slowly while the jump is held
+		const glm::vec3& Color() const { return m_Color; }
 		int MaxStack() const override { return 1; }
 		bool Use(UseContext& context) const override;       // puts it on
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;

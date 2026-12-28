@@ -74,8 +74,10 @@ namespace Strates
 
 	bool Burin::OnHead(vec2 p) const
 	{
-		const vec2 at = OnSegment(p, { 0.02f, 0.0f }, { 0.88f, -0.86f });
-		return at.x >= 0.0f && std::abs(at.y) < 0.27f * (1.0f - at.x) + 0.02f;
+		// Two points, bent back over the handle.
+		const vec2 from = p - vec2(-0.42f, 0.42f);
+		const float far = glm::length(from), aside = std::abs(std::atan2(from.x + from.y, from.x - from.y));
+		return aside < 0.80f && std::abs(far - 1.10f + 0.10f * aside) < 0.17f * (1.0f - aside / 0.86f) + 0.03f;
 	}
 
 	bool Hammer::OnHead(vec2 p) const

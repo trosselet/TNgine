@@ -18,7 +18,10 @@
 #include <Game/Progress/Journal.h>
 #include <Game/Progress/Talents.h>
 #include <Game/Vehicles/Fleet.h>
+#include <Game/Meshing/Outline.h>
+#include <Game/Player/Figure.h>
 #include <Game/World/RandomTicks.h>
+#include <Game/World/SnowCover.h>
 #include <Game/World/WorldStreamer.h>
 
 #include "Angling.h"
@@ -55,6 +58,9 @@ namespace Strates
 		Lodgings Homes;                      // the houses, and who came to live there
 	};
 
+	// Where one looks from: the eyes of who plays, behind them, or in front.
+	enum class Look { Eyes, Behind, Front };
+
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing
 	// of the engine.
 	class GameSession
@@ -67,6 +73,8 @@ namespace Strates
 		bool Update(const PlayerIntent& intent, float dt);
 		// The view of the player, for the renderer.
 		FrameView View(float fovY) const;
+		Look LooksFrom() const { return m_Look; }
+		void SetLook(Look look) { m_Look = look; }
 		void Save();
 
 		World& GetWorld() { return m_World; }
@@ -166,6 +174,7 @@ namespace Strates
 		void Settle(float dt);               // the Tierfolk of the hamlet nearby
 		void Fish(float dt);
 		void Parry(const Vitals::Catch& caught);   // what its shield took
+		float Room(const glm::vec3& from, const glm::vec3& way, float most) const;   // how far one can step back that way
 		glm::vec3 Hand() const;              // where the line is held
 		void Ward(const PlayerIntent& intent);   // the reliquaries: who keeps them, and when they give way
 		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.
@@ -214,6 +223,9 @@ namespace Strates
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
 		std::unique_ptr<Weather> m_Weather;
 		RandomTicks m_Ticks{ 1 };
+		SnowCover m_Snow{ 1 };
+		bool m_Snowing = false;   // the snow is being laid
+		Outline m_Outline;
 		bool m_Storm = false;
 		Omens m_Omens;
 		bool m_Dark = false;
@@ -222,7 +234,11 @@ namespace Strates
 		bool m_Gone = false;                 // slept or fainted: the night was not held
 		float m_NextStar = 6.0f, m_Swing = 0.0f;
 		bool m_Swinging = false;
-		mutable HandView m_HandView;
+		HandView m_HandView;
+		HandMotion m_Motion;
+		ItemModels m_Models;
+		Figure m_Figure;
+		Look m_Look = Look::Eyes;
 		Debris m_Debris;
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;

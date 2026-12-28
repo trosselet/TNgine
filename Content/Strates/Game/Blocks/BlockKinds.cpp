@@ -131,6 +131,18 @@ namespace Strates
 		shape.Box(glm::vec3(0.0f), { 1.0f, Height(meta), 1.0f }, m_Traits.Tiles, 0);
 	}
 
+	SnowLayer::SnowLayer(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))
+	{
+		m_Traits.FullCube = m_Traits.HidesNeighbours = m_Traits.Solid = false;
+		m_Traits.Replaceable = true;
+		m_Traits.LightLoss = 0;
+	}
+
+	void SnowLayer::BuildShape(ShapeBuilder& shape, std::uint8_t meta) const
+	{
+		shape.Box(glm::vec3(0.0f), { 1.0f, float(meta + 1) * 0.125f, 1.0f }, m_Traits.Tiles, 0, true);
+	}
+
 	PotBlock::PotBlock(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))
 	{
 		m_Traits.FullCube = m_Traits.HidesNeighbours = false;

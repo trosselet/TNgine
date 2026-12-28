@@ -47,6 +47,7 @@ void PlayerScript::OnUpdate(float dt)
 	m_Intent.Dive = KeyHeld(Key::LeftControl);
 	m_Intent.Run = KeyHeld(Key::LeftShift);
 	m_Intent.ToggleFlight = KeyDown(Key::F);
+	if (KeyDown(Key::F5)) session->SetLook(static_cast<Strates::Look>((static_cast<int>(session->LooksFrom()) + 1) % 3));
 	m_Intent.Turn = -platform.MouseMove() * 0.0022f * MouseSpeed;
 
 	// ---- Hands ----

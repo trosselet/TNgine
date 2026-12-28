@@ -42,7 +42,7 @@ namespace Strates
 		struct PushConstants
 		{
 			glm::vec4 Origin;                  // of the section, from the eye
-			glm::vec4 Extra;                   // outline: size, w: breaking
+			glm::vec4 Extra;                   // outline: from one end to the other, w: breaking
 			std::uint32_t Frame, Atlas, Sampler, Pass;
 		};
 

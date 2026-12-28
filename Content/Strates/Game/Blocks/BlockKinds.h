@@ -142,6 +142,18 @@ namespace Strates
 		static float Height(std::uint8_t meta) { return float(meta + 1) / float(kMost); }
 	};
 
+	// Snow that lies on the ground, a few layers deep. One walks through it and builds in its place.
+	class SnowLayer final : public GroundedBlock
+	{
+	public:
+		static constexpr const char* kKey = "neige";
+		static constexpr int kMost = 3;
+
+		SnowLayer(std::string id, std::string name);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		std::vector<Drop> Leaves(const BrokenBlock&, Random&) const override { return {}; }
+	};
+
 	// A stone box sealed long ago. Broken open, it gives what was laid inside.
 	// On its feet, something simmers in it: meals are made there.
 	class PotBlock final : public GroundedBlock

@@ -34,7 +34,7 @@ void main()
     outLight = mix(light, vec3(1.15), glow) * part.color.rgb * part.color.rgb;
 
     // The tile keeps its grain: a small box shows a small piece of it.
-    vec2 uv = clamp((corner * (part.color.w > 0.5 ? vec2(0.49) : min(size * 1.6, vec2(0.48)))) + 0.5, 0.01, 0.99);
+    vec2 uv = clamp((corner * min(size * (part.color.w > 0.0 ? part.color.w : 1.6), vec2(0.49))) + 0.5, 0.01, 0.99);
     uint tile = uint(part.center.w);
     outUV = (vec2(tile % 16u, tile / 16u) + uv) / 16.0;
 
