@@ -951,6 +951,99 @@ namespace
 		CHECK(!parts.empty() && far(friendly, stand) < 4.0f);
 	}
 
+	void TestHerds(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		const glm::ivec3 at(16, 10, 16), box(19, 10, 16);
+		const glm::vec3 near(16.5f, 10.0f, 20.5f), away(200.5f, 10.0f, 20.5f);
+		world.SetBlock(at, f.Blocks.Find("mangeoire"));
+		world.SetBlock(box, f.Blocks.Find("rangement"));
+		Inventory trough, chest;
+		const Item& flower = *f.Items.Find("clochelume");
+		const Item& gift = *f.Items.Find("feuillet");
+		int born = 0;
+		Herds herds;
+		herds.TroughAt = [&](const glm::ivec3& there) { return there == at ? &trough : nullptr; };
+		herds.ChestAt = [&](const glm::ivec3& there) { return there == box ? &chest : nullptr; };
+		herds.OnBorn = [&](const std::string&) { ++born; };
+		herds.Notice(at);
+		const CreatureKind& kind = *population.Find("feuilletin");
+		const auto run = [&](const glm::vec3& player, int seconds) { for (int i = 0; i < seconds; ++i) { herds.Update(world, population, f.Items, player, 1.0f); for (int k = 0; k < 6; ++k) population.Update(world, player, nullptr, 0.0f, 1.0f / 60.0f); } };
+		population.Add(kind, { 13.5f, 10.0f, 16.5f });
+		population.Add(kind, { 13.5f, 10.0f, 14.5f });
+		population.Add(*population.Find("arpenteur"), { 21.5f, 10.0f, 12.5f });
+		run(near, 5);
+		CHECK(herds.Heads(at) == 0);                                   // an empty trough draws nobody
+		trough.Add(flower, 40);
+		run(near, 3);
+		CHECK(herds.Heads(at) == 2 && trough.CountOf(flower) == 38 && population.CountOf(kind) == 0);   // each its own food
+		run(near, 100);
+		CHECK(chest.CountOf(gift) == 2 && born == 0);
+		run(near, 160);
+		CHECK(born == 1 && herds.Heads(at) == 3 && herds.Young(at) == 1);
+		float smallest = 1.0f;
+		population.EachOne([&](Creature& who, const CreatureKind&) { smallest = std::min(smallest, who.Growth); CHECK(who.Kept == 0 || glm::length(who.GetBody().Position - glm::vec3(at)) < 14.0f); });
+		CHECK(smallest < 0.3f);
+		// Away, they are put away; back, they are there again. The same from a save.
+		run(away, 3);
+		std::size_t about = 0;
+		population.EachOne([&](Creature& who, const CreatureKind&) { about += who.Kept != 0; });
+		CHECK(about == 0 && herds.Heads(at) == 3);
+		const std::string text = herds.Save(population);
+		herds.Load(text);
+		CHECK(herds.Save(population) == text && herds.Heads(at) == 3 && herds.Young(at) == 1);
+		run(near, 3);
+		population.EachOne([&](Creature& who, const CreatureKind&) { about += who.Kept != 0; });
+		CHECK(about == 3);
+		run(near, 320);
+		CHECK(herds.Young(at) < herds.Heads(at) && herds.Heads(at) >= 4);
+		run(near, 1500);
+		CHECK(herds.Heads(at) <= Herds::kMost && trough.CountOf(flower) == 0);
+		// Hungry, they give nothing more.
+		run(near, 200);
+		const int given = chest.CountOf(gift);
+		run(near, 200);
+		CHECK(chest.CountOf(gift) == given);
+		// One that falls is gone; one that is tamed goes; without the trough they are free.
+		const int heads = herds.Heads(at);
+		Creature* first = nullptr;
+		Creature* second = nullptr;
+		population.EachOne([&](Creature& who, const CreatureKind&) { if (who.Kept) { if (!first) first = &who; else if (!second) second = &who; } });
+		CHECK(first && second);
+		if (first && second)
+		{
+			second->Befriend();
+			population.Strike(*first, 1000.0f, near);
+			run(near, 3);
+			CHECK(herds.Heads(at) == heads - 2 && population.Friends() == 1 && second->Kept == 0 && !second->Tie.Posted());
+		}
+		world.SetBlock(at, kAir);
+		run(near, 2);
+		about = 0;
+		population.EachOne([&](Creature& who, const CreatureKind&) { about += who.Kept != 0; });
+		CHECK(about == 0 && herds.Heads(at) == 0);
+
+		// Friends of the sea fight there.
+		for (int y = 10; y <= 16; ++y) for (int z = 3; z <= 29; ++z) for (int x = 3; x <= 29; ++x) world.SetBlock({ x, y, z }, f.Blocks.Find(x == 3 || z == 3 || x == 29 || z == 29 ? "schiste" : "eau"));
+		for (const char* key : { "dos_mousse", "longue_anguille", "grande_voile" })
+		{
+			Population sea(MakeBestiary(tiles), 9);
+			sea.Appearing = false;
+			int fell = 0;
+			sea.OnFell = [&](const Drop&) { ++fell; };
+			Creature& who = sea.Add(*sea.Find(key), { 14.5f, 12.0f, 16.5f });
+			who.Befriend();
+			sea.Add(*sea.Find("machoire"), { 20.5f, 11.0f, 16.5f });
+			for (int i = 0; i < 40 * 60 && !fell; ++i) sea.Update(world, { 16.5f, 12.0f, 16.5f }, nullptr, 0.0f, 1.0f / 60.0f);
+			std::printf("%s: %d fell, %d deeds\n", key, fell, who.Tie.Deeds);
+			CHECK(fell == 1 && who.GetBody().InFluid());
+		}
+	}
+
 	void TestSea(const Fixture& f)
 	{
 		// What grows there, and that older worlds keep theirs as it was near the start.
@@ -3211,6 +3304,7 @@ int main(int argc, char** argv)
 		[&] { TestFeel(f); },
 		[&] { TestSea(f); },
 		[&] { TestFriends(f); },
+		[&] { TestHerds(f); },
 		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

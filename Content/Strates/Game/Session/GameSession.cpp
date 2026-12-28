@@ -73,7 +73,7 @@ namespace Strates
 		{
 			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
 			if (shelf == Here().Shelves.end() || shelf->second.IsEmpty()) return false;
-			Tell("Empty the chest first");
+			Tell("Empty it first");
 			return true;
 		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
@@ -87,10 +87,14 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { Here().Goods.Notice(at, block); m_Networks.clear(); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
-			realm.Goods.ChestAt = [this, &realm](const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == Station::Shelf ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			realm.Kept.TroughAt = [inside](const glm::ivec3& at) { return inside(Station::Trough, at); };
+			realm.Kept.ChestAt = [inside](const glm::ivec3& at) { return inside(Station::Shelf, at); };
+			realm.Kept.OnBorn = [this](const std::string& key) { m_Journal.Note(Deed::Breed, key); if (const CreatureKind* kind = m_Creatures->Find(key)) Tell("A young " + kind->Name + " is born"); m_Callings.Learn(Calling::Keeper, 6.0f); };
+			realm.Goods.ChestAt = [inside](const glm::ivec3& at) { Inventory* chest = inside(Station::Shelf, at); return chest ? chest : inside(Station::Trough, at); };
 			realm.Goods.Known = [this](const std::string& key) { return m_Items.Find(key); };
 			realm.Goods.Book = &m_Recipes;
 			realm.Goods.IsStore = [this](const glm::ivec3& at) { return dynamic_cast<const StorageCore*>(&m_World.BlockAt(at)) != nullptr; };
@@ -186,6 +190,7 @@ namespace Strates
 		m_Networks.clear();
 		m_Creatures->DismissKeepers();
 		m_Warded.reset();
+		Here().Kept.Rest(*m_Creatures);
 		m_Creatures->Clear();
 		m_Volley->Clear();
 		m_Vein.clear();
@@ -320,6 +325,8 @@ namespace Strates
 			std::istringstream in(text("terminal"));
 			if (glm::ivec3 at; in >> m_TerminalRealm >> at.x >> at.y >> at.z) m_Terminal = at;
 		}
+		m_Realms[0].Kept.Load(text("elevage"));
+		m_Realms[1].Kept.Load(text("elevage_pli"));
 		m_Realms[0].Goods.Load(text("machines"), m_Items);
 		m_Realms[1].Goods.Load(text("machines_pli"), m_Items);
 		m_Realms[0].Map.Load(text("carte"));
@@ -352,7 +359,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -862,6 +869,7 @@ namespace Strates
 	void GameSession::Haul(float dt)
 	{
 		Here().Goods.Update(m_World, dt);
+		Here().Kept.Update(m_World, *m_Creatures, m_Items, m_Player.GetBody().Position, dt);
 		if (!m_Player.Flying) Freight::Carry(m_World, m_Player.GetBody(), m_Sinks, dt);
 		m_Creatures->Each([&](Body& body) { Freight::Carry(m_World, body, false, dt); });
 	}

@@ -51,12 +51,12 @@ public:
 			table.Gap = 12.0f;
 			ui.BeginBox("table", table);
 			StorageNetwork* network = player->OpenStation() == Station::Network ? &session->NetworkAt(player->OpenedAt()) : nullptr;
-			Inventory* shelf = player->OpenStation() == Station::Shelf ? &session->ShelfAt(player->OpenedAt()) : nullptr;
+			Inventory* shelf = player->OpenStation() == Station::Shelf || player->OpenStation() == Station::Trough ? &session->ShelfAt(player->OpenedAt()) : nullptr;
 			std::function<void(int)> send;   // where a click in the bag puts a stack
 			if (shelf) send = [&](int slot) { session->GetPlayer().Bag().Hand(slot, *shelf); };
 			else if (network && network->HasCore() && !m_Making) send = [&](int slot) { network->Store(session->GetPlayer().Bag(), slot); m_NextList = 0.0f; };
 			Bag(ui, *session, send);
-			if (shelf) Shelf(ui, *session, *shelf);
+			if (shelf) Shelf(ui, *session, *shelf, player->OpenStation() == Station::Trough ? "Trough" : "Chest");
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
 			else if (player->OpenStation() == Station::Note) Note(ui, *session, *player);
@@ -283,7 +283,7 @@ private:
 	}
 
 	// What is kept on a shelf. A click sends a stack to the other side.
-	void Shelf(UI::Context& ui, GameSession& session, Inventory& kept)
+	void Shelf(UI::Context& ui, GameSession& session, Inventory& kept, const char* name)
 	{
 		constexpr int kAcross = 4;
 		constexpr float kSmall = 42.0f;
@@ -293,7 +293,7 @@ private:
 		panel.Radius = 26.0f;
 		panel.Background = Plum(0.92f);
 		ui.BeginBox("rangement", panel);
-		ui.Text("Chest", 20.0f, Peach());
+		ui.Text(name, 20.0f, Peach());
 		for (int row = 0; row < Inventory::kSlots / kAcross; ++row)
 		{
 			ui.BeginRow(6.0f);

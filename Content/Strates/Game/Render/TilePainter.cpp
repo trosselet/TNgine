@@ -534,6 +534,13 @@ namespace Strates
 				{ "perlune_mure", Crop(Rgb(0x3A3560), Rgb(0xA79FE6), 4, 0.75f, Rgb(0xC9BFFF), 3, vec2(0.115f, 0.115f)) },
 				{ "rangement_cote", [](Canvas& c) { Planks()(c); for (int shelf = 0; shelf < 3; ++shelf) { const float y = 0.20f + 0.30f * float(shelf); c.Dab(vec2(0.5f, y), vec2(0.40f, 0.10f), vec4(Rgb(0x3A2436), 1.0f)); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.24f + 0.17f * float(i), y + 0.02f), vec2(0.06f, 0.07f), vec4(Rgb((i + shelf) % 3 == 0 ? 0xE9A85F : (i + shelf) % 3 == 1 ? 0x7F9FC0 : 0xB58AA8), 1.0f)); } } },
 				{ "planches", Planks() },
+				{ "mangeoire", [](Canvas& c) { Planks()(c); for (const float x : { 0.16f, 0.84f }) for (float y = 0.0f; y < 1.0f; y += 0.04f) c.Dab(vec2(x, y), vec2(0.07f, 0.05f), vec4(Rgb(0x6B4440), 1.0f)); c.Dab(vec2(0.5f, 0.5f), vec2(0.17f, 0.17f), vec4(Rgb(0xF6C46A), 1.0f)); c.Dab(vec2(0.5f, 0.5f), vec2(0.09f, 0.09f), vec4(Rgb(0x6B4440), 1.0f)); } },
+				{ "mangeoire_dessus", [](Canvas& c)
+					{
+						Planks()(c);
+						for (float y = 0.18f; y < 0.84f; y += 0.05f) for (float x = 0.18f; x < 0.84f; x += 0.05f) c.Dab(vec2(x, y), vec2(0.05f), vec4(Rgb(0x4A2E34), 1.0f));
+						for (int i = 0; i < 70; ++i) { const vec2 at = vec2(0.20f) + 0.60f * c.Anywhere(); c.Dab(at, vec2(0.05f, 0.022f), vec4(glm::mix(Rgb(0xC98F3C), Rgb(0xFFE08A), c.Dice().Unit()), 1.0f)); }
+					} },
 				{ "appareil", Masonry(Rgb(0x57506F), Rgb(0x9D95B6)) },
 				{ "presse_dessus", Beds(Rgb(0x57506F), Rgb(0x9D95B6), 2, 0.05f, 0.5f) },
 				{ "presse_cote", PressSide },

@@ -96,6 +96,9 @@ and gives air (Ctrl on the bottom to get down). They shed something for you now 
 and a Dishwalker can be ridden (use it; Ctrl to get down). A Trader passes from time to time by day: use it
 to see the six things it trades that day.
 
+A Trough with what a creature craves inside draws those around: they stay near it, eat now and then, put what they shed
+in the chests close by, and two of a kind have young. Belts can fill it. In the code: `Session/Herds`.
+
 Friends fight whoever threatens you, and whoever you strike. They learn from it (rank 1 to 10) and bite harder with a
 collar. Ctrl and use on one tells it to follow, to wait, or to guard the place; a Whistle calls them all back. The sign
 over its head is green, blue or amber. In the code: `Creatures/Bond.h`, `Walker::Attend`, `Population::FoeOf`.

@@ -92,7 +92,7 @@ namespace Strates
 			Go(senses.Where, std::atan2(away.x, away.z), m_Flight, dt);
 			return;
 		}
-		if (m_Friend && Attend(senses, dt)) return;
+		if ((m_Friend || Kept) && Attend(senses, dt)) return;
 		if ((m_Until -= dt) <= 0.0f)
 		{
 			m_Strolling = senses.Dice.Chance(0.55f);

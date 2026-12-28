@@ -81,6 +81,8 @@ namespace Strates
 		bool Alive() const { return m_Vigour > 0.0f; }
 		float Yaw = 0.0f;
 		bool Bound = false;   // keeps a reliquary: it stays there, and hunts whoever woke it
+		int Kept = 0;         // around a trough: which one it is there (Session/Herds.h)
+		float Growth = 1.0f;  // under 1: a young one
 		int House = -1;       // of those who live in a hamlet, and where that is
 		glm::vec3 Home{ 0.0f };
 

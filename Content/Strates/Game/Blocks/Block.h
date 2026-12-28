@@ -66,7 +66,7 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note };   // Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note, Trough };   // Trough feeds those kept around it (Session/Herds.h), Shelf keeps things, Fold leads to the other world, Trade is with a Pedlar, Ward wakes those who keep a reliquary
 
 	// What a broken block leaves.
 	struct Drop

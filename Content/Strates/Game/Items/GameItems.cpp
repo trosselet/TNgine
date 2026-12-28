@@ -279,6 +279,7 @@ namespace Strates
 		book.Add(Station::Press, "baton_couronne", 1, { { "hampe", 2 }, { "eclat_couronne", 3 }, { "poussiere_etoile", 4 } });
 		book.Add(Station::Press, "grappin", 1, { { "plaque_ferrane", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "grappin_verdine", 1, { { "grappin", 1 }, { "plaque_verdine", 3 }, { "echo", 1 } });
+		book.Add(Station::Press, "mangeoire", 1, { { "planches", 5 }, { "hampe", 2 }, { "epi_thermelle", 1 } });
 		book.Add(Station::Press, "sifflet", 1, { { "flutier", 2 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });

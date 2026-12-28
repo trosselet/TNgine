@@ -70,6 +70,7 @@ namespace Strates
 		blocks.Add<StationBlock>("infusoir", "Brewing Pot", Station::Still).Tiles("infusoir_dessus", "infusoir", "appareil").Hard(1.6f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("trempoir", "Upgrade Stone", Station::Temper).Tiles("trempoir_dessus", "trempoir", "appareil").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<StationBlock>("rangement", "Chest", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
+		blocks.Add<StationBlock>("mangeoire", "Trough", Station::Trough).Tiles("mangeoire_dessus", "mangeoire", "planches").Hard(1.0f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("pli", "Portal Stone", Station::Fold).Tiles("pli_dessus", "pli_cote", "pli_cote").Hard(1.6f).Glow(11).Of(Matter::Rock);
 		blocks.Add<GlassBlock>("vitrail", "Glass").Tile("vitrail").Hard(0.3f);
 		blocks.Add<PropBlock>("lampion", "Lantern", glm::vec3(0.3125f, 0.0f, 0.3125f), glm::vec3(0.6875f, 0.5625f, 0.6875f)).Tile("lampion").Hard(0.15f).Glow(14);

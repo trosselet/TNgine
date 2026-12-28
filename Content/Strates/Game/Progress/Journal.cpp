@@ -40,6 +40,8 @@ namespace Strates
 			{ "dos_mousse", 2, "Tame a Mossback", "It likes Sea Grass, and carries you under water", Deed::Tame, "dos_mousse", 1, { "perle", 2 } },
 			{ "sifflet", 2, "Make a Whistle", "It calls your friends back from anywhere", Deed::Own, "sifflet", 1, { "nectar", 2 } },
 			{ "rang_ami", 2, "Raise a friend to rank 3", "It fights beside you; Ctrl and use tells it what to do", Deed::Raise, "", 3, { "collier_ferrane", 1 } },
+			{ "mangeoire", 2, "Make a Trough", "Put what a creature likes in it: it comes and stays", Deed::Own, "mangeoire", 1, { "epi_thermelle", 12 } },
+			{ "petit", 2, "Have a young one born", "Two of a kind around a full Trough", Deed::Breed, "", 1, { "nectar", 4 } },
 			{ "carriere", 2, "Find an Old Quarry", "A great stepped pit", Deed::Reach, "Old Quarry", 1, { "plaque_ferrane", 4 } },
 			{ "fort", 2, "Find an Old Keep", "Four towers around a hall", Deed::Reach, "Old Keep", 1, { "breuvage_pierre", 2 } },
 			{ "viaduc", 2, "Find a Viaduct", "Its rails still work", Deed::Reach, "Viaduct", 1, { "rail_vif", 8 } },

@@ -33,6 +33,7 @@ namespace Strates
 		{
 			if (living.Who->IsFriend()) return false;
 			const glm::vec3 at = living.Who->GetBody().Position;
+			if (living.Who->Kept) return !living.Who->Alive();
 			return !living.Who->Alive() || at.y < -8.0f || glm::length(glm::vec2(at.x - player.x, at.z - player.z)) > kForgotten;
 		});
 	}
@@ -163,6 +164,8 @@ namespace Strates
 			if (glm::length(body.Position - eye) > reach || Elsewhere(living)) continue;
 			if (glm::all(glm::greaterThan(eye, body.Low() - 0.2f)) && glm::all(glm::lessThan(eye, body.High() + 0.2f))) continue;   // one would see it from inside
 			living.Who->Build(out);
+			if (const float size = 0.45f + 0.55f * living.Who->Growth; size < 1.0f)
+				for (std::size_t i = first; i < out.size(); ++i) { out[i].Center = body.Position + (out[i].Center - body.Position) * size; out[i].Half *= size; }
 			if (living.Who->IsFriend() && living.Who.get() != Ridden)   // a sign of what it was told, larger with its collar
 			{
 				static const glm::vec3 colors[] = { { 0.50f, 0.95f, 0.70f }, { 0.55f, 0.75f, 1.0f }, { 1.0f, 0.72f, 0.36f } };
@@ -233,6 +236,6 @@ namespace Strates
 
 	int Population::CountOf(const CreatureKind& kind) const
 	{
-		return int(std::count_if(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Kind == &kind; }));
+		return int(std::count_if(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Kind == &kind && !living.Who->Kept; }));
 	}
 }

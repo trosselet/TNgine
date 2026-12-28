@@ -51,13 +51,15 @@ namespace Strates
 		const CreatureKind* KindOf(const Creature& who) const { for (const Living& living : m_Living) if (living.Who.get() == &who) return living.Kind; return nullptr; }
 		// Calls it for each one: the blocks they walk on, those they are in.
 		template<typename Visit> void Each(Visit visit) const { for (const Living& living : m_Living) if (living.Who.get() != Ridden && !Elsewhere(living)) visit(living.Who->GetBody()); }
+		template<typename Visit> void EachOne(Visit visit) { for (Living& living : m_Living) visit(*living.Who, *living.Kind); }
+		void PutAway(const Creature& who) { std::erase_if(m_Living, [&](const Living& living) { return living.Who.get() == &who; }); }
 		void Dismiss(const CreatureKind& kind);
 		// Whether this one of a hamlet is about.
 		bool IsAbout(const glm::vec3& home) const { return std::any_of(m_Living.begin(), m_Living.end(), [&](const Living& living) { return living.Who->House >= 0 && living.Who->Home == home; }); }
 		// Those bound to a reliquary.
 		int Keepers() const { return int(std::count_if(m_Living.begin(), m_Living.end(), [](const Living& living) { return living.Who->Bound; })); }
 		void DismissKeepers() { std::erase_if(m_Living, [](const Living& living) { return living.Who->Bound; }); }
-		int CountOf(const CreatureKind& kind) const;
+		int CountOf(const CreatureKind& kind) const;          // but for those kept around a trough
 		std::size_t Count() const { return m_Living.size(); }
 
 	private:

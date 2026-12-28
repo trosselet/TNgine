@@ -27,6 +27,7 @@
 #include "GameServices.h"
 #include "Debris.h"
 #include "HandView.h"
+#include "Herds.h"
 #include "Omens.h"
 #include "Weather.h"
 
@@ -43,6 +44,7 @@ namespace Strates
 		Atlas Map;
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
+		Herds Kept;                          // around its troughs
 	};
 
 	// A game being played: the world, who is in it, and its save. The scripts drive it; it knows nothing

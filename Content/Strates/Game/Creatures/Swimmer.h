@@ -19,12 +19,12 @@ namespace Strates
 		float Gravity() const override { return m_Body.InFluid() ? 0.0f : 24.0f; }
 		static bool Wet(const World& world, const glm::vec3& at) { return world.TraitsAt(BlockAt(at)).Fluid; }
 		// Whether the player is there to be hunted: in the water too, and this one is no friend.
-		bool Hunts(const Senses& senses) const { return senses.Prey && !m_Friend && Wet(senses.Where, senses.Player + glm::vec3(0.0f, 0.3f, 0.0f)); }
+		bool Hunts(const Senses& senses) const { return senses.Prey && !m_Friend && !Kept && Wet(senses.Where, senses.Player + glm::vec3(0.0f, 0.3f, 0.0f)); }
 
 		// What a friend does. False: nothing now.
 		bool Attend(Senses& senses, float dt)
 		{
-			if (!m_Friend) return false;
+			if (!m_Friend && !Kept) return false;
 			const Duty duty = Attends(senses, dt);
 			const glm::vec3 way = glm::normalize(duty.Toward + glm::vec3(1e-3f));
 			if (duty.Fights) Swim(senses.Where, duty.Close ? glm::vec3(0.0f) : way * 5.6f, 5.0f, dt);
