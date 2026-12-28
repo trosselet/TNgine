@@ -3,6 +3,7 @@
 #include <vector>
 
 #include <Engine/GameLayer.h>
+#include <UI/Native/Font.h>
 
 #include "GamePlatform.h"
 #include "Photo.h"
@@ -24,6 +25,8 @@ namespace Strates
 		void OnRender(TNgine::RHICommandList& cmd) override;
 
 	private:
+		// The game's own font (Tools/make_font.py).
+		void LoadLetters(TNgine::Application& app);
 		void Measure(float dt);
 		void UpdatePhoto(float dt);
 
@@ -31,6 +34,8 @@ namespace Strates
 		std::unique_ptr<GamePlatform> m_Platform;
 		std::unique_ptr<VoxelRenderer> m_Voxels;
 		std::unique_ptr<SoundPlayer> m_Sounds;
+		std::unique_ptr<TNgine::UI::Font> m_Letters;
+		TNgine::UI::Font* m_EngineLetters = nullptr;
 
 		// F2 (the world alone), or every few seconds with --photo (the interface too).
 		std::unique_ptr<Photo> m_Photo;

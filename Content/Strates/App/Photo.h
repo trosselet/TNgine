@@ -23,7 +23,7 @@ namespace Strates
 		bool IsPending() const { return m_Image != nullptr; }
 
 	private:
-		void DrawInterface(TNgine::RHICommandList& cmd, const TNgine::UI::DrawList& list, TNgine::Extent2D size);
+		void DrawInterface(TNgine::RHICommandList& cmd, const TNgine::UI::DrawList& list, TNgine::Extent2D size, bool alone);
 
 		TNgine::RHIDevice& m_Device;
 		TNgine::ShaderLibrary& m_Shaders;

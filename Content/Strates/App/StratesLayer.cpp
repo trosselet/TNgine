@@ -7,6 +7,7 @@
 #include <Core/Logging/Logging.h>
 #include <Core/Utils/Profiler.h>
 #include <Engine/Application.h>
+#include <Platform/FileSystem/VirtualFileSystem.h>
 #include <UI/Native/UIContext.h>
 #include <Platform/Input/Input.h>
 #include <Platform/OS/PlatformUtils.h>
@@ -26,7 +27,9 @@ namespace Strates
 	void StratesLayer::OnAttach()
 	{
 		Application& app = Application::Get();
-		m_Platform = std::make_unique<GamePlatform>(app);
+		m_Platform = std::make_unique<GamePlatform>(app, m_Services.Options.Worlds);
+		m_Services.Likes = Settings::Load(m_Platform->SettingsFile());
+		LoadLetters(app);
 		m_Voxels = std::make_unique<VoxelRenderer>(app.GetDevice(), app.GetShaderLibrary());
 		m_Photo = std::make_unique<Photo>(app.GetDevice(), app.GetShaderLibrary());
 		if (m_Services.Options.Silent) app.GetAudio().SetMuted(true);
@@ -34,6 +37,7 @@ namespace Strates
 		m_Services.Sounds = m_Sounds.get();
 		m_Services.Renderer = m_Voxels.get();
 		m_Services.Platform = m_Platform.get();
+		m_Platform->Apply(m_Services.Likes);
 		GetScene().GetRegistry().ctx().insert_or_assign(m_Services);
 		GameLayer::OnAttach();
 	}
@@ -45,6 +49,20 @@ namespace Strates
 		m_Photo.reset();
 		m_Voxels.reset();
 		m_Platform.reset();
+		if (UI::Context* ui = Application::Get().GetUI(); ui && m_Letters) ui->SetFont(m_EngineLetters);
+		m_Letters.reset();
+	}
+
+	void StratesLayer::LoadLetters(Application& app)
+	{
+		UI::Context* ui = app.GetUI();
+		if (!ui) return;
+		std::vector<byte> file;
+		if (!FileSystem::VirtualFileSystem::Instance().ReadAll(FileSystem::Path("Strates://Fonts/Strates.ttf"), file)) { CLOG_ERROR("the letters of the game are missing: those of the engine are used"); return; }
+		m_Letters = std::make_unique<UI::Font>();
+		if (!m_Letters->Load(app.GetDevice(), std::move(file), "Strates letters")) { m_Letters.reset(); return; }
+		m_EngineLetters = ui->GetFont();
+		ui->SetFont(m_Letters.get());
 	}
 
 	void StratesLayer::OnUpdate(Timestep dt)

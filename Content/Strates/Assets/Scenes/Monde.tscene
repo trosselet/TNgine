@@ -27,6 +27,14 @@
         "Transform": { "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] },
         "Script": { "class": "HudScript" }
       }
+    },
+    {
+      "id": "5100000000000000004",
+      "name": "Menu",
+      "components": {
+        "Transform": { "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] },
+        "Script": { "class": "MenuScript" }
+      }
     }
   ]
 }

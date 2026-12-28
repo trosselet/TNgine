@@ -1,7 +1,7 @@
 // Strates: the executable. Opens the window with TNgine and plays the scene Assets/Scenes/Monde.tscene,
 // whose scripts (Scripts/) are the game.
 //
-//   Strates [--world=Name] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--elites] [--storm] [--omen=1] [--silent] [--measure=30]
+//   Strates [--world=Name] [--worlds=Folder] [--seed=123] [--view=5] [--threads=2] [--fps] [--tour=30] [--photo=5] [--parade] [--elites] [--storm] [--omen=1] [--silent] [--measure=30]
 //           (and the engine's own: --novsync, --validation...)
 
 #include <cstdlib>
@@ -50,12 +50,14 @@ namespace
 			settings.ShowFps = std::find(args.begin(), args.end(), "--fps") != args.end();
 
 			Strates::GameOptions options;
-			if (const std::string value = Option(args, "world", "monde"); !value.empty()) options.World = value;
+			if (const std::string value = Option(args, "world", "monde"); !value.empty()) options.World = value;   // without it: the main menu
+			if (const std::string value = Option(args, "worlds"); !value.empty()) options.Worlds = value;
 			if (const std::string value = Option(args, "seed", "graine"); !value.empty()) options.Seed = std::uint32_t(std::strtoul(value.c_str(), nullptr, 10));
 			if (const std::string value = Option(args, "view", "vue"); !value.empty()) options.ViewDistance = std::clamp(std::atoi(value.c_str()), 2, 12);
 			if (const std::string value = Option(args, "threads", "fils"); !value.empty()) options.Threads = std::clamp(std::atoi(value.c_str()), 1, 8);
 			const float tour = float(std::atof(Option(args, "tour").c_str()));
 			options.Tour = tour > 0.0f;
+			if (options.Tour && options.World.empty()) options.World = "Tour";
 			const float measure = float(std::atof(Option(args, "measure").c_str()));   // like a tour, but someone plays
 			options.Silent = std::find(args.begin(), args.end(), "--silent") != args.end();
 			options.Storm = std::find(args.begin(), args.end(), "--storm") != args.end();

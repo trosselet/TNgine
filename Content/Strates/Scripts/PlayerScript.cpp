@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "MenuScript.h"
 #include "WorldScript.h"
 
 using namespace TNgine;
@@ -12,15 +13,24 @@ void PlayerScript::OnUpdate(float dt)
 	Strates::GameServices* services = Services();
 	Strates::GameSession* session = Session();
 	if (!services || !session) return;
+	if (const int opened = GetScript<WorldScript>(Find("Monde"))->Opened(); opened != m_Of)
+	{
+		m_Of = opened;
+		m_BagOpen = m_MapOpen = m_JournalOpen = m_TalentsOpen = m_Typing = false;
+	}
 	if (services->Options.Tour) { m_Intent = Tour(dt); return; }
 	Strates::IGamePlatform& platform = *services->Platform;
 	Strates::Inventory& bag = session->GetPlayer().Bag();
 
+	const Entity menuEntity = Find("Menu");
+	MenuScript* menu = menuEntity ? GetScript<MenuScript>(menuEntity) : nullptr;
+	if (menu && menu->IsOpen()) { m_Released = false; return; }   // it has the mouse and the keys
+
 	if (const Strates::Station opened = session->GetPlayer().TakeOpened(); opened != Strates::Station::Hand) { m_Station = opened; m_OpenedAt = session->GetPlayer().OpenedAt(); m_BagOpen = true; }
 
-	// ---- Who has the mouse: the game, the bag, or the desktop ----
-	if (!m_Typing && (KeyDown(Key::E) || KeyDown(Key::Tab))) { m_BagOpen = !m_BagOpen; m_Free = false; }
-	if (!m_Typing && KeyDown(Key::K)) { m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; m_Free = false; }
+	// ---- Who has the mouse: the game, the bag, or the menu ----
+	if (!m_Typing && (KeyDown(Key::E) || KeyDown(Key::Tab))) { m_BagOpen = !m_BagOpen; }
+	if (!m_Typing && KeyDown(Key::K)) { m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; }
 	if (!m_BagOpen) m_TalentsOpen = false;
 	if (!m_Typing && (KeyDown(Key::M) || KeyDown(Key::Semicolon))) { m_MapOpen = !m_MapOpen; m_JournalOpen = false; }   // the M of every keyboard
 	if (!m_Typing && KeyDown(Key::J))
@@ -32,12 +42,13 @@ void PlayerScript::OnUpdate(float dt)
 	else if (KeyDown(Key::Escape))
 	{
 		if (m_BagOpen) m_BagOpen = false;
-		else m_Free = true;
+		else if (m_MapOpen) m_MapOpen = false;
+		else if (menu) { menu->Pause(); return; }
 	}
 	if (!m_BagOpen) m_Station = Strates::Station::Hand;
-	const bool caught = m_Free && !m_BagOpen && platform.ButtonPressed(0);
-	if (caught) m_Free = false;
-	const bool playing = !m_BagOpen && !m_Free;
+	const bool playing = !m_BagOpen;
+	if (!playing) m_Released = false;
+	else if (!platform.ButtonHeld(0) && !platform.ButtonHeld(1)) m_Released = true;
 	if (platform.IsCursorCaptured() != playing) platform.CaptureCursor(playing);
 	if (!playing) return;
 
@@ -48,11 +59,12 @@ void PlayerScript::OnUpdate(float dt)
 	m_Intent.Run = KeyHeld(Key::LeftShift);
 	m_Intent.ToggleFlight = KeyDown(Key::F);
 	if (KeyDown(Key::F5)) session->SetLook(static_cast<Strates::Look>((static_cast<int>(session->LooksFrom()) + 1) % 3));
-	m_Intent.Turn = -platform.MouseMove() * 0.0022f * MouseSpeed;
+	m_Intent.Turn = -platform.MouseMove() * 0.0022f * MouseSpeed * services->Likes.MouseSpeed;
+	if (services->Likes.TurnedMouse) m_Intent.Turn.y = -m_Intent.Turn.y;
 
 	// ---- Hands ----
-	m_Intent.Break = platform.ButtonHeld(0) && !caught;
-	m_Intent.Use = platform.ButtonHeld(1);
+	m_Intent.Break = platform.ButtonHeld(0) && m_Released;
+	m_Intent.Use = platform.ButtonHeld(1) && m_Released;
 	if (IsJournalOpen())   // the wheel and the numbers turn its pages
 	{
 		if (const float wheel = platform.Wheel(); wheel != 0.0f) m_Chapter = (m_Chapter + (wheel > 0.0f ? Strates::Journal::kChapters - 1 : 1)) % Strates::Journal::kChapters;

@@ -35,7 +35,7 @@ namespace Strates
 	}
 
 	GameSession::GameSession(IVoxelRenderer& renderer, const GameOptions& options, const std::string& saveFolder, ISounds* sounds)
-		: m_Renderer(renderer), m_ViewDistance(options.ViewDistance), m_Threads(options.Threads), m_World(m_Blocks)
+		: m_Renderer(renderer), m_ViewDistance(options.ViewDistance > 0 ? options.ViewDistance : Settings{}.ViewDistance), m_Threads(options.Threads), m_World(m_Blocks)
 	{
 		RegisterGameBlocks(m_Blocks);
 		m_Blocks.Freeze(m_Tiles);
@@ -329,6 +329,12 @@ namespace Strates
 	}
 
 	GameSession::~GameSession() { Save(); }
+
+	void GameSession::SetViewDistance(int columns)
+	{
+		m_ViewDistance = columns;
+		if (m_Streamer) m_Streamer->SetViewDistance(columns);
+	}
 
 	void GameSession::Restore(const WorldStorage::Values& values)
 	{

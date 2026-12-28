@@ -24,6 +24,7 @@ namespace Strates
 		void Flush();
 
 		int ViewDistance() const { return m_ViewDistance; }
+		void SetViewDistance(int columns) { m_ViewDistance = columns; }
 		bool IsReady(const glm::vec3& at) const;   // the place is there and lit: one can stand on it
 		float Progress() const { return m_Progress; }   // 0..1 of the view is on screen
 		std::size_t Waiting() const { return m_Workers.Waiting(); }

@@ -29,7 +29,9 @@ private:
 	glm::ivec3 m_OpenedAt{ 0 };
 	bool m_MapOpen = false, m_JournalOpen = false, m_TalentsOpen = false;
 	bool m_Typing = false;
-	bool m_BagOpen = false, m_Free = false;   // m_Free: the cursor was let go (Escape)
+	bool m_BagOpen = false;
+	bool m_Released = true;   // since the mouse came back to the game: the click that closed a menu breaks nothing
+	int m_Of = -1;   // the opening of a world all this is about
 	int m_Chapter = 0;
 	float m_TourTime = 0.0f;
 };

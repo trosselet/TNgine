@@ -74,6 +74,7 @@ namespace Strates
 		// The view of the player, for the renderer.
 		FrameView View(float fovY) const;
 		Look LooksFrom() const { return m_Look; }
+		void SetViewDistance(int columns);
 		void SetLook(Look look) { m_Look = look; }
 		void Save();
 

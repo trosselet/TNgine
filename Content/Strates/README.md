@@ -22,9 +22,14 @@ The game is `build/strates/bin/Release/Strates.exe` (from the root of the reposi
 | K, J, M | talents, goals, map |
 | F | fly |
 | F2, F3 | photo, details |
-| Escape | let the mouse go (click to take it back) |
+| F5 | seen from behind, from the front, from the eyes |
+| Escape | closes what is open, else pause: options, keys, back to the main menu |
 
-Options: `--world=Name`, `--seed=123` (seed of a new world), `--view=5` (view distance, in columns of
+The game opens on its main menu: go on with the last world, choose one, make one (a name, and a seed if one
+wishes), the options (view distance, field of view, mouse, sound, full screen...), kept in `options.txt` next to
+the executable. A world that is deleted there goes to `Deleted worlds`, it is not lost.
+
+Command line: `--world=Name` (straight into it), `--worlds=Folder`, `--seed=123` (seed of a new world), `--view=5` (view distance, in columns of
 32 blocks), `--threads=2` (worker threads), `--tour=20` (flies around and logs the frame times),
 `--photo=5` (a photo every 5 seconds), `--novsync`. Worlds are saved in `Mondes`, next to the executable.
 
@@ -305,7 +310,8 @@ screen can change without touching a save.
   creatures, player, session. Tested alone by `Tests/`.
 - `App/`: the executable. Opens the window with TNgine and lends the game a renderer (`IVoxelRenderer`)
   and a mouse (`IGamePlatform`).
-- `Scripts/`: the engine's scripts, which drive a `GameSession`: `WorldScript`, `PlayerScript`, `HudScript`.
+- `Scripts/`: the engine's scripts, which drive a `GameSession`: `WorldScript`, `PlayerScript`, `HudScript`,
+  `MenuScript`; `Ui/` holds the pieces every screen is made of (`Look.h`).
 - `Assets/`: the scene and the shaders. Block textures are painted by code (`Game/Render/TilePainter`).
 
 ## To add something

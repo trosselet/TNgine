@@ -7,6 +7,8 @@
 #include <Game/Render/IVoxelRenderer.h>
 #include <Game/Sound/Sounds.h>
 
+#include "Settings.h"
+
 namespace Strates
 {
 	// The window and the mouse, as a first person game needs them.
@@ -23,11 +25,15 @@ namespace Strates
 		virtual float Wheel() const = 0;
 		virtual glm::vec2 ViewSize() const = 0;          // interface units
 		virtual std::string SaveFolder() const = 0;
+		virtual std::string SettingsFile() const = 0;
+		// What depends on the window and the sound: full screen, volume...
+		virtual void Apply(const Settings& settings) = 0;
+		virtual void Quit() = 0;
 	};
 
 	struct GameOptions
 	{
-		int ViewDistance = 5;       // columns around the player
+		int ViewDistance = 0;       // columns around the player; 0: as in the settings
 		int Threads = 2;
 		bool Tour = false;          // the camera flies by itself (measurements)
 		bool Elites = false;               // every hostile creature is a rare one
@@ -35,7 +41,8 @@ namespace Strates
 		bool Storm = false;         // the weather is always at its strongest
 		int Omen = 0;               // every night is of this kind (Session/Omens.h); 0: as they come
 		bool Silent = false;        // no sound (tests)
-		std::string World = "Monde 1";
+		std::string World;          // empty: the main menu asks
+		std::string Worlds = "Mondes";   // their folder
 		std::uint32_t Seed = 0;     // 0: chosen when the world is made
 	};
 
@@ -47,5 +54,6 @@ namespace Strates
 		IGamePlatform* Platform = nullptr;
 		ISounds* Sounds = nullptr;
 		GameOptions Options;
+		Settings Likes;
 	};
 }

@@ -19,11 +19,12 @@ namespace Strates
 		desc.DebugName = "Strates photo";
 		m_Image = m_Device.CreateTexture(desc);
 		if (!m_Image) return;
-		if (!world.Render(cmd, size, m_Image.get())) { m_Image.reset(); return; }
-		if (interface_ && !interface_->GetIndices().empty()) DrawInterface(cmd, *interface_, size);
+		const bool alone = !world.Render(cmd, size, m_Image.get());   // the main menu
+		if (alone && !interface_) { m_Image.reset(); return; }
+		if (interface_ && !interface_->GetIndices().empty()) DrawInterface(cmd, *interface_, size, alone);
 	}
 
-	void Photo::DrawInterface(RHICommandList& cmd, const UI::DrawList& list, Extent2D size)
+	void Photo::DrawInterface(RHICommandList& cmd, const UI::DrawList& list, Extent2D size, bool alone)
 	{
 		using UI::UIVertex;
 		if (!m_Pipeline)
@@ -64,7 +65,7 @@ namespace Strates
 			format == RHIFormat::BGRA8_SRGB || format == RHIFormat::RGBA8_SRGB ? 1u : 0u };
 		RenderingInfo info;
 		info.Colors[0].Texture = m_Image.get();
-		info.Colors[0].Load = LoadOp::Load;
+		info.Colors[0].Load = alone ? LoadOp::Clear : LoadOp::Load;
 		info.RenderArea = size;
 		cmd.BeginRendering(info);
 		cmd.SetViewport({ 0.0f, 0.0f, float(size.Width), float(size.Height), 0.0f, 1.0f });

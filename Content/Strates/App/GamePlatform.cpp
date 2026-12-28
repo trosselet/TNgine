@@ -47,5 +47,17 @@ namespace Strates
 		return glm::vec2(float(window.GetWidth()), float(window.GetHeight())) / scale;
 	}
 
-	std::string GamePlatform::SaveFolder() const { return (Platform::GetExecutableDirectory() / "Mondes").String(); }
+	std::string GamePlatform::SaveFolder() const { return (Platform::GetExecutableDirectory() / m_Worlds).String(); }
+	std::string GamePlatform::SettingsFile() const { return (Platform::GetExecutableDirectory() / "options.txt").String(); }
+
+	void GamePlatform::Apply(const Settings& settings)
+	{
+		IWindow& window = m_App.GetWindow();
+		m_App.GetAudio().GetMixer().SetMasterVolume(settings.Volume);
+		// Only what changed: the engine's own keys and options may have set them otherwise.
+		if (settings.FullScreen != m_Applied.FullScreen && settings.FullScreen != (window.GetVideoMode() != WindowMode::Windowed))
+			window.SetVideoMode(settings.FullScreen ? WindowMode::Borderless : WindowMode::Windowed);
+		if (settings.WaitsForScreen != m_Applied.WaitsForScreen) m_App.GetDevice().SetVSync(settings.WaitsForScreen);
+		m_Applied = settings;
+	}
 }
