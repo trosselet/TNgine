@@ -43,6 +43,7 @@ near a light and with food, and vigour mends while one is warm. Whoever faints w
 last furnace opened) without half of their bag. Flying (F) is for building in peace: nothing happens then.
 
 Shalecoats graze by day, dishwalkers measure the marshes and the dunes, driftwicks light the night.
+Duskrunners hunt in the open at night: they go round, crouch, then leap. Lamps keep them out.
 Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 
 ## Going further

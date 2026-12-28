@@ -37,6 +37,7 @@ namespace Strates
 	void AddSeaKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddHollowKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddReefKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
+	void AddNightKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddRaiders(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddKilnKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddUnfired(std::vector<CreatureKind>& kinds, TileSet& tiles);

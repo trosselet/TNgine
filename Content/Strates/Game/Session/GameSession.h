@@ -214,6 +214,7 @@ namespace Strates
 		RandomTicks m_Ticks{ 1 };
 		bool m_Storm = false;
 		Omens m_Omens;
+		bool m_Dark = false;
 		Omen m_Omen = Omen::None, m_Coming = Omen::None;   // as they were last frame
 		int m_Beaten = 0, m_Stars = 0;
 		bool m_Gone = false;                 // slept or fainted: the night was not held

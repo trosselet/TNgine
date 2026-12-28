@@ -167,13 +167,13 @@ namespace Strates
 				if (senses.Night < 0.25f && (light >> 4) > 8) m_Vigour -= dt * 2.0f;   // the morning
 				const vec3 toward = senses.Player - m_Body.Position;
 				const float distance = glm::length(toward), yaw = std::atan2(toward.x, toward.z);
-				m_Hunting = senses.Prey && distance < 18.0f;
+				m_Hunting = senses.Prey && distance < (senses.Night > 0.8f && (light >> 4) > 8 ? 26.0f : 18.0f);   // under the sky it feels one from further
 				if ((light & 15) > 8) { Go(senses.Where, yaw + 3.14159f, 2.6f, dt); m_Hunting = false; return; }   // too bright
 				if (!m_Hunting) { Walker::Think(senses, dt); return; }
 				Go(senses.Where, yaw, distance > 1.3f ? 2.9f : 0.0f, dt);
 				if (distance < 1.9f)
 				{
-					senses.Prey->Chill(14.0f * dt);
+					senses.Prey->Chill(9.0f * dt);
 					if (senses.Prey->Warmth() <= 0.0f && (m_Grip -= dt) <= 0.0f) { senses.Prey->Blow(m_Body.Position, 9.0f); m_Grip = 1.2f; }
 				}
 			}
@@ -990,6 +990,7 @@ namespace Strates
 		AddSeaKinds(kinds, set);
 		AddReefKinds(kinds, set);
 		AddHollowKinds(kinds, set);
+		AddNightKinds(kinds, set);
 		for (CreatureKind& kind : kinds) if (kind.Key == "grisou") kind.Hostile = true;
 		return kinds;
 	}

@@ -2140,6 +2140,44 @@ namespace
 		}
 	}
 
+	// The Duskrunner: it comes from afar at night, bites who stays, not who steps aside, and the morning ends it.
+	void TestNight(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		const float dt = 1.0f / 60.0f;
+		const auto meet = [&](bool aside, float night, float& nearest)
+		{
+			Population creatures(MakeBestiary(tiles), 5);
+			creatures.Appearing = false;
+			Creature& runner = creatures.Add(*creatures.Find("coureur"), { 2.5f, 10.0f, -8.5f });
+			glm::vec3 me(16.5f, 10.0f, 22.5f);
+			float harm = 0.0f, dodge = 0.0f;
+			nearest = 99.0f;
+			for (int i = 0; i < 60 * 40; ++i)
+			{
+				Vitals prey;
+				creatures.Update(world, me, &prey, night, dt);
+				if (creatures.CountOf(*creatures.Find("coureur")) == 0) break;
+				harm += Vitals::kFull - prey.Vigour();
+				const glm::vec3 to = runner.GetBody().Position - me;
+				nearest = std::min(nearest, glm::length(to));
+				// Seen in the air: three steps to the side.
+				if (aside && runner.GetBody().Velocity.y > 5.0f && dodge <= 0.0f) dodge = 0.7f;
+				if ((dodge -= dt) > 0.0f) me += glm::normalize(glm::vec3(to.z, 0.0f, -to.x)) * 5.5f * dt;
+			}
+			return harm;
+		};
+		float nearest = 0.0f;
+		const float still = meet(false, 1.0f, nearest);
+		CHECK(still >= 27.0f && still <= 120.0f && nearest < 1.5f);
+		const float moving = meet(true, 1.0f, nearest);
+		CHECK(moving < still * 0.5f);
+		CHECK(meet(false, 0.0f, nearest) == 0.0f);
+		std::printf("a Duskrunner in 40 s: %.0f taken standing, %.0f stepping aside\n", still, moving);
+	}
+
 	void TestPaint(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -4379,6 +4417,7 @@ int main(int argc, char** argv)
 		[&] { TestPaint(f); },
 		[&] { TestLodgings(f); },
 		[&] { TestPrices(f); },
+		[&] { TestNight(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

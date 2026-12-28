@@ -666,6 +666,9 @@ namespace Strates
 		if (coming != m_Coming && coming == Omen::Restless) Tell("The ground hums. This will be a Restless Night");
 		if (coming != m_Coming && coming == Omen::Starfall) Tell("The sky is very clear tonight");
 		m_Coming = coming;
+		const bool dark = m_Here == 0 && m_Day.Night() > 0.5f;
+		if (dark && !m_Dark && m_Day.Day == 1) Tell("Night falls. What hunts in the dark keeps away from Lanterns");
+		m_Dark = dark;
 		if (now != m_Omen)
 		{
 			if (now != Omen::None)
@@ -693,6 +696,7 @@ namespace Strates
 			m_Omen = now;
 		}
 		m_Creatures->Restless = now == Omen::Restless;
+		m_Creatures->Gentle = m_Here == 0 && m_Day.Day <= 2;
 		if (now != Omen::Starfall || m_Stars >= 8 || (m_NextStar -= dt) > 0.0f) return;
 		m_NextStar = 14.0f + 16.0f * m_Dice.Unit();
 		// Where one looks, more or less, so that it is seen to fall.

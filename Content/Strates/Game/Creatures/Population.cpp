@@ -98,9 +98,11 @@ namespace Strates
 	{
 		const auto any = [&]() -> const CreatureKind& { return m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))]; };
 		const CreatureKind* drawn = &any();
+		// Of this world, and of those that come by themselves: else each new kind would make all the others rarer.
+		for (int i = 0; i < 8 && (drawn->Realm != Realm || drawn->Most == 0 || !drawn->Bell.empty()); ++i) drawn = &any();
 		if (world.TraitsAt(BlockAt(player + glm::vec3(0.0f, 1.0f, 0.0f))).Fluid) for (int i = 0; i < 6 && !drawn->Swims; ++i) drawn = &any();   // under water, mostly those that swim
 		const CreatureKind& kind = *drawn;
-		if (kind.Realm != Realm || CountOf(kind) >= kind.Most + (Restless && kind.Hostile ? 1 : 0) || !m_Dice.Chance(kind.Chance)) return;
+		if (kind.Realm != Realm || CountOf(kind) >= (Gentle && kind.Hostile ? 1 : kind.Most + (Restless && kind.Hostile ? 1 : 0)) || !m_Dice.Chance(kind.Chance)) return;
 		float angle = 0.0f;
 		int x = 0, z = 0;
 		const auto look = [&](float nearest, float farthest)

@@ -21,6 +21,7 @@ namespace Strates
 		std::function<void(const EliteTrait&, const CreatureKind&)> OnElite;   // a rare one fell
 		float Rare = 0.035f;                                  // chance that a hostile one is (Elite.h)
 		bool Restless = false;                                // a night when they come in numbers
+		bool Gentle = false;     // the first nights: one hostile creature of each kind at most
 		bool Appearing = true;                                // new ones come by themselves
 		int Realm = 0;                                        // only the kinds of this world appear
 
