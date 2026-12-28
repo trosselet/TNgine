@@ -145,6 +145,12 @@ namespace Strates
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
+		// ---- Dungeons ----
+		items.Add<Material>("cle_donjon", "Dungeon Key", Material::Shape::Rod, glm::vec3(1.0f, 0.80f, 0.40f));
+		items.Add<Blade>("lame_gardien", "Warden Sword", 18.0f, 3200, glm::vec3(0.50f, 0.90f, 0.86f), 0.8f);
+		items.Add<Trinket>("oeil_donjon", "Dungeon Eye", "strikes harder by hand and from afar", Boons{ .Blows = 0.18f, .Aim = 0.18f }, Trinket::Shape::Bead, glm::vec3(1.0f, 0.44f, 0.54f));
+		items.Add<Trinket>("cape_ombre", "Shadow Clasp", "quicker, and each creature that falls heals a little", Boons{ .Pace = 0.10f, .Spoils = 6.0f }, Trinket::Shape::Ring, glm::vec3(0.46f, 0.38f, 0.62f));
+
 		// ---- Under the ground ----
 		items.Add<Material>("eclat_creux", "Cave Crystal", Material::Shape::Shard, glm::vec3(0.56f, 0.80f, 1.0f));
 		items.Add<Food>("chapeau_grille", "Grilled Cap", Material::Shape::Plate, glm::vec3(0.62f, 0.86f, 0.78f), 30.0f, 16.0f);
@@ -183,6 +189,7 @@ namespace Strates
 			items.Add<Burin>("burin_" + key, name + " Pickaxe", head.Grade);
 			items.Add<Serpe>("serpe_" + key, name + " Axe", head.Grade);
 			items.Add<Racloir>("racloir_" + key, name + " Shovel", head.Grade);
+			items.Add<Blade>("lame_" + key, name + " Sword", 5.0f + 2.5f * float(head.Grade.Grade), head.Grade.Lifetime, head.Grade.Color);
 		}
 	}
 
@@ -200,6 +207,7 @@ namespace Strates
 			const std::string key = head.Key;
 			book.Add(Station::Press, "burin_" + key, 1, { { "hampe", 2 }, { head.Material, 3 } });
 			book.Add(Station::Press, "serpe_" + key, 1, { { "hampe", 1 }, { head.Material, 2 }, { "hampe", 1 } });
+			book.Add(Station::Press, "lame_" + key, 1, { { "hampe", 1 }, { head.Material, 4 } });
 			book.Add(Station::Press, "racloir_" + key, 1, { { "hampe", 2 }, { head.Material, 1 }, { "lamelles", 2 } });
 		}
 		book.Add(Station::Hand, "manteau_feuillet", 1, { { "lamelles", 4 }, { "feuillet", 6 } });
@@ -295,6 +303,7 @@ namespace Strates
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
+		book.Add(Station::Press, "pointes", 4, { { "schiste", 2 }, { "plaque_ferrane", 2 } });
 		book.Add(Station::Hearth, "chapeau_grille", 1, { { "chapeau", 2 } });
 		book.Add(Station::Press, "lampe_cristal", 2, { { "eclat_creux", 2 }, { "appareil", 2 } });
 		book.Add(Station::Press, "cloche_creuse", 1, { { "plaque_verdine", 1 }, { "echo", 1 }, { "eclat_creux", 6 } });

@@ -1108,6 +1108,109 @@ namespace
 		}
 	}
 
+	void TestDungeons(const Fixture& f)
+	{
+		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 5);
+		int count = 0, old = 0, whole = 0;
+		for (int sz = -3; sz <= 2; ++sz) for (int sx = -3; sx <= 2; ++sx)
+		{
+			old += before.DungeonIn(sx, sz).has_value();
+			const auto dungeon = now.DungeonIn(sx, sz);
+			if (!dungeon || ++count > 5) continue;
+			World world(f.Blocks);
+			const ColumnPos first = ColumnPos::Of(dungeon->Corner.x - 2, dungeon->Corner.z - 2), last = ColumnPos::Of(dungeon->Corner.x + Dungeon::kSize + 2, dungeon->Corner.z + Dungeon::kSize + 2);
+			for (int z = first.Z; z <= last.Z; ++z) for (int x = first.X; x <= last.X; ++x) { Column& column = world.Add({ x, z }); column.Data = now.Generate({ x, z }); column.Generated = true; }
+			// From the light: where can one go?
+			const auto reach = [&](bool unlocked, int& keys, int& hoards)
+			{
+				const glm::ivec3 stair = dungeon->MiddleOf(dungeon->Entry);
+				std::vector<glm::ivec3> left{ { stair.x - 2, dungeon->Ground + 1, stair.z } };
+				std::set<std::array<int, 3>> seen;
+				keys = hoards = 0;
+				while (!left.empty())
+				{
+					const glm::ivec3 at = left.back();
+					left.pop_back();
+					if (!dungeon->Covers(at.x, at.z, 0) || at.y > dungeon->Ground + 2 || at.y < dungeon->Corner.y || !seen.insert({ at.x, at.y, at.z }).second) continue;
+					const std::string& key = world.BlockAt(at).Key();
+					keys += key == "coffre_cle";
+					hoards += key == "tresor";
+					if (world.TraitsAt(at).Solid && !(unlocked && key == "porte_scellee")) continue;
+					for (int face = 0; face < kFaces; ++face) left.push_back(at + FaceNormal(face));
+				}
+			};
+			int keys = 0, hoards = 0, keysAfter = 0, hoardsAfter = 0;
+			reach(false, keys, hoards);
+			reach(true, keysAfter, hoardsAfter);
+			std::printf("dungeon at %d %d %d, under %d: %d key, %d then %d chest\n", dungeon->MiddleOf(dungeon->Entry).x, dungeon->Corner.y, dungeon->MiddleOf(dungeon->Entry).z, dungeon->Ground, keys, hoards, hoardsAfter);
+			whole += keys == 1 && hoards == 0 && hoardsAfter == 1;
+		}
+		std::printf("dungeons: %d in 36 squares, %d before\n", count, old);
+		CHECK(count >= 8 && whole == 5 && old == 0);
+		// Whatever the plan, the key is never behind its own door.
+		for (std::uint32_t seed = 0; seed < 400; ++seed)
+		{
+			Dungeon dungeon;
+			dungeon.Seed = seed * 7919u;
+			dungeon.Plan(int(seed % 25));
+			const auto countOf = [&](Dungeon::Room kind) { return std::count(dungeon.Rooms.begin(), dungeon.Rooms.end(), kind); };
+			const auto locks = std::count(dungeon.East.begin(), dungeon.East.end(), Dungeon::Way::Locked) + std::count(dungeon.South.begin(), dungeon.South.end(), Dungeon::Way::Locked);
+			if (countOf(Dungeon::Room::Entry) != 1 || countOf(Dungeon::Room::Key) != 1 || countOf(Dungeon::Room::Hoard) != 1 || locks != 1) { CHECK(false); break; }
+		}
+
+		// Its spikes, its nests, its door.
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 9);
+		creatures.Appearing = false;
+		Player player;
+		player.Bag() = {};
+		player.GetBody().Position = { 8.5f, 10.0f, 8.5f };
+		Delve delve(f.Blocks, f.Items);
+		std::string told;
+		delve.Tells = [&](const std::string& what) { told = what; };
+		const auto run = [&](float seconds)
+		{
+			for (int i = 0; i < int(seconds * 60.0f); ++i)
+			{
+				const glm::ivec3 foot = BlockAt(player.GetBody().Position + glm::vec3(0.0f, 0.03f, 0.0f));
+				world.BlockAt(foot).OnTouched(world, foot);
+				world.Advance(1.0f / 60.0f);
+				delve.Update(world, creatures, player, 1.0f / 60.0f);
+			}
+		};
+		world.SetBlock({ 8, 10, 8 }, f.Blocks.Find("pointes"));
+		run(0.3f);
+		CHECK(player.Health().Vigour() == 100.0f);                 // time to step off
+		run(0.5f);
+		CHECK(player.Health().Vigour() < 95.0f && player.Health().Vigour() > 80.0f);
+		player.GetBody().Position = { 4.5f, 10.0f, 4.5f };
+		run(3.0f);
+		CHECK(world.GetBlock({ 8, 10, 8 }) == f.Blocks.Find("pointes") && world.GetMeta({ 8, 10, 8 }) == 0);
+		for (int y = 10; y < 13; ++y) for (int x = 0; x < 16; ++x) world.SetBlock({ x, y, 7 }, f.Blocks.Find("schiste"));
+		world.SetBlock({ 4, 10, 10 }, f.Blocks.Find("nid"));
+		run(3.0f);
+		CHECK(creatures.Count() == 0);                             // not through a wall
+		player.GetBody().Position = { 6.5f, 10.0f, 13.5f };
+		run(1.0f);
+		CHECK(creatures.Count() == 2);
+		run(30.0f);
+		CHECK(creatures.Count() == 4);                             // no more than that
+		for (int y = 10; y < 13; ++y) for (int x = 3; x < 6; ++x) world.SetBlock({ x, y, 7 }, f.Blocks.Find("porte_scellee"));
+		player.Open(Station::Lock, { 4, 11, 7 });
+		run(0.05f);
+		CHECK(told == "It takes a Dungeon Key" && world.GetBlock({ 4, 11, 7 }) != kAir && player.LastOpened() == Station::Hand);
+		player.Bag().Add(*f.Items.Find("cle_donjon"), 1);
+		player.Open(Station::Lock, { 4, 11, 7 });
+		run(0.05f);
+		CHECK(world.GetBlock({ 3, 10, 7 }) == kAir && world.GetBlock({ 5, 12, 7 }) == kAir && world.GetBlock({ 6, 11, 7 }) != kAir && player.Bag().CountOf(*f.Items.Find("cle_donjon")) == 0);
+		Random dice(3);
+		for (const char* key : { "tresor", "coffre_cle" }) for (const Drop& drop : f.Blocks.Get(f.Blocks.Find(key)).Leaves({ world, glm::ivec3(0) }, dice)) CHECK(f.Items.Find(drop.Item) != nullptr);
+		for (const char* key : { "lame_gardien", "oeil_donjon", "cape_ombre" }) CHECK(f.Items.Find(key) != nullptr);
+		CHECK(f.Items.Find("lame_ferrane")->Strength() > f.Items.Find("serpe_ferrane")->Strength() && f.Items.Find("lame_ferrane")->Sweeps() > 0.0f);
+	}
+
 	void TestOldGeode(const Fixture& f)
 	{
 		TileSet tiles;
@@ -3445,6 +3548,7 @@ int main(int argc, char** argv)
 		[&] { TestFriends(f); },
 		[&] { TestHerds(f); },
 		[&] { TestHollows(f); },
+		[&] { TestDungeons(f); },
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
 	};

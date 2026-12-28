@@ -232,6 +232,13 @@ from `Caster` for another one), `Volley::Return`.
 In the code: `Player::Hang`, `Player::Wing`, `Player::Draft`; `Items/Grapple`; `DraftBlock` and `SpringBlock`; what one sees
 of it is in `Session/Rigging`.
 
+## Dungeons
+
+A stair under four posts leads down to twenty-five rooms: spikes that come out a moment after one steps on them, Monster Nests
+that send more until they are broken, and a Key Chest. Its key opens the Locked Door of the furthest room, where the Dungeon
+Chest is. Swords strike harder than tools, and also those beside the one aimed at. In the code: `Generation/Dungeons`,
+`Blocks/DungeonBlocks`, `Session/Delve`, `Blade` in `Items/Tool`.
+
 ## Under the ground
 
 Great rooms lie deep down, some full of Glowcaps, some of crystals, with a pool in the middle. Gloamwings fly there, a Gemback

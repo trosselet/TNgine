@@ -149,6 +149,9 @@ namespace Strates
 		}
 		else Restore(values);
 
+		m_Delve = std::make_unique<Delve>(m_Blocks, m_Items);
+		m_Delve->Tells = [this](const std::string& what) { Tell(what); };
+		m_Delve->Heard = [this](Sound sound, const glm::vec3& at) { if (m_Sounds) m_Sounds->Play(sound, at, 0.8f, 1.0f); };
 		m_World.OnBroken = [this](const BrokenBlock& broken, const Block& block)
 		{
 			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, { block.Traits().Tiles[0], glm::vec3(1.0f), 0.0f, 0.06f });
@@ -167,6 +170,7 @@ namespace Strates
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
 			if (block.Key() == "reliquaire_ouvert") m_Errands.Opened();
 			m_Journal.Note(Deed::Open, block.Key());
+			if (block.Key() == "tresor") { Tell("The treasure of the dungeon is yours"); m_Callings.Learn(Calling::Wanderer, 30.0f); }
 			if (block.Key() == "cache" || block.Key() == "reliquaire_ouvert") { Tell(block.Key() == "cache" ? "The sealed chest is open" : "The guarded chest is open"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
 		};
 		m_Creatures->Realm = m_Here;
@@ -189,6 +193,7 @@ namespace Strates
 		m_World.ForgetAll();
 		m_Networks.clear();
 		m_Creatures->DismissKeepers();
+		m_Delve->Rest();
 		m_Warded.reset();
 		Here().Kept.Rest(*m_Creatures);
 		m_Creatures->Clear();
@@ -454,6 +459,7 @@ namespace Strates
 		if (!m_Player.Flying) touch(m_Player.GetBody());
 		m_Creatures->Each(touch);
 		m_World.Advance(dt);
+		m_Delve->Update(m_World, *m_Creatures, m_Player, dt);
 		Ward(intent);
 		AnswerBell();
 		Live(dt);
@@ -642,6 +648,8 @@ namespace Strates
 		Struck(*aimed);
 		m_Creatures->Mark(*aimed);
 		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
+		if (const float sweeps = bag.Held().Empty() ? 0.0f : bag.Held().What->Sweeps(); sweeps > 0.0f)
+			m_Creatures->StrikeAround(aimedAt + glm::vec3(0.0f, 0.5f, 0.0f), 2.2f, bag.Held().What->Strength() * bag.Held().Power() * sweeps * Might(m_Player.Helped.Blows), 0.0f, 0.0f, aimed);
 		if (m_Sounds) m_Sounds->Play(Sound::Strike, aimedAt, 0.8f, 0.9f + 0.2f * m_Dice.Unit());
 		bag.WearOut(bag.Selected());
 		return intent;

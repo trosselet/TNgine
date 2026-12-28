@@ -1,5 +1,7 @@
 #include "GameBlocks.h"
 
+#include "DungeonBlocks.h"
+
 #include "BlockKinds.h"
 #include "FluidBlock.h"
 #include "SignalBlocks.h"
@@ -51,6 +53,14 @@ namespace Strates
 		blocks.Add<SolidBlock>("corail_rose", "Pink Coral").Tile("corail_rose").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("corail_or", "Gold Coral").Tile("corail_or").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("corail_bleu", "Blue Coral").Tile("corail_bleu").Hard(0.8f).Glow(5).Of(Matter::Rock);
+
+		// ---- Dungeons ----
+		blocks.Add<SolidBlock>("brique_donjon", "Dungeon Brick").Tile("brique_donjon").Hard(7.0f).Of(Matter::Rock, 2);
+		blocks.Add<StationBlock>("porte_scellee", "Locked Door", Station::Lock).Tile("porte_scellee").Hard(-1.0f).Glow(4);
+		blocks.Add<SpikeBlock>("pointes", "Spike Trap").Tile("pointes").Hard(0.8f).Of(Matter::Rock);
+		blocks.Add<NestBlock>("nid", "Monster Nest").Tile("nid").Hard(2.4f).Glow(6).Of(Matter::Rock).Drops("eclat_luminelle", 3);
+		blocks.Add<KeyChest>("coffre_cle", "Key Chest").Tile("coffre_cle").Hard(0.8f).Glow(8).Of(Matter::Rock);
+		blocks.Add<HoardBlock>("tresor", "Dungeon Chest").Tiles("reliquaire_dessus", "tresor", "appareil").Hard(1.2f).Glow(12).Of(Matter::Rock);
 
 		// ---- The great rooms under the ground ----
 		blocks.Add<SolidBlock>("mousse_creux", "Cave Moss").Tiles("mousse_creux", "mousse_creux_cote", "nuitee").Hard(1.0f).Of(Matter::Rock);

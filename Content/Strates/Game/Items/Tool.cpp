@@ -56,6 +56,22 @@ namespace Strates
 		});
 	}
 
+	std::vector<Pixel> Blade::Picture(const TileSet&, int size) const
+	{
+		return DrawPicture(size, [this](vec2 p)
+		{
+			const vec2 grip = OnSegment(p, { -0.84f, 0.84f }, { -0.46f, 0.46f });
+			if (grip.x >= 0.0f && std::abs(grip.y) < 0.10f) return kShaft * (grip.y > 0.0f ? 0.75f : 1.1f);
+			const vec2 guard = OnSegment(p, { -0.68f, 0.18f }, { -0.18f, 0.68f });
+			if (guard.x >= 0.0f && std::abs(guard.y) < 0.09f) return m_Color * 0.62f;
+			// Wider past the middle, one side cut straight.
+			const vec2 at = OnSegment(p, { -0.42f, 0.42f }, { 0.88f, -0.88f });
+			const float half = at.x < 0.72f ? 0.12f + 0.10f * at.x : 0.19f * (1.0f - at.x) / 0.28f;
+			if (at.x >= 0.0f && at.y > -half && at.y < half * 0.8f) return m_Color * (at.y > 0.0f ? 0.78f : 1.08f);
+			return kNothing;
+		});
+	}
+
 	bool Burin::OnHead(vec2 p) const
 	{
 		const vec2 at = OnSegment(p, { 0.02f, 0.0f }, { 0.88f, -0.86f });

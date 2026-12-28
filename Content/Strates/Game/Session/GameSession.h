@@ -27,6 +27,7 @@
 #include "GameServices.h"
 #include "Debris.h"
 #include "HandView.h"
+#include "Delve.h"
 #include "Herds.h"
 #include "Omens.h"
 #include "Weather.h"
@@ -178,6 +179,7 @@ namespace Strates
 		std::unique_ptr<Population> m_Creatures;
 		World m_World;
 		Player m_Player;
+		std::unique_ptr<Delve> m_Delve;
 		DayCycle m_Day;
 		float m_Time = 0.0f, m_SinceSave = 0.0f;
 		std::unique_ptr<Weather> m_Weather;

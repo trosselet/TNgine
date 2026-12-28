@@ -78,6 +78,23 @@ namespace Strates
 		bool OnHead(glm::vec2 p) const override;
 	};
 
+	// To fight with: strikes harder than any tool of its matter, and those around too. Digs nothing.
+	class Blade final : public Item
+	{
+	public:
+		Blade(std::string key, std::string name, float strength, int lifetime, glm::vec3 color, float sweeps = 0.35f) : Item(std::move(key), std::move(name)), m_Strength(strength), m_Sweeps(sweeps), m_Lifetime(lifetime), m_Color(color) {}
+		int MaxStack() const override { return 1; }
+		float Strength() const override { return m_Strength; }
+		float Sweeps() const override { return m_Sweeps; }
+		int Lifetime() const override { return m_Lifetime; }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		float m_Strength, m_Sweeps;
+		int m_Lifetime;
+		glm::vec3 m_Color;
+	};
+
 	// Something only good for making other things.
 	class Material : public Item
 	{

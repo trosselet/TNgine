@@ -25,7 +25,7 @@ namespace Strates
 
 	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition)
 		: m_Seed(seed), m_Edition(edition), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_CaveB(seed + 8),
-		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed)
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed), m_Dungeons(blocks, seed)
 	{
 		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
 		m_Veins = {
@@ -167,16 +167,41 @@ namespace Strates
 
 		PlaceVeins(out);
 		CarveCaves(out, heights);
-		m_Hollows.Place(out, [this](int x, int z) { return GroundHeight(x, z); }, [this](int x, int z) { return OpensAt(x, z); });
+		m_Hollows.Place(out, [this](int x, int z) { return GroundHeight(x, z); }, [this](int x, int z) { return OpensAt(x, z) && !OverDungeon(x, z, Hollows::kWidest + 3); });
 		PlaceGrowths(out, heights);
 		m_SeaBed.Place(out, [&](int x, int z) { return heights[HeightIndex(x - origin.x, z - origin.z)]; },
 			[&](int x, int z) { return m_Edition >= 4 || glm::length(glm::vec2(float(x), float(z))) >= 900.0f; });
 		for (const Site& site : SitesNear(origin)) site.What->Place(out, site.Foot, [this](int x, int z) { return GroundHeight(x, z); }, site.Seed);
 		PlaceHamlets(out);
+		for (int sz = Dungeons::Square(origin.z); sz <= Dungeons::Square(origin.z + kSectionSize - 1); ++sz)
+			for (int sx = Dungeons::Square(origin.x); sx <= Dungeons::Square(origin.x + kSectionSize - 1); ++sx)
+				if (const auto dungeon = DungeonIn(sx, sz); dungeon && dungeon->Covers(std::clamp(dungeon->Corner.x, origin.x, origin.x + kSectionSize - 1), std::clamp(dungeon->Corner.z, origin.z, origin.z + kSectionSize - 1), 0)) m_Dungeons.Place(out, *dungeon);
 		return out.Finish();
 	}
 
 	bool TerraceGenerator::OpensAt(int x, int z) const { return m_Edition >= 5 || glm::length(glm::vec2(float(x), float(z))) >= 940.0f; }
+
+	std::optional<Dungeon> TerraceGenerator::DungeonIn(int squareX, int squareZ) const
+	{
+		return m_Dungeons.In(squareX, squareZ, [this](int x, int z) { return GroundHeight(x, z); }, [this](const Dungeon& dungeon)
+		{
+			constexpr int kHalf = Dungeon::kSize / 2;
+			const glm::vec3 middle = glm::vec3(dungeon.Corner) + glm::vec3(float(kHalf), 0.0f, float(kHalf)), spawn = SpawnPoint();
+			if (m_Edition < 6 && glm::length(glm::vec2(middle.x, middle.z)) < 980.0f) return false;
+			if (glm::length(glm::vec2(middle.x - spawn.x, middle.z - spawn.z)) < 80.0f) return false;
+			if (const auto hamlet = NearestHamlet(middle); hamlet && dungeon.Covers(hamlet->x, hamlet->z, Hamlet::kWide + Feature::kReach)) return false;
+			const auto site = NearestSite(middle);
+			return !site || !site->Covers(int(middle.x), int(middle.z), kHalf + Feature::kReach);
+		});
+	}
+
+	bool TerraceGenerator::OverDungeon(int x, int z, int margin) const
+	{
+		for (int sz = Dungeons::Square(z - margin); sz <= Dungeons::Square(z + margin); ++sz)
+			for (int sx = Dungeons::Square(x - margin); sx <= Dungeons::Square(x + margin); ++sx)
+				if (const auto dungeon = DungeonIn(sx, sz); dungeon && dungeon->Covers(x, z, margin)) return true;
+		return false;
+	}
 
 	bool TerraceGenerator::OverHollow(int x, int z) const
 	{
@@ -191,7 +216,7 @@ namespace Strates
 	std::optional<Hollow> TerraceGenerator::HollowIn(int squareX, int squareZ) const
 	{
 		const auto hollow = m_Hollows.In(squareX, squareZ, [this](int x, int z) { return GroundHeight(x, z); });
-		return hollow && OpensAt(hollow->Middle.x, hollow->Middle.z) ? hollow : std::nullopt;
+		return hollow && OpensAt(hollow->Middle.x, hollow->Middle.z) && !OverDungeon(hollow->Middle.x, hollow->Middle.z, Hollows::kWidest + 3) ? hollow : std::nullopt;
 	}
 
 	void TerraceGenerator::CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const
@@ -274,7 +299,7 @@ namespace Strates
 							if (lx < -reach || lz < -reach || lx >= kSectionSize + reach || lz >= kSectionSize + reach) continue;
 							const int ground = heights[HeightIndex(lx, lz)];
 							if (ground <= kSeaLevel + 1 || SlopeAt(heights, lx, lz) > 1 || &BiomeAt(wx, wz) != &m_Biomes[kind]) continue;
-							if (growth.Digs && OverHollow(wx, wz)) continue;
+							if (growth.Digs && (OverHollow(wx, wz) || OverDungeon(wx, wz, Feature::kReach + 2))) continue;
 							const glm::ivec3 foot(wx, ground, wz);
 							if (out.Holds(foot) && out.GetWorld(foot) == kAir) continue;   // a cave opens there
 							growth.What->Place(out, foot, dice);

@@ -78,6 +78,8 @@ namespace Strates
 		virtual bool Harvests(const Block& block) const { return block.Grade() == 0; }
 		// How many blocks further it digs on every side of the face it strikes.
 		virtual int Wide() const { return 0; }
+		// The share of a blow that also reaches those around whoever is struck.
+		virtual float Sweeps() const { return 0.0f; }
 		// The force of a blow with it.
 		virtual float Strength() const { return 2.0f; }
 		// How many blocks it breaks before it is worn out (0: never wears).
