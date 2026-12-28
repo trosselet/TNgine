@@ -37,6 +37,7 @@ private:
 
 	Screen m_Screen = Screen::None, m_From = Screen::Title;   // m_From: where the options and the keys go back to
 	bool m_Closing = false;
+	bool m_Typing = false;  // the name is to receive the keyboard
 	bool m_Fresh = false;   // shown during this frame: the key that opened it does not close it
 	std::vector<Strates::WorldList::World> m_Worlds;
 	int m_Page = 0;

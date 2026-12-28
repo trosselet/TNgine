@@ -66,6 +66,7 @@ namespace Strates
 			const float haste = 0.8f + 0.4f * dice.Unit();
 			at = at * size + look.Speed * haste * std::fmod(view.Time, 2048.0f) - view.Eye;
 			at = view.Eye + at - size * glm::floor(at / size) - size * 0.5f;
+			if (glm::length(glm::vec2(at.x - view.Eye.x, at.z - view.Eye.z)) < 1.2f) continue;   // against the eye, a drop would be a wall
 			// Whatever stands anywhere above stops it, and it ends where it lands.
 			const float roof = world.RoofOver(BlockAt(at).x, BlockAt(at).z), top = at.y + look.Half.y, foot = std::max(at.y - look.Half.y, roof);
 			if (foot >= top) continue;

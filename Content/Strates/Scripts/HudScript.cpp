@@ -598,16 +598,14 @@ private:
 
 	void Note(UI::Context& ui, GameSession& session, PlayerScript& player)
 	{
-		if (!m_Writing)
-		{
-			m_Writing = true;
-			m_Note = session.NoteAt(player.OpenedAt());
-		}
+		const bool opened = !std::exchange(m_Writing, true);
+		if (opened) m_Note = session.NoteAt(player.OpenedAt());
 		OpenPanel(ui, "Sign");
 		UI::InputTextOptions options;
 		options.Placeholder = "Write something...";
 		options.Width = UI::Size::Fixed(230.0f);
 		options.MaxLength = 60;
+		if (opened) ui.SetKeyboardFocus("##panneau");   // one can write at once
 		if (ui.InputText("##panneau", m_Note, options)) session.Write(player.OpenedAt(), m_Note);
 		const bool done = ui.IsLastItemSubmitted();
 		if (Button(ui, "ecrire", "Done", true) || done) player.CloseBag();

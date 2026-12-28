@@ -34,19 +34,23 @@ namespace
 
 	bool Amount(UI::Context& ui, const char* name, int& value, int count, int least, const std::string& told)
 	{
+		ui.PushID(name);   // each line its own beds, or they would all answer together
 		BeginLine(ui, name);
 		const bool changed = Craft::Beds(ui, "lits", value, count, least);
 		ui.Text("   " + told, 16.0f, Craft::Faded());
 		ui.EndBox();
+		ui.PopID();
 		return changed;
 	}
 
 	bool Choice(UI::Context& ui, const char* name, bool& value)
 	{
+		ui.PushID(name);
 		BeginLine(ui, name);
 		const bool clicked = Craft::Button(ui, "choix", value ? "Yes" : "No", true, 64.0f, value ? Tone::Main : Tone::Plain, 27.0f);
 		if (clicked) value = !value;
 		ui.EndBox();
+		ui.PopID();
 		return clicked;
 	}
 }
@@ -64,6 +68,7 @@ void MenuScript::Show(Screen screen)
 	m_Fresh = true;
 	if (screen == Screen::Title || screen == Screen::Worlds) m_Worlds = WorldList(Services()->Platform->SaveFolder()).All();
 	if (screen == Screen::Create) m_Name = m_Seed = std::string();
+	m_Typing = screen == Screen::Create;
 }
 
 void MenuScript::Back()
@@ -225,6 +230,7 @@ void MenuScript::Create(UI::Context& ui)
 	field.MaxLength = 28;
 	field.Placeholder = "New world";
 	ui.Text("Name", 16.0f, Ink());
+	if (std::exchange(m_Typing, false)) ui.SetKeyboardFocus("##nom");   // one can type at once
 	ui.InputText("##nom", m_Name, field);
 	bool ready = ui.IsLastItemSubmitted();
 	const std::string name = worlds.Fresh(m_Name);
@@ -265,7 +271,6 @@ void MenuScript::Options(UI::Context& ui)
 	Craft::BeginSheet(ui, "options", "Options", 440.0f, true);
 	int view = now.ViewDistance - Settings::kNearest + 1, field = int(std::lround((now.FieldOfView - 45.0f) / 5.0f)), mouse = int(std::lround(now.MouseSpeed * 5.0f)), volume = int(std::lround(now.Volume * 10.0f));
 	if (Amount(ui, "View distance", view, Settings::kFarthest - Settings::kNearest + 1, 1, std::format("{} blocks", now.ViewDistance * kSectionSize))) now.ViewDistance = view + Settings::kNearest - 1;
-	if (now.ViewDistance > 6) ui.Text("Far views ask a lot of the computer: watch the frame rate.", 14.0f, Craft::Coral());
 	if (Amount(ui, "Field of view", field, 11, 1, std::format("{:.0f}", now.FieldOfView))) now.FieldOfView = 45.0f + 5.0f * float(field);
 	if (Amount(ui, "Mouse speed", mouse, 12, 1, std::format("{:.0f}%", now.MouseSpeed * 100.0f))) now.MouseSpeed = float(mouse) / 5.0f;
 	if (Amount(ui, "Sound", volume, 10, 0, std::format("{:.0f}%", now.Volume * 100.0f))) now.Volume = float(volume) / 10.0f;
@@ -273,6 +278,8 @@ void MenuScript::Options(UI::Context& ui)
 	Choice(ui, "Full screen", now.FullScreen);
 	Choice(ui, "Vertical sync", now.WaitsForScreen);
 	Choice(ui, "Show the fps", now.ShowsFps);
+	const bool far = now.ViewDistance > 6;   // always a line here: nothing moves under the mouse
+	ui.Text(far ? "Far views ask a lot of the computer: watch the frame rate." : "Changes show at once.", 14.0f, far ? Craft::Coral() : Craft::Faded());
 	ui.Spacer(UI::Size::Fixed(1.0f), UI::Size::Fixed(6.0f));
 	ui.BeginRow(10.0f);
 	const bool done = Craft::Button(ui, "fini", "Done", true, 250.0f);
