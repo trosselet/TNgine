@@ -23,6 +23,7 @@
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
+#include <Game/Session/WorldList.h>
 
 using namespace Strates;
 
@@ -646,6 +647,49 @@ namespace
 		CHECK(white() > 230);
 		for (int i = 0; i < 40000; ++i) cover.Update(world, center, 0.0f, [](int, int) { return true; }, 0.2f);
 		CHECK(white() < 20);
+	}
+
+	// ---- What one likes, and the list of the worlds ----
+	void TestSettings()
+	{
+		Settings mine;
+		mine.ViewDistance = 7;
+		mine.MouseSpeed = 1.4f;
+		mine.TurnedMouse = mine.ShowsFps = true;
+		CHECK(Settings::Read(mine.Write()) == mine);
+		CHECK(Settings::Read("") == Settings());
+		const Settings odd = Settings::Read("view=900\nfield=abc\nvolume=-3\nunknown=1\nturned\n");
+		CHECK(odd.ViewDistance == Settings::kFarthest && odd.FieldOfView == Settings().FieldOfView && odd.Volume == 0.0f && !odd.TurnedMouse);
+	}
+
+	void TestWorldList()
+	{
+		const std::filesystem::path home = std::filesystem::temp_directory_path() / "strates-worlds-test", folder = home / "Mondes";
+		std::filesystem::remove_all(home);
+		const WorldList list(folder.string());
+		CHECK(list.All().empty());
+		const auto make = [&](const char* name, int day)
+		{
+			std::filesystem::create_directories(folder / name);
+			std::ofstream(folder / name / "partie.txt") << "graine=42\nheure=0.3 " << day << "\n";
+		};
+		make("Home", 3);
+		make("Old", 12);
+		std::filesystem::last_write_time(folder / "Old" / "partie.txt", std::filesystem::file_time_type::clock::now() - std::chrono::hours(50));
+		std::filesystem::create_directories(folder / "Empty");   // not a world
+		const std::vector<WorldList::World> all = list.All();
+		CHECK(all.size() == 2 && all[0].Name == "Home" && all[0].Day == 3 && all[0].Seed == 42 && all[1].Day == 12 && all[1].DaysAgo == 2);
+		CHECK(list.Fresh("Home") == "Home 2" && list.Fresh("Away") == "Away");
+		CHECK(WorldList::Cleaned("  a/b:c?. ") == "abc" && WorldList::Cleaned("..") == "New world" && WorldList::Cleaned("") == "New world");
+		CHECK(WorldList::Cleaned("con") != "con" && WorldList::Cleaned("COM1.x") != "COM1.x" && WorldList::Cleaned("Concrete") == "Concrete");
+		CHECK(!list.Remove("Empty") && !list.Remove("Nowhere") && !list.Remove(""));
+		CHECK(list.Remove("Home") && list.All().size() == 1);
+		CHECK(std::filesystem::exists(home / "Deleted worlds" / "Home" / "partie.txt"));   // nothing is lost
+		make("Home", 1);
+		CHECK(list.Remove("Home") && std::filesystem::exists(home / "Deleted worlds" / "Home 2" / "partie.txt"));
+		CHECK(WorldList::SeedOf("") == 0 && WorldList::SeedOf("  ") == 0 && WorldList::SeedOf("42") == 42);
+		CHECK(WorldList::SeedOf("moss") != 0 && WorldList::SeedOf("moss") == WorldList::SeedOf(" moss") && WorldList::SeedOf("moss") != WorldList::SeedOf("rock"));
+		std::filesystem::remove_all(home);
 	}
 
 	void TestOutline(const Fixture& f)
@@ -4735,6 +4779,8 @@ int main(int argc, char** argv)
 		[&] { TestWeather(f); },
 		[&] { TestSnow(f); },
 		[&] { TestOutline(f); },
+		[&] { TestSettings(); },
+		[&] { TestWorldList(); },
 		[&] { TestSounds(); },
 		[&] { TestSling(f); },
 		[&] { TestAtlas(); },
