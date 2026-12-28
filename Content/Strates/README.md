@@ -58,6 +58,8 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
 - Chests keep things: a click sends a stack to the other side. They cannot be broken while full.
 - Crops: Grain (its seeds hide in Tall Grass) wants light, Night Bean (found in sealed chests) wants the dark.
   Sow on bare Dirt; up to three layers of dirt under the plant, each gives one more.
+- Red Root, Gourd, Fire Pepper and Frost Berry grow wild, each in its climate: pick one for its seeds. In the Cooking Pot
+  they become meals, which feed and then help for minutes; one meal at a time (`Meal` in `Items/Brew`).
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;
   what falls chills or warms, unless one has a roof.
 

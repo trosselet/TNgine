@@ -131,6 +131,19 @@ namespace Strates
 		shape.Box(glm::vec3(0.0f), { 1.0f, Height(meta), 1.0f }, m_Traits.Tiles, 0);
 	}
 
+	PotBlock::PotBlock(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))
+	{
+		m_Traits.FullCube = m_Traits.HidesNeighbours = false;
+		m_Traits.LightLoss = 0;
+	}
+
+	void PotBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
+	{
+		for (const float x : { 0.1875f, 0.6875f }) for (const float z : { 0.1875f, 0.6875f }) shape.Box({ x, 0.0f, z }, { x + 0.125f, 0.125f, z + 0.125f }, m_Traits.Tiles);
+		shape.Box({ 0.125f, 0.125f, 0.125f }, { 0.875f, 0.625f, 0.875f }, m_Traits.Tiles);
+		shape.Box({ 0.0625f, 0.625f, 0.0625f }, { 0.9375f, 0.75f, 0.9375f }, m_Traits.Tiles);
+	}
+
 	CacheBlock::CacheBlock(std::string id, std::string name) : GroundedBlock(std::move(id), std::move(name))
 	{
 		m_Traits.FullCube = m_Traits.HidesNeighbours = false;

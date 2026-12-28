@@ -4,6 +4,8 @@
 #include <cmath>
 #include <sstream>
 
+#include <Game/Player/Vitals.h>
+
 namespace Strates
 {
 	using glm::vec2, glm::vec3;
@@ -34,8 +36,29 @@ namespace Strates
 		});
 	}
 
+	bool Meal::Use(UseContext& context) const
+	{
+		if (!context.Who || !Brew::Use(context)) return false;
+		context.Who->Feed(m_Warmth, m_Vigour);
+		return true;
+	}
+
+	std::vector<Pixel> Meal::Picture(const TileSet&, int size) const
+	{
+		return DrawPicture(size, [this](vec2 p)
+		{
+			// A deep bowl, full to the rim, and its steam.
+			if (p.y < -0.30f) return std::abs(p.x - 0.12f * std::sin(p.y * 9.0f) - (p.x > 0.0f ? 0.28f : -0.28f)) < 0.07f && p.y > -0.86f ? vec3(0.92f, 0.92f, 0.96f) : vec3(-1.0f);
+			if (const vec2 top = (p - vec2(0.0f, -0.06f)) / vec2(0.80f, 0.22f); glm::length(top) < 1.0f)
+				return glm::length(top) > 0.84f ? vec3(0.86f, 0.70f, 0.56f) : std::sin(p.x * 17.0f) * std::sin(p.y * 31.0f) > 0.45f ? m_Color * 1.3f : m_Color;
+			if (p.y > -0.06f && glm::length(p - vec2(0.0f, -0.06f)) < 0.80f && p.y < 0.68f) return vec3(0.66f, 0.46f, 0.38f) * (1.1f - 0.35f * p.x);
+			return vec3(-1.0f);
+		});
+	}
+
 	void Draughts::Drink(const Brew& brew, float seconds)
 	{
+		if (brew.Fills()) std::erase_if(m_All, [&](const Draught& one) { return one.What != &brew && one.What->Fills(); });
 		const auto same = std::find_if(m_All.begin(), m_All.end(), [&](const Draught& one) { return one.What == &brew; });
 		if (same != m_All.end()) same->Left = std::max(same->Left, seconds);
 		else m_All.push_back({ &brew, seconds });

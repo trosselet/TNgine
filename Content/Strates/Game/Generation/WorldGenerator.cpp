@@ -68,6 +68,16 @@ namespace Strates
 			biome.Growths.push_back({ belfry, 0.60f, 113 });
 			biome.Growths.push_back({ well, 0.60f, 131, true });
 		}
+		// What can be sown at home, each in its climate. Added last: nothing else moves.
+		const auto wild = [&](const char* plant, float chance, std::initializer_list<const char*> countries)
+		{
+			const auto tuft = std::make_shared<Tuft>(blocks, plant);
+			for (Biome& biome : m_Biomes) for (const char* name : countries) if (biome.Name == name) biome.Growths.push_back({ tuft, chance, 1 });
+		};
+		wild("racine_sauvage", 0.004f, { "Aigue Meadow", "Slatewood Stand" });
+		wild("courge_sauvage", 0.005f, { "Flutereed Marsh", "Parasol Wood" });
+		wild("piment_sauvage", 0.004f, { "Coral Scrub", "Coral Dunes", "Cinder Barrens" });
+		wild("baie_sauvage", 0.005f, { "Rime Heath", "Shiver Fields" });
 	}
 
 	TerraceGenerator::Climate TerraceGenerator::ClimateAt(int x, int z) const

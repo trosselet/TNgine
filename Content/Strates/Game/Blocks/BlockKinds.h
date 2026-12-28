@@ -143,6 +143,16 @@ namespace Strates
 	};
 
 	// A stone box sealed long ago. Broken open, it gives what was laid inside.
+	// On its feet, something simmers in it: meals are made there.
+	class PotBlock final : public GroundedBlock
+	{
+	public:
+		PotBlock(std::string id, std::string name);
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		Station GetStation() const override { return Station::Pot; }
+		bool Links() const override { return true; }
+	};
+
 	class CacheBlock : public GroundedBlock
 	{
 	public:

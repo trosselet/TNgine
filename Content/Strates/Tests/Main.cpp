@@ -2238,6 +2238,52 @@ namespace
 		CHECK(player.Drunk.All().empty() && player.Drunk.Sum().Pace == 0.0f);
 	}
 
+	void TestMeals(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.Bag() = {};
+		player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+		player.Bag().Add(*f.Items.Find("tarte_baies"), 1);
+		player.Bag().Add(*f.Items.Find("brochette"), 1);
+		player.Bag().Add(*f.Items.Find("breuvage_foulee"), 1);
+		player.Health().Hurt(60.0f);
+		PlayerIntent use;
+		use.Use = true;
+		const auto eat = [&](int slot) { player.Bag().Select(slot); for (int i = 0; i < 60; ++i) player.Update(world, {}, 1.0f / 60.0f); player.Update(world, use, 1.0f / 60.0f); };
+		const float before = player.Health().Vigour();
+		eat(0);
+		CHECK(player.Health().Vigour() > before + 30.0f && player.Drunk.Sum().Pace > 0.1f);
+		eat(1);                                                        // one meal at a time
+		CHECK(player.Drunk.All().size() == 1 && player.Drunk.Sum().Pace == 0.0f && player.Drunk.Sum().Force > 0.1f);
+		eat(2);                                                        // a potion goes with it
+		CHECK(player.Drunk.All().size() == 2);
+		Draughts again;
+		again.Load(player.Drunk.Save(), f.Items);
+		CHECK(again.All().size() == 2);
+
+		// Every crop grows wild somewhere, and gives its own seeds.
+		const TerraceGenerator land(f.Blocks, 42);
+		const char* const crops[] = { "racine", "courge", "piment", "baie" };
+		int found[4] = {};
+		BlockId ids[4];
+		for (int k = 0; k < 4; ++k) ids[k] = f.Blocks.Find(std::string(crops[k]) + "_sauvage");
+		for (int z = -40; z < 40; z += 4) for (int x = -40; x < 40; x += 4)
+		{
+			const ColumnData column = land.Generate({ x, z });
+			for (const auto& section : column.Blocks) if (section) for (const BlockId id : section->Ids) for (int k = 0; k < 4; ++k) found[k] += id == ids[k];
+		}
+		std::printf("wild crops: %d %d %d %d\n", found[0], found[1], found[2], found[3]);
+		Random dice(3);
+		for (int k = 0; k < 4; ++k)
+		{
+			CHECK(found[k] > 0);
+			const auto left = f.Blocks.Get(f.Blocks.Find(std::string(crops[k]) + "_sauvage")).Leaves({ world, glm::ivec3(0) }, dice);
+			CHECK(left.size() == 2 && left[1].Item == crops[k] && f.Items.Find(left[0].Item));
+		}
+	}
+
 	void TestUndersong(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -3522,6 +3568,7 @@ int main(int argc, char** argv)
 		[&] { TestWard(f); },
 		[&] { TestAngling(f); },
 		[&] { TestBrews(f); },
+		[&] { TestMeals(f); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },

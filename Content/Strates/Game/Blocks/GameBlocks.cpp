@@ -85,6 +85,15 @@ namespace Strates
 		blocks.Add<SolidBlock>("appareil", "Stone Bricks").Tile("appareil").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<StationBlock>("presse", "Crafting Table", Station::Press).Tiles("presse_dessus", "presse_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("foyer", "Furnace", Station::Hearth).Tiles("foyer_dessus", "foyer_cote", "appareil").Hard(1.8f).Glow(9).Of(Matter::Rock);
+		blocks.Add<CropBlock>("racine", "Red Root Seeds", "racine_rouge", false).Tiles("racine_jeune", "racine_mure", "racine_verte").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<CropBlock>("courge", "Gourd Seeds", "courge_fruit", false).Tiles("courge_jeune", "courge_mure", "courge_verte").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<CropBlock>("piment", "Fire Pepper Seeds", "piment_feu", false).Tiles("piment_jeune", "piment_mure", "piment_verte").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<CropBlock>("baie", "Frost Berry Seeds", "baie_givre", false).Tiles("baie_jeune", "baie_mure", "baie_verte").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<SeedingPlant>("racine_sauvage", "Wild Red Root", 0.7f, "racine", 1.0f).Tile("racine_mure").Hard(0.05f).Drops("racine_rouge");
+		blocks.Add<SeedingPlant>("courge_sauvage", "Wild Gourd", 0.7f, "courge", 1.0f).Tile("courge_mure").Hard(0.05f).Drops("courge_fruit");
+		blocks.Add<SeedingPlant>("piment_sauvage", "Wild Fire Pepper", 0.7f, "piment", 1.0f).Tile("piment_mure").Hard(0.05f).Drops("piment_feu");
+		blocks.Add<SeedingPlant>("baie_sauvage", "Wild Frost Berry", 0.7f, "baie", 1.0f).Tile("baie_mure").Hard(0.05f).Drops("baie_givre");
+		blocks.Add<PotBlock>("marmite", "Cooking Pot").Tiles("marmite_dessus", "marmite", "marmite").Hard(1.2f).Glow(6).Of(Matter::Rock);
 		blocks.Add<StationBlock>("infusoir", "Brewing Pot", Station::Still).Tiles("infusoir_dessus", "infusoir", "appareil").Hard(1.6f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("trempoir", "Upgrade Stone", Station::Temper).Tiles("trempoir_dessus", "trempoir", "appareil").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<StationBlock>("rangement", "Chest", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);

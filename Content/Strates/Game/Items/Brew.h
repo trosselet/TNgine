@@ -9,7 +9,7 @@
 namespace Strates
 {
 	// Drunk, it helps for a while. The same one again starts its time over.
-	class Brew final : public Item
+	class Brew : public Item
 	{
 	public:
 		Brew(std::string key, std::string name, std::string told, const Boons& boons, float seconds, glm::vec3 color)
@@ -19,6 +19,7 @@ namespace Strates
 		const std::string& Told() const { return m_Told; }
 		float Seconds() const { return m_Seconds; }
 		int MaxStack() const override { return 8; }
+		virtual bool Fills() const { return false; }   // a meal
 		Sound UseSound() const override { return Sound::Eat; }
 		bool Use(UseContext& context) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
@@ -27,6 +28,21 @@ namespace Strates
 		std::string m_Told;
 		Boons m_Boons;
 		float m_Seconds;
+		glm::vec3 m_Color;
+	};
+
+	// Eaten hot: feeds at once, then helps for a good while. One at a time: the next takes its place.
+	class Meal final : public Brew
+	{
+	public:
+		Meal(std::string key, std::string name, std::string told, const Boons& boons, float seconds, float warmth, float vigour, glm::vec3 color)
+			: Brew(std::move(key), std::move(name), std::move(told), boons, seconds, color), m_Warmth(warmth), m_Vigour(vigour), m_Color(color) {}
+		bool Fills() const override { return true; }
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+
+	private:
+		float m_Warmth, m_Vigour;
 		glm::vec3 m_Color;
 	};
 

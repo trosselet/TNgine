@@ -64,7 +64,7 @@ public:
 			else
 			{
 				const Station at = player->OpenStation();
-				const bool reaches = at == Station::Press || at == Station::Hearth || at == Station::Still;
+				const bool reaches = at == Station::Press || at == Station::Hearth || at == Station::Still || at == Station::Pot;
 				Workshop(ui, *session, at, reaches ? &session->NetworkAt(player->OpenedAt()) : nullptr);
 			}
 			ui.EndBox();
@@ -664,7 +664,7 @@ private:
 		ui.BeginBox("atelier", panel);
 		const bool terminal = station == Station::Network;
 		if (terminal) { Tabs(ui); Search(ui, 230.0f); }
-		else ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
+		else ui.Text(station == Station::Press ? "Crafting Table" : station == Station::Hearth ? "Furnace" : station == Station::Still ? "Brewing Pot" : station == Station::Pot ? "Cooking Pot" : station == Station::Trade ? "Trader" : "By hand", 20.0f, Peach());
 		if (!terminal && network && network->Chests() > 0) ui.Text(std::format("With {} chest{} nearby", network->Chests(), network->Chests() > 1 ? "s" : ""), 13.0f, Ink().WithAlpha(0.75f));
 
 		constexpr std::size_t kPerRow = 6;

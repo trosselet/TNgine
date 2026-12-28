@@ -145,6 +145,18 @@ namespace Strates
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
+		// ---- From the field to the pot ----
+		items.Add<Food>("racine_rouge", "Red Root", Material::Shape::Rod, glm::vec3(0.90f, 0.32f, 0.38f), 10.0f, 6.0f);
+		items.Add<Food>("courge_fruit", "Gourd", Material::Shape::Drop, glm::vec3(0.96f, 0.76f, 0.32f), 14.0f, 4.0f);
+		items.Add<Food>("piment_feu", "Fire Pepper", Material::Shape::Shard, glm::vec3(1.0f, 0.38f, 0.20f), 30.0f, 0.0f);
+		items.Add<Food>("baie_givre", "Frost Berry", Material::Shape::Drop, glm::vec3(0.40f, 0.52f, 1.0f), 2.0f, 10.0f);
+		items.Add<Meal>("ragout", "Root Stew", "vigour comes back little by little", Boons{ .Warding = 0.08f, .Mends = 0.5f }, 240.0f, 70.0f, 30.0f, glm::vec3(0.80f, 0.34f, 0.30f));
+		items.Add<Meal>("soupe_courge", "Gourd Soup", "the cold hurts less", Boons{ .Insulation = 0.55f }, 300.0f, 95.0f, 20.0f, glm::vec3(0.98f, 0.70f, 0.28f));
+		items.Add<Meal>("brochette", "Fire Skewer", "strikes harder", Boons{ .Force = 0.20f }, 240.0f, 80.0f, 15.0f, glm::vec3(0.96f, 0.36f, 0.20f));
+		items.Add<Meal>("tarte_baies", "Berry Pie", "quicker on your feet", Boons{ .Pace = 0.15f }, 300.0f, 45.0f, 40.0f, glm::vec3(0.44f, 0.46f, 0.94f));
+		items.Add<Meal>("tourte", "Miner Pie", "digs a quarter faster", Boons{ .Dig = 0.25f }, 300.0f, 65.0f, 25.0f, glm::vec3(0.72f, 0.56f, 0.40f));
+		items.Add<Meal>("festin", "Great Feast", "a little better at everything", Boons{ .Dig = 0.20f, .Force = 0.15f, .Pace = 0.12f, .Insulation = 0.30f, .Warding = 0.10f, .Mends = 0.4f }, 480.0f, 100.0f, 80.0f, glm::vec3(0.92f, 0.62f, 0.36f));
+
 		// ---- Dungeons ----
 		items.Add<Material>("cle_donjon", "Dungeon Key", Material::Shape::Rod, glm::vec3(1.0f, 0.80f, 0.40f));
 		items.Add<Blade>("lame_gardien", "Warden Sword", 18.0f, 3200, glm::vec3(0.50f, 0.90f, 0.86f), 0.8f);
@@ -303,6 +315,13 @@ namespace Strates
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
+		book.Add(Station::Press, "marmite", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 } });
+		book.Add(Station::Pot, "ragout", 1, { { "racine_rouge", 2 }, { "filet_grille", 1 } });
+		book.Add(Station::Pot, "soupe_courge", 2, { { "courge_fruit", 2 }, { "clochelume", 1 } });
+		book.Add(Station::Pot, "brochette", 1, { { "piment_feu", 2 }, { "feuillete", 1 } });
+		book.Add(Station::Pot, "tarte_baies", 1, { { "epi_thermelle", 2 }, { "baie_givre", 3 } });
+		book.Add(Station::Pot, "tourte", 1, { { "epi_thermelle", 2 }, { "chapeau", 1 }, { "racine_rouge", 1 } });
+		book.Add(Station::Pot, "festin", 1, { { "filet_grille", 1 }, { "racine_rouge", 2 }, { "courge_fruit", 1 }, { "piment_feu", 1 }, { "baie_givre", 2 } });
 		book.Add(Station::Press, "pointes", 4, { { "schiste", 2 }, { "plaque_ferrane", 2 } });
 		book.Add(Station::Hearth, "chapeau_grille", 1, { { "chapeau", 2 } });
 		book.Add(Station::Press, "lampe_cristal", 2, { { "eclat_creux", 2 }, { "appareil", 2 } });
