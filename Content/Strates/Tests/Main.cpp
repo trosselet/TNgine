@@ -1044,6 +1044,70 @@ namespace
 		}
 	}
 
+	void TestHollows(const Fixture& f)
+	{
+		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 4);
+		int caps = 0, crystals = 0, old = 0, leaks = 0, thin = 0, made = 0;
+		for (int sz = -5; sz <= 5; ++sz) for (int sx = -5; sx <= 5; ++sx)
+		{
+			old += before.HollowIn(sx, sz).has_value();
+			const auto hollow = now.HollowIn(sx, sz);
+			if (!hollow) continue;
+			(hollow->What == Hollow::Kind::Caps ? caps : crystals)++;
+			if (made++ >= 8) continue;
+			// Whole, with the columns around it.
+			World world(f.Blocks);
+			const ColumnPos middle = ColumnPos::Of(hollow->Middle.x, hollow->Middle.z);
+			for (int z = middle.Z - 2; z <= middle.Z + 2; ++z) for (int x = middle.X - 2; x <= middle.X + 2; ++x) { Column& column = world.Add({ x, z }); column.Data = now.Generate({ x, z }); column.Generated = true; }
+			int air = 0, water = 0, lit = 0;
+			for (int z = -22; z <= 22; ++z) for (int x = -22; x <= 22; ++x)
+			{
+				const glm::ivec3 at = hollow->Middle + glm::ivec3(x, 0, z);
+				const int ground = now.GroundHeight(at.x, at.z);
+				for (int y = 5; y < 45; ++y)
+				{
+					const glm::ivec3 there(at.x, y, at.z);
+					const BlockTraits& traits = world.TraitsAt(there);
+					air += world.GetBlock(there) == kAir;
+					lit += traits.LightEmitted > 0;
+					if (!traits.Fluid || y > ground - 7 || (world.GetMeta(there) & FluidBlock::kFalling)) continue;   // a drowned well has a fall
+					++water;
+					for (const glm::ivec3 step : { glm::ivec3(0, -1, 0), glm::ivec3(1, 0, 0), glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, 1), glm::ivec3(0, 0, -1) })
+						if (world.GetBlock(there + step) == kAir && ++leaks <= 5) std::printf("a leak at %d %d %d, %d from the middle\n", there.x, there.y, there.z, int(glm::length(glm::vec2(float(x), float(z)))));
+				}
+				if (x * x + z * z < 100) for (int y = ground - 5; y < ground; ++y) thin += f.Blocks.Traits(world.GetBlock({ at.x, y, at.z })).LightEmitted > 0 && world.BlockAt({ at.x, y, at.z }).Key() == "grand_chapeau";
+			}
+			std::printf("%s at %d %d %d: %d air, %d water, %d lit\n", hollow->What == Hollow::Kind::Caps ? "caps" : "crystals", hollow->Middle.x, hollow->Middle.y, hollow->Middle.z, air, water, lit);
+			CHECK(air > 1500 && lit > 20);
+		}
+		std::printf("hollows: %d of caps, %d of crystals, %d leaks\n", caps, crystals, leaks);
+		CHECK(caps > 3 && crystals > 3 && old == 0 && leaks == 0 && thin == 0);
+
+		// The Dripfang goes up, waits, falls on who goes by; the others live.
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (int z = 4; z <= 28; ++z) for (int x = 4; x <= 28; ++x) world.SetBlock({ x, 18, z }, f.Blocks.Find("schiste"));
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 9);
+		population.Appearing = false;
+		Vitals vitals;
+		Creature& drip = population.Add(*population.Find("croc_goutte"), { 16.5f, 10.0f, 16.5f });
+		const auto run = [&](const glm::vec3& player, int frames) { for (int i = 0; i < frames; ++i) population.Update(world, player, &vitals, 0.0f, 1.0f / 60.0f); };
+		run({ 26.5f, 10.0f, 26.5f }, 240);
+		CHECK(drip.GetBody().Position.y > 16.8f && vitals.Vigour() == 100.0f);
+		run({ 16.9f, 10.0f, 16.5f }, 120);
+		CHECK(drip.GetBody().Position.y < 14.0f && vitals.Vigour() < 90.0f && vitals.Vigour() > 50.0f);
+		run({ 27.5f, 40.0f, 27.5f }, 60 * 14);
+		CHECK(drip.GetBody().Position.y > 16.8f);                      // back up
+		Random dice(5);
+		for (const char* key : { "aile_creux", "dos_gemme" })
+		{
+			Creature& who = population.Add(*population.Find(key), { 10.5f, 12.0f, 10.5f });
+			run({ 26.5f, 10.0f, 26.5f }, 900);
+			CHECK(who.GetBody().Position.y > 9.5f && who.GetBody().Position.y < 18.0f && f.Items.Find(who.Leaves(dice).Item));
+		}
+	}
+
 	void TestSea(const Fixture& f)
 	{
 		// What grows there, and that older worlds keep theirs as it was near the start.
@@ -3305,6 +3369,7 @@ int main(int argc, char** argv)
 		[&] { TestSea(f); },
 		[&] { TestFriends(f); },
 		[&] { TestHerds(f); },
+		[&] { TestHollows(f); },
 		[&] { TestWaningCrown(f); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

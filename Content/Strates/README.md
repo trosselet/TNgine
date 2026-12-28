@@ -232,6 +232,12 @@ from `Caster` for another one), `Volley::Return`.
 In the code: `Player::Hang`, `Player::Wing`, `Player::Draft`; `Items/Grapple`; `DraftBlock` and `SpringBlock`; what one sees
 of it is in `Session/Rigging`.
 
+## Under the ground
+
+Great rooms lie deep down, some full of Glowcaps, some of crystals, with a pool in the middle. Gloamwings fly there, a Gemback
+grows crystals (it likes Glowcaps), and a Dripfang hangs from the ceiling: look up. Worlds made before have them away from
+the start. In the code: `Generation/Hollows`, `Creatures/HollowBestiary`.
+
 ## Under the sea
 
 - Kelp, sea grass, corals and Lamp Weed grow on the sea bed. Pearl Shells hold pearls, and wrecks a sealed chest. Worlds made

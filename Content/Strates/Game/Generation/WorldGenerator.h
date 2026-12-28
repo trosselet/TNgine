@@ -9,6 +9,7 @@
 
 #include "Feature.h"
 #include "Hamlet.h"
+#include "Hollows.h"
 #include "Landmarks.h"
 #include "SeaBed.h"
 
@@ -25,6 +26,7 @@ namespace Strates
 			std::shared_ptr<const Feature> What;
 			float Chance = 0.0f;   // per cell of its grid
 			int Spacing = 1;       // size of that grid: one at most in each
+			bool Digs = false;     // goes deep: never over a great room
 		};
 
 		std::string Name;
@@ -65,7 +67,7 @@ namespace Strates
 	public:
 		// `edition`: how the land was when a world was made. In the first one, the far countries are only
 		// found a long way from the start, where nobody had been yet.
-		static constexpr int kEdition = 4;   // 3: great ruins, 4: life on the sea bed; older worlds only have them far away
+		static constexpr int kEdition = 5;   // 3: great ruins, 4: life on the sea bed, 5: great rooms under the ground; older worlds only have them far away
 		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
@@ -74,6 +76,8 @@ namespace Strates
 		const Biome& BiomeAt(int x, int z) const override;
 		std::optional<glm::ivec3> HamletIn(int squareX, int squareZ) const override;
 		std::optional<Site> SiteIn(int squareX, int squareZ) const override;
+		// The great room of a square (Hollows::kSpacing), if there is one.
+		std::optional<Hollow> HollowIn(int squareX, int squareZ) const;
 
 	private:
 		struct Climate { float Heat, Damp; std::size_t Countries; };   // how many of m_Biomes there can be there
@@ -81,6 +85,8 @@ namespace Strates
 		glm::vec3 PlantColorAt(int x, int z) const;
 		BlockId RockAt(int x, int y, int z, float warp) const;
 		void CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const;
+		bool OverHollow(int x, int z) const;   // what is dug from there would come out in a great room
+		bool OpensAt(int x, int z) const;   // whether a great room can be there
 		void PlaceVeins(ColumnBuilder& out) const;
 		void PlaceGrowths(ColumnBuilder& out, const std::vector<int>& heights) const;
 		void PlaceHamlets(ColumnBuilder& out) const;
@@ -96,6 +102,7 @@ namespace Strates
 		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
 		std::vector<Vein> m_Veins;
 		SeaBed m_SeaBed;
+		Hollows m_Hollows;
 		std::unique_ptr<Feature> m_Commons;
 		std::array<std::unique_ptr<Feature>, 4> m_Houses;   // by the side of the door
 		std::vector<std::unique_ptr<Landmark>> m_Landmarks;

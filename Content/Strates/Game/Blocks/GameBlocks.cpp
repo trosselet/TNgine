@@ -52,6 +52,14 @@ namespace Strates
 		blocks.Add<SolidBlock>("corail_or", "Gold Coral").Tile("corail_or").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("corail_bleu", "Blue Coral").Tile("corail_bleu").Hard(0.8f).Glow(5).Of(Matter::Rock);
 
+		// ---- The great rooms under the ground ----
+		blocks.Add<SolidBlock>("mousse_creux", "Cave Moss").Tiles("mousse_creux", "mousse_creux_cote", "nuitee").Hard(1.0f).Of(Matter::Rock);
+		blocks.Add<PlantBlock>("chapeau", "Glowcap", 0.6f).Tile("chapeau").Hard(0.05f).Glow(11);
+		blocks.Add<SolidBlock>("chapeau_pied", "Cap Stem").Tile("chapeau_pied").Hard(0.6f).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("grand_chapeau", "Great Cap").Tile("grand_chapeau").Hard(0.4f).Glow(13).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("cristal_creux", "Cave Crystal Block").Tile("cristal_creux").Hard(1.6f).Glow(12).Of(Matter::Rock, 2).Drops("eclat_creux", 2);
+		blocks.Add<SolidBlock>("lampe_cristal", "Crystal Lamp").Tile("lampe_cristal").Hard(0.6f).Glow(15).Of(Matter::Rock);
+
 		// ---- The Upper Fold ----
 		blocks.Add<SolidBlock>("nacre", "Sky Stone").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Hard(0.6f).Tint().Of(Matter::Earth);

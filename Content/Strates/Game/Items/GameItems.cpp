@@ -145,6 +145,12 @@ namespace Strates
 		items.Add<Collar>("collier_verdine", "Jade Collar", 2, glm::vec3(0.36f, 0.84f, 0.62f));
 		items.Add<Collar>("collier_aurine", "Gold Collar", 3, glm::vec3(1.0f, 0.78f, 0.36f));
 
+		// ---- Under the ground ----
+		items.Add<Material>("eclat_creux", "Cave Crystal", Material::Shape::Shard, glm::vec3(0.56f, 0.80f, 1.0f));
+		items.Add<Food>("chapeau_grille", "Grilled Cap", Material::Shape::Plate, glm::vec3(0.62f, 0.86f, 0.78f), 30.0f, 16.0f);
+		items.Add<Trinket>("lentille", "Miner Lens", "digs faster, and finds twice as much more often", Boons{ .Dig = 0.20f, .Finds = 0.20f }, Trinket::Shape::Ring, glm::vec3(0.56f, 0.80f, 1.0f));
+		items.Add<Staff>("baton_cristal", "Crystal Staff", Shot{ .Harm = 13.0f, .Speed = 38.0f, .Color = { 0.62f, 0.76f, 1.0f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Pierce = 1, .Size = 0.7f }, 2.0f, 0.22f, 900);
+
 		// ---- The sea ----
 		items.Add<Material>("perle", "Pearl", Material::Shape::Drop, glm::vec3(0.94f, 0.92f, 1.0f));
 		items.Add<Material>("nageoire", "Fin", Material::Shape::Plate, glm::vec3(0.98f, 0.66f, 0.48f));
@@ -284,6 +290,10 @@ namespace Strates
 		book.Add(Station::Press, "collier_ferrane", 1, { { "plaque_ferrane", 3 }, { "lamelles", 4 } });
 		book.Add(Station::Press, "collier_verdine", 1, { { "collier_ferrane", 1 }, { "plaque_verdine", 3 } });
 		book.Add(Station::Press, "collier_aurine", 1, { { "collier_verdine", 1 }, { "plaque_aurine", 3 } });
+		book.Add(Station::Hearth, "chapeau_grille", 1, { { "chapeau", 2 } });
+		book.Add(Station::Press, "lampe_cristal", 2, { { "eclat_creux", 2 }, { "appareil", 2 } });
+		book.Add(Station::Press, "lentille", 1, { { "eclat_creux", 6 }, { "plaque_aurine", 1 } });
+		book.Add(Station::Press, "baton_cristal", 1, { { "eclat_creux", 5 }, { "hampe", 2 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Hand, "rouleau_algue", 1, { { "filet_grille", 1 }, { "algue", 2 } });
 		book.Add(Station::Press, "palmes", 1, { { "nageoire", 4 }, { "algue", 4 } });
 		book.Add(Station::Press, "masque", 1, { { "vitrail", 2 }, { "perle", 1 }, { "algue", 4 } });
