@@ -614,9 +614,20 @@ namespace Strates
 		m_SinceHit = 0.0f;
 	}
 
+	void GameSession::Parry(const Vitals::Catch& caught)
+	{
+		const glm::vec3 me = m_Player.GetBody().Position, at = m_Player.Eye() + m_Player.Forward() * 0.7f - glm::vec3(0.0f, 0.2f, 0.0f);
+		if (const int slot = m_Player.ShieldSlot(); slot >= 0 && m_Player.Bag().WearOut(slot)) Tell("Your shield is broken");
+		if (caught.Parried) m_Creatures->Daze(caught.From, me, 1.6f);
+		m_Player.Shake({ 0.0f, caught.Parried ? 0.02f : -0.03f });
+		if (m_Sounds) m_Sounds->PlayHere(caught.Parried ? Sound::Bell : Sound::BreakFibre, caught.Parried ? 0.45f : 0.6f, caught.Parried ? 2.2f : 1.3f);
+		m_Debris.Burst(m_World, at, m_Player.Forward() * 1.5f + glm::vec3(0.0f, 1.0f, 0.0f), 1.6f, caught.Parried ? 10 : 4, { m_LineTile, caught.Parried ? glm::vec3(1.0f, 0.86f, 0.46f) : glm::vec3(0.80f, 0.64f, 0.52f) });
+	}
+
 	void GameSession::Feel(const PlayerIntent& intent, float dt)
 	{
 		if (const Vitals::Push push = m_Player.Health().TakePush(); push.Harm > 0.0f) m_Player.Shove(push.From, push.Harm);
+		if (const Vitals::Catch caught = m_Player.Health().TakeCaught(); caught.Harm > 0.0f) Parry(caught);
 		m_SinceHit += dt;
 		const bool digs = m_Player.BreakProgress() > 0.0f, fought = std::exchange(m_Fought, false);
 		m_HandView.Update(m_Player, (intent.Break && !m_UseHeld && m_Swing > 0.0f) || digs || fought, intent.Use && !m_UseHeld, dt);

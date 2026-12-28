@@ -80,6 +80,8 @@ namespace Strates
 			if ((m_Up -= dt * 9.0f) <= 0.0f) { m_Up = 0.0f; m_Held = held; }
 		}
 		else m_Up = std::min(1.0f, m_Up + dt * 6.0f);
+		if (const Item* raised = player.Raised()) { m_Shield = raised; m_Raised = std::min(1.0f, m_Raised + dt * 9.0f); }
+		else m_Raised = std::max(0.0f, m_Raised - dt * 7.0f);
 		m_Swing = std::min(1.0f, m_Swing + dt / 0.30f);
 		m_Push = std::min(1.0f, m_Push + dt / 0.22f);
 		if (strikes && m_Swing >= 1.0f) m_Swing = 0.0f;
@@ -127,6 +129,19 @@ namespace Strates
 		const auto along = [&](float back) { return fist + arm * vec3(0.0f, 0.0f, back); };
 		add(along(0.0f), { 0.021f, 0.021f, 0.026f }, arm, { 0.93f, 0.72f, 0.62f }, m_Skin, 0.0f, false);
 		add(along(0.075f), { 0.026f, 0.026f, 0.052f }, arm, { 0.58f, 0.46f, 0.70f }, m_Skin, 0.0f, false);
+		if (m_Shield && m_Raised > 0.0f)
+		{
+			auto shape = m_Cut.find(m_Shield);
+			if (shape == m_Cut.end()) shape = m_Cut.emplace(m_Shield, Shape(*m_Shield, tiles)).first;
+			const glm::mat3 turn = Turned(0.30f, vec3(0, 1, 0)) * Turned(-0.12f, vec3(1, 0, 0));
+			const vec3 middle = vec3(-0.085f, -0.075f - 0.24f * (1.0f - m_Raised) * (1.0f - m_Raised), -0.250f) - at;
+			for (const Piece& piece : shape->second)
+			{
+				const vec2 center = (piece.Low + piece.High) * 0.5f, half = (piece.High - piece.Low) * 0.5f;
+				add(middle + turn * vec3(center * 0.19f, 0.0f), vec3(half, 0.45f / float(kFine)) * 0.19f, turn, piece.Color, m_Plain, 0.0f, false);
+			}
+			if (m_Held == m_Shield) return;   // it is that one, no other
+		}
 		if (!m_Held) return;
 
 		if (const auto* built = dynamic_cast<const BlockItem*>(m_Held); built && built->Builds().Traits().FullCube)
@@ -144,7 +159,7 @@ namespace Strates
 		auto cut = m_Cut.find(m_Held);
 		if (cut == m_Cut.end()) cut = m_Cut.emplace(m_Held, Shape(*m_Held, tiles)).first;
 		// Tools go along the look, held by the foot of their picture; the rest faces who holds it.
-		const bool tool = m_Held->Lifetime() > 0;
+		const bool tool = m_Held->Lifetime() > 0 && m_Held->Guards() <= 0.0f;
 		const glm::mat3 turn = tool ? Turned(2.05f, vec3(0, 1, 0)) * Turned(-0.20f, vec3(0, 0, 1)) : Turned(0.40f, vec3(0, 1, 0)) * Turned(-0.15f, vec3(1, 0, 0));
 		const float size = tool ? 0.205f : 0.125f;
 		const vec3 grip = tool ? vec3(0.30f, 0.26f, 0.0f) : vec3(0.0f, 0.34f, 0.0f);   // of the picture, from the fist

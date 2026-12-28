@@ -85,6 +85,10 @@ namespace Strates
 		virtual int Wide() const { return 0; }
 		// The share of a blow that also reaches those around whoever is struck.
 		virtual float Sweeps() const { return 0.0f; }
+		// The share of a blow from the front it takes while held up (Buckler.h); 0: it is no shield.
+		virtual float Guards() const { return 0.0f; }
+		// Whether one can hold up the shield of one's belt with this in hand.
+		virtual bool LeavesAHand() const { return false; }
 		// The force of a blow with it.
 		virtual float Strength() const { return 2.0f; }
 		// How many blocks it breaks before it is worn out (0: never wears).

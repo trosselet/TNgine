@@ -48,6 +48,9 @@ namespace Strates
 		// A blow, pushing it away.
 		virtual void Strike(float strength, const glm::vec3& from);
 		// A shot just reached it, before it is struck.
+		// Its blow was turned back: it reels for a while. A great one hardly does.
+		void Daze(const glm::vec3& from, float seconds);
+		bool Dazed() const { return m_Shoved > 0.25f; }
 		virtual void Met(const Shot& /*shot*/) {}
 		// Sets it on fire, or numbs it, for that many seconds. The great ones do not feel it.
 		void Afflict(float burn, float chill);

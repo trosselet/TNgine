@@ -51,7 +51,7 @@ namespace Strates
 		if (glm::dot(walk, walk) > 1.0f) walk = glm::normalize(walk);
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
-		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed * (1.0f + Helped.Swims) * (Riding() ? 2.0f : 1.0f) : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f);
+		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed * (1.0f + Helped.Swims) * (Riding() ? 2.0f : 1.0f) : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f) * (m_Guard > 0.0f ? 0.55f : 1.0f);
 		glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 
@@ -257,6 +257,7 @@ namespace Strates
 			m_Hook.On = false;
 		}
 		m_Stoops = intent.Dive;
+		if (Raise(world, intent, pressed, dt)) return;
 		const float drawTime = m_Bag.Held().Empty() ? 0.0f : m_Bag.Held().What->DrawTime();
 		if (drawTime <= 0.0f || m_Bag.Selected() != m_DrawnSlot) m_Drawn = 0.0f;   // put away: nothing leaves
 		if (m_Drawn > 0.0f)
@@ -284,6 +285,36 @@ namespace Strates
 			if (drawTime > 0.0f) { m_Drawn = 0.001f; m_DrawnSlot = m_Bag.Selected(); }
 			else UseHeld(world, 1.0f, pressed);
 		}
+	}
+
+	int Player::ShieldSlot() const
+	{
+		const ItemStack& held = m_Bag.Held();
+		if (held.Empty()) return -1;
+		if (held.What->Guards() > 0.0f) return m_Bag.Selected();
+		if (held.What->LeavesAHand()) for (int i = 0; i < Inventory::kBelt; ++i) if (!m_Bag.At(i).Empty() && m_Bag.At(i).What->Guards() > 0.0f) return i;
+		return -1;
+	}
+
+	bool Player::Raise(const World& world, const PlayerIntent& intent, bool pressed, float dt)
+	{
+		m_GuardRest = std::max(0.0f, m_GuardRest - dt);
+		m_Vitals.Shield.Share = 0.0f;
+		const int slot = ShieldSlot();
+		if (!intent.Use) m_HandsBusy = false;
+		// The button is for a chest or a door when one looks at it.
+		else if (pressed && m_Target.Hit && !intent.Dive && (world.BlockAt(m_Target.Block).GetStation() != Station::Hand || world.BlockAt(m_Target.Block).Usable())) m_HandsBusy = true;
+		if (slot < 0 || !intent.Use || intent.Break || m_HandsBusy || Flying || Seated)
+		{
+			if (m_Guard > 0.0f) m_GuardRest = kParryRest;
+			m_Guard = 0.0f;
+			return false;
+		}
+		if (m_Guard <= 0.0f) m_GuardLate = m_GuardRest > 0.0f;   // up and down without end parries nothing
+		m_Guard += dt;
+		const ItemStack& shield = m_Bag.At(slot);
+		m_Vitals.Shield = { std::min(0.95f, shield.What->Guards() + 0.03f * float(shield.Temper)), !m_GuardLate && m_Guard <= kParry, m_Body.Position, Forward() };
+		return true;
 	}
 
 	void Player::UseHeld(World& world, float drawn, bool pressed)

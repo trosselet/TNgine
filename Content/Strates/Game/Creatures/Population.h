@@ -27,6 +27,8 @@ namespace Strates
 
 		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);
 		// The nearest creature along a ray, or null. `foes`: neither the friends nor those already down.
+		// Whoever just struck from there reels: its blow was parried by someone at `by`.
+		Creature* Daze(const glm::vec3& from, const glm::vec3& by, float seconds);
 		Creature* Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach, const Creature* but = nullptr, bool foes = false) const;
 		// A blow; gives what it leaves when it falls. True when it did.
 		bool Strike(Creature& who, float strength, const glm::vec3& from);

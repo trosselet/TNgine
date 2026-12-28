@@ -43,6 +43,9 @@ namespace Strates
 		const Inventory& Bag() const { return m_Bag; }
 		const BlockHit& Target() const { return m_Target; }
 		float BreakProgress() const { return m_BreakProgress; }   // 0..1
+		// The shield it holds up now, if any, and where it is in the bag (-1: none at hand).
+		const Item* Raised() const { return m_Guard > 0.0f && ShieldSlot() >= 0 ? m_Bag.At(ShieldSlot()).What : nullptr; }
+		int ShieldSlot() const;
 		float Drawn() const { return m_Drawn; }                   // the bow it draws, 0..1
 		// On something that carries it `saddle` higher (0: on foot again). False, and nothing changes, when
 		// there is no room.
@@ -101,6 +104,11 @@ namespace Strates
 		const BlockTraits* Draft(const World& world, float& below) const;
 		void Work(World& world, const PlayerIntent& intent, float dt);
 		void UseHeld(World& world, float drawn, bool pressed);
+		// Holds its shield up, or puts it down. True: both hands are taken.
+		bool Raise(const World& world, const PlayerIntent& intent, bool pressed, float dt);
+		static constexpr float kParry = 0.22f, kParryRest = 0.7f;   // seconds
+		float m_Guard = 0.0f, m_GuardRest = 0.0f;                  // since it is up; before it can parry again
+		bool m_GuardLate = false, m_HandsBusy = false;
 		bool m_Stoops = false;
 
 		Body m_Body;

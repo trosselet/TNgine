@@ -2178,6 +2178,66 @@ namespace
 		std::printf("a Duskrunner in 40 s: %.0f taken standing, %.0f stepping aside\n", still, moving);
 	}
 
+	// The shield: from the belt, sword in hand. A share of what comes from the front; all of it when raised just in time.
+	void TestShield(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const float dt = 1.0f / 60.0f;
+		const glm::vec3 stand(16.5f, 10.0f, 16.5f), before = stand + glm::vec3(0.0f, 0.0f, -2.0f), behind = stand + glm::vec3(0.0f, 0.0f, 2.0f);
+		PlayerIntent up;
+		up.Use = true;
+		// What a blow of 20 costs after holding it up that long.
+		const auto cost = [&](const char* held, const char* belt, float seconds, const glm::vec3& from, bool twice = false)
+		{
+			Player player;
+			player.GetBody().Position = stand;
+			if (*held) player.Bag().Add(*f.Items.Find(held), 1);
+			if (*belt) player.Bag().Add(*f.Items.Find(belt), 1);
+			player.Update(world, {}, dt);
+			if (twice) { player.Update(world, up, dt); player.Update(world, {}, dt); }
+			for (float t = 0.0f; t < seconds; t += dt) player.Update(world, up, dt);
+			player.Health().Blow(from, 20.0f);
+			return Vitals::kFull - player.Health().Vigour();
+		};
+		const auto near = [](float a, float b) { return std::abs(a - b) < 0.05f; };
+		CHECK(near(cost("lame_ferrane", "bouclier_bois", 1.0f, before), 10.0f));
+		CHECK(near(cost("bouclier_ferrane", "", 1.0f, before), 7.0f));
+		CHECK(near(cost("lame_ferrane", "bouclier_bois", 1.0f, behind), 20.0f));
+		CHECK(near(cost("lame_ferrane", "bouclier_bois", 0.1f, before), 0.0f));            // just in time
+		CHECK(near(cost("lame_ferrane", "bouclier_bois", 0.1f, before, true), 10.0f));     // not by shaking it
+		CHECK(near(cost("lame_ferrane", "bouclier_bois", 0.0f, before), 20.0f));
+		CHECK(near(cost("lame_ferrane", "", 1.0f, before), 20.0f));
+		CHECK(near(cost("burin_ferrane", "bouclier_bois", 1.0f, before), 20.0f));          // both hands on a pickaxe
+
+		// It slows one down, and a blow with the sword lowers it. What it took is told once.
+		Player player;
+		player.GetBody().Position = stand;
+		player.Bag().Add(*f.Items.Find("lame_ferrane"), 1);
+		player.Bag().Add(*f.Items.Find("bouclier_bois"), 1);
+		const auto walk = [&](bool guard) { const float from = player.GetBody().Position.x; for (int i = 0; i < 60; ++i) { PlayerIntent go; go.Walk = { i < 60 ? 1.0f : 0.0f, 0.0f }; go.Use = guard; player.Update(world, go, dt); } return player.GetBody().Position.x - from; };
+		const float free = walk(false), slow = walk(true);
+		CHECK(slow < free * 0.75f && player.Raised() == f.Items.Find("bouclier_bois"));
+		player.Health().Blow(player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.0f), 8.0f);
+		CHECK(player.Health().TakeCaught().Harm == 8.0f && player.Health().TakeCaught().Harm == 0.0f);
+		PlayerIntent both = up;
+		both.Break = true;
+		player.Update(world, both, dt);
+		CHECK(!player.Raised());
+
+		// Parried, a creature reels: it does nothing for a while. A great one is hardly held.
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 5);
+		creatures.Appearing = false;
+		Creature& runner = creatures.Add(*creatures.Find("coureur"), before);
+		CHECK(creatures.Daze(before, stand, 1.6f) == &runner && runner.Dazed());
+		Vitals prey;
+		for (int i = 0; i < 80; ++i) creatures.Update(world, stand, &prey, 1.0f, dt);
+		CHECK(prey.Vigour() == 100.0f && runner.Dazed());
+		for (int i = 0; i < 30; ++i) creatures.Update(world, stand, &prey, 1.0f, dt);
+		CHECK(!runner.Dazed() && creatures.Daze(stand + glm::vec3(30.0f, 0.0f, 0.0f), stand, 1.0f) == nullptr);
+	}
+
 	void TestPaint(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -4418,6 +4478,7 @@ int main(int argc, char** argv)
 		[&] { TestLodgings(f); },
 		[&] { TestPrices(f); },
 		[&] { TestNight(f); },
+		[&] { TestShield(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

@@ -32,6 +32,20 @@ namespace Strates
 		m_Hurting = 1.0f;
 	}
 
+	void Vitals::Blow(const glm::vec3& from, float amount)
+	{
+		amount *= Fierce;
+		const glm::vec2 to(from.x - Shield.At.x, from.z - Shield.At.z), ahead(Shield.Ahead.x, Shield.Ahead.z);
+		if (Shield.Share > 0.0f && glm::length(to) > 0.05f && glm::length(ahead) > 0.01f && glm::dot(glm::normalize(to), glm::normalize(ahead)) > 0.25f)
+		{
+			m_Caught = { m_Caught.Harm + amount, from, m_Caught.Parried || Shield.Fresh };
+			if (Shield.Fresh) return;
+			amount *= 1.0f - Shield.Share;
+		}
+		Hurt(amount);
+		if (amount > m_Push.Harm) m_Push = { amount, from };
+	}
+
 	void Vitals::Feed(float warmth, float vigour)
 	{
 		m_Warmth = glm::min(kFull, m_Warmth + warmth);

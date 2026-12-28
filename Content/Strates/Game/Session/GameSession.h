@@ -164,6 +164,7 @@ namespace Strates
 		PlayerIntent Collect(PlayerIntent intent);   // the use button on a loaded conveyor takes what is there
 		void Settle(float dt);               // the Tierfolk of the hamlet nearby
 		void Fish(float dt);
+		void Parry(const Vitals::Catch& caught);   // what its shield took
 		glm::vec3 Hand() const;              // where the line is held
 		void Ward(const PlayerIntent& intent);   // the reliquaries: who keeps them, and when they give way
 		// The use button on a creature: feeds it, rides it, or talks to it. Gives back what is left to do.

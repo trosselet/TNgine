@@ -37,6 +37,17 @@ namespace Strates
 		m_Body.Velocity = glm::vec3(away.x, 4.0f, away.z);
 	}
 
+	void Creature::Daze(const glm::vec3& from, float seconds)
+	{
+		glm::vec3 away = m_Body.Position - from;
+		away.y = 0.0f;
+		m_Flash = 1.0f;
+		if (Greatness() >= 0.0f) { m_Shoved = std::max(m_Shoved, 0.25f * seconds); return; }
+		m_Shoved = std::max(m_Shoved, seconds);
+		if (glm::dot(away, away) > 0.0001f) away = glm::normalize(away) * 4.0f;
+		m_Body.Velocity = glm::vec3(away.x, 3.0f, away.z);
+	}
+
 	void Creature::Afflict(float burn, float chill)
 	{
 		if (!Suffers()) return;

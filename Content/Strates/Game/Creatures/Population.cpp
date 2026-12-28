@@ -177,6 +177,16 @@ namespace Strates
 		return *m_Living.back().Who;
 	}
 
+	Creature* Population::Daze(const glm::vec3& from, const glm::vec3& by, float seconds)
+	{
+		Creature* best = nullptr;
+		float nearest = 1.8f;
+		for (const Living& living : m_Living)
+			if (const float far = glm::length(living.Who->GetBody().Position - from); far < nearest && living.Who->Alive() && !living.Who->IsFriend()) { nearest = far; best = living.Who.get(); }
+		if (best) best->Daze(by, seconds);
+		return best;
+	}
+
 	Creature* Population::Aimed(const glm::vec3& origin, const glm::vec3& direction, float reach, const Creature* but, bool foes) const
 	{
 		Creature* best = nullptr;

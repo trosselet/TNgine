@@ -27,6 +27,7 @@ namespace Strates
 			{ "pioche_fer", 1, "Make an Iron Pickaxe", "It can dig jade and glow crystal", Deed::Own, "burin_ferrane", 1, { "eclat_verdine", 3 } },
 			{ "cache", 1, "Open a Sealed Chest", "Four broken posts mark a hidden stair", Deed::Open, "cache", 1, { "eclat_luminelle", 4 } },
 			{ "lame", 1, "Make a sword", "It also strikes those beside the one you aim at", Deed::Own, "lame_ferrane", 1, { "infusion", 2 } },
+			{ "bouclier", 1, "Make a Wooden Shield", "On your belt, the right button raises it, sword in hand", Deed::Own, "bouclier_bois", 1, { "planches", 12 } },
 			{ "borne", 2, "Know two Travel Stones", "One stands in each hamlet; use it, then go from one to the other", Deed::Reach, "borne", 2, { "infusion", 2 } },
 			{ "casque", 2, "Make an Iron Helmet", "Three pieces of the same matter are worth more together", Deed::Own, "casque_ferrane", 1, { "plaque_ferrane", 3 } },
 			{ "marmite", 2, "Make a Cooking Pot", "Iron and clay; its meals help for minutes", Deed::Own, "marmite", 1, { "racine", 3 } },

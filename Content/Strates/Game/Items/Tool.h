@@ -85,6 +85,7 @@ namespace Strates
 		Blade(std::string key, std::string name, float strength, int lifetime, glm::vec3 color, float sweeps = 0.35f) : Item(std::move(key), std::move(name)), m_Strength(strength), m_Sweeps(sweeps), m_Lifetime(lifetime), m_Color(color) {}
 		int MaxStack() const override { return 1; }
 		float Strength() const override { return m_Strength; }
+		bool LeavesAHand() const override { return true; }
 		float Sweeps() const override { return m_Sweeps; }
 		int Lifetime() const override { return m_Lifetime; }
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;

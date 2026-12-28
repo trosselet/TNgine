@@ -34,7 +34,12 @@ namespace Strates
 		void Hurt(float amount);
 		// Hurt by something that is over there: it pushes too.
 		struct Push { float Harm = 0.0f; glm::vec3 From{ 0.0f }; };
-		void Blow(const glm::vec3& from, float amount) { amount *= Fierce; Hurt(amount); if (amount > m_Push.Harm) m_Push = { amount, from }; }
+		void Blow(const glm::vec3& from, float amount);
+		// The shield held up now, and what it took since last asked, once.
+		struct Cover { float Share = 0.0f; bool Fresh = false; glm::vec3 At{ 0.0f }, Ahead{ 0.0f, 0.0f, -1.0f }; };
+		struct Catch { float Harm = 0.0f; glm::vec3 From{ 0.0f }; bool Parried = false; };
+		Cover Shield;
+		Catch TakeCaught() { return std::exchange(m_Caught, {}); }
 		Push TakePush() { return std::exchange(m_Push, {}); }   // the hardest since last asked, once
 		void Chill(float amount) { m_Warmth = glm::clamp(m_Warmth - amount * Fierce * (1.0f - Insulation), 0.0f, kFull); }
 		// Gives some of its warmth away. False, and nothing changes, when there is too little.
@@ -54,5 +59,6 @@ namespace Strates
 	private:
 		float m_Vigour = kFull, m_Warmth = kFull, m_Breath = kFull, m_Hurting = 0.0f;
 		Push m_Push;
+		Catch m_Caught;
 	};
 }

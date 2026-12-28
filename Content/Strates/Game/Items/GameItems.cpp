@@ -1,5 +1,6 @@
 #include "GameItems.h"
 #include "Brush.h"
+#include "Buckler.h"
 
 #include <Game/Blocks/GameBlocks.h>
 
@@ -46,6 +47,10 @@ namespace Strates
 		items.Add<Material>("echo", "Echo Stone", Material::Shape::Drop, glm::vec3(0.60f, 0.58f, 0.86f));
 		items.Add<Sling>("fronde", "Sling", 1.0f, 180, glm::vec3(0.80f, 0.60f, 0.50f));
 		items.Add<Sling>("fronde_coeur", "Heart Stone Sling", 1.8f, 900, glm::vec3(1.0f, 0.55f, 0.36f));
+		items.Add<Buckler>("bouclier_bois", "Wooden Shield", 0.50f, 60, glm::vec3(0.80f, 0.58f, 0.46f), glm::vec3(0.52f, 0.38f, 0.44f));
+		items.Add<Buckler>("bouclier_ferrane", "Iron Shield", 0.65f, 160, glm::vec3(0.62f, 0.56f, 0.64f), glm::vec3(0.90f, 0.82f, 0.78f));
+		items.Add<Buckler>("bouclier_verdine", "Jade Shield", 0.75f, 340, glm::vec3(0.28f, 0.66f, 0.52f), glm::vec3(0.78f, 0.94f, 0.80f));
+		items.Add<Buckler>("bouclier_cobalt", "Cobalt Shield", 0.85f, 800, glm::vec3(0.24f, 0.38f, 0.86f), glm::vec3(1.0f, 0.70f, 0.42f));
 		items.Add<Bell>("cloche", "Deep Bell", "morterrain");
 		items.Add<Mantle>("manteau_feuillet", "Light Coat", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
 		items.Add<Mantle>("manteau_ferrane", "Iron Coat", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
@@ -265,6 +270,10 @@ namespace Strates
 			book.Add(Station::Press, "lame_" + key, 1, { { "hampe", 1 }, { head.Material, 4 } });
 			book.Add(Station::Press, "racloir_" + key, 1, { { "hampe", 2 }, { head.Material, 1 }, { "lamelles", 2 } });
 		}
+		book.Add(Station::Press, "bouclier_bois", 1, { { "planches", 5 }, { "hampe", 2 }, { "planches", 1 } });
+		book.Add(Station::Press, "bouclier_ferrane", 1, { { "bouclier_bois", 1 }, { "plaque_ferrane", 4 } });
+		book.Add(Station::Press, "bouclier_verdine", 1, { { "bouclier_ferrane", 1 }, { "plaque_verdine", 3 } });
+		book.Add(Station::Press, "bouclier_cobalt", 1, { { "bouclier_verdine", 1 }, { "plaque_cobalt", 3 } });
 		book.Add(Station::Hand, "manteau_feuillet", 1, { { "lamelles", 4 }, { "feuillet", 6 } });
 		book.Add(Station::Press, "manteau_ferrane", 1, { { "manteau_feuillet", 1 }, { "plaque_ferrane", 5 } });
 		book.Add(Station::Press, "manteau_coeur", 1, { { "manteau_ferrane", 1 }, { "plaque_verdine", 2 }, { "coeur_strate", 4 } });
