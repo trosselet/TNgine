@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include <Game/Items/Tempering.h>
+#include <Game/Items/Rune.h>
 
 #include "PlayerScript.h"
 #include "WorldScript.h"
@@ -195,6 +196,18 @@ private:
 	{
 		if (stack.Empty()) return;
 		ui.Image(Picture(*stack.What), { 32.0f, 32.0f });
+		if (stack.Set)
+		{
+			const glm::vec3& color = stack.Set->Color();
+			UI::BoxStyle set = Pinned(1.0f, 0.0f);
+			set.Width = set.Height = UI::Size::Fixed(11.0f);
+			set.Radius = 3.0f;
+			set.BorderWidth = 1.5f;
+			set.BorderColor = Plum(0.95f);
+			set.Background = UI::Color(color.r, color.g, color.b, 1.0f);
+			ui.BeginBox("rune", set);
+			ui.EndBox();
+		}
 		if (stack.What->Lifetime() > 0) { Wear(ui, stack); return; }
 		if (const auto dot = stack.What->Dot(stack.Wear))
 		{
@@ -976,10 +989,24 @@ private:
 			Bed(ui, 701, plate, Tempering::Plates(held.Temper), bag.CountOf(plate));
 			if (Button(ui, "tremper", "Upgrade", Tempering::CanTemper(bag, bag.Selected(), session.Items()))) { Tempering::Do(bag, bag.Selected(), session.Items()); session.Upgraded(); }
 		}
+		if (held.Set) ui.Text(std::format("{}: {}", held.Set->Name(), held.Set->Told()), 13.0f, Peach());
+		const std::vector<const Rune*> runes = Rune::For(bag, bag.Selected());
+		for (const Rune* rune : runes)
+		{
+			const bool chosen = Button(ui, rune->Key().c_str(), std::format("Set the {}", rune->Name()).c_str(), true);
+			ui.SetTooltip(rune->Told());
+			if (chosen && Rune::Set(bag, bag.Selected(), *rune)) session.Engraved();
+		}
+		if (runes.empty() && !held.Set && held.What->Kind() != Gear::None) ui.Text("It could hold a rune: they are made at the Crafting Table.", 12.0f, Ink().WithAlpha(0.7f));
 		ui.EndBox();
 	}
 
-	static std::string TitleOf(const ItemStack& stack) { return stack.Temper > 0 ? std::format("{} +{}", stack.What->Name(), stack.Temper) : stack.What->Name(); }
+	static std::string TitleOf(const ItemStack& stack)
+	{
+		std::string title = stack.Temper > 0 ? std::format("{} +{}", stack.What->Name(), stack.Temper) : stack.What->Name();
+		if (stack.Set) title += std::format(", {}", stack.Set->Name());
+		return title;
+	}
 
 	// The errands under way, in a corner.
 	void Duties(UI::Context& ui, GameSession& session) const

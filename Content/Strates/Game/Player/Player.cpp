@@ -1,5 +1,7 @@
 #include "Player.h"
 
+#include <Game/Items/Rune.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -226,7 +228,7 @@ namespace Strates
 			if (block.Hardness() >= 0.0f && !(Keeps && Keeps(m_Target.Block)))
 			{
 				const ItemStack& held = m_Bag.Held();
-				const float with = held.Empty() ? 1.0f : held.What->BreakingSpeed(block), tool = with > 1.0f ? with * held.Power() : with;
+				const float with = held.Empty() ? 1.0f : held.What->BreakingSpeed(block), tool = with > 1.0f ? with * held.Power() * (1.0f + held.Runes().Dig) : with;
 				m_BreakProgress += dt * tool * DigSpeed / std::max(block.Hardness(), 0.01f);
 				if (m_BreakProgress >= 1.0f)
 				{
@@ -313,7 +315,7 @@ namespace Strates
 		if (m_Guard <= 0.0f) m_GuardLate = m_GuardRest > 0.0f;   // up and down without end parries nothing
 		m_Guard += dt;
 		const ItemStack& shield = m_Bag.At(slot);
-		m_Vitals.Shield = { std::min(0.95f, shield.What->Guards() + 0.03f * float(shield.Temper)), !m_GuardLate && m_Guard <= kParry, m_Body.Position, Forward() };
+		m_Vitals.Shield = { std::min(0.95f, shield.What->Guards() + 0.03f * float(shield.Temper)), !m_GuardLate && m_Guard <= kParry + shield.Runes().Parry, m_Body.Position, Forward() };
 		return true;
 	}
 

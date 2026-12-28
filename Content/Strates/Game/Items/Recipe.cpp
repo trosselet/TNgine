@@ -1,6 +1,9 @@
 #include "Recipe.h"
 
+#include <algorithm>
 #include <stdexcept>
+
+#include "Rune.h"
 
 namespace Strates
 {
@@ -40,10 +43,24 @@ namespace Strates
 	bool RecipeBook::Make(const Recipe& recipe, Inventory& bag)
 	{
 		if (!CanMake(recipe, bag)) return false;
+		const ItemStack result = Result(recipe, [&](const Item& item) { return bag.Last(item); });
 		Inventory after = bag;
 		for (const Layer& layer : recipe.Pile) after.Take(*layer.What, layer.Count);
-		if (after.Add(*recipe.Result, recipe.Count) > 0) return false;
+		if (!after.Put(result)) return false;
 		bag = after;
 		return true;
+	}
+
+	ItemStack RecipeBook::Result(const Recipe& recipe, const std::function<const ItemStack*(const Item&)>& used)
+	{
+		ItemStack result{ recipe.Result, recipe.Count };
+		if (recipe.Count != 1 || recipe.Result->Lifetime() == 0) return result;
+		for (const Layer& layer : recipe.Pile)
+			if (const ItemStack* from = layer.What->Lifetime() > 0 ? used(*layer.What) : nullptr; from)
+			{
+				result.Temper = std::max(result.Temper, from->Temper);
+				if (from->Set && from->Set->Fits(*recipe.Result)) result.Set = from->Set;
+			}
+		return result;
 	}
 }

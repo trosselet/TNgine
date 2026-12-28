@@ -17,6 +17,7 @@
 #include <Game/Blocks/RailBlock.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
+#include <Game/Items/Rune.h>
 #include <Game/Items/Implements.h>
 #include <Game/Items/Mantle.h>
 #include <Game/Items/Company.h>
@@ -188,7 +189,7 @@ namespace Strates
 			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
 			for (Drop drop : block.Leaves(broken, m_Dice))
 			{
-				if (block.Grade() > 0 && m_Dice.Chance(m_Callings.SecondFind() + m_Player.Helped.Finds)) drop.Count *= 2;
+				if (block.Grade() > 0 && m_Dice.Chance(m_Callings.SecondFind() + m_Player.Helped.Finds + (m_Digging && !m_Player.Bag().Held().Empty() ? m_Player.Bag().Held().Runes().Finds : 0.0f))) drop.Count *= 2;
 				Give(drop);
 			}
 			if (m_Digging && m_Player.Helped.Veins && block.Grade() > 0 && block.GetMatter() == Matter::Rock && !block.Usable() && block.GetStation() == Station::Hand)
@@ -199,6 +200,7 @@ namespace Strates
 			}
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
 			if (block.Key() == "reliquaire_ouvert") m_Errands.Opened();
+			if (block.Key() == "tresor" || (block.Key() == "reliquaire_ouvert" && m_Dice.Chance(0.5f))) Give({ GameRunes()[std::size_t(m_Dice.Range(0, int(GameRunes().size()) - 1))], 1 });
 			m_Journal.Note(Deed::Open, block.Key());
 			if (block.Key() == "tresor") { Tell("The treasure of the dungeon is yours"); m_Callings.Learn(Calling::Wanderer, 30.0f); }
 			if (block.Key() == "cache" || block.Key() == "reliquaire_ouvert") { Tell(block.Key() == "cache" ? "The sealed chest is open" : "The guarded chest is open"); m_Callings.Learn(Calling::Wanderer, 15.0f); }
@@ -617,7 +619,12 @@ namespace Strates
 	void GameSession::Parry(const Vitals::Catch& caught)
 	{
 		const glm::vec3 me = m_Player.GetBody().Position, at = m_Player.Eye() + m_Player.Forward() * 0.7f - glm::vec3(0.0f, 0.2f, 0.0f);
-		if (const int slot = m_Player.ShieldSlot(); slot >= 0 && m_Player.Bag().WearOut(slot)) Tell("Your shield is broken");
+		if (const int slot = m_Player.ShieldSlot(); slot >= 0)
+		{
+			if (const float back = caught.Harm * m_Player.Bag().At(slot).Runes().Thorns; back > 0.0f)
+				if (Creature* who = m_Creatures->Striker(caught.From)) m_Creatures->Strike(*who, back, me);
+			if (m_Player.Bag().WearOut(slot)) Tell("Your shield is broken");
+		}
 		if (caught.Parried) m_Creatures->Daze(caught.From, me, 1.6f);
 		m_Player.Shake({ 0.0f, caught.Parried ? 0.02f : -0.03f });
 		if (m_Sounds) m_Sounds->PlayHere(caught.Parried ? Sound::Bell : Sound::BreakFibre, caught.Parried ? 0.45f : 0.6f, caught.Parried ? 2.2f : 1.3f);
@@ -775,14 +782,18 @@ namespace Strates
 		intent.Break = false;   // not the block behind it
 		if (aimed->IsFriend()) return intent;
 		if (m_StrikeWait > 0.0f) return intent;
-		m_StrikeWait = with.Empty() ? 0.45f : with.What->Rest();
+		m_StrikeWait = with.Empty() ? 0.45f : with.What->Rest() * (1.0f - with.Runes().Haste);
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		m_Fought = true;
 		Inventory& bag = m_Player.Bag();
 		Struck(*aimed);
 		m_Creatures->Mark(*aimed);
 		const float dazes = with.Empty() ? 0.0f : with.What->Dazes(), more = aimed->Dazed() && !with.Empty() ? with.What->OnDazed() : 1.0f;
-		m_HitFell = m_Creatures->Strike(*aimed, (bag.Held().Empty() ? 2.0f : bag.Held().What->Strength() * bag.Held().Power()) * more * Might(m_Player.Helped.Blows), m_Player.GetBody().Position);
+		const RunePower& rune = with.Runes();
+		const float harm = (with.Empty() ? 2.0f : with.What->Strength() * with.Power()) * more * Might(m_Player.Helped.Blows);
+		if (rune.Leech > 0.0f) m_Player.Health().Feed(0.0f, std::min(harm, aimed->Vigour()) * rune.Leech);
+		if (rune.Burn > 0.0f || rune.Chill > 0.0f) aimed->Afflict(rune.Burn, rune.Chill);
+		m_HitFell = m_Creatures->Strike(*aimed, harm, m_Player.GetBody().Position);
 		if (!m_HitFell && dazes > 0.0f) aimed->Daze(m_Player.GetBody().Position, dazes, false);
 		if (const float sweeps = bag.Held().Empty() ? 0.0f : bag.Held().What->Sweeps(); sweeps > 0.0f)
 			m_Creatures->StrikeAround(aimedAt + glm::vec3(0.0f, 0.5f, 0.0f), 2.2f, bag.Held().What->Strength() * bag.Held().Power() * sweeps * Might(m_Player.Helped.Blows), 0.0f, 0.0f, aimed);

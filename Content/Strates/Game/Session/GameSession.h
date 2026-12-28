@@ -113,6 +113,7 @@ namespace Strates
 		Freight& Goods() { return Here().Goods; }
 		Fleet& Vehicles() { return Here().Vehicles; }
 		const Journal& Goals() const { return m_Journal; }
+		void Engraved() { m_Journal.Note(Deed::Engrave, ""); }
 		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
 		// The great ruin nearby, if there is one.
 		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }

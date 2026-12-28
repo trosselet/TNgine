@@ -54,6 +54,9 @@ namespace Strates
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
 	};
 
+	// What a rune can be set in (Rune.h); they add up.
+	enum class Gear : unsigned { None = 0, Arm = 1, Tool = 2, Shield = 4 };
+
 	// A kind of thing that can be carried. Shared and constant, like Block.
 	class Item
 	{
@@ -68,6 +71,7 @@ namespace Strates
 		ItemId Id() const { return m_Id; }
 
 		virtual int MaxStack() const { return kDefaultStack; }
+		virtual Gear Kind() const { return Gear::None; }
 		// The use button. True: one is spent.
 		virtual bool Use(UseContext& /*context*/) const { return false; }
 		// Seconds to draw it fully: it is then used when the button is let go. 0: used at once.

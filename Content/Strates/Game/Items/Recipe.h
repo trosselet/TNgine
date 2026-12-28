@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,8 @@ namespace Strates
 		// Takes the layers and gives the result. False, and nothing changes, when some are missing or
 		// the result would not fit.
 		static bool Make(const Recipe& recipe, Inventory& bag);
+		// The result, with the upgrades and the rune of the gear it is made from; `used` finds what will be taken.
+		static ItemStack Result(const Recipe& recipe, const std::function<const ItemStack*(const Item&)>& used);
 
 	private:
 		const Item& Known(const std::string& key) const;

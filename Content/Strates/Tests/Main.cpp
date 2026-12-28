@@ -18,6 +18,7 @@
 #include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
+#include <Game/Items/Rune.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Session/GameSession.h>
 
@@ -2238,6 +2239,78 @@ namespace
 		CHECK(!runner.Dazed() && creatures.Daze(stand + glm::vec3(30.0f, 0.0f, 0.0f), stand, 1.0f) == nullptr);
 	}
 
+	// Runes: where they go, what they do, and that nothing of it is lost by a save, a chest or a recipe.
+	void TestRunes(const Fixture& f)
+	{
+		const auto item = [&](const char* key) -> const Item& { return *f.Items.Find(key); };
+		const auto rune = [&](const char* key) -> const Rune& { return dynamic_cast<const Rune&>(item(key)); };
+		for (const char* key : GameRunes()) CHECK(dynamic_cast<const Rune*>(f.Items.Find(key)) != nullptr);
+
+		Inventory bag;
+		bag.Add(item("lame_ferrane"), 1);
+		bag.Add(item("rune_feu"), 1);
+		bag.Add(item("rune_gel"), 1);
+		bag.Add(item("rune_creuse"), 1);
+		CHECK(Rune::For(bag, 0).size() == 2 && !Rune::Set(bag, 0, rune("rune_creuse")));      // that one is for tools
+		CHECK(!Rune::Set(bag, 0, rune("rune_vive")));                                         // not in the bag
+		CHECK(Rune::Set(bag, 0, rune("rune_feu")) && bag.At(0).Set == &rune("rune_feu") && bag.CountOf(item("rune_feu")) == 0);
+		CHECK(Rune::Set(bag, 0, rune("rune_gel")) && bag.At(0).Runes().Chill > 0.0f && bag.CountOf(item("rune_feu")) == 1);   // the old one comes back
+		Inventory copy;
+		copy.Load(bag.Save(), f.Items);
+		CHECK(copy.Save() == bag.Save() && copy.At(0).Set == &rune("rune_gel"));
+		copy.Load("lame_ferrane:1:3;lame_ferrane:1:3:2;lame_ferrane:1:3:2:planches", f.Items);   // older saves, and nonsense
+		CHECK(copy.At(0).Wear == 3 && copy.At(1).Temper == 2 && !copy.At(0).Set && !copy.At(1).Set && !copy.At(2).Set);
+
+		// It lasts longer, and a better shield keeps what the old one had.
+		Inventory made;
+		made.Add(item("bouclier_bois"), 1);
+		made.Add(item("rune_durable"), 1);
+		made.Add(item("plaque_ferrane"), 4);
+		const int before = made.At(0).Lifetime();
+		CHECK(Rune::Set(made, 0, rune("rune_durable")) && made.At(0).Lifetime() > before * 3 / 2);
+		made.Harden(0);
+		RecipeBook book(f.Items);
+		RegisterGameRecipes(book);
+		for (const Recipe& recipe : book.All()) if (recipe.Result == &item("bouclier_ferrane") && recipe.Where == Station::Press) CHECK(RecipeBook::Make(recipe, made));
+		const ItemStack* shield = made.Last(item("bouclier_ferrane"));
+		CHECK(shield && shield->Temper == 1 && shield->Set == &rune("rune_durable"));
+
+		// A tool digs faster with its own.
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto dig = [&](bool with)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			player.Pitch = -1.5f;
+			player.Bag().Add(item("burin_ocrelle"), 1);
+			player.Bag().Add(item("rune_creuse"), 1);
+			if (with) CHECK(Rune::Set(player.Bag(), 0, rune("rune_creuse")));
+			PlayerIntent down;
+			down.Break = true;
+			for (int i = 0; i < 6; ++i) player.Update(world, down, 1.0f / 240.0f);
+			return player.BreakProgress();
+		};
+		const float plain = dig(false), quick = dig(true);
+		CHECK(plain > 0.0f && std::abs(quick / plain - 1.4f) < 0.05f);
+
+		// A blow that comes 0.3 s after it is up is parried with the Parry Rune only.
+		const auto parried = [&](bool with)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 10.0f, 16.5f };
+			player.Bag().Add(item("bouclier_bois"), 1);
+			player.Bag().Add(item("rune_parade"), 1);
+			if (with) Rune::Set(player.Bag(), 0, rune("rune_parade"));
+			PlayerIntent up;
+			up.Use = true;
+			for (int i = 0; i < 18; ++i) player.Update(world, up, 1.0f / 60.0f);
+			player.Health().Blow(player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.0f), 10.0f);
+			return player.Health().TakeCaught().Parried;
+		};
+		CHECK(!parried(false) && parried(true));
+	}
+
 	void TestPaint(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -4407,6 +4480,7 @@ namespace
 			fighter.Flying = true;
 			fighter.GetBody().Position.y += 24.0f;
 			fighter.Pitch = 0.0f;
+			const Rune* rune = nullptr;
 			const auto bring = [&](const std::string& key, float far, bool dazed)
 			{
 				Inventory& bag = fighter.Bag();
@@ -4415,6 +4489,7 @@ namespace
 				ItemStack arm;
 				arm.What = session.Items().Find(key);
 				arm.Count = 1;
+				arm.Set = rune;
 				bag.Put(arm);
 				for (int i = 0; i < Inventory::kSlots; ++i) if (bag.At(i).What == arm.What) { bag.Swap(i, 7); break; }
 				for (int i = 0; i < 70; ++i) session.Update({}, 1.0f / 60.0f);
@@ -4437,6 +4512,16 @@ namespace
 			std::printf("to bring down a Stoker: sword %.1f s, spear %.1f, dagger %.1f (%.1f reeling), maul %.1f; from afar: spear %.1f, sword %.1f\n", sword, spear, dagger, reeling, maul, far, missed);
 			for (const float time : { spear, dagger, maul }) CHECK(time > sword * 0.75f && time < sword * 1.6f);   // none makes the others useless
 			CHECK(reeling < dagger * 0.6f && far < 8.0f && missed >= 8.0f);
+			// With a rune, in the game itself: sooner again, and vigour comes back.
+			const auto runed = [&](const char* key) { rune = dynamic_cast<const Rune*>(session.Items().Find(key)); const float time = bring("lame_ferrane", 2.4f, false); rune = nullptr; return time; };
+			CHECK(runed("rune_vive") < sword * 0.92f);
+			CHECK(runed("rune_feu") <= sword);
+			fighter.Health().Restore(40.0f, 90.0f);
+			bring("lame_ferrane", 2.4f, false);
+			const float alone = fighter.Health().Vigour() - 40.0f;
+			fighter.Health().Restore(40.0f, 90.0f);
+			runed("rune_avide");
+			CHECK(fighter.Health().Vigour() - 40.0f > alone + 2.0f);
 			fighter.Flying = false;
 			fighter.GetBody().Position.y -= 24.0f;
 		}
@@ -4518,6 +4603,7 @@ int main(int argc, char** argv)
 		[&] { TestPrices(f); },
 		[&] { TestNight(f); },
 		[&] { TestShield(f); },
+		[&] { TestRunes(f); },
 		[&] { TestKiln(f); },
 		[&] { TestMolten(f); },
 		[&] { TestKilnTrip(); },

@@ -13,6 +13,7 @@ namespace Strates
 			: Item(std::move(key), std::move(name)), m_Guards(guards), m_Lifetime(lifetime), m_Color(color), m_Rim(rim) {}
 
 		int MaxStack() const override { return 1; }
+		Gear Kind() const override { return Gear::Shield; }
 		int Lifetime() const override { return m_Lifetime; }   // blows
 		float Guards() const override { return m_Guards; }
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;

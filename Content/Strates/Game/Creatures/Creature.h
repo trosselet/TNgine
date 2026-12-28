@@ -88,6 +88,7 @@ namespace Strates
 		// Makes it a rare one, before it is met.
 		void Crown(const EliteTrait& trait) { m_Elite = &trait; m_Whole = m_Vigour *= trait.Vigour; }
 		const EliteTrait* Elite() const { return m_Elite; }
+		float Vigour() const { return m_Vigour; }
 		float Left() const { return m_Whole > 0.0f ? glm::clamp(m_Vigour / m_Whole, 0.0f, 1.0f) : 1.0f; }   // of a rare one, 0..1
 		void Drink(float share) { if (Alive()) m_Vigour = std::min(m_Whole, m_Vigour + share * m_Whole); }
 		float Yaw = 0.0f;

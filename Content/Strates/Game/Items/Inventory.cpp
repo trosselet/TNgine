@@ -1,4 +1,5 @@
 #include "Inventory.h"
+#include "Rune.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -100,23 +101,39 @@ namespace Strates
 	{
 		if (Empty()) return "-:0";
 		std::string text = What->Key() + ":" + std::to_string(Count);
-		if (Wear > 0 || Temper > 0) text += ":" + std::to_string(Wear);
-		if (Temper > 0) text += ":" + std::to_string(Temper);
+		if (Wear > 0 || Temper > 0 || Set) text += ":" + std::to_string(Wear);
+		if (Temper > 0 || Set) text += ":" + std::to_string(Temper);
+		if (Set) text += ":" + Set->Key();
 		return text;
 	}
 
 	ItemStack ItemStack::Load(const std::string& text, const ItemRegistry& items)
 	{
 		std::istringstream in(text);
-		std::string key, count, wear, temper;
+		std::string key, count, wear, temper, rune;
 		std::getline(in, key, ':');
 		std::getline(in, count, ':');
 		std::getline(in, wear, ':');
 		std::getline(in, temper, ':');
+		std::getline(in, rune, ':');
 		const Item* item = items.Find(key);
 		const int many = std::atoi(count.c_str());
 		if (!item || many <= 0) return {};
-		return { item, std::min(many, item->MaxStack()), std::max(0, std::atoi(wear.c_str())), std::clamp(std::atoi(temper.c_str()), 0, 5) };
+		return { item, std::min(many, item->MaxStack()), std::max(0, std::atoi(wear.c_str())), std::clamp(std::atoi(temper.c_str()), 0, 5), rune.empty() ? nullptr : dynamic_cast<const Rune*>(items.Find(rune)) };
+	}
+
+	int ItemStack::Lifetime() const { return What ? int(float(What->Lifetime() * (4 + Temper) / 4) * (1.0f + Runes().Lasts)) : 0; }
+
+	const RunePower& ItemStack::Runes() const
+	{
+		static const RunePower none;
+		return Set ? Set->Power() : none;
+	}
+
+	const ItemStack* Inventory::Last(const Item& item) const
+	{
+		for (std::size_t i = m_Slots.size(); i-- > 0;) if (!m_Slots[i].Empty() && m_Slots[i].What == &item) return &m_Slots[i];
+		return nullptr;
 	}
 
 	std::string Inventory::Save() const

@@ -25,6 +25,7 @@ namespace Strates
 		Tool(std::string key, std::string name, Matter matter, const ToolGrade& grade) : Item(std::move(key), std::move(name)), m_Matter(matter), m_Grade(grade) {}
 
 		int MaxStack() const override { return 1; }
+		Gear Kind() const override { return Gear::Tool; }
 		float Strength() const override { return (m_Matter == Matter::Fibre ? 4.0f : 2.5f) + float(m_Grade.Grade) * 1.5f; }
 		int Lifetime() const override { return m_Grade.Lifetime; }
 		float BreakingSpeed(const Block& block) const override { return block.GetMatter() == m_Matter ? m_Grade.Speed : 1.0f; }
@@ -84,6 +85,7 @@ namespace Strates
 	public:
 		Blade(std::string key, std::string name, float strength, int lifetime, glm::vec3 color, float sweeps = 0.35f) : Item(std::move(key), std::move(name)), m_Strength(strength), m_Sweeps(sweeps), m_Lifetime(lifetime), m_Color(color) {}
 		int MaxStack() const override { return 1; }
+		Gear Kind() const override { return Gear::Arm; }
 		float Strength() const override { return m_Strength; }
 		bool LeavesAHand() const override { return true; }
 		float Sweeps() const override { return m_Sweeps; }

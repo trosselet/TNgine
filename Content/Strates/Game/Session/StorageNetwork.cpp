@@ -51,14 +51,14 @@ namespace Strates
 
 	std::vector<StorageNetwork::Entry> StorageNetwork::List(const std::string& search) const
 	{
-		std::map<std::tuple<std::string, ItemId, int, int>, ItemStack> all;
+		std::map<std::tuple<std::string, ItemId, int, int, const Rune*>, ItemStack> all;
 		for (const Inventory* chest : m_Chests)
 			for (int slot = 0; slot < Inventory::kSlots; ++slot)
 			{
 				const ItemStack& stack = chest->At(slot);
 				if (stack.Empty()) continue;
 				if (!Matches(*stack.What, search)) continue;
-				ItemStack& sum = all[{ stack.What->Name(), stack.What->Id(), stack.Temper, stack.Wear }];
+				ItemStack& sum = all[{ stack.What->Name(), stack.What->Id(), stack.Temper, stack.Wear, stack.Set }];
 				const int count = sum.Count + stack.Count;
 				sum = stack;
 				sum.Count = count;
@@ -103,7 +103,7 @@ namespace Strates
 		int moved = 0;
 		for (Inventory* chest : m_Chests)
 			for (int slot = Inventory::kSlots - 1; slot >= 0; --slot)
-				while (moved < count && !chest->At(slot).Empty() && chest->At(slot).What == what.What && chest->At(slot).Wear == what.Wear && chest->At(slot).Temper == what.Temper)
+				while (moved < count && !chest->At(slot).Empty() && chest->At(slot).What == what.What && chest->At(slot).Wear == what.Wear && chest->At(slot).Temper == what.Temper && chest->At(slot).Set == what.Set)
 				{
 					ItemStack one = chest->At(slot);
 					one.Count = 1;
@@ -142,6 +142,11 @@ namespace Strates
 	bool StorageNetwork::Make(const Recipe& recipe, Inventory& bag)
 	{
 		if (!m_Core || !CanMake(recipe, bag)) return false;
+		const ItemStack result = RecipeBook::Result(recipe, [&](const Item& item)
+		{
+			for (const Inventory* chest : m_Chests) if (const ItemStack* found = chest->Last(item)) return found;
+			return bag.Last(item);
+		});
 		Inventory after = bag;
 		// The chests first; the bag gives what they do not have.
 		for (const Layer& layer : recipe.Pile)
@@ -151,7 +156,7 @@ namespace Strates
 			own = std::max(0, own - CountOf(*layer.What));
 			after.Take(*layer.What, std::max(0, own - (bag.CountOf(*layer.What) - after.CountOf(*layer.What))));
 		}
-		if (after.Add(*recipe.Result, recipe.Count) > 0) return false;
+		if (!after.Put(result)) return false;
 		for (const Layer& layer : recipe.Pile) Take(*layer.What, layer.Count);
 		bag = after;
 		return true;

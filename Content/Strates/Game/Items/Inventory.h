@@ -7,16 +7,21 @@
 
 namespace Strates
 {
+	class Rune;
+	struct RunePower;
+
 	struct ItemStack
 	{
 		const Item* What = nullptr;
 		int Count = 0;
 		int Wear = 0;   // blocks broken with it, for what has a lifetime; what it is set to, for a Brush
 		int Temper = 0;   // times it was tempered (Tempering.h)
+		const Rune* Set = nullptr;   // the rune in it (Rune.h)
 		bool Empty() const { return !What || Count <= 0; }
-		std::string Save() const;   // "key:count[:wear[:temper]]"; "-:0" for none
+		std::string Save() const;   // "key:count[:wear[:temper[:rune]]]"; "-:0" for none
 		static ItemStack Load(const std::string& text, const ItemRegistry& items);
-		int Lifetime() const { return What ? What->Lifetime() * (4 + Temper) / 4 : 0; }
+		int Lifetime() const;
+		const RunePower& Runes() const;   // what its rune gives, nothing without one
 		float Power() const { return 1.0f + 0.15f * float(Temper); }   // of its blows and of its work
 	};
 
@@ -36,12 +41,15 @@ namespace Strates
 		// One more use of a tool. True when it just broke.
 		bool WearOut(int slot);
 		void Harden(int slot) { ItemStack& stack = m_Slots[std::size_t(slot)]; ++stack.Temper; stack.Wear = 0; }
+		void Engrave(int slot, const Rune* rune) { m_Slots[std::size_t(slot)].Set = rune; }
 		void Mark(int slot, int value) { m_Slots[std::size_t(slot)].Wear = value; }
 		void Swap(int a, int b);
 		// Hands a whole stack over; what does not fit stays.
 		void Hand(int slot, Inventory& to);
 		bool IsEmpty() const;
 		int CountOf(const Item& item) const;
+		// The one that Take would take first: null when there is none.
+		const ItemStack* Last(const Item& item) const;
 
 		const ItemStack& At(int slot) const { return m_Slots[std::size_t(slot)]; }
 		int Selected() const { return m_Selected; }

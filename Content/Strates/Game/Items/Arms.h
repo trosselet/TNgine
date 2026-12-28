@@ -11,6 +11,7 @@ namespace Strates
 		Arm(std::string key, std::string name, float strength, const ToolGrade& grade) : Item(std::move(key), std::move(name)), m_Strength(strength), m_Grade(grade) {}
 
 		int MaxStack() const override { return 1; }
+		Gear Kind() const override { return Gear::Arm; }
 		float Strength() const override { return m_Strength; }
 		int Lifetime() const override { return m_Grade.Lifetime; }
 

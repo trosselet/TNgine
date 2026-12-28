@@ -36,6 +36,7 @@ namespace Strates
 			{ "gardien", 1, "Open a Guarded Chest", "In towers and wells; beat its guards first", Deed::Open, "reliquaire_ouvert", 1, { "infusion", 3 } },
 			{ "pioche_jade", 1, "Make a Jade Pickaxe", "Smelt raw jade into plates", Deed::Own, "burin_verdine", 1, { "echo", 1 } },
 			{ "arc", 1, "Make a Bow", "Sticks and leaves; it needs arrows", Deed::Own, "arc_bois", 1, { "fleche", 12 } },
+			{ "rune", 2, "Set a rune", "In a weapon, a tool or a shield, at an Upgrade Stone", Deed::Engrave, "", 1, { "sel_trempe", 2 } },
 			{ "grappin", 1, "Make a Grappling Hook", "Aim at a wall and hold the right button", Deed::Own, "grappin", 1, { "plaque_ferrane", 3 } },
 			{ "trempe", 1, "Upgrade a tool", "At an Upgrade Stone, with Upgrade Salt", Deed::Upgrade, "", 1, { "sel_trempe", 3 } },
 

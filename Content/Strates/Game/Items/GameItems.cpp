@@ -12,6 +12,7 @@
 #include "Grapple.h"
 #include "Company.h"
 #include "Wing.h"
+#include "Rune.h"
 #include "Sling.h"
 #include "Tool.h"
 #include "Armour.h"
@@ -52,6 +53,16 @@ namespace Strates
 		items.Add<Buckler>("bouclier_ferrane", "Iron Shield", 0.65f, 160, glm::vec3(0.62f, 0.56f, 0.64f), glm::vec3(0.90f, 0.82f, 0.78f));
 		items.Add<Buckler>("bouclier_verdine", "Jade Shield", 0.75f, 340, glm::vec3(0.28f, 0.66f, 0.52f), glm::vec3(0.78f, 0.94f, 0.80f));
 		items.Add<Buckler>("bouclier_cobalt", "Cobalt Shield", 0.85f, 800, glm::vec3(0.24f, 0.38f, 0.86f), glm::vec3(1.0f, 0.70f, 0.42f));
+		constexpr unsigned arm = unsigned(Gear::Arm), tool = unsigned(Gear::Tool), shield = unsigned(Gear::Shield);
+		items.Add<Rune>("rune_feu", "Fire Rune", "your blows set on fire", arm, RunePower{ .Burn = 3.0f }, glm::vec3(1.0f, 0.50f, 0.24f));
+		items.Add<Rune>("rune_gel", "Frost Rune", "your blows numb", arm, RunePower{ .Chill = 2.0f }, glm::vec3(0.62f, 0.88f, 1.0f));
+		items.Add<Rune>("rune_avide", "Leech Rune", "your blows heal you a little", arm, RunePower{ .Leech = 0.08f }, glm::vec3(0.92f, 0.32f, 0.50f));
+		items.Add<Rune>("rune_vive", "Swift Rune", "you strike sooner again", arm, RunePower{ .Haste = 0.20f }, glm::vec3(1.0f, 0.88f, 0.42f));
+		items.Add<Rune>("rune_creuse", "Digging Rune", "it digs faster", tool, RunePower{ .Dig = 0.40f }, glm::vec3(0.88f, 0.68f, 0.44f));
+		items.Add<Rune>("rune_trouvaille", "Fortune Rune", "veins often give twice as much", tool, RunePower{ .Finds = 0.25f }, glm::vec3(0.46f, 0.92f, 0.62f));
+		items.Add<Rune>("rune_durable", "Lasting Rune", "it lasts much longer", arm | tool | shield, RunePower{ .Lasts = 0.75f }, glm::vec3(0.78f, 0.76f, 0.86f));
+		items.Add<Rune>("rune_epine", "Thorn Rune", "it gives back half of what it meets", shield, RunePower{ .Thorns = 0.5f }, glm::vec3(0.60f, 0.80f, 0.34f));
+		items.Add<Rune>("rune_parade", "Parry Rune", "it leaves you more time to parry", shield, RunePower{ .Parry = 0.13f }, glm::vec3(0.70f, 0.56f, 1.0f));
 		items.Add<Bell>("cloche", "Deep Bell", "morterrain");
 		items.Add<Mantle>("manteau_feuillet", "Light Coat", 0.25f, 0.12f, glm::vec3(0.80f, 0.56f, 0.54f), glm::vec3(0.95f, 0.82f, 0.66f));
 		items.Add<Mantle>("manteau_ferrane", "Iron Coat", 0.30f, 0.32f, glm::vec3(0.62f, 0.56f, 0.60f), glm::vec3(0.88f, 0.80f, 0.76f));
@@ -258,6 +269,12 @@ namespace Strates
 		}
 	}
 
+	const std::vector<const char*>& GameRunes()
+	{
+		static const std::vector<const char*> keys = { "rune_feu", "rune_gel", "rune_avide", "rune_vive", "rune_creuse", "rune_trouvaille", "rune_durable", "rune_epine", "rune_parade" };
+		return keys;
+	}
+
 	void RegisterGameRecipes(RecipeBook& book)
 	{
 		// ---- By hand ----
@@ -278,6 +295,16 @@ namespace Strates
 			book.Add(Station::Press, "masse_" + key, 1, { { "hampe", 2 }, { head.Material, 6 } });
 			book.Add(Station::Press, "racloir_" + key, 1, { { "hampe", 2 }, { head.Material, 1 }, { "lamelles", 2 } });
 		}
+		const auto rune = [&](const char* key, const char* with, int count) { book.Add(Station::Press, key, 1, { { "appareil", 1 }, { "eclat_creux", 2 }, { with, count } }); };
+		rune("rune_feu", "ecaille_braise", 2);
+		rune("rune_gel", "fourrure_givre", 2);
+		rune("rune_avide", "aveugline", 2);
+		rune("rune_vive", "plume", 2);
+		rune("rune_creuse", "plaque_verdine", 2);
+		rune("rune_trouvaille", "perle", 1);
+		rune("rune_durable", "plaque_ferrane", 5);
+		rune("rune_epine", "dent_mer", 1);
+		rune("rune_parade", "plaque_aurine", 1);
 		book.Add(Station::Press, "bouclier_bois", 1, { { "planches", 5 }, { "hampe", 2 }, { "planches", 1 } });
 		book.Add(Station::Press, "bouclier_ferrane", 1, { { "bouclier_bois", 1 }, { "plaque_ferrane", 4 } });
 		book.Add(Station::Press, "bouclier_verdine", 1, { { "bouclier_ferrane", 1 }, { "plaque_verdine", 3 } });
