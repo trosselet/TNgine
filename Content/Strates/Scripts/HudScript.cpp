@@ -103,11 +103,11 @@ public:
 			if (player && player->IsMapOpen()) Map(ui, *session);
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Blow(ui, session->GetPlayer().Health());
-		Drunk(ui, *session);
-		Duties(ui, *session);
+		const bool apart = !(player && (player->IsBagOpen() || player->IsMapOpen()));   // the corners are free
+		if (apart) { Drunk(ui, *session); Duties(ui, *session); }
 		Fainted(ui, session->SinceFainted());
 		Tidings(ui, *session);
-		Place(ui, *session);
+		if (apart) Place(ui, *session);
 	}
 
 private:
