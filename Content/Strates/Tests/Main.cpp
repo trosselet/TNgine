@@ -1774,6 +1774,54 @@ namespace
 		std::filesystem::remove_all(folder);
 	}
 
+	void TestWays()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_ways";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Ways";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		glm::ivec3 stones[2];
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			Player& player = session.GetPlayer();
+			const auto use = [&](const glm::ivec3& at) { player.Open(Station::Way, at); session.Update({}, 1.0f / 60.0f); player.TakeOpened(); };
+			const auto put = [&](const glm::ivec3& at) { for (int up = 1; up <= 3; ++up) session.GetWorld().SetBlock(at + glm::ivec3(0, up, 0), kAir); session.GetWorld().SetBlock(at, session.Blocks().Find("borne")); };
+			stones[0] = BlockAt(player.GetBody().Position) + glm::ivec3(2, 1, 0);
+			put(stones[0]);
+			use(stones[0]);
+			use(stones[0]);
+			CHECK(session.Ways().size() == 1);
+			session.Travel(0, player.GetBody().Position + glm::vec3(300.0f, 0.0f, 0.0f), true);
+			wait(session);
+			stones[1] = BlockAt(player.GetBody().Position) + glm::ivec3(3, 1, 0);
+			put(stones[1]);
+			use(stones[1]);
+			CHECK(session.Ways().size() == 2 && session.Ways().begin()->second != std::next(session.Ways().begin())->second);
+			CHECK(!session.TakeWay(stones[1] + glm::ivec3(0, 1, 0)));            // no stone there
+			player.Health().Restore(100.0f, 10.0f);
+			CHECK(!session.TakeWay(stones[0]));                                 // too cold
+			player.Health().Restore(100.0f, 100.0f);
+			CHECK(session.TakeWay(stones[0]) && player.Health().Warmth() < 90.0f);
+			wait(session);
+			CHECK(glm::length(player.GetBody().Position - (glm::vec3(stones[0]) + glm::vec3(0.5f, 1.0f, 0.5f))) < 0.6f);
+			CHECK(session.GetWorld().BlockAt(stones[0]).Key() == "borne");
+			session.NameWay(stones[0], "Home | base");
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			CHECK(session.Ways().size() == 2 && session.Ways().at({ stones[0].x, stones[0].y, stones[0].z }) == "Home | base");
+			session.GetWorld().Break(stones[0]);                               // gone, it is forgotten
+			CHECK(session.Ways().size() == 1);
+		}
+		std::filesystem::remove_all(folder);
+	}
+
 	void TestGlideAndSkimmer(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -2446,6 +2494,7 @@ namespace
 			return columns.at(column).Blocks[std::size_t(where.y >> kSectionBits)]->Ids[std::size_t(CellIndex(where.x & kSectionMask, where.y & kSectionMask, where.z & kSectionMask))];
 		};
 		CHECK(at(middle + glm::ivec3(0, 1, 0)) == f.Blocks.Find("foyer") && at(middle + glm::ivec3(2, 1, 0)) == f.Blocks.Find("trempoir"));
+		CHECK(at(middle + glm::ivec3(-2, 1, 0)) == f.Blocks.Find("borne"));
 		int houses = 0;
 		for (int house = 0; house < Hamlet::kHouses; ++house)
 		{
@@ -3664,6 +3713,7 @@ int main(int argc, char** argv)
 		[&] { TestMeals(f); },
 		[&] { TestArmour(f); },
 		[&] { TestElites(f); },
+		[&] { TestWays(); },
 		[&] { TestUndersong(f); },
 		[&] { TestHamlets(f); },
 		[&] { TestErrands(f); },

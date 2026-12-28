@@ -63,6 +63,8 @@ Chillcairns stir in the dark: they take warmth, and keep away from lamps.
   Sow on bare Dirt; up to three layers of dirt under the plant, each gives one more.
 - Red Root, Gourd, Fire Pepper and Frost Berry grow wild, each in its climate: pick one for its seeds. In the Cooking Pot
   they become meals, which feed and then help for minutes; one meal at a time (`Meal` in `Items/Brew`).
+- A Travel Stone stands in the middle of each hamlet, and more can be made. Once used, each is known: from any of them one
+  goes to any other, for a little warmth. They can be named, and the map shows them.
 - Weather: rain, dustfall, rimefall and sporefall, each country its own. Rain makes crops grow faster;
   what falls chills or warms, unless one has a roof.
 

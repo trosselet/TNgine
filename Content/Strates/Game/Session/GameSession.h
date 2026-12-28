@@ -41,7 +41,9 @@ namespace Strates
 		std::unique_ptr<WorldStorage> Storage;
 		std::unique_ptr<WorldGenerator> Land;
 		std::map<std::array<int, 3>, Inventory> Shelves;
-		std::map<std::array<int, 3>, std::string> Notes;   // what is written on the signs
+		using Written = std::map<std::array<int, 3>, std::string>;
+		Written Notes;                       // what is written on the signs
+		Written Ways;                        // the Travel Stones it knows, and their names
 		Atlas Map;
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
@@ -89,6 +91,12 @@ namespace Strates
 		// What is written on the sign there; empty without one.
 		std::string NoteAt(const glm::ivec3& at) const;
 		void Write(const glm::ivec3& at, const std::string& text) { Here().Notes[{ at.x, at.y, at.z }] = text; }
+		// The Travel Stones known in this world, and what they are called.
+		const Realm::Written& Ways() const { return Here().Ways; }
+		void NameWay(const glm::ivec3& stone, const std::string& name) { Here().Ways[{ stone.x, stone.y, stone.z }] = name; }
+		// Leaves for one of them. False, and a word about it, when one cannot now.
+		static constexpr float kWayWarmth = 12.0f;
+		bool TakeWay(const glm::ivec3& stone);
 		// The storage network that goes through a block, or the chests around a work station; as they were a
 		// moment ago at most.
 		static constexpr float kNearChests = 8.0f;
@@ -154,8 +162,9 @@ namespace Strates
 		void Listen(float dt);               // blows felt, wind, rain, music
 
 		static std::string SaveShelves(const Realm& realm);
-		static std::string SaveNotes(const Realm& realm);
-		static void LoadNotes(Realm& realm, const std::string& text);
+		static std::string SaveNotes(const Realm::Written& notes);
+		static void LoadNotes(Realm::Written& notes, const std::string& text);
+		void FindWay(const glm::ivec3& stone);   // it knows that one from now on
 		void Sleep();
 		void Morning();   // if it is night, the next one
 		void LoadShelves(Realm& realm, const std::string& text);
@@ -172,6 +181,7 @@ namespace Strates
 		std::uint32_t m_Seed = 0;
 		int m_Edition = TerraceGenerator::kEdition;   // of the land
 		std::array<Realm, 2> m_Realms;
+		std::optional<glm::ivec3> m_Leaving;   // for that Travel Stone, at the next update
 		int m_Here = 0, m_CampRealm = 0;
 		bool m_Arriving = false, m_ByGate = false;
 		IVoxelRenderer& m_Renderer;

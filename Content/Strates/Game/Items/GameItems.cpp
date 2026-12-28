@@ -289,6 +289,7 @@ namespace Strates
 			book.Add(Station::Press, std::string("enduit_") + color.Key, 8, { { "poudrelle", 4 }, { "bleuargile", 4 }, { color.Pigment, 1 } });
 			book.Add(Station::Press, std::string("verre_") + color.Key, 4, { { "vitrail", 4 }, { color.Pigment, 1 } });
 		}
+		book.Add(Station::Press, "borne", 1, { { "appareil", 4 }, { "echo", 1 }, { "plaque_ferrane", 2 }, { "eclat_luminelle", 4 } });
 		book.Add(Station::Press, "trempoir", 1, { { "plaque_ferrane", 3 }, { "bleuargile", 2 }, { "appareil", 4 } });
 		book.Add(Station::Press, "convoyeur", 8, { { "planches", 3 }, { "plaque_ferrane", 1 }, { "eclat_luminelle", 1 } });
 		book.Add(Station::Press, "trieur", 2, { { "convoyeur", 2 }, { "eclat_verdine", 1 } });

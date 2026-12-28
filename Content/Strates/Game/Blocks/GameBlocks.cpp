@@ -94,6 +94,7 @@ namespace Strates
 		blocks.Add<SeedingPlant>("piment_sauvage", "Wild Fire Pepper", 0.7f, "piment", 1.0f).Tile("piment_mure").Hard(0.05f).Drops("piment_feu");
 		blocks.Add<SeedingPlant>("baie_sauvage", "Wild Frost Berry", 0.7f, "baie", 1.0f).Tile("baie_mure").Hard(0.05f).Drops("baie_givre");
 		blocks.Add<PotBlock>("marmite", "Cooking Pot").Tiles("marmite_dessus", "marmite", "marmite").Hard(1.2f).Glow(6).Of(Matter::Rock);
+		blocks.Add<StationBlock>("borne", "Travel Stone", Station::Way).Tiles("borne_dessus", "borne", "appareil").Hard(1.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<StationBlock>("infusoir", "Brewing Pot", Station::Still).Tiles("infusoir_dessus", "infusoir", "appareil").Hard(1.6f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("trempoir", "Upgrade Stone", Station::Temper).Tiles("trempoir_dessus", "trempoir", "appareil").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<StationBlock>("rangement", "Chest", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);

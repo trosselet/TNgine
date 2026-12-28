@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <array>
+#include <optional>
 #include <cmath>
 #include <format>
 #include <functional>
@@ -60,6 +62,7 @@ public:
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
 			else if (player->OpenStation() == Station::Note) Note(ui, *session, *player);
+			else if (player->OpenStation() == Station::Way) Ways(ui, *session, *player);
 			else if (network) Network(ui, *session, *network);
 			else
 			{
@@ -68,7 +71,7 @@ public:
 				Workshop(ui, *session, at, reaches ? &session->NetworkAt(player->OpenedAt()) : nullptr);
 			}
 			ui.EndBox();
-			player->SetTyping((network || player->OpenStation() == Station::Note) && ui.WantsKeyboard());
+			player->SetTyping((network || player->OpenStation() == Station::Note || player->OpenStation() == Station::Way) && ui.WantsKeyboard());
 		}
 		else
 		{
@@ -385,12 +388,19 @@ private:
 				ui.PopID();
 			}
 		if (const auto site = session.NearestSite(); site && session.Map().Find(Atlas::SquareOf(float(site->Foot.x)), Atlas::SquareOf(float(site->Foot.z)))) mark("ruine", glm::vec3(site->Foot), 10.0f, UI::Color::Hex(0xB59AE0));
+		int stone = 0;
+		for (const auto& [where, name] : session.Ways())
+		{
+			ui.PushID(3400 + stone++);
+			mark("borne", glm::vec3(where[0], where[1], where[2]), 9.0f, UI::Color::Hex(0x8FF0E0));
+			ui.PopID();
+		}
 		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
 		const float yaw = session.GetPlayer().Yaw;
 		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 6.0f, Ink());
 		mark("moi", at, 11.0f, Ink());
 		ui.EndBox();
-		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands. Violet: a great ruin.", 13.0f, Ink().WithAlpha(0.75f));
+		ui.Text("North is up. Red: your camp. Amber: the nearest hamlet. Green: your errands. Violet: a great ruin. Blue: Travel Stones.", 13.0f, Ink().WithAlpha(0.75f));
 		ui.EndBox();
 	}
 
@@ -541,6 +551,48 @@ private:
 		const bool done = ui.IsLastItemSubmitted();
 		if (Button(ui, "ecrire", "Done", true) || done) player.CloseBag();
 		ui.EndBox();
+	}
+
+	// A Travel Stone: its name, and the others one can go to, the nearest first.
+	void Ways(UI::Context& ui, GameSession& session, PlayerScript& player)
+	{
+		constexpr int kPerPage = 7;
+		const glm::ivec3 here = player.OpenedAt();
+		const std::array<int, 3> mine{ here.x, here.y, here.z };
+		const auto& ways = session.Ways();
+		if (!m_Writing)
+		{
+			m_Writing = true;
+			m_WayPage = 0;
+			const auto known = ways.find(mine);
+			m_Note = known == ways.end() ? std::string() : known->second;
+		}
+		OpenPanel(ui, "Travel Stone");
+		UI::InputTextOptions options;
+		options.Placeholder = "Its name";
+		options.Width = UI::Size::Fixed(230.0f);
+		options.MaxLength = 22;
+		if (ui.InputText("##borne", m_Note, options) && !m_Note.empty()) session.NameWay(here, m_Note);
+		struct Way { glm::ivec3 At; std::string Name; float Far; };
+		std::vector<Way> others;
+		for (const auto& [at, name] : ways)
+			if (at != mine) others.push_back({ { at[0], at[1], at[2] }, name, glm::length(glm::vec2(at[0] - here.x, at[2] - here.z)) });
+		std::sort(others.begin(), others.end(), [](const Way& a, const Way& b) { return a.Far < b.Far; });
+		if (others.empty()) ui.Text("Find another one, or make it.", 13.0f, Ink().WithAlpha(0.8f));
+		else ui.Text("Go to, for a little warmth:", 13.0f, Ink().WithAlpha(0.8f));
+		const int pages = std::max(1, (int(others.size()) + kPerPage - 1) / kPerPage);
+		m_WayPage %= pages;
+		std::optional<glm::ivec3> to;
+		for (int i = m_WayPage * kPerPage; i < std::min(int(others.size()), (m_WayPage + 1) * kPerPage); ++i)
+		{
+			ui.PushID(i + 5000);
+			const Way& way = others[std::size_t(i)];
+			if (Button(ui, "aller", std::format("{}   {:.0f} blocks", way.Name, way.Far).c_str(), true)) to = way.At;
+			ui.PopID();
+		}
+		if (pages > 1 && Button(ui, "suite", std::format("More  {} / {}", m_WayPage + 1, pages).c_str(), true)) ++m_WayPage;
+		ui.EndBox();
+		if (to && session.TakeWay(*to)) player.CloseBag();
 	}
 
 	// Every chest of a storage network at once: what they hold, or what can be made of it.
@@ -1157,6 +1209,7 @@ private:
 	std::vector<StorageNetwork::Entry> m_Kept;   // what the network holds, as listed a moment ago
 	std::string m_Search, m_Note;
 	bool m_Writing = false;
+	int m_WayPage = 0;
 	float m_NextList = 0.0f;
 	int m_KeptPage = 0;
 	bool m_Making = false;

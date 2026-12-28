@@ -27,7 +27,7 @@ namespace Strates
 		BlockId m_Roofs[3];
 	};
 
-	// The middle: a hearth, a tempering stone, four lamps.
+	// The middle: a hearth, a tempering stone, a travel stone, four lamps.
 	class Commons final : public Feature
 	{
 	public:
@@ -35,6 +35,6 @@ namespace Strates
 		void Place(ColumnBuilder& out, const glm::ivec3& ground, Random& dice) const override;
 
 	private:
-		BlockId m_Floor, m_Inlay, m_Post, m_Lamp, m_Hearth, m_Temper;
+		BlockId m_Floor, m_Inlay, m_Post, m_Lamp, m_Hearth, m_Temper, m_Way;
 	};
 }

@@ -101,7 +101,7 @@ namespace Strates
 			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
 		}
-		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
+		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); if (block.GetStation() == Station::Way) Here().Ways.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [this, heard](const glm::vec3& at, bool creature)
 		{
 			heard(creature ? Sound::Strike : Sound::Shatter, at);
@@ -236,6 +236,29 @@ namespace Strates
 		StartStreaming();
 	}
 
+	void GameSession::FindWay(const glm::ivec3& stone)
+	{
+		auto& ways = Here().Ways;
+		if (ways.contains({ stone.x, stone.y, stone.z })) return;
+		const auto hamlet = NearestHamlet();
+		const std::string first = hamlet && glm::length(glm::vec2(hamlet->x - stone.x, hamlet->z - stone.z)) < float(Hamlet::kWide) ? "Hamlet" : Here().Land->BiomeAt(stone.x, stone.z).Name;
+		const auto taken = [&](const std::string& name) { return std::any_of(ways.begin(), ways.end(), [&](const auto& way) { return way.second == name; }); };
+		std::string name = first;
+		for (int i = 2; taken(name); ++i) name = first + ' ' + std::to_string(i);
+		NameWay(stone, name);
+		Tell("You know this Travel Stone from now on");
+		m_Journal.Note(Deed::Reach, "borne");
+	}
+
+	bool GameSession::TakeWay(const glm::ivec3& stone)
+	{
+		if (!Here().Ways.contains({ stone.x, stone.y, stone.z })) return false;
+		if (m_Creatures->Great()) { Tell("Not with that thing awake"); return false; }
+		if (!m_Player.Flying && !m_Player.Health().Spend(kWayWarmth)) { Tell("Too cold for that: warm up first"); return false; }
+		m_Leaving = stone;
+		return true;
+	}
+
 	bool GameSession::Arrive()
 	{
 		Body& body = m_Player.GetBody();
@@ -332,8 +355,10 @@ namespace Strates
 		m_Talents.Load(text("talents"));
 		LoadShelves(m_Realms[0], text("rangements"));
 		LoadShelves(m_Realms[1], text("rangements_pli"));
-		LoadNotes(m_Realms[0], text("panneaux"));
-		LoadNotes(m_Realms[1], text("panneaux_pli"));
+		LoadNotes(m_Realms[0].Notes, text("panneaux"));
+		LoadNotes(m_Realms[1].Notes, text("panneaux_pli"));
+		LoadNotes(m_Realms[0].Ways, text("bornes"));
+		LoadNotes(m_Realms[1].Ways, text("bornes_pli"));
 		{
 			std::istringstream in(text("terminal"));
 			if (glm::ivec3 at; in >> m_TerminalRealm >> at.x >> at.y >> at.z) m_Terminal = at;
@@ -373,7 +398,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0]) }, { "panneaux_pli", SaveNotes(m_Realms[1]) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
+		m_Realms[0].Storage->SaveValues({ { "terres", std::to_string(m_Edition) }, { "panneaux", SaveNotes(m_Realms[0].Notes) }, { "panneaux_pli", SaveNotes(m_Realms[1].Notes) }, { "bornes", SaveNotes(m_Realms[0].Ways) }, { "bornes_pli", SaveNotes(m_Realms[1].Ways) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "elevage", m_Realms[0].Kept.Save(*m_Creatures) }, { "elevage_pli", m_Realms[1].Kept.Save(*m_Creatures) }, { "machines", m_Realms[0].Goods.Save() }, { "machines_pli", m_Realms[1].Goods.Save() }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "vehicules", m_Realms[0].Vehicles.Save() }, { "vehicules_pli", m_Realms[1].Vehicles.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) }, { "rangements", SaveShelves(m_Realms[0]) }, { "rangements_pli", SaveShelves(m_Realms[1]) },
 			{ "carte", m_Realms[0].Map.Save() }, { "carte_pli", m_Realms[1].Map.Save() }, { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } });
 		m_Streamer->SaveAll();
 		m_SinceSave = 0.0f;
@@ -381,6 +406,11 @@ namespace Strates
 
 	bool GameSession::Update(const PlayerIntent& intent, float dt)
 	{
+		if (m_Leaving)
+		{
+			const glm::ivec3 stone = *std::exchange(m_Leaving, std::nullopt);
+			Travel(m_Here, glm::vec3(stone) + glm::vec3(0.5f, 1.0f, 0.5f), false);   // on top of it
+		}
 		// Before the start, loading may take the whole frame.
 		m_Streamer->Update(m_Player.GetBody().Position, m_Started ? kStreamBudget : 12.0f);
 		if (!m_Streamer->IsReady(m_Player.GetBody().Position)) return false;
@@ -425,6 +455,7 @@ namespace Strates
 		Roll(intent, dt);
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
+		if (m_Player.LastOpened() == Station::Way) FindWay(m_Player.OpenedAt());
 		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
 		if (m_Player.LastOpened() == Station::Fold)
 		{
@@ -1221,11 +1252,11 @@ namespace Strates
 	}
 
 	// "x y z text|...", the text in pairs of figures: anything can be written.
-	std::string GameSession::SaveNotes(const Realm& realm)
+	std::string GameSession::SaveNotes(const Realm::Written& notes)
 	{
 		static const char figures[] = "0123456789abcdef";
 		std::string text;
-		for (const auto& [at, note] : realm.Notes)
+		for (const auto& [at, note] : notes)
 		{
 			if (note.empty()) continue;
 			text += std::to_string(at[0]) + " " + std::to_string(at[1]) + " " + std::to_string(at[2]) + " ";
@@ -1235,10 +1266,10 @@ namespace Strates
 		return text;
 	}
 
-	void GameSession::LoadNotes(Realm& realm, const std::string& text)
+	void GameSession::LoadNotes(Realm::Written& notes, const std::string& text)
 	{
-		std::istringstream notes(text);
-		for (std::string one; std::getline(notes, one, '|');)
+		std::istringstream all(text);
+		for (std::string one; std::getline(all, one, '|');)
 		{
 			std::istringstream in(one);
 			std::array<int, 3> at;
@@ -1246,7 +1277,7 @@ namespace Strates
 			if (!(in >> at[0] >> at[1] >> at[2] >> letters)) continue;
 			const auto figure = [](char c) { return c >= 'a' ? c - 'a' + 10 : c - '0'; };
 			for (std::size_t i = 0; i + 1 < letters.size(); i += 2) note += char(figure(letters[i]) * 16 + figure(letters[i + 1]));
-			realm.Notes[at] = note;
+			notes[at] = note;
 		}
 	}
 

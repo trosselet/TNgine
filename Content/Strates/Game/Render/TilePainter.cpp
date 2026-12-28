@@ -580,6 +580,8 @@ namespace Strates
 				{ "reliquaire_dessus", [](Canvas& c) { Rings(Rgb(0x3A3350), Rgb(0x8E86A8))(c); c.Dab(vec2(0.5f), vec2(0.17f, 0.17f), vec4(Rgb(0xF08AA0), 1.0f)); c.Dab(vec2(0.5f), vec2(0.08f, 0.08f), vec4(Rgb(0xFFE6C0), 1.0f)); } },
 				{ "infusoir", [](Canvas& c) { Masonry(Rgb(0x57506F), Rgb(0x9D95B6))(c); c.Dab(vec2(0.5f, 0.5f), vec2(0.30f, 0.34f), vec4(Rgb(0x2A2036), 1.0f)); c.Dab(vec2(0.5f, 0.62f), vec2(0.23f, 0.19f), vec4(Rgb(0x7FE0B0), 1.0f)); c.Dab(vec2(0.44f, 0.36f), vec2(0.06f, 0.05f), vec4(Rgb(0xBFF1EA), 1.0f)); c.Dab(vec2(0.58f, 0.28f), vec2(0.04f, 0.04f), vec4(Rgb(0xBFF1EA), 1.0f)); } },
 				{ "infusoir_dessus", [](Canvas& c) { Rings(Rgb(0x57506F), Rgb(0x9D95B6))(c); c.Dab(vec2(0.5f), vec2(0.27f, 0.27f), vec4(Rgb(0x7FE0B0), 1.0f)); c.Dab(vec2(0.43f, 0.44f), vec2(0.09f, 0.07f), vec4(Rgb(0xBFF1EA), 1.0f)); } },
+				{ "borne", [](Canvas& c) { Beds(Rgb(0x35304E), Rgb(0x6E6A9A), 4, 0.05f, 0.5f)(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.28f + 0.22f * float(i)), vec2(0.10f + 0.09f * float(i), 0.045f), vec4(Rgb(0x8FF0E0), 1.0f)); } },
+				{ "borne_dessus", [](Canvas& c) { Rings(Rgb(0x35304E), Rgb(0x6E6A9A))(c); c.Dab(vec2(0.5f), vec2(0.20f), vec4(Rgb(0x8FF0E0), 1.0f)); c.Dab(vec2(0.5f), vec2(0.10f), vec4(Rgb(0xF2FFFA), 1.0f)); } },
 				{ "trempoir", [](Canvas& c) { Beds(Rgb(0x3E4A66), Rgb(0x8FA6C4), 4, 0.05f, 0.5f)(c); c.Dab(vec2(0.5f, 0.42f), vec2(0.30f, 0.05f), vec4(Rgb(0xFFB26A), 1.0f)); } },
 				{ "trempoir_dessus", [](Canvas& c) { Rings(Rgb(0x3E4A66), Rgb(0x8FA6C4))(c); c.Dab(vec2(0.5f, 0.5f), vec2(0.34f, 0.08f), vec4(Rgb(0x2A2036), 1.0f)); c.Dab(vec2(0.5f, 0.5f), vec2(0.28f, 0.04f), vec4(Rgb(0xFFB26A), 1.0f)); } },
 				{ "marqueterie", [](Canvas& c)

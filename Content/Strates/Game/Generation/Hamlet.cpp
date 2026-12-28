@@ -56,7 +56,7 @@ namespace Strates
 	}
 
 	Commons::Commons(const BlockRegistry& blocks)
-		: m_Floor(blocks.Find("appareil")), m_Inlay(blocks.Find("marqueterie")), m_Post(blocks.Find("lamellier")), m_Lamp(blocks.Find("bulbe")), m_Hearth(blocks.Find("foyer")), m_Temper(blocks.Find("trempoir")) {}
+		: m_Floor(blocks.Find("appareil")), m_Inlay(blocks.Find("marqueterie")), m_Post(blocks.Find("lamellier")), m_Lamp(blocks.Find("bulbe")), m_Hearth(blocks.Find("foyer")), m_Temper(blocks.Find("trempoir")), m_Way(blocks.Find("borne")) {}
 
 	void Commons::Place(ColumnBuilder& out, const ivec3& ground, Random&) const
 	{
@@ -72,5 +72,6 @@ namespace Strates
 			for (int y = 1; y <= 4; ++y) out.SetWorld(ground + ivec3(corner & 1 ? 3 : -3, y, corner & 2 ? 3 : -3), y == 4 ? m_Lamp : m_Post);
 		out.SetWorld(ground + ivec3(0, 1, 0), m_Hearth);
 		out.SetWorld(ground + ivec3(2, 1, 0), m_Temper);
+		out.SetWorld(ground + ivec3(-2, 1, 0), m_Way);
 	}
 }
