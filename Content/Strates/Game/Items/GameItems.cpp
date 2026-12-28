@@ -357,6 +357,14 @@ namespace Strates
 		book.Add(Station::Press, "bougie", 3, { { "nectar", 1 }, { "hampe", 1 } });
 		book.Add(Station::Press, "escalier_enduit", 4, { { "enduit_blanc", 3 } });
 		book.Add(Station::Press, "dalle_enduit", 4, { { "enduit_blanc", 2 } });
+		book.Add(Station::Press, "trappe", 2, { { "planches", 3 }, { "hampe", 1 } });
+		book.Add(Station::Press, "chaine", 6, { { "plaque_ferrane", 1 } });
+		book.Add(Station::Press, "lustre", 1, { { "chaine", 1 }, { "bulbe", 1 } });
+		book.Add(Station::Press, "lustre", 2, { { "chaine", 2 }, { "eclat_luminelle", 1 } });
+		book.Add(Station::Press, "rideau", 4, { { "hampe", 1 }, { "feuillet", 2 } });
+		book.Add(Station::Press, "etagere", 2, { { "planches", 3 }, { "feuillet", 1 } });
+		book.Add(Station::Press, "poutre", 4, { { "lamellier", 2 } });
+		for (const char* plant : { "clochelume", "plumeau", "fougere_givre", "fleur_cendre", "bouton_spore" }) book.Add(Station::Press, std::string("pot_") + plant, 1, { { "bleuargile", 1 }, { plant, 1 } });
 		book.Add(Station::Press, "carpette", 4, { { "feuillet", 2 }, { "lamelles", 1 } });
 		book.Add(Station::Press, "pinceau", 1, { { "hampe", 1 }, { "feuillet", 1 }, { "clochelume", 2 } });
 		for (const PaintColor& color : kPaintColors)

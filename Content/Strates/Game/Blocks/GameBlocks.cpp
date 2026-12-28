@@ -1,5 +1,6 @@
 #include "GameBlocks.h"
 #include "PaintedBlocks.h"
+#include "HomeBlocks.h"
 
 #include "DungeonBlocks.h"
 
@@ -208,6 +209,7 @@ namespace Strates
 		blocks.Add<CacheBlock>("cache", "Sealed Chest").Tile("cache").Hard(1.0f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("reliquaire", "Guarded Chest", Station::Ward).Tiles("reliquaire_dessus", "reliquaire", "appareil").Hard(-1.0f).Glow(8);
 		blocks.Add<OpenReliquary>("reliquaire_ouvert", "Unlocked Chest").Tiles("reliquaire_dessus", "cache", "appareil").Hard(0.8f).Glow(10).Of(Matter::Rock);
+		RegisterHomeBlocks(blocks);
 		blocks.Add<FluidBlock>("eau", "Water", 1).Tile("eau").Hard(-1.0f);
 	}
 }

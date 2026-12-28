@@ -2097,7 +2097,7 @@ namespace
 		// What is found, dug, caught or left by a creature: seconds for one, about.
 		static const std::pair<const char*, float> found[] = {
 			{ "schiste", 1 }, { "ocrelle", 1 }, { "rosepierre", 1 }, { "nacre", 2 }, { "poudrelle", 1 }, { "bleuargile", 2 }, { "terreau", 1 }, { "givrine", 1 }, { "lamellier", 3 }, { "lamelles", 1 }, { "flutier", 2 },
-			{ "bulbe", 6 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
+			{ "bulbe", 6 }, { "plumeau", 8 }, { "fougere_givre", 8 }, { "fleur_cendre", 8 }, { "bouton_spore", 8 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
 			{ "echo", 240 }, { "feuillet", 10 }, { "nectar", 12 }, { "epi_thermelle", 6 }, { "gousse_perlune", 12 }, { "racine_rouge", 10 }, { "courge_fruit", 10 }, { "piment_feu", 10 }, { "baie_givre", 10 }, { "spore_douce", 20 }, { "bouton_spore", 8 },
 			{ "chapeau", 6 }, { "raie_schiste", 25 }, { "corallin", 25 }, { "givrelle", 25 }, { "anguille", 40 }, { "aveugline", 40 }, { "voilefin", 40 }, { "plume", 40 }, { "soie_pli", 90 }, { "fourrure_givre", 30 }, { "ecaille_braise", 30 }, { "fleur_verre", 15 },
 			{ "perle", 60 }, { "nageoire", 40 }, { "dent_mer", 60 }, { "poussiere_etoile", 90 }, { "noyau_elite", 150 }, { "coeur_strate", 150 }, { "noyau_ardent", 150 }, { "voix_creuse", 150 }, { "noyau_geode", 150 }, { "eclat_couronne", 200 }, { "coeur_four", 200 } };
@@ -3730,6 +3730,41 @@ namespace
 		world.Break({ 6, 12, 14 });
 		CHECK(world.GetBlock({ 5, 12, 14 }) == kAir && left.size() == 2);
 
+		// A trapdoor holds who stands on it until it is opened.
+		put(3, 11, 20, "trappe", 8);
+		const auto stand = [&](const glm::vec3& at)
+		{
+			player.GetBody().Position = at;
+			player.GetBody().Velocity = glm::vec3(0.0f);
+			player.Yaw = 0.0f;
+			for (int i = 0; i < 60; ++i) { player.Update(world, {}, 1.0f / 60.0f); world.Advance(1.0f / 60.0f); }
+			return player.GetBody().Position.y;
+		};
+		CHECK(std::abs(stand({ 3.4f, 12.3f, 20.5f }) - 12.0f) < 0.02f);
+		f.Blocks.Get(id("trappe")).OnUsed(world, { 3, 11, 20 });
+		CHECK(std::abs(stand({ 3.4f, 12.3f, 20.5f }) - 10.0f) < 0.02f);
+
+		// What hangs falls with what holds it, all the way down; curtains are drawn as one, and keep their colour.
+		put(3, 15, 24, "planches");
+		for (int y = 14; y > 11; --y) put(3, y, 24, "chaine");
+		put(3, 11, 24, "lustre");
+		CHECK(!f.Blocks.Get(id("lustre")).CanBePut(world, { 3, 11, 26 }, 0) && f.Blocks.Get(id("lustre")).Traits().LightEmitted > 0);
+		left.clear();
+		world.Break({ 3, 15, 24 });
+		CHECK(world.GetBlock({ 3, 11, 24 }) == kAir && world.GetBlock({ 3, 13, 24 }) == kAir && left.size() == 5);
+		put(3, 15, 26, "planches");
+		for (int y = 14; y > 11; --y) put(3, y, 26, "rideau", 2 | 3 << 4);
+		f.Blocks.Get(id("rideau")).OnUsed(world, { 3, 13, 26 });
+		for (int y = 14; y > 11; --y) CHECK(world.GetMeta(glm::ivec3(3, y, 26)) == (2 | 4 | 3 << 4));
+		f.Blocks.Get(id("rideau")).OnUsed(world, { 3, 12, 26 });
+		CHECK(world.GetMeta(glm::ivec3(3, 14, 26)) == (2 | 3 << 4));
+
+		// A shelf needs its wall; a pot stands on a table.
+		put(3, 11, 28, "planches");
+		CHECK(f.Blocks.Get(id("etagere")).PlacedMeta(Face::West, { 0.0f, 0.0f, 1.0f }) == 0 && f.Blocks.Get(id("etagere")).CanBePut(world, { 2, 11, 28 }, 0) && !f.Blocks.Get(id("etagere")).CanBePut(world, { 2, 11, 28 }, 1));
+		put(5, 10, 28, "table");
+		CHECK(f.Blocks.Get(id("pot_plumeau")).CanBePut(world, { 5, 11, 28 }, 0) && !f.Blocks.Get(id("pot_plumeau")).CanBePut(world, { 5, 13, 28 }, 0));
+
 		// Every shaped block has a picture, and stays within its cell.
 		for (std::size_t i = 0; i < f.Blocks.Count(); ++i)
 		{
@@ -4191,6 +4226,23 @@ namespace
 				at(left + 1, 0, 11, of.Works); at(left + 2, 0, 11, "lampion"); at(left + 1, 0, 9, "rangement");
 				at(left + 4, 0, 11, "enseigne", 2);
 			}
+		}
+		// An open room, with what furnishes a house.
+		{
+			const auto at = [&](int x, int y, int z, const std::string& key, int meta = 0) { world.SetBlock(base + glm::ivec3(x - 28, y, z - 1), session.Blocks().Find(key), std::uint8_t(meta)); };
+			for (int x = 0; x < 9; ++x) for (int z = 0; z < 4; ++z)
+			{
+				at(x, -1, z, "planches");
+				at(x, 5, z, "planches");
+				if (z == 3) for (int y = 0; y < 5; ++y) at(x, y, z, (x == 6 || x == 7) && (y == 1 || y == 2) ? "verre_blanc" : "enduit_blanc");
+				else if (x % 4 == 0) at(x, 4, z, "poutre", 2);
+			}
+			for (int x : { 0, 8 }) for (int y = 0; y < 4; ++y) at(x, y, 0, "poutre", 1);
+			for (int x : { 1, 2 }) at(x, 2, 2, "etagere", 2);
+			at(1, 0, 2, "table"); at(1, 1, 2, "pot_clochelume"); at(2, 0, 2, "pot_plumeau"); at(3, 0, 2, "pot_fougere_givre"); at(4, 0, 2, "pot_fleur_cendre"); at(5, 0, 2, "pot_bouton_spore");
+			at(3, 4, 1, "chaine"); at(3, 3, 1, "lustre");
+			for (int y = 4; y > 0; --y) { at(6, y, 2, "rideau", 2 | 4 | 3 << 4); at(7, y, 2, "rideau", 2 | 3 << 4); }
+			at(7, 0, 0, "trappe", 0); at(6, 0, 0, "trappe", 4);
 		}
 		// A loop of rails that climbs and comes down, and a pond.
 		{
