@@ -23,6 +23,7 @@ namespace Strates
 			{ "usure", "trempoir", "What you hold is nearly worn out. Make another one before it breaks.", [](S s) { return s.Held && s.Held->Lifetime() > 0 && s.Left < 0.12f; } },
 			{ "sac_plein", "rangement", "The bag is nearly full. Put things in a Chest: tables nearby use what is in it, and the bag has a button to send them there.", [](S s) { return s.Free <= 4; } },
 			{ "buches", "lamellier", "Press E: a Log makes Planks, and Planks make Sticks, tools and a Crafting Table.", [](S s) { return s.Has("lamellier") > 0; } },
+			{ "abattage", "serpe_bois", "Cut a tree at its foot with an axe: all of it comes down. Hold Ctrl to take one log only.", [](S s) { return s.Has("serpe_bois") > 0; } },
 			{ "etabli", "presse", "Put the Crafting Table down, then right click it. Far more can be made there.", [](S s) { return s.Has("presse") > 0; } },
 			{ "graines", "thermelle", "Seeds grow on bare Dirt: dig off the green Moss, then right click the Dirt with the seeds in hand.", [](S s) { return s.Has("thermelle") > 0; } },
 			{ "minerai", "eclat_ferrane", "Raw Iron melts in a Furnace, with Coal. Iron Plates make better tools.", [](S s) { return s.Has("eclat_ferrane") > 0; } },

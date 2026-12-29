@@ -2,6 +2,8 @@
 
 #include "Rigging.h"
 
+#include <Game/World/Felling.h>
+
 #include <optional>
 
 #include <algorithm>
@@ -205,6 +207,7 @@ namespace Strates
 				if (m_Vein.empty()) m_VeinLeft = 16;
 				m_Vein.push_back(broken.At);
 			}
+			if (m_Digging && !m_One) Cut(broken.At, block);
 			if (dug) m_Callings.Learn(Calling::Delver, 0.4f + 1.6f * float(block.Grade()));
 			if (block.Key() == "reliquaire_ouvert") m_Errands.Opened();
 			if (block.Key() == "tresor" || (block.Key() == "reliquaire_ouvert" && m_Dice.Chance(0.5f))) Give({ GameRunes()[std::size_t(m_Dice.Range(0, int(GameRunes().size()) - 1))], 1 });
@@ -239,6 +242,7 @@ namespace Strates
 		m_Creatures->Clear();
 		m_Volley->Clear();
 		m_Vein.clear();
+		m_Cut.clear();
 		m_Debris.Clear();
 		m_Angling.Cut();
 		m_Player.LetGo();
@@ -247,6 +251,7 @@ namespace Strates
 		m_Here = m_Creatures->Realm = realm;
 		m_Player.GetBody().Position = to;
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
+		m_Firm = to;
 		if (gate)
 		{
 			// The nearest firm and dry ground.
@@ -418,6 +423,7 @@ namespace Strates
 			realm.Marks.Load(of("reperes"));
 			realm.Vehicles.Load(of("vehicules"));
 			realm.Ropes.Load(of("cordes"));
+			realm.Lost.Load(of("sacs_perdus"), m_Items);
 		}
 		{
 			std::istringstream in(text("terminal"));
@@ -467,6 +473,7 @@ namespace Strates
 			keep("reperes", realm.Marks.Save());
 			keep("vehicules", realm.Vehicles.Save());
 			keep("cordes", realm.Ropes.Save());
+			keep("sacs_perdus", realm.Lost.Save());
 		}
 		m_Realms[0].Storage->SaveValues(values);
 		m_Streamer->SaveAll();
@@ -517,10 +524,12 @@ namespace Strates
 		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);
 		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
 		const PlayerIntent left = Collect(Meet(Fight(Drive(intent, dt), dt)));
+		m_One = intent.Dive;
 		m_Digging = true;
 		m_Player.Update(m_World, left, dt);
 		m_Digging = false;
 		FollowVein();
+		BringDown();
 		Roll(intent, dt);
 		Slide(intent, dt);
 		Accompany(dt);
@@ -822,6 +831,38 @@ namespace Strates
 		m_Vein.pop_back();
 	}
 
+	void GameSession::Cut(const glm::ivec3& at, const Block& trunk)
+	{
+		Inventory& bag = m_Player.Bag();
+		if (!m_Cut.empty() || bag.Held().Empty() || !dynamic_cast<const Serpe*>(bag.Held().What)) return;
+		const std::optional<Felling> tree = Felling::Of(m_World, at, trunk.Id());
+		if (!tree) return;
+		// The axe pays for every log now: it cannot bring down more than it has left.
+		const std::size_t logs = std::min(tree->Trunk.size(), std::size_t(std::max(0, bag.Held().Lifetime() - bag.Held().Wear - 1)));
+		for (std::size_t i = 0; i < logs; ++i) bag.WearOut(bag.Selected());
+		if (logs == tree->Trunk.size()) for (auto leaf = tree->Crown.rbegin(); leaf != tree->Crown.rend(); ++leaf) m_Cut.emplace_back(*leaf, m_World.GetBlock(*leaf));
+		for (std::size_t i = logs; i-- > 0;) m_Cut.emplace_back(tree->Trunk[i], trunk.Id());
+	}
+
+	void GameSession::BringDown()
+	{
+		// A log a frame, then the leaves, a few at a time: it is seen to fall, and no frame is heavy.
+		for (int work = 6; work > 0 && !m_Cut.empty();)
+		{
+			const auto [at, what] = m_Cut.back();
+			m_Cut.pop_back();
+			if (m_World.GetBlock(at) != what) continue;   // someone was there before
+			const Block& block = m_Blocks.Get(what);
+			if (dynamic_cast<const PillarBlock*>(&block) || block.Key() == "chapeau_pied") { m_World.Break(at); work -= 6; continue; }
+			--work;
+			const BrokenBlock broken{ m_World, at, m_World.GetMeta(at) };
+			const std::vector<Drop> drops = block.Leaves(broken, m_Dice);
+			m_World.Break(at, true);
+			if (m_Dice.Chance(0.12f)) m_Debris.Burst(m_World, glm::vec3(at) + 0.5f, glm::vec3(0.0f, 0.4f, 0.0f), 1.6f, 5, ChipsOf(block, broken.Meta, at, 0.06f));
+			for (const Drop& drop : drops) if (drop.Item != block.Key() || m_Dice.Chance(0.12f)) Give(drop);   // few of the leaves themselves: the bag would be full of them
+		}
+	}
+
 	bool GameSession::CanTake(std::size_t talent) const
 	{
 		if (m_Talents.Has(talent) || !Talents::Reached(talent, m_Callings)) return false;
@@ -889,6 +930,12 @@ namespace Strates
 		m_Player.Health().Ballast = m_Player.Helped.Ballast;
 		m_Player.Health().Warding = 1.0f - (1.0f - (mantle ? mantle->Warding() : 0.0f)) * (1.0f - m_Callings.Endurance()) * (1.0f - m_Player.Helped.Warding);
 		if (m_Player.Helped.Mends > 0.0f) m_Player.Health().Feed(0.0f, m_Player.Helped.Mends * dt);
+		if (m_Player.GetBody().OnGround()) m_Firm = m_Player.GetBody().Position;
+		if (const LostBags::Found found = Here().Lost.Collect(m_Player.GetBody().Position, m_Player.Bag()); found != LostBags::Found::Nothing)
+		{
+			Tell(found == LostBags::Found::All ? "You have your things back" : "The bag is full: the rest of your things is still here");
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.4f);
+		}
 		if (m_Player.Flying) return;   // flying is for building in peace
 		const Body& body = m_Player.GetBody();
 		const glm::ivec3 head = BlockAt(m_Player.Eye());
@@ -1511,10 +1558,8 @@ namespace Strates
 
 	void GameSession::WakeAtCamp()
 	{
-		// Half of what was in the bag is lost on the way; the belt stays.
-		Inventory& bag = m_Player.Bag();
-		for (int slot = Inventory::kBelt; slot < bag.Slots(); ++slot)
-			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
+		// Half of what was in the bag stays there; the belt comes along.
+		Here().Lost.Leave(m_Firm == glm::vec3(0.0f) ? m_Player.GetBody().Position : m_Firm, m_Player.Bag());
 		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
 		m_Creatures->DismissKeepers();
 		m_Warded.reset();
@@ -1656,6 +1701,7 @@ namespace Strates
 		m_Volley->Build(view.Bodies);
 		Here().Goods.Build(m_World, view.Eye, m_Tiles, m_LineTile, m_Time, view.Bodies);
 		Here().Ropes.Build(m_World, view.Eye, m_LineTile, m_PlankTile, view.Bodies);
+		Here().Lost.Build(m_World, view.Eye, m_LineTile, m_Time, view.Bodies);
 		Here().Vehicles.Build(m_World, view.Eye, m_VehicleTiles, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
 		m_Debris.Build(view.Bodies);

@@ -53,6 +53,7 @@ namespace Strates
 
 		// How things are used, when trying does not say it.
 		const Line kUses[] = {
+			{ "serpe_bois", "Cut a tree at its foot: all of it comes down. Hold Ctrl to take one log only." },
 			{ "presse", "Put it down, then right click it: far more can be made there. It also takes from the chests nearby." },
 			{ "foyer", "Put it down, then right click it: it smelts and bakes. Coal goes in with the rest." },
 			{ "infusoir", "Put it down, then right click it to brew potions." },

@@ -48,7 +48,7 @@ namespace Strates
 
 		// ---- Plants ----
 		blocks.Add<PillarBlock>("lamellier", "Log").Tiles("lamellier_coupe", "lamellier_ecorce", "lamellier_coupe").Hard(1.1f).Of(Matter::Fibre);
-		blocks.Add<FoliageBlock>("lamelles", "Leaves").Tile("lamelles").Hard(0.25f).Tint().Of(Matter::Fibre).Also("pousse", 0.05f);
+		blocks.Add<FoliageBlock>("lamelles", "Leaves").Tile("lamelles").Hard(0.25f).Tint().Of(Matter::Fibre).Also("pousse", 0.025f);
 		blocks.Add<PillarBlock>("flutier", "Reed Stem").Tiles("flutier_coupe", "flutier_ecorce", "flutier_coupe").Hard(0.8f).Of(Matter::Fibre).Also("pousse_flute", 0.15f);
 		blocks.Add<SolidBlock>("bulbe", "Glowing Bulb").Tile("bulbe").Hard(0.4f).Glow(13).Of(Matter::Fibre);
 		blocks.Add<SeedingPlant>("frisette", "Tall Grass", 0.7f, "thermelle", 0.12f).Tile("frisette").Hard(0.05f).Tint().Drops("");
@@ -187,7 +187,7 @@ namespace Strates
 		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Strewn().Hard(0.6f).Of(Matter::Earth);
 		blocks.Add<SolidBlock>("cristal_sel", "Salt Crystal").Tile("cristal_sel").Hard(0.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<PillarBlock>("ombelle_pied", "Parasol Stem").Tiles("ombelle_coupe", "ombelle_pied", "ombelle_coupe").Hard(0.8f).Of(Matter::Fibre);
-		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre).Also("pousse_ombelle", 0.05f);
+		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre).Also("pousse_ombelle", 0.025f);
 		blocks.Add<PlantBlock>("fleur_cendre", "Cinder Bloom", 0.8f).Tile("fleur_cendre").Hard(0.05f).Glow(6);
 		blocks.Add<PlantBlock>("fougere_givre", "Frost Fern", 0.75f).Tile("fougere_givre").Hard(0.05f);
 		blocks.Add<PlantBlock>("bouton_spore", "Spore Button", 0.6f).Tile("bouton_spore").Hard(0.05f).Glow(8);

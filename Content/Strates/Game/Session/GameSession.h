@@ -38,6 +38,7 @@
 #include "Delve.h"
 #include "Herds.h"
 #include "Lodgings.h"
+#include "LostBags.h"
 #include "Omens.h"
 #include "Siege.h"
 #include "Weather.h"
@@ -60,6 +61,7 @@ namespace Strates
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
 		Ziplines Ropes;
+		LostBags Lost;                       // where one fainted
 		Herds Kept;                          // around its troughs
 		Lodgings Homes;                      // the houses, and who came to live there
 	};
@@ -147,6 +149,7 @@ namespace Strates
 		const Pins& Marks() const { return Here().Marks; }
 		void Mark(const glm::ivec2& at, float reach) { if (!Here().Marks.Toggle(at, reach)) Tell("No more than " + std::to_string(Pins::kMost) + " marks: take one away first"); }
 		const glm::vec3& Camp() const { return m_Camp; }
+		const LostBags& Lost() const { return Here().Lost; }
 		bool CampIsHere() const { return m_CampRealm == m_Here; }
 		int WhichRealm() const { return m_Here; }
 		// Goes to the other world, near the same place. `gate`: comes out of a Portal Stone or a Kiln Gate, made if need be.
@@ -175,6 +178,8 @@ namespace Strates
 		void Shoot();                        // what the player just threw, and the arrows it finds again
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
+		void Cut(const glm::ivec3& at, const Block& trunk);   // with an axe: the whole tree comes down
+		void BringDown();                    // what is cut, a little each frame
 		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
 		Debris::Look ChipsOf(const Block& block, std::uint8_t meta, const glm::ivec3& at, float size) const;   // what flies off a block there
 		void Struck(const Creature& who);
@@ -283,6 +288,9 @@ namespace Strates
 		std::vector<glm::ivec3> m_Vein;      // blocks still to come of a vein, and what they are made of
 		BlockId m_VeinOf = kAir;
 		int m_VeinLeft = 0;
+		std::vector<std::pair<glm::ivec3, BlockId>> m_Cut;   // of a tree, the last ones first
+		bool m_One = false;                  // holding Ctrl: only the block aimed at
+		glm::vec3 m_Firm{ 0.0f };            // the last firm ground it stood on
 		bool m_Digging = false;              // the player is at work: what breaks is its doing
 		Errands m_Errands;
 		Journal m_Journal;

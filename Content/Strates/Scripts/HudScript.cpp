@@ -131,6 +131,7 @@ public:
 	}
 
 private:
+	static constexpr std::uint32_t kLostColor = 0xFF4FD8;   // where a bag was left
 	static constexpr float kSlot = 44.0f;
 	glm::vec2 m_MapAway{ 0.0f }, m_DragFrom{ 0.0f };   // how far from the player the middle of the map is, in blocks
 	float m_Dragged = 0.0f;
@@ -859,6 +860,12 @@ private:
 			mark("borne", glm::vec3(where[0], where[1], where[2]), 9.0f, UI::Color::Hex(0x8FF0E0));
 			ui.PopID();
 		}
+		for (std::size_t i = 0; i < session.Lost().All().size(); ++i)
+		{
+			ui.PushID(int(i) + 3500);
+			mark("perdu", session.Lost().All()[i].At, 13.0f, UI::Color::Hex(kLostColor));
+			ui.PopID();
+		}
 		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
 		for (std::size_t i = 0; i < session.Marks().All().size(); ++i)
 		{
@@ -878,7 +885,7 @@ private:
 		ui.BeginBox("legende", key);
 		struct Meaning { const char* Name; std::uint32_t Color; };
 		int index = 0;
-		for (const Meaning& one : { Meaning{ "You", 0xFFF6E2 }, { "Camp", 0xE9562F }, { "Hamlet", 0xFFD27A }, { "Errand", 0x7FE0B0 }, { "Great ruin", 0xB59AE0 }, { "Travel Stone", 0x8FF0E0 } })
+		for (const Meaning& one : { Meaning{ "You", 0xFFF6E2 }, { "Camp", 0xE9562F }, { "Hamlet", 0xFFD27A }, { "Errand", 0x7FE0B0 }, { "Great ruin", 0xB59AE0 }, { "Travel Stone", 0x8FF0E0 }, { "Lost bag", kLostColor } })
 		{
 			UI::BoxStyle dot = Craft::Block(11.0f, 11.0f, UI::Color::Hex(one.Color));
 			dot.BorderWidth = 2.0f;
@@ -903,12 +910,16 @@ private:
 		const glm::vec3 eye = player.Eye(), ahead = player.Forward();
 		const glm::vec3 right(std::cos(player.Yaw), 0.0f, -std::sin(player.Yaw)), up = glm::cross(right, ahead);
 		int index = 0;
-		for (const Pins::Pin& pin : session.Marks().All())
+		struct Sign { glm::vec2 At; std::uint32_t Color; float Near; };
+		std::vector<Sign> signs;
+		for (const Pins::Pin& pin : session.Marks().All()) signs.push_back({ glm::vec2(pin.At) + 0.5f, Pins::kColors[pin.Color], kNear });
+		for (const LostBags::Bag& bag : session.Lost().All()) signs.push_back({ { bag.At.x, bag.At.z }, kLostColor, 4.0f });
+		for (const Sign& one : signs)
 		{
 			const int id = index++;
-			const glm::vec2 gap = glm::vec2(pin.At) + 0.5f - glm::vec2(eye.x, eye.z);
+			const glm::vec2 gap = one.At - glm::vec2(eye.x, eye.z);
 			const float far = glm::length(gap);
-			if (far < kNear) continue;
+			if (far < one.Near) continue;
 			const glm::vec3 way(gap.x / far, 0.0f, gap.y / far);   // at the height of the eyes
 			const float deep = glm::dot(way, ahead);
 			if (deep < 0.1f) continue;   // behind
@@ -921,7 +932,7 @@ private:
 			sign.Gap = 2.0f;
 			ui.PushID(id + 3700);
 			ui.BeginBox("repere", sign);
-			UI::BoxStyle dot = Craft::Block(11.0f, 11.0f, UI::Color::Hex(Pins::kColors[pin.Color]));
+			UI::BoxStyle dot = Craft::Block(11.0f, 11.0f, UI::Color::Hex(one.Color));
 			dot.BorderWidth = 2.0f;
 			dot.BorderColor = Dark();
 			Craft::Fill(ui, "point", dot);
@@ -1608,7 +1619,7 @@ private:
 		panel.BorderColor = Craft::Wood(alpha);
 		ui.BeginBox("reveil", panel);
 		ui.Text("You wake up at your camp", 24.0f, Craft::Coral(alpha));
-		ui.Text("Half of the bag was lost on the way.", 16.0f, Craft::Ink(alpha));
+		ui.Text("Half of the bag stayed where you fell: follow its mark to get it back.", 16.0f, Craft::Ink(alpha));
 		ui.EndBox();
 	}
 

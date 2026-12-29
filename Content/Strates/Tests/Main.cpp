@@ -9,6 +9,8 @@
 #include <thread>
 
 #include <Game/Player/Wardrobe.h>
+#include <Game/Session/LostBags.h>
+#include <Game/World/Felling.h>
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/KilnBlocks.h>
 #include <Game/Blocks/BlockKinds.h>
@@ -563,6 +565,86 @@ namespace
 		CHECK(fell && left.Item == "coeur_strate" && left.Count >= 5);
 		CHECK(prey.Vigour() < 100.0f);
 		CHECK(population.CountOf(*population.Find("grisou")) >= 2);
+	}
+
+	// A tree cut at its foot comes down whole, with its own leaves; what is built stays.
+	void TestFelling(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (auto& [at, column] : world.Columns()) { column.Lit = true; column.Data.Light.fill(UniformLight(true)); }
+		const auto id = [&](const char* key) { return f.Blocks.Find(key); };
+		const auto count = [&](const char* key) { int n = 0; for (int y = 10; y < 60; ++y) for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) n += world.GetBlock({ x, y, z }) == id(key); return n; };
+		const auto clear = [&] { for (int y = 10; y < 60; ++y) for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) if (world.GetBlock({ x, y, z }) != kAir) world.SetBlock({ x, y, z }, kAir); };
+		const Item& food = *f.Items.Find("engrais");
+		const auto grow = [&](const char* sapling, const glm::ivec3& at)
+		{
+			world.SetBlock(at - glm::ivec3(0, 1, 0), id("terreau"));
+			world.SetBlock(at, id(sapling));
+			BlockHit target; target.Hit = true; target.Block = at; target.Side = Face::Up;
+			for (int i = 0; i < 40 && world.GetBlock(at) == id(sapling); ++i) { UseContext context{ world, target, glm::vec3(0.0f), glm::vec3(0.0f) }; food.Use(context); }
+		};
+		const auto cut = [&](const glm::ivec3& at) { const BlockId trunk = world.GetBlock(at); world.SetBlock(at, kAir); return Felling::Of(world, at, trunk); };
+		const auto fell = [&](const Felling& tree) { for (const glm::ivec3& at : tree.Trunk) world.SetBlock(at, kAir); for (const glm::ivec3& at : tree.Crown) world.SetBlock(at, kAir); };
+		struct Kind { const char* Sapling; const char* Trunk; const char* Crown; };
+		for (const Kind& kind : { Kind{ "pousse", "lamellier", "lamelles" }, Kind{ "pousse_flute", "flutier", "bulbe" }, Kind{ "pousse_ombelle", "ombelle_pied", "ombelle" } })
+		{
+			clear();
+			grow(kind.Sapling, { 16, 10, 16 });
+			const int trunks = count(kind.Trunk), crown = count(kind.Crown);
+			CHECK(trunks > 1 && crown > 0);
+			const auto tree = cut({ 16, 10, 16 });
+			CHECK(tree && int(tree->Trunk.size()) == trunks - 1);
+			if (!tree) continue;
+			fell(*tree);
+			std::printf("%s cut: %d logs, %d of its top, %d left\n", kind.Trunk, trunks, crown, count(kind.Crown));
+			CHECK(count(kind.Trunk) == 0 && count(kind.Crown) * 10 <= crown);
+		}
+		// Two trees side by side: the other one keeps its trunk and most of its leaves.
+		clear();
+		grow("pousse", { 14, 10, 16 });
+		const int alone = count("lamelles"), logs = count("lamellier");
+		grow("pousse", { 20, 10, 16 });
+		const int both = count("lamellier");
+		CHECK(both > logs);
+		if (const auto tree = cut({ 14, 10, 16 }); tree) { fell(*tree); CHECK(count("lamellier") == both - logs && count("lamelles") * 3 > alone); }
+		else CHECK(false);
+		// A post is no tree, nor a trunk that holds a house.
+		clear();
+		for (int y = 10; y < 16; ++y) world.SetBlock({ 16, y, 16 }, id("lamellier"));
+		CHECK(!cut({ 16, 10, 16 }));
+		clear();
+		grow("pousse", { 16, 10, 16 });
+		world.SetBlock({ 17, 11, 16 }, id("planches"));
+		CHECK(!cut({ 16, 10, 16 }));
+		CHECK(!Felling::Of(world, { 5, 9, 5 }, id("schiste")));
+	}
+
+	// What is lost by fainting waits there, whole, even through a save.
+	void TestLostBags(const Fixture& f)
+	{
+		const Item &planks = *f.Items.Find("planches"), &stone = *f.Items.Find("schiste"), &axe = *f.Items.Find("serpe_bois");
+		Inventory bag;
+		LostBags lost;
+		CHECK(!lost.Leave(glm::vec3(5.0f), bag) && lost.All().empty());
+		bag.Add(planks, 20);                                           // on the belt
+		bag.Swap(0, 12);
+		bag.Add(axe, 1);
+		bag.Swap(0, 13);
+		bag.Add(stone, 9);
+		CHECK(lost.Leave({ 5.5f, 10.0f, 5.5f }, bag) && lost.All().size() == 1);
+		CHECK(bag.CountOf(planks) == 10 && bag.CountOf(axe) == 1 && bag.CountOf(stone) == 9);
+		LostBags again;
+		again.Load(lost.Save(), f.Items);
+		CHECK(again.All().size() == 1 && again.Save() == lost.Save());
+		CHECK(again.Collect({ 9.0f, 10.0f, 5.5f }, bag) == LostBags::Found::Nothing);
+		// No room: it waits; some room: some of it.
+		Inventory full;
+		full.Add(stone, stone.MaxStack() * Inventory::kSlots);
+		CHECK(again.Collect({ 5.5f, 10.0f, 5.5f }, full) == LostBags::Found::Nothing && again.All().size() == 1);
+		CHECK(again.Collect({ 5.9f, 10.0f, 5.5f }, bag) == LostBags::Found::All && again.All().empty() && bag.CountOf(planks) == 20);
+		for (std::size_t i = 0; i < LostBags::kMost + 2; ++i) { bag.Add(planks, 64); CHECK(lost.Leave(glm::vec3(float(i) * 9.0f), bag)); }
+		CHECK(lost.All().size() == LostBags::kMost);
 	}
 
 	void TestGrowth(const Fixture& f)
@@ -5881,6 +5963,8 @@ int main(int argc, char** argv)
 		[&] { TestShelves(f); },
 		[&] { TestBackpacks(f); },
 		[&] { TestWardrobe(f); },
+		[&] { TestFelling(f); },
+		[&] { TestLostBags(f); },
 		[&] { TestWeather(f); },
 		[&] { TestSnow(f); },
 		[&] { TestOutline(f); },
