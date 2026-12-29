@@ -6144,6 +6144,29 @@ namespace
 			session.ShelfAt(close) = {};
 			session.GetWorld().Break(close);
 			CHECK(session.NetworkAt(table).Chests() == 0);                 // known at once
+			// A barrel does as a chest: a puller empties it, a conveyor fills another, a table near by uses them.
+			{
+				World& world = session.GetWorld();
+				const glm::ivec3 line = table + glm::ivec3(0, 6, 0);
+				const auto set = [&](int x, const char* key) { return world.SetBlock(line + glm::ivec3(x, 0, 0), world.Blocks().Find(key)); };
+				CHECK(set(0, "tonneau") && set(1, "tireur") && set(2, "convoyeur") && set(3, "convoyeur") && set(4, "tonneau"));
+				const Item& wood = *session.Items().Find("planches");
+				const Item& other = *session.Items().Find("eclat_ferrane");
+				session.ShelfAt(line).Add(wood, 9);
+				for (int i = 0; i < 60 * 12; ++i) session.Update({}, 1.0f / 60.0f);
+				CHECK(session.ShelfAt(line).IsEmpty() && session.ShelfAt(line + glm::ivec3(4, 0, 0)).CountOf(wood) == 9);
+				StorageNetwork& by = session.NetworkAt(table);
+				CHECK(by.Chests() == 2 && by.CountOf(wood) == 9);
+				Inventory own;
+				const auto& all = session.Recipes().All();
+				const auto stick = std::find_if(all.begin(), all.end(), [&](const Recipe& r) { return r.Pile.size() == 1 && r.Pile[0].What == &wood && r.Pile[0].Count <= 9; });
+				CHECK(stick != all.end() && by.Make(*stick, own) && !own.IsEmpty() && by.CountOf(wood) == 9 - stick->Pile[0].Count);
+				// Something else at its door waits on the conveyor.
+				session.ShelfAt(line).Add(other, 1);
+				for (int i = 0; i < 60 * 5; ++i) session.Update({}, 1.0f / 60.0f);
+				CHECK(session.ShelfAt(line + glm::ivec3(4, 0, 0)).CountOf(other) == 0);
+				for (int x = 4; x >= 0; --x) world.SetBlock(line + glm::ivec3(x, 0, 0), kAir);
+			}
 
 			// Each arm in its own way: the seconds it takes to bring down the same foe, held at that distance.
 			Player& fighter = session.GetPlayer();
