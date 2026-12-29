@@ -28,13 +28,14 @@ namespace Strates
 	class Player
 	{
 	public:
-		static constexpr float kEyeHeight = 1.6f, kReach = 5.0f;
+		static constexpr float kEyeHeight = 1.6f, kReach = 5.0f, kCrouch = 0.32f;   // kCrouch: how much lower the eyes are then
 
 		void Update(World& world, const PlayerIntent& intent, float dt);
 
-		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight + m_Saddle - m_EyeLag - (Seated ? 0.55f : 0.0f), 0.0f); }
+		glm::vec3 Eye() const { return m_Body.Position + glm::vec3(0.0f, kEyeHeight + m_Saddle - m_EyeLag - kCrouch * m_Low - (Seated ? 0.55f : 0.0f), 0.0f); }
 		glm::vec3 Forward() const;
 		float Yaw = 0.0f, Pitch = 0.0f;
+		float Crouching() const { return m_Low; }   // 0..1: on its way down, or up
 
 		Body& GetBody() { return m_Body; }
 		const Body& GetBody() const { return m_Body; }
@@ -113,6 +114,7 @@ namespace Strates
 		static constexpr float kParry = 0.22f, kParryRest = 0.7f;   // seconds
 		float m_Guard = 0.0f, m_GuardRest = 0.0f;                  // since it is up; before it can parry again
 		bool m_GuardLate = false, m_HandsBusy = false;
+		float m_Low = 0.0f;
 		bool m_Stoops = false;
 
 		Body m_Body;

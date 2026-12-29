@@ -647,6 +647,68 @@ namespace
 		CHECK(lost.All().size() == LostBags::kMost);
 	}
 
+	// Crouching: slower, lower, and never over an edge, but down a low step.
+	void TestCrouch(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId rock = f.Blocks.Find("schiste");
+		for (int y = 10; y < 13; ++y) for (int z = 14; z < 19; ++z) for (int x = 14; x < 19; ++x) world.SetBlock({ x, y, z }, rock);
+		const float dt = 1.0f / 60.0f;
+		PlayerIntent go;
+		go.Walk.y = 1.0f;
+		const auto walk = [&](float yaw, bool low, int frames)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 13.0f, 16.5f };
+			player.Yaw = yaw;
+			for (int i = 0; i < 20; ++i) { PlayerIntent still; still.Dive = low; player.Update(world, still, dt); }
+			PlayerIntent intent = go;
+			intent.Dive = low;
+			intent.Run = true;
+			for (int i = 0; i < frames; ++i) player.Update(world, intent, dt);
+			return player;
+		};
+		for (const float yaw : { 0.0f, 0.8f, 1.5707963f, 2.6f, -2.0f })
+		{
+			CHECK(walk(yaw, false, 240).GetBody().Position.y < 10.1f);     // over it goes
+			const Player careful = walk(yaw, true, 600);
+			const glm::vec3 at = careful.GetBody().Position;
+			CHECK(std::abs(at.y - 13.0f) < 0.01f && std::max(std::abs(at.x - 16.5f), std::abs(at.z - 16.5f)) > 2.3f);   // up to the edge
+			CHECK(careful.Crouching() > 0.95f && careful.Eye().y - at.y < Player::kEyeHeight - 0.25f);
+		}
+		CHECK(glm::length(walk(0.0f, true, 30).GetBody().Position - glm::vec3(16.5f, 13.0f, 16.5f)) < 0.5f * glm::length(walk(0.0f, false, 30).GetBody().Position - glm::vec3(16.5f, 13.0f, 16.5f)));
+		// Wherever it looks, at any pace, with frames of any length, and turning on the edge.
+		int fell = 0;
+		Random dice(5);
+		for (int run = 0; run < 60; ++run)
+		{
+			Player player;
+			player.GetBody().Position = { 16.5f, 13.0f, 16.5f };
+			player.Yaw = dice.Unit() * 6.28f;
+			player.Pace = 1.0f + dice.Unit();
+			for (int i = 0; i < 20; ++i) { PlayerIntent still; still.Dive = true; player.Update(world, still, dt); }
+			for (int i = 0; i < 900; ++i)
+			{
+				PlayerIntent intent = go;
+				intent.Dive = true;
+				if (i > 300) intent.Walk = { float(i / 40 % 3) - 1.0f, float(i / 70 % 3) - 1.0f };
+				intent.Turn.x = i > 300 ? 0.02f : 0.0f;
+				player.Update(world, intent, run % 2 && i % 5 == 0 ? 0.0023f : dt * (0.5f + dice.Unit()));   // some frames are very short
+			}
+			fell += player.GetBody().Position.y < 12.9f;
+		}
+		CHECK(fell == 0);
+		std::printf("crouching along edges: %d of 60 fell\n", fell);
+		// Up again; and in the air it holds nothing.
+		Player player = walk(0.0f, true, 600);
+		for (int i = 0; i < 60; ++i) player.Update(world, {}, dt);
+		CHECK(player.Crouching() < 0.05f);
+		int off = 0;
+		for (int i = 0; i < 300; ++i) { player.Update(world, {}, 0.0015f + 0.00001f * float(i)); off += !player.GetBody().OnGround(); }
+		CHECK(off == 0);                                                     // it stands, however short the frames
+	}
+
 	void TestGrowth(const Fixture& f)
 	{
 		World world(f.Blocks);
@@ -5780,6 +5842,15 @@ namespace
 			CHECK(left == 0 && world.GetBlock(at + glm::ivec3(-1, 1, -3)) == jade);
 			CHECK(player.Bag().CountOf(*session.Items().Find("eclat_ferrane")) >= 12);
 
+			// Crouching: the ore aimed at, and no other.
+			for (int i = 0; i < 3; ++i) world.SetBlock(at + glm::ivec3(0, 1, -3 - i), iron);
+			dig.Dive = true;
+			for (int i = 0; i < 400 && world.GetBlock(at + glm::ivec3(0, 1, -3)) == iron; ++i) { player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f); player.GetBody().Velocity = glm::vec3(0.0f); session.Update(dig, 1.0f / 60.0f); }
+			for (int i = 0; i < 60; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(world.GetBlock(at + glm::ivec3(0, 1, -3)) == kAir && world.GetBlock(at + glm::ivec3(0, 1, -4)) == iron && world.GetBlock(at + glm::ivec3(0, 1, -5)) == iron);
+			for (int i = 0; i < 3; ++i) world.SetBlock(at + glm::ivec3(0, 1, -3 - i), kAir);
+			player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f);
+
 			// A flask digs the rock, and leaves a chest alone.
 			for (int x = -2; x <= 2; ++x) for (int y = 0; y < 4; ++y) world.SetBlock(at + glm::ivec3(x, y, -8), session.Blocks().Find("schiste"));
 			world.SetBlock(at + glm::ivec3(1, 1, -7), session.Blocks().Find("rangement"));
@@ -5964,6 +6035,7 @@ int main(int argc, char** argv)
 		[&] { TestBackpacks(f); },
 		[&] { TestWardrobe(f); },
 		[&] { TestFelling(f); },
+		[&] { TestCrouch(f); },
 		[&] { TestLostBags(f); },
 		[&] { TestWeather(f); },
 		[&] { TestSnow(f); },

@@ -201,7 +201,7 @@ namespace Strates
 				if (block.Grade() > 0 && m_Dice.Chance(m_Callings.SecondFind() + m_Player.Helped.Finds + (m_Digging && !m_Player.Bag().Held().Empty() ? m_Player.Bag().Held().Runes().Finds : 0.0f))) drop.Count *= 2;
 				Give(drop);
 			}
-			if (m_Digging && m_Player.Helped.Veins && block.Grade() > 0 && block.GetMatter() == Matter::Rock && !block.Usable() && block.GetStation() == Station::Hand)
+			if (m_Digging && !m_One && m_Player.Helped.Veins && block.Grade() > 0 && block.GetMatter() == Matter::Rock && !block.Usable() && block.GetStation() == Station::Hand)
 			{
 				if (m_VeinOf != block.Id()) { m_Vein.clear(); m_VeinOf = block.Id(); }
 				if (m_Vein.empty()) m_VeinLeft = 16;

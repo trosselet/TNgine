@@ -33,6 +33,9 @@ namespace Strates
 		m_Lean *= std::exp(-9.0f * dt);
 		if (m_Vitals.Hurting() <= 0.0f) m_BlowSide = glm::vec2(0.0f);
 		m_Stagger = std::max(0.0f, m_Stagger - dt);
+		const bool crouches = intent.Dive && !Flying && !Seated && !Carried && !Riding() && !m_Hook.On && !m_Body.InFluid() && (m_Body.OnGround() || m_Low > 0.5f);
+		m_Low = Ease(m_Low, crouches ? 1.0f : 0.0f, 14.0f, dt);
+		m_Body.Careful = crouches && m_Stagger <= 0.0f;   // a blow still throws it over
 		if (!Seated && !Carried) Walk(world, intent, dt);
 		Work(world, intent, dt);
 	}
@@ -55,7 +58,7 @@ namespace Strates
 		if (glm::dot(walk, walk) > 1.0f) walk = glm::normalize(walk);
 		const glm::vec3 right(std::cos(Yaw), 0.0f, -std::sin(Yaw)), ahead(-std::sin(Yaw), 0.0f, -std::cos(Yaw));
 		const bool swimming = m_Body.InFluid() && !Flying;
-		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed * (1.0f + Helped.Swims) * (Riding() ? 2.0f : 1.0f) : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f) * (m_Guard > 0.0f ? 0.55f : 1.0f);
+		const float speed = Flying ? kFlySpeed * (intent.Run ? 2.0f : 1.0f) : swimming ? kSwimSpeed * (1.0f + Helped.Swims) * (Riding() ? 2.0f : 1.0f) : (intent.Run ? kRunSpeed : kWalkSpeed) * Pace * (Riding() ? 1.7f : 1.0f) * (m_Guard > 0.0f ? 0.55f : 1.0f) * (m_Body.Careful && m_Body.OnGround() ? intent.Run ? 0.26f : 0.42f : 1.0f);   // running changes nothing to that
 		glm::vec3 wanted = (right * walk.x + ahead * walk.y) * speed;
 		if (!Flying) wanted += FluidBlock::Current(world, BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))) * 1.7f;   // carried along
 

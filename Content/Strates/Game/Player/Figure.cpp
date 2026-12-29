@@ -71,7 +71,7 @@ namespace Strates
 		};
 
 		const bool sits = player.Seated || player.Riding();
-		const float lift = player.Eye().y - Player::kEyeHeight - body.Position.y;   // the saddle, the seat, a step just climbed
+		const float low = player.Crouching(), lift = player.Eye().y + Player::kCrouch * low - Player::kEyeHeight - body.Position.y;   // the saddle, the seat, a step just climbed
 		mat4 root = Turned(Moved(mat4(1.0f), body.Position + vec3(0.0f, lift, 0.0f)), m_Yaw, kY);
 		if (m_Stretched > 0.01f)   // lies along its way
 			root = Moved(Turned(Moved(root, { 0.0f, 0.9f, 0.0f }), m_Stretched * (-1.35f + player.Pitch), kX), { 0.0f, -0.9f, 0.0f });
@@ -87,7 +87,7 @@ namespace Strates
 		for (int side = -1; side <= 1; side += 2)
 		{
 			const float s = float(side);
-			mat4 leg = Moved(root, { 0.115f * s, kHip, 0.0f });
+			mat4 leg = Moved(low > 0.01f ? glm::scale(root, vec3(1.0f, 1.0f - 0.24f * low, 1.0f)) : root, { 0.115f * s, kHip, 0.0f });
 			if (sits) leg = Turned(Turned(leg, 1.35f, kX), -0.22f * s, kZ);
 			else if (m_Stretched > 0.3f) leg = Turned(leg, std::sin(time * 7.0f + s * 1.57f) * 0.18f * (body.InFluid() ? 1.6f : 0.4f), kX);
 			else if (player.Carried) leg = Turned(leg, -0.30f + 0.08f * s + 0.06f * std::sin(time * 2.3f), kX);
@@ -98,6 +98,8 @@ namespace Strates
 			box(leg, { 0.0f, -0.655f, -0.02f }, { 0.118f, 0.095f, 0.145f }, boots ? boots->Color : vec3(0.42f, 0.27f, 0.22f), m_Cloth);
 			if (boots) box(leg, { 0.0f, -0.575f, -0.01f }, { 0.127f, 0.025f, 0.135f }, boots->Edge, m_Cloth);
 		}
+
+		if (low > 0.01f) root = Moved(Turned(Moved(root, { 0.0f, kHip * (1.0f - 0.24f * low), 0.06f * low }), -0.42f * low, kX), { 0.0f, -kHip, 0.0f });   // bent over the knees
 
 		// ---- Trunk ----
 		box(root, { 0.0f, kHip + 0.32f + breath, 0.0f }, { 0.225f, 0.33f, 0.125f }, kTunic, m_Cloth);

@@ -9,10 +9,10 @@ namespace Strates
 		static const std::vector<Talent> all = {
 			{ "bras", Calling::Delver, 3, "Strong Arms", "digs a quarter faster", { .Dig = 0.25f } },
 			{ "oeil", Calling::Delver, 3, "Keen Eye", "ore gives twice as much more often", { .Finds = 0.12f } },
-			{ "allonge", Calling::Delver, 7, "Long Reach", "reaches a block and a half further", { .Reach = 1.5f } },
-			{ "souffle", Calling::Delver, 7, "Deep Lungs", "one breath lasts twice as long", { .Lungs = 0.5f } },
-			{ "filon", Calling::Delver, 12, "Vein Breaker", "the rest of a vein comes along", { .Veins = true } },
-			{ "roche", Calling::Delver, 12, "Stone Skin", "blows hurt less", { .Warding = 0.18f } },
+			{ "filon", Calling::Delver, 7, "Vein Miner", "the whole vein comes along (Ctrl: one ore only)", { .Veins = true } },
+			{ "roche", Calling::Delver, 7, "Stone Skin", "blows hurt less", { .Warding = 0.18f } },
+			{ "allonge", Calling::Delver, 12, "Long Reach", "reaches a block and a half further", { .Reach = 1.5f } },
+			{ "souffle", Calling::Delver, 12, "Deep Lungs", "one breath lasts twice as long", { .Lungs = 0.5f } },
 
 			{ "poigne", Calling::Keeper, 3, "Heavy Hand", "strikes a quarter harder by hand", { .Blows = 0.25f } },
 			{ "visee", Calling::Keeper, 3, "Steady Aim", "shots hit a quarter harder", { .Aim = 0.25f } },

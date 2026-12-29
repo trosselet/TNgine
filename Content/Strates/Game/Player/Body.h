@@ -15,6 +15,7 @@ namespace Strates
 		glm::vec3 Position{ 0.0f };   // between the feet
 		glm::vec3 Velocity{ 0.0f };
 		float Width = 0.6f, Height = 1.75f;
+		bool Careful = false;         // on the ground, it does not step off an edge
 
 		glm::vec3 Low() const { return Position - glm::vec3(Width * 0.5f, 0.0f, Width * 0.5f); }
 		glm::vec3 High() const { return Position + glm::vec3(Width * 0.5f, Height, Width * 0.5f); }
@@ -35,6 +36,7 @@ namespace Strates
 		// not count: closed on someone, they let go of them.
 		template <class Fn> void Meet(const World& world, const glm::vec3& position, bool all, Fn&& fn) const;
 		bool Free(const World& world, const glm::vec3& position) const;
+		bool Holds(const World& world, const glm::vec3& position) const;   // something is under it there, a low step down at most
 		void Slide(const World& world, int axis, float distance);
 		bool m_OnGround = false, m_InFluid = false, m_InHot = false;
 		float m_Climbed = 0.0f;

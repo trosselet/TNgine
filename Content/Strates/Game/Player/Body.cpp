@@ -49,6 +49,8 @@ namespace Strates
 		return !found;
 	}
 
+	bool Body::Holds(const World& world, const glm::vec3& position) const { return Overlaps(world, position - glm::vec3(0.0f, 0.55f, 0.0f)); }
+
 	void Body::Slide(const World& world, int axis, float distance)
 	{
 		// Short steps: a fast fall does not jump over a floor, nor a run through a pane.
@@ -58,6 +60,13 @@ namespace Strates
 			distance -= step;
 			glm::vec3 next = Position;
 			next[axis] += step;
+			const bool down = axis == 1 && step < 0.0f;
+			if (down && !Free(world, next - glm::vec3(0.0f, 2.0f * kSkin, 0.0f))) next.y -= 2.0f * kSkin;   // a very short frame falls by less than the skin: that is standing too
+			if (axis != 1 && Careful && m_OnGround && Free(world, next) && !Holds(world, next) && Holds(world, Position))
+			{
+				Velocity[axis] = 0.0f;
+				return;
+			}
 			if (Free(world, next)) { Position = next; continue; }
 			// Low steps are walked up.
 			if (axis != 1 && m_OnGround)
@@ -81,7 +90,7 @@ namespace Strates
 			Meet(world, next, false, [&](const CellBox& box) { wall = step > 0.0f ? std::min(wall, box.Low[axis]) : std::max(wall, box.High[axis]); });
 			glm::vec3 flush = Position;
 			flush[axis] = wall - ahead;
-			if (std::abs(flush[axis] - Position[axis]) <= std::abs(step) + kSkin && Free(world, flush)) Position = flush;
+			if (std::abs(flush[axis] - Position[axis]) <= std::abs(step) + (down ? 3.0f : 1.0f) * kSkin && Free(world, flush)) Position = flush;
 			if (axis == 1 && step < 0.0f) m_OnGround = true;
 			Velocity[axis] = 0.0f;
 			return;
