@@ -1211,6 +1211,31 @@ namespace Strates
 		m_Creatures->Each([&](Body& body) { Freight::Carry(m_World, body, false, dt); });
 	}
 
+	std::vector<Inventory*> GameSession::ChestsBy(const glm::vec3& at)
+	{
+		std::vector<std::pair<float, Inventory*>> near;
+		for (auto& [where, kept] : Here().Shelves)
+		{
+			const glm::ivec3 there(where[0], where[1], where[2]);
+			const float far = glm::length(glm::vec3(there) + 0.5f - at);
+			if (far <= kNearChests && m_World.BlockAt(there).GetStation() == Station::Shelf) near.emplace_back(far, &kept);
+		}
+		std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+		std::vector<Inventory*> chests;
+		for (const auto& [far, kept] : near) chests.push_back(kept);
+		return chests;
+	}
+
+	void GameSession::PutAway()
+	{
+		int things = 0, chests = 0;
+		for (Inventory* chest : ChestsBy(m_Player.GetBody().Position))
+			if (const int gone = m_Player.Bag().Match(*chest, Inventory::kBelt); gone > 0) { things += gone; ++chests; }
+		if (things == 0) { Tell("No chest near by has room for more of what is in the bag"); return; }
+		if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.5f, 1.1f);
+		Tell(std::to_string(things) + (things > 1 ? " things" : " thing") + " put away in " + std::to_string(chests) + (chests > 1 ? " chests" : " chest"));
+	}
+
 	StorageNetwork& GameSession::NetworkAt(const glm::ivec3& at)
 	{
 		Seen& seen = m_Networks[{ at.x, at.y, at.z }];

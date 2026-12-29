@@ -74,6 +74,43 @@ namespace Strates
 		if ((stack.Count = to.Add(*stack.What, stack.Count)) <= 0) stack = {};
 	}
 
+	namespace
+	{
+		// Nothing tells it from another of its kind.
+		bool Plain(const ItemStack& stack) { return stack.Lifetime() == 0 && stack.Wear == 0 && stack.Temper == 0 && !stack.Set; }
+	}
+
+	void Inventory::Tidy(int from)
+	{
+		const auto first = m_Slots.begin() + from;
+		for (auto to = first; to != m_Slots.end(); ++to)
+			for (auto stack = to + 1; stack != m_Slots.end() && !to->Empty(); ++stack)
+			{
+				if (stack->Empty() || stack->What != to->What || !Plain(*stack) || !Plain(*to)) continue;
+				const int moved = std::max(0, std::min(stack->Count, to->What->MaxStack() - to->Count));
+				to->Count += moved;
+				if ((stack->Count -= moved) <= 0) *stack = {};
+			}
+		std::stable_sort(first, m_Slots.end(), [](const ItemStack& a, const ItemStack& b)
+		{
+			if (a.Empty() || b.Empty()) return !a.Empty() && b.Empty();
+			return a.What != b.What ? a.What->Id() < b.What->Id() : a.Count > b.Count;
+		});
+	}
+
+	int Inventory::Match(Inventory& to, int from)
+	{
+		int gone = 0;
+		for (int slot = from; slot < kSlots; ++slot)
+		{
+			const ItemStack before = At(slot);
+			if (before.Empty() || !Plain(before) || to.CountOf(*before.What) == 0) continue;
+			Hand(slot, to);
+			gone += before.Count - At(slot).Count;
+		}
+		return gone;
+	}
+
 	bool Inventory::IsEmpty() const { return std::all_of(m_Slots.begin(), m_Slots.end(), [](const ItemStack& stack) { return stack.Empty(); }); }
 
 	int Inventory::CountOf(const Item& item) const

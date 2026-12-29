@@ -152,6 +152,10 @@ namespace Strates
 		// Goes to the other world, near the same place. `gate`: comes out of a Portal Stone or a Kiln Gate, made if need be.
 		void Travel(int realm, const glm::vec3& to, bool gate);
 		// What is kept on the shelf that stands there.
+		// The chests close to someone who stands there, the closest first.
+		std::vector<Inventory*> ChestsBy(const glm::vec3& at);
+		// Sends what is in the bag, but not on the belt, to the chests near by that hold some already.
+		void PutAway();
 		Inventory& ShelfAt(const glm::ivec3& at) { return Here().Shelves[{ at.x, at.y, at.z }]; }
 		const Callings& Learnt() const { return m_Callings; }
 		const Talents& Gifts() const { return m_Talents; }

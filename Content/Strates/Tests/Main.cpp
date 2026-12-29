@@ -618,6 +618,36 @@ namespace
 		shelf.Hand(1, full);
 		CHECK(shelf.At(1).Count == 50 && !shelf.IsEmpty() && Inventory().IsEmpty());   // no room: it stays
 
+		// Tidied: full stacks, one kind after the other, the belt and what has its own wear left alone.
+		{
+			const Item &stone = *f.Items.Find("schiste"), &planks = *f.Items.Find("planches");
+			Inventory mess;
+			mess.Load("schiste:3;-:0;-:0;-:0;-:0;-:0;-:0;-:0;planches:30;burin_ocrelle:1:7;-:0;schiste:20;planches:40;schiste:45;burin_ocrelle:1:2;", f.Items);
+			const int stones = mess.CountOf(stone), boards = mess.CountOf(planks);
+			mess.Tidy(Inventory::kBelt);
+			CHECK(mess.At(0).Count == 3 && mess.At(1).Empty());
+			CHECK(mess.CountOf(stone) == stones && mess.CountOf(planks) == boards && mess.CountOf(chisel) == 2);
+			int used = 0, wear = 0;
+			bool gap = false, ordered = true;
+			for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
+			{
+				const ItemStack& one = mess.At(slot);
+				if (one.Empty()) { gap = true; continue; }
+				ordered = ordered && !gap && (slot == Inventory::kBelt || mess.At(slot - 1).What->Id() <= one.What->Id());
+				++used;
+				wear += one.Wear;
+			}
+			CHECK(ordered && used == 6 && wear == 9);
+			// Only what the chest knows goes there, from the bag alone.
+			Inventory chest;
+			chest.Add(stone, 1);
+			CHECK(mess.Match(chest, Inventory::kBelt) == stones - 3 && chest.CountOf(stone) == stones - 2);
+			CHECK(mess.CountOf(stone) == 3 && mess.CountOf(planks) == boards && chest.CountOf(planks) == 0);
+			Inventory packed;
+			packed.Add(planks, planks.MaxStack() * Inventory::kSlots - 10);
+			CHECK(mess.Match(packed, Inventory::kBelt) == 10 && mess.CountOf(planks) == boards - 10);   // no room for the rest
+		}
+
 		World world(f.Blocks);
 		Flatland(world, f);
 		Player player;
@@ -5470,6 +5500,22 @@ namespace
 			Inventory empty;
 			CHECK(!made || (near.Make(*made, empty) && near.CountOf(planks) == 40 - made->Pile[0].Count && empty.CountOf(*made->Result) == made->Count));
 			CHECK(session.ShelfAt(away).CountOf(planks) == 40);
+			// From the bag to the chest close by, not to the one too far.
+			{
+				Player& owner = session.GetPlayer();
+				const glm::vec3 stood = owner.GetBody().Position;
+				const Inventory had = owner.Bag();
+				owner.GetBody().Position = glm::vec3(table) + 0.5f;
+				owner.Bag().Load("planches:5;-:0;-:0;-:0;-:0;-:0;-:0;-:0;planches:12;schiste:4;", session.Items());
+				const int kept = session.ShelfAt(close).CountOf(planks);
+				CHECK(session.ChestsBy(owner.GetBody().Position).size() == 1);
+				session.PutAway();
+				CHECK(session.ShelfAt(close).CountOf(planks) == kept + 12 && session.ShelfAt(away).CountOf(planks) == 40);
+				CHECK(owner.Bag().CountOf(planks) == 5 && owner.Bag().CountOf(*session.Items().Find("schiste")) == 4);
+				CHECK(session.Notice() == "12 things put away in 1 chest");
+				owner.Bag() = had;
+				owner.GetBody().Position = stood;
+			}
 			session.ShelfAt(close) = {};
 			session.GetWorld().Break(close);
 			CHECK(session.NetworkAt(table).Chests() == 0);                 // known at once

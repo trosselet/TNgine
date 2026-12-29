@@ -700,6 +700,12 @@ private:
 			}
 			ui.EndRow();
 		}
+		ui.BeginRow(8.0f);
+		if (Craft::Button(ui, "trier", "Tidy", true, 90.0f)) { bag.Tidy(Inventory::kBelt); m_Carried = -1; }
+		ui.SetTooltip("Sorts the bag. The belt stays as it is");
+		if (Craft::Button(ui, "renvoyer", "To the chests", !session.ChestsBy(session.GetPlayer().GetBody().Position).empty(), 140.0f)) { session.PutAway(); m_Carried = -1; }
+		ui.SetTooltip("Sends to the chests near by what they hold some of already. The belt stays as it is");
+		ui.EndRow();
 		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click a stack to move it. Point at anything and press G: all about it.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
 	}
@@ -725,6 +731,7 @@ private:
 			}
 			ui.EndRow();
 		}
+		if (Craft::Button(ui, "trier_coffre", "Tidy", true, 90.0f)) kept.Tidy();
 		Craft::EndSheet(ui);
 	}
 

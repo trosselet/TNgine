@@ -21,7 +21,7 @@ namespace Strates
 				[](S s) { return s.Digging && s.Digging->GetMatter() == Matter::Rock && s.Digging->Hardness() >= 1.0f && !(s.Held && s.Held->BreakingSpeed(*s.Digging) > 1.0f); } },
 			{ "nuit", "lit", "Night is coming, and creatures with it. Put lights around you, or sleep in a Bed.", [](S s) { return s.Outside && s.Night > 0.25f; } },
 			{ "usure", "trempoir", "What you hold is nearly worn out. Make another one before it breaks.", [](S s) { return s.Held && s.Held->Lifetime() > 0 && s.Left < 0.12f; } },
-			{ "sac_plein", "rangement", "The bag is nearly full. Put things in a Chest: tables nearby use what is in it.", [](S s) { return s.Free <= 4; } },
+			{ "sac_plein", "rangement", "The bag is nearly full. Put things in a Chest: tables nearby use what is in it, and the bag has a button to send them there.", [](S s) { return s.Free <= 4; } },
 			{ "buches", "lamellier", "Press E: a Log makes Planks, and Planks make Sticks, tools and a Crafting Table.", [](S s) { return s.Has("lamellier") > 0; } },
 			{ "etabli", "presse", "Put the Crafting Table down, then right click it. Far more can be made there.", [](S s) { return s.Has("presse") > 0; } },
 			{ "graines", "thermelle", "Seeds grow on bare Dirt: dig off the green Moss, then right click the Dirt with the seeds in hand.", [](S s) { return s.Has("thermelle") > 0; } },

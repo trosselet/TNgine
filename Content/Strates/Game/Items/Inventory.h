@@ -46,6 +46,10 @@ namespace Strates
 		void Swap(int a, int b);
 		// Hands a whole stack over; what does not fit stays.
 		void Hand(int slot, Inventory& to);
+		// From that slot on: like things in full stacks, one kind after the other, the empty slots last.
+		void Tidy(int from = 0);
+		// Hands over, from that slot on, whatever the other one holds some of already. Returns how many things went.
+		int Match(Inventory& to, int from = 0);
 		bool IsEmpty() const;
 		int CountOf(const Item& item) const;
 		// The one that Take would take first: null when there is none.
