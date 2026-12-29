@@ -11,6 +11,7 @@
 #include <Game/Player/Player.h>
 #include <Game/Creatures/Volley.h>
 #include <Game/Progress/Atlas.h>
+#include <Game/Progress/Pins.h>
 #include <Game/Progress/Callings.h>
 #include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
@@ -54,6 +55,7 @@ namespace Strates
 		Written Notes;                       // what is written on the signs
 		Written Ways;                        // the Travel Stones it knows, and their names
 		Atlas Map;
+		Pins Marks;                          // on the map
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
 		Herds Kept;                          // around its troughs
@@ -130,6 +132,7 @@ namespace Strates
 		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
 		// The great ruin nearby, if there is one.
 		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }
+		std::optional<Site> SiteIn(const glm::ivec2& square) const { return Here().Land->SiteIn(square.x, square.y); }
 		const Weather& Sky() const { return *m_Weather; }
 		// What kind of night it is; None by day, and in the other worlds.
 		Omen Tonight() const { return m_Here == 0 ? m_Omens.Now(m_Day.Day, m_Day.Time) : Omen::None; }
@@ -139,6 +142,8 @@ namespace Strates
 		float SinceHit() const { return m_SinceHit; }   // since it last struck a creature, seconds
 		bool HitFell() const { return m_HitFell; }      // and that one fell
 		const Atlas& Map() const { return Here().Map; }
+		const Pins& Marks() const { return Here().Marks; }
+		void Mark(const glm::ivec2& at, float reach) { if (!Here().Marks.Toggle(at, reach)) Tell("No more than " + std::to_string(Pins::kMost) + " marks: take one away first"); }
 		const glm::vec3& Camp() const { return m_Camp; }
 		bool CampIsHere() const { return m_CampRealm == m_Here; }
 		int WhichRealm() const { return m_Here; }

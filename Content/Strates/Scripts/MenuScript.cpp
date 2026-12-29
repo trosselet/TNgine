@@ -297,7 +297,7 @@ void MenuScript::Keys(UI::Context& ui)
 	static constexpr std::pair<const char*, const char*> kKeys[] = {
 		{ "W A S D  or  Z Q S D", "Walk" }, { "Space", "Jump, swim up; in the air: open the wing" }, { "Shift", "Run" }, { "Ctrl", "Go down: flying, in water, on ladders" },
 		{ "Left button", "Break, strike" }, { "Right button", "Place, use, eat, open, raise the shield" }, { "Wheel  or  1 to 8", "What is in the hand" }, { "E  or  Tab", "Bag and crafting" },
-		{ "K", "Talents" }, { "J", "Journal: what to do next" }, { "G", "Guide: how to get and use each thing" }, { "M", "Map" }, { "F", "Fly" }, { "F5", "Seen from behind, from the front" }, { "F3", "Details" }, { "Esc", "Pause" } };
+		{ "K", "Talents" }, { "J", "Journal: what to do next" }, { "G", "Guide: how to get and use each thing" }, { "M", "Map: a click puts a mark" }, { "F", "Fly" }, { "F5", "Seen from behind, from the front" }, { "F3", "Details" }, { "Esc", "Pause" } };
 	Craft::BeginSheet(ui, "touches", "Keys", 470.0f, true);
 	ui.BeginColumn(0.0f);
 	for (const auto& [key, does] : kKeys)

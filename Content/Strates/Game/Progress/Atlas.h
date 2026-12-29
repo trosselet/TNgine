@@ -33,6 +33,8 @@ namespace Strates
 
 	private:
 		std::map<std::pair<int, int>, glm::vec3> m_Squares;    // z, x
-		std::vector<std::pair<int, int>> m_ToDraw;
+		void Sort(int squareX, int squareZ);                   // the nearest there drawn first
+		std::vector<std::pair<int, int>> m_ToDraw;             // taken from the end
+		bool m_Loaded = false;
 	};
 }

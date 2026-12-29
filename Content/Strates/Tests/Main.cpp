@@ -2300,6 +2300,8 @@ namespace
 		copy.ColorAt = atlas.ColorAt;
 		copy.Load(atlas.Save());
 		CHECK(copy.Count() == atlas.Count() && copy.Save() == atlas.Save() && !copy.Find(0, 0));
+		copy.Update({ 0.0f, 50.0f, 0.0f });
+		CHECK(copy.Find(0, 0));                                        // where one is, first of all
 		for (int i = 0; i < 60; ++i) copy.Update({ 0.0f, 50.0f, 0.0f });
 		CHECK(copy.Find(0, 0));
 	}
@@ -2408,6 +2410,20 @@ namespace
 			return player.Health().Vigour() < 99.0f;
 		};
 		CHECK(hurt(0.0f, false) && hurt(1.15f, false) && !hurt(1.15f, true));
+	}
+
+	void TestPins()
+	{
+		Pins pins;
+		for (int i = 0; i < int(Pins::kMost); ++i) CHECK(pins.Toggle({ i * 100, -50 }, 20.0f));
+		CHECK(!pins.Toggle({ 5000, 0 }, 20.0f) && pins.All().size() == Pins::kMost);
+		CHECK(pins.Toggle({ 310, -45 }, 20.0f) && pins.All().size() == Pins::kMost - 1);   // the one near there goes
+		CHECK(pins.Toggle({ 5000, 0 }, 20.0f) && pins.All().back().Color == 3);           // and leaves its colour
+		Pins copy;
+		copy.Load(pins.Save());
+		CHECK(copy.Save() == pins.Save() && copy.All().back().At == glm::ivec2(5000, 0));
+		copy.Load("");
+		CHECK(copy.All().empty());
 	}
 
 	void TestFold(const Fixture& f)
@@ -5491,6 +5507,7 @@ int main(int argc, char** argv)
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
 		[&] { TestCragfleece(); },
+		[&] { TestPins(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);

@@ -414,6 +414,7 @@ namespace Strates
 			realm.Homes.Load(of("logis"));
 			realm.Goods.Load(of("machines"), m_Items);
 			realm.Map.Load(of("carte"));
+			realm.Marks.Load(of("reperes"));
 			realm.Vehicles.Load(of("vehicules"));
 		}
 		{
@@ -460,6 +461,7 @@ namespace Strates
 			keep("logis", realm.Homes.Save());
 			keep("machines", realm.Goods.Save());
 			keep("carte", realm.Map.Save());
+			keep("reperes", realm.Marks.Save());
 			keep("vehicules", realm.Vehicles.Save());
 		}
 		m_Realms[0].Storage->SaveValues(values);

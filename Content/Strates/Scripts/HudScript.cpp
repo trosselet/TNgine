@@ -117,7 +117,9 @@ public:
 			if (const BlockHit& target = session->GetPlayer().Target(); target.Hit) Read(ui, session->NoteAt(target.Block));
 			Belt(ui, *session);
 			if (!(player && player->IsMapOpen())) Looked(ui, *session);
-			if (player && player->IsMapOpen()) Map(ui, *session);
+			if (!(player && player->IsMapOpen())) Marks(ui, *session);
+			if (player && player->IsMapOpen()) Map(ui, *session, player->MapZoom());
+			else m_MapAway = { 0.0f, 0.0f };
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Blow(ui, session->GetPlayer().Health());
 		const bool apart = !(player && (player->IsBagOpen() || player->IsMapOpen()));   // the corners are free
@@ -129,6 +131,9 @@ public:
 
 private:
 	static constexpr float kSlot = 44.0f;
+	glm::vec2 m_MapAway{ 0.0f }, m_DragFrom{ 0.0f };   // how far from the player the middle of the map is, in blocks
+	float m_Dragged = 0.0f;
+	std::map<std::array<int, 3>, std::optional<glm::ivec3>> m_Hamlets, m_Ruins;   // by realm and square
 	static UI::Color Ink() { return Craft::Ink(); }
 	static UI::Color Coral() { return Craft::Coral(); }
 
@@ -136,6 +141,8 @@ private:
 	void Forget(int opened)
 	{
 		m_Of = opened;
+		m_Hamlets.clear();
+		m_Ruins.clear();
 		m_Pictures.clear();
 		m_Drawings.clear();
 		m_LastHeld = nullptr;
@@ -721,19 +728,36 @@ private:
 		Craft::EndSheet(ui);
 	}
 
-	// The land already seen, around the player: runs of squares of the same colour.
-	void Map(UI::Context& ui, GameSession& session) const
+	// The land already seen: runs of squares of the same colour. The wheel goes further away, the left
+	// button drags it, a click puts a mark or takes it away, the right button comes back to the player.
+	void Map(UI::Context& ui, GameSession& session, int zoom)
 	{
-		constexpr int kWide = 44, kHigh = 28;
+		constexpr int kWide = 50, kHigh = 28;
 		constexpr float kSquare = 11.0f;
+		const int step = 1 << zoom;                              // squares of the atlas in one of the map
+		const float scale = kSquare / float(Atlas::kSquare * step);   // units for a block
 		const glm::vec3 at = session.GetPlayer().GetBody().Position;
-		const int left = Atlas::SquareOf(at.x) - kWide / 2, top = Atlas::SquareOf(at.z) - kHigh / 2;
+		if (Services()->Platform->ButtonHeld(1)) m_MapAway = { 0.0f, 0.0f };
+		const auto corner = [&](float middle, int squares) { return int(std::floor(middle / float(Atlas::kSquare * step))) - squares / 2; };
+		const int left = corner(at.x + m_MapAway.x, kWide), top = corner(at.z + m_MapAway.y, kHigh);
 		Craft::BeginSheet(ui, "carte", "Map", 0.0f, true);
 		UI::BoxStyle land;
 		land.Width = UI::Size::Fixed(kSquare * float(kWide));
 		land.Height = UI::Size::Fixed(kSquare * float(kHigh));
 		land.Background = Craft::Shade();
-		ui.BeginBox("terres", land);
+		const UI::Interaction mouse = ui.BeginButtonBox("terres", land);
+		const UI::Vec2 cursor = ui.GetMousePosition();
+		if (mouse.Pressed) { m_Dragged = 0.0f; m_DragFrom = { cursor.X, cursor.Y }; }
+		if (mouse.Held)
+		{
+			const glm::vec2 moved = glm::vec2(cursor.X, cursor.Y) - m_DragFrom;
+			m_DragFrom = { cursor.X, cursor.Y };
+			m_Dragged += glm::length(moved);
+			if (m_Dragged > 5.0f) m_MapAway = glm::clamp(m_MapAway - moved / scale, glm::vec2(-6000.0f), glm::vec2(6000.0f));
+		}
+		if (UI::Rect rect; mouse.Clicked && m_Dragged <= 5.0f && ui.GetBoxRect("terres", rect))
+			session.Mark({ int(std::floor((cursor.X - rect.X) / scale)) + left * Atlas::kSquare * step, int(std::floor((cursor.Y - rect.Y) / scale)) + top * Atlas::kSquare * step }, 9.0f / scale);
+		const auto seen = [&](int x, int z) { return session.Map().Find((left + x) * step + step / 2, (top + z) * step + step / 2); };
 		for (int z = 0; z < kHigh; ++z)
 		{
 			ui.PushID(z + 2000);
@@ -743,11 +767,11 @@ private:
 			ui.BeginBox("rang", row);
 			for (int x = 0; x < kWide;)
 			{
-				const glm::vec3* color = session.Map().Find(left + x, top + z);
+				const glm::vec3* color = seen(x, z);
 				const int from = x;
 				for (++x; x < kWide; ++x)
 				{
-					const glm::vec3* next = session.Map().Find(left + x, top + z);
+					const glm::vec3* next = seen(x, z);
 					if ((next == nullptr) != (color == nullptr) || (next && *next != *color)) break;
 				}
 				UI::BoxStyle run;
@@ -764,7 +788,7 @@ private:
 		}
 		const auto mark = [&](const char* id, glm::vec3 where, float size, UI::Color color)
 		{
-			const float x = (where.x / float(Atlas::kSquare) - float(left)) * kSquare, y = (where.z / float(Atlas::kSquare) - float(top)) * kSquare;
+			const float x = where.x * scale - float(left) * kSquare, y = where.z * scale - float(top) * kSquare;
 			if (x < 0.0f || y < 0.0f || x > kSquare * float(kWide) || y > kSquare * float(kHigh)) return;
 			UI::BoxStyle dot = Pinned(0.0f, 0.0f);
 			dot.Offset = { x - size * 0.5f, y - size * 0.5f };
@@ -775,7 +799,30 @@ private:
 			ui.BeginBox(id, dot);
 			ui.EndBox();
 		};
-		if (const auto hamlet = session.NearestHamlet()) mark("hameau", glm::vec3(*hamlet), 10.0f, UI::Color::Hex(0xFFD27A));
+		// The hamlets and the great ruins, wherever their land was seen. Each square is asked once, one a frame.
+		const auto known = [&](const glm::ivec3& there) { return session.Map().Find(Atlas::SquareOf(float(there.x)), Atlas::SquareOf(float(there.z))) != nullptr; };
+		bool asked = false;
+		const auto all = [&](const char* id, auto& kept, int spacing, const auto& ask, UI::Color color)
+		{
+			const auto square = [&](int v) { return int(std::floor(float(v * Atlas::kSquare * step) / float(spacing))); };
+			for (int z = square(top); z <= square(top + kHigh); ++z)
+				for (int x = square(left); x <= square(left + kWide); ++x)
+				{
+					auto found = kept.find({ session.WhichRealm(), x, z });
+					if (found == kept.end())
+					{
+						if (asked) continue;
+						asked = true;
+						found = kept.emplace(std::array{ session.WhichRealm(), x, z }, ask(glm::ivec2(x, z))).first;
+					}
+					if (!found->second || !known(*found->second)) continue;
+					ui.PushID(x * 131 + z + 40000);
+					mark(id, glm::vec3(*found->second), 10.0f - float(zoom), color);
+					ui.PopID();
+				}
+		};
+		all("hameau", m_Hamlets, Hamlet::kSpacing, [&](const glm::ivec2& square) { return session.HamletIn(square); }, UI::Color::Hex(0xFFD27A));
+		all("ruine", m_Ruins, Landmark::kSpacing, [&](const glm::ivec2& square) { const auto site = session.SiteIn(square); return site ? std::optional(site->Foot) : std::nullopt; }, UI::Color::Hex(0xB59AE0));
 		if (session.WhichRealm() == 0)
 			for (std::size_t i = 0; i < session.Asked().All().size(); ++i)   // where the errands lead
 			{
@@ -785,7 +832,6 @@ private:
 				if (const auto there = session.HamletIn(going ? taken.What.To : taken.From.Square())) mark("service", glm::vec3(*there), 7.0f, UI::Color::Hex(0x7FE0B0));
 				ui.PopID();
 			}
-		if (const auto site = session.NearestSite(); site && session.Map().Find(Atlas::SquareOf(float(site->Foot.x)), Atlas::SquareOf(float(site->Foot.z)))) mark("ruine", glm::vec3(site->Foot), 10.0f, UI::Color::Hex(0xB59AE0));
 		int stone = 0;
 		for (const auto& [where, name] : session.Ways())
 		{
@@ -794,8 +840,15 @@ private:
 			ui.PopID();
 		}
 		if (session.CampIsHere()) mark("camp", session.Camp(), 10.0f, UI::Color::Hex(0xE9562F));
+		for (std::size_t i = 0; i < session.Marks().All().size(); ++i)
+		{
+			const Pins::Pin& pin = session.Marks().All()[i];
+			ui.PushID(int(i) + 3600);
+			mark("repere", glm::vec3(float(pin.At.x), 0.0f, float(pin.At.y)), 13.0f, UI::Color::Hex(Pins::kColors[pin.Color]));
+			ui.PopID();
+		}
 		const float yaw = session.GetPlayer().Yaw;
-		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f, 7.0f, Chalk());
+		mark("devant", at + glm::vec3(-std::sin(yaw), 0.0f, -std::cos(yaw)) * 13.0f * float(step), 7.0f, Chalk());
 		mark("moi", at, 12.0f, Chalk());
 		ui.EndBox();
 		UI::BoxStyle key;   // what each colour is
@@ -816,7 +869,46 @@ private:
 			ui.PopID();
 		}
 		ui.EndBox();
+		ui.Text("Wheel: closer or further.   Drag to move, right button to come back.   Click: put a mark, or take it away.", 14.0f, Craft::Faded());
 		Craft::EndSheet(ui);
+	}
+
+	// Where the marks of the map are, on the view, and how far.
+	void Marks(UI::Context& ui, GameSession& session) const
+	{
+		constexpr float kNear = 12.0f, kEdge = 26.0f;
+		const Player& player = session.GetPlayer();
+		const glm::vec2 view = Services()->Platform->ViewSize();
+		const float tall = std::tan(glm::radians(Services()->Likes.FieldOfView) * 0.5f), wide = tall * view.x / view.y;
+		const glm::vec3 eye = player.Eye(), ahead = player.Forward();
+		const glm::vec3 right(std::cos(player.Yaw), 0.0f, -std::sin(player.Yaw)), up = glm::cross(right, ahead);
+		int index = 0;
+		for (const Pins::Pin& pin : session.Marks().All())
+		{
+			const int id = index++;
+			const glm::vec2 gap = glm::vec2(pin.At) + 0.5f - glm::vec2(eye.x, eye.z);
+			const float far = glm::length(gap);
+			if (far < kNear) continue;
+			const glm::vec3 way(gap.x / far, 0.0f, gap.y / far);   // at the height of the eyes
+			const float deep = glm::dot(way, ahead);
+			if (deep < 0.1f) continue;   // behind
+			const float x = (0.5f + 0.5f * glm::dot(way, right) / (deep * wide)) * view.x, y = (0.5f - 0.5f * glm::dot(way, up) / (deep * tall)) * view.y;
+			if (x < kEdge || x > view.x - kEdge) continue;
+			UI::BoxStyle sign = Pinned(0.0f, 0.0f);
+			sign.Offset = { x - 30.0f, glm::clamp(y, 70.0f, view.y - 120.0f) - 24.0f };
+			sign.Width = UI::Size::Fixed(60.0f);
+			sign.CrossAlign = UI::Align::Center;
+			sign.Gap = 2.0f;
+			ui.PushID(id + 3700);
+			ui.BeginBox("repere", sign);
+			UI::BoxStyle dot = Craft::Block(11.0f, 11.0f, UI::Color::Hex(Pins::kColors[pin.Color]));
+			dot.BorderWidth = 2.0f;
+			dot.BorderColor = Dark();
+			Craft::Fill(ui, "point", dot);
+			Craft::Say(ui, std::to_string(int(far)), 16.0f, Chalk());
+			ui.EndBox();
+			ui.PopID();
+		}
 	}
 
 	// The journal: a chapter at a time (1 to 5, or the wheel), and how to do each thing.

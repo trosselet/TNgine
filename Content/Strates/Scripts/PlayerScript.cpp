@@ -1,5 +1,6 @@
 #include "PlayerScript.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "MenuScript.h"
@@ -55,7 +56,9 @@ void PlayerScript::OnUpdate(float dt)
 	const bool playing = !m_BagOpen;
 	if (!playing) m_Released = false;
 	else if (!platform.ButtonHeld(0) && !platform.ButtonHeld(1)) m_Released = true;
-	if (platform.IsCursorCaptured() != playing) platform.CaptureCursor(playing);
+	const bool reading = IsMapOpen();   // the mouse is on the map; one can still walk
+	if (reading) m_Released = false;
+	if (platform.IsCursorCaptured() != (playing && !reading)) platform.CaptureCursor(playing && !reading);
 	if (!playing) return;
 
 	// ---- Moves (the four keys of the left hand, whatever the keyboard: WASD or ZQSD) ----
@@ -65,6 +68,11 @@ void PlayerScript::OnUpdate(float dt)
 	m_Intent.Run = KeyHeld(Key::LeftShift);
 	m_Intent.ToggleFlight = KeyDown(Key::F);
 	if (KeyDown(Key::F5)) session->SetLook(static_cast<Strates::Look>((static_cast<int>(session->LooksFrom()) + 1) % 3));
+	if (reading)
+	{
+		if (const float wheel = platform.Wheel(); wheel != 0.0f) m_MapZoom = std::clamp(m_MapZoom + (wheel > 0.0f ? -1 : 1), 0, 2);
+		return;
+	}
 	m_Intent.Turn = -platform.MouseMove() * 0.0022f * MouseSpeed * services->Likes.MouseSpeed;
 	if (services->Likes.TurnedMouse) m_Intent.Turn.y = -m_Intent.Turn.y;
 
