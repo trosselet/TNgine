@@ -1340,11 +1340,18 @@ private:
 				const int carried = bag.CountOf(*layer.What) + (network ? network->CountOf(*layer.What) : 0);
 				Bed(ui, int(i) + 700, *layer.What, layer.Count, carried);
 			}
-			if (Craft::Button(ui, "assembler", station == Station::Trade || station == Station::Barter ? "Trade" : "Craft", can(*m_Chosen)))
+			// One, or as many as there is enough for: each deal with someone is on its own.
+			const int most = station == Station::Barter ? 1 : network ? network->Times(*m_Chosen, bag) : RecipeBook::Times(*m_Chosen, [&](const Item& item) { return bag.CountOf(item); });
+			int times = 0;
+			ui.BeginRow(6.0f);
+			if (Craft::Button(ui, "assembler", station == Station::Trade || station == Station::Barter ? "Trade" : "Craft", can(*m_Chosen), most > 1 ? 134.0f : 230.0f)) times = 1;
+			if (most > 1 && Craft::Button(ui, "tout", std::format("All: {}", most * m_Chosen->Count), true, 90.0f, Craft::Tone::Plain)) times = most;
+			ui.EndRow();
+			for (; times > 0; --times)
 			{
-				const bool made = network ? network->Make(*m_Chosen, bag) : RecipeBook::Make(*m_Chosen, bag);
-				if (made) session.Kept().Drop(*m_Chosen);
-				if (made && !network && station == Station::Barter) session.Traded();
+				if (!(network ? network->Make(*m_Chosen, bag) : RecipeBook::Make(*m_Chosen, bag))) break;   // no room for more
+				session.Kept().Drop(*m_Chosen);
+				if (!network && station == Station::Barter) session.Traded();
 			}
 		}
 		Craft::EndSheet(ui);

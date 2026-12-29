@@ -143,13 +143,12 @@ namespace Strates
 
 	bool StorageNetwork::CanMake(const Recipe& recipe, const Inventory& bag) const
 	{
-		for (const Layer& layer : recipe.Pile)
-		{
-			int needed = 0;
-			for (const Layer& other : recipe.Pile) if (other.What == layer.What) needed += other.Count;
-			if (CountOf(*layer.What) + bag.CountOf(*layer.What) < needed) return false;
-		}
-		return true;
+		return Times(recipe, bag) > 0;
+	}
+
+	int StorageNetwork::Times(const Recipe& recipe, const Inventory& bag) const
+	{
+		return RecipeBook::Times(recipe, [&](const Item& item) { return CountOf(item) + bag.CountOf(item); });
 	}
 
 	bool StorageNetwork::Make(const Recipe& recipe, Inventory& bag)

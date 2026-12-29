@@ -35,6 +35,8 @@ namespace Strates
 		std::vector<const Recipe*> At(Station station) const;
 		const std::vector<Recipe>& All() const { return m_Recipes; }
 
+		// How many times it can be made in a row with what there is of each thing, up to a stack of the result.
+		static int Times(const Recipe& recipe, const std::function<int(const Item&)>& has);
 		static bool CanMake(const Recipe& recipe, const Inventory& bag);
 		// Takes the layers and gives the result. False, and nothing changes, when some are missing or
 		// the result would not fit.

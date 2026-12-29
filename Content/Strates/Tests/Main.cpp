@@ -4728,6 +4728,28 @@ namespace
 		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
 	}
 
+	// As many as there is enough for.
+	void TestMakingMany(const Fixture& f)
+	{
+		const auto of = [&](const char* key) { const Recipe* out = nullptr; for (const Recipe& recipe : f.Recipes.All()) if (recipe.Result->Key() == key) { out = &recipe; break; } return out; };
+		const Recipe &barrel = *of("tonneau"), &planks = *of("planches"), &wand = *of("baguette");
+		const Item &wood = *f.Items.Find("planches"), &iron = *f.Items.Find("plaque_ferrane");
+		Inventory bag;
+		const auto times = [&](const Recipe& recipe) { return RecipeBook::Times(recipe, [&](const Item& item) { return bag.CountOf(item); }); };
+		CHECK(times(barrel) == 0 && !RecipeBook::CanMake(barrel, bag));
+		bag.Add(wood, 26);
+		bag.Add(iron, 9);
+		CHECK(times(barrel) == 3 && times(wand) == 0);                 // the planks lie twice in its pile: 8 for each
+		int made = 0;
+		while (RecipeBook::Make(barrel, bag)) ++made;
+		CHECK(made == 3 && bag.CountOf(*barrel.Result) == 3 * barrel.Count && bag.CountOf(wood) == 2 && bag.CountOf(iron) == 6);
+		bag.Add(*planks.Pile[0].What, 400);
+		CHECK(times(planks) == wood.MaxStack() / planks.Count);        // a stack at most
+		bag.Add(iron, 200);
+		bag.Add(*f.Items.Find("hampe"), 200);
+		CHECK(times(wand) == 1);                                       // it does not pile up
+	}
+
 	// The recipes kept in view.
 	void TestReminders(const Fixture& f)
 	{
@@ -6479,6 +6501,7 @@ int main(int argc, char** argv)
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },
 		[&] { TestReminders(f); },
+		[&] { TestMakingMany(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },

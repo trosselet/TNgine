@@ -31,13 +31,19 @@ namespace Strates
 
 	bool RecipeBook::CanMake(const Recipe& recipe, const Inventory& bag)
 	{
+		return Times(recipe, [&](const Item& item) { return bag.CountOf(item); }) > 0;
+	}
+
+	int RecipeBook::Times(const Recipe& recipe, const std::function<int(const Item&)>& has)
+	{
+		int times = std::max(1, recipe.Result->MaxStack() / std::max(1, recipe.Count));
 		for (const Layer& layer : recipe.Pile)
 		{
 			int needed = 0;   // the same thing may be in several layers
 			for (const Layer& other : recipe.Pile) if (other.What == layer.What) needed += other.Count;
-			if (bag.CountOf(*layer.What) < needed) return false;
+			if (needed > 0) times = std::min(times, has(*layer.What) / needed);
 		}
-		return true;
+		return times;
 	}
 
 	bool RecipeBook::Make(const Recipe& recipe, Inventory& bag)

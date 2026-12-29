@@ -45,6 +45,7 @@ namespace Strates
 
 		// Making things out of it and of the bag together.
 		std::vector<const Recipe*> Recipes(const RecipeBook& book) const;
+		int Times(const Recipe& recipe, const Inventory& bag) const;   // in a row (RecipeBook::Times)
 		bool CanMake(const Recipe& recipe, const Inventory& bag) const;
 		bool Make(const Recipe& recipe, Inventory& bag);
 
