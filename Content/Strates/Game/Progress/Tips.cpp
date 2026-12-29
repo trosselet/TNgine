@@ -32,6 +32,7 @@ namespace Strates
 			{ "recolte", "epi_thermelle", "Right click a ripe crop to pick it: it grows again. Keep the button held to pick a whole row.", [](S s) { return s.Has("epi_thermelle") > 0; } },
 			{ "minerai", "eclat_ferrane", "Raw Iron melts in a Furnace, with Coal. Iron Plates make better tools.", [](S s) { return s.Has("eclat_ferrane") > 0; } },
 			{ "lumiere", "lampion", "Put Lanterns where you live and dig: they keep you warm, and creatures away.", [](S s) { return s.Has("lampion") > 0; } },
+			{ "epouvantail", "epouvantail", "Put your Scarecrow in the middle of your base: hostile creatures no longer appear within 24 blocks of it.", [](S s) { return s.Has("epouvantail") > 0; } },
 			{ "marques", "lampion", "Press L: the ground shows where creatures can come. Red: now. Yellow: at night. Light it up to keep them away.", [](S s) { return s.Has("lampion") > 0 && s.Has("burin_bois") > 0; } },
 			{ "armure", "casque_ferrane", "Right click with a piece of armour in hand to wear it.",
 				[](S s) { return s.Has("casque_ferrane") + s.Has("casque_verdine") + s.Has("casque_cobalt") > 0; } },

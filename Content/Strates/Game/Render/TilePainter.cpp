@@ -880,6 +880,13 @@ namespace Strates
 					}
 				} },
 				{ "paille", Beds(Rgb(0xB98A3E), Rgb(0xF4D58A), 9, 0.05f, 0.55f) },
+				{ "visage", [](Canvas& c)   // stitched on straw, in the middle: only the head shows it
+				{
+					Beds(Rgb(0xB98A3E), Rgb(0xF4D58A), 9, 0.05f, 0.55f)(c);
+					const vec4 ink(Rgb(0x3A2438), 1.0f);
+					for (const float x : { 0.42f, 0.58f }) c.Dab(vec2(x, 0.37f), vec2(0.032f, 0.036f), ink);
+					for (int i = 0; i < 5; ++i) c.Dab(vec2(0.42f + 0.04f * float(i), i & 1 ? 0.50f : 0.48f), vec2(0.022f, 0.018f), ink);
+				} },
 				{ "cible", [](Canvas& c)   // rings on the straw, where the body of the dummy is
 				{
 					Beds(Rgb(0xB98A3E), Rgb(0xF4D58A), 9, 0.05f, 0.55f)(c);

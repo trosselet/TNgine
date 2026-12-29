@@ -97,6 +97,7 @@ namespace Strates
 			{ "corde", "Use it on a Zipline Post, then on another one up to 96 blocks away. It takes a Rope for every 16 blocks." },
 			{ "mannequin", "Strike it, or shoot it: it shows what each blow is worth, and how much that makes a second. Crouch to take it down." },
 			{ "presentoir", "Right click with a thing in hand to show it to all; again to change it, or with an empty hand to take it back." },
+			{ "epouvantail", "Hostile creatures no longer come by themselves within 24 blocks, above and below too. Raids, nests and bosses do not care." },
 			{ "poteau_corde", "Tie a Rope from one post to another, then right click a post with anything else in hand: down is fast, up is slow. Jump to let go." },
 			{ "fleur_cime", "A Cragfleece will do anything for it." },
 			{ "tambour", "It calls a raid on a hamlet." },

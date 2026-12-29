@@ -22,6 +22,7 @@ namespace Strates
 		float Rare = 0.035f;                                  // chance that a hostile one is (Elite.h)
 		bool Restless = false;                                // a night when they come in numbers
 		bool Gentle = false;     // the first nights: one hostile creature of each kind at most
+		std::function<bool(const glm::ivec3&)> Guarded;       // no hostile one comes there by itself (Session/Scarecrows.h)
 		bool Appearing = true;                                // new ones come by themselves
 		int Realm = 0;                                        // only the kinds of this world appear
 

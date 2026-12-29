@@ -102,7 +102,7 @@ namespace Strates
 			m_Creatures->Each(look);
 			return there;
 		};
-		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (dynamic_cast<const CropBlock*>(&block) && m_World.GetMeta(at) == 0) m_Journal.Note(Deed::Sow, block.Key()); if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
+		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (dynamic_cast<const CropBlock*>(&block) && m_World.GetMeta(at) == 0) m_Journal.Note(Deed::Sow, block.Key()); if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); if (dynamic_cast<const ScarecrowBlock*>(&block) && !(m_World.GetMeta(at) & ScarecrowBlock::kOther)) Here().Watch.Notice(at); else Here().Watch.Forget(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
 			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &KeptAt(realm, at) : nullptr; };
@@ -126,6 +126,7 @@ namespace Strates
 			m_Debris.Burst(m_World, at, glm::vec3(0.0f, 1.0f, 0.0f), 2.0f, 5, { m_LineTile, creature ? glm::vec3(1.0f, 0.62f, 0.50f) : glm::vec3(0.80f, 0.76f, 0.84f), creature ? 0.5f : 0.0f, 0.035f });
 			if (creature) { m_SinceHit = 0.0f; m_HitFell = false; }
 		};
+		m_Creatures->Guarded = [this](const glm::ivec3& at) { return Here().Watch.Guards(at); };
 		m_Creatures->Shoots = [this](const glm::vec3& from, const glm::vec3& velocity, const Shot& shot) { m_Volley->Throw(from, velocity, shot, true); };
 		m_Volley->OnWound = [this](const Shot& shot, float share, const glm::vec3& from)
 		{
@@ -434,6 +435,7 @@ namespace Strates
 			realm.Marks.Load(of("reperes"));
 			realm.Vehicles.Load(of("vehicules"));
 			realm.Ropes.Load(of("cordes"));
+			realm.Watch.Load(of("epouvantails"));
 			realm.Lost.Load(of("sacs_perdus"), m_Items);
 		}
 		{
@@ -479,6 +481,7 @@ namespace Strates
 			keep("rangements", SaveShelves(realm));
 			keep("panneaux", SaveNotes(realm.Notes));
 			keep("bornes", SaveNotes(realm.Ways));
+			keep("epouvantails", realm.Watch.Save());
 			keep("elevage", realm.Kept.Save(*m_Creatures));
 			keep("logis", realm.Homes.Save());
 			keep("machines", realm.Goods.Save());
@@ -1781,6 +1784,7 @@ namespace Strates
 			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });
 			return Stands::Told(kept == Here().Shelves.end() ? Inventory() : kept->second);
 		}
+		if (dynamic_cast<const ScarecrowBlock*>(&m_World.BlockAt(at))) return "Keeps hostile creatures away, " + std::to_string(int(Scarecrows::kReach)) + " blocks around";
 		if (dynamic_cast<const DummyBlock*>(&m_World.BlockAt(at))) return m_Practice.Told(at);
 		if (m_World.BlockAt(at).GetStation() == Station::Barrel)
 		{

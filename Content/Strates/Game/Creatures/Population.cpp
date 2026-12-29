@@ -104,6 +104,7 @@ namespace Strates
 	Population::Danger Population::DangerAt(const World& world, const glm::ivec3& at, float night) const
 	{
 		if (at.y < 2 || !world.IsLoaded(at) || world.TraitsAt(at).Solid || world.TraitsAt(at).Fluid || !world.TraitsAt(at - glm::ivec3(0, 1, 0)).Solid) return Danger::None;
+		if (Guarded && Guarded(at)) return Danger::None;
 		const Place now = PlaceAt(world, at, night), dark = PlaceAt(world, at, 1.0f);
 		Danger worst = Danger::None;
 		for (const CreatureKind& kind : m_Kinds)
@@ -149,6 +150,7 @@ namespace Strates
 			while (bed > 2 && world.TraitsAt({ x, bed - 1, z }).Fluid) --bed;
 			if (bed > kSeaLevel - 2) return;   // hardly any water there
 			const int deep = m_Dice.Range(bed, kSeaLevel - 1);
+			if (kind.Hostile && Guarded && Guarded({ x, deep, z })) return;
 			const glm::vec3 there(float(x) + 0.5f, float(deep), float(z) + 0.5f);
 			for (int up = 0; up <= 1; ++up) if (!world.IsLoaded({ x, deep + up, z }) || !world.TraitsAt({ x, deep + up, z }).Fluid) return;
 			Body room;
@@ -167,6 +169,7 @@ namespace Strates
 		for (const CreatureKind& own : m_Kinds) if (!own.Dwells.empty() && own.Dwells == ground && m_Dice.Chance(0.5f)) drawn = &own;
 		const CreatureKind& kind = *drawn;
 		if (!wanted(kind)) return;
+		if (kind.Hostile && Guarded && Guarded({ x, y, z })) return;
 		if (!kind.Likes(PlaceAt(world, { x, y, z }, night))) return;
 		Body room;
 		room.Width = kind.Width;

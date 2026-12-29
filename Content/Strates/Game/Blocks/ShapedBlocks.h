@@ -146,6 +146,19 @@ namespace Strates
 		static constexpr int kPlate = 2;
 	};
 
+	// Two cells high; keeps hostile creatures from coming (Session/Scarecrows.h). Tiles: straw above, its shirt to the
+	// east, its face to the west, wood below.
+	class ScarecrowBlock final : public PairedBlock<ShapedBlock>
+	{
+	public:
+		using PairedBlock::PairedBlock;
+		std::uint8_t PlacedMeta(Face, const glm::vec3& looks) const override { return FacingOf(looks); }
+		glm::ivec3 Partner(std::uint8_t meta) const override { return { 0, meta & kOther ? -1 : 1, 0 }; }
+		void Boxes(std::uint8_t meta, BoxList& out) const override;
+		std::uint16_t BoxTile(int box, int face, std::uint8_t meta) const override;
+		std::uint8_t PictureMeta() const override { return kOther | 1; }   // from the waist up
+	};
+
 	// Takes blows without harm and says what they are worth (Session/Practice.h). Tiles: a target above, straw to
 	// the sides, wood below.
 	class DummyBlock final : public FurnitureBlock

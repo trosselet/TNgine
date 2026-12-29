@@ -192,6 +192,34 @@ namespace Strates
 
 	bool LadderBlock::CanStay(const World& world, const glm::ivec3& at) const { return !world.IsLoaded(at + WayOf(world.GetMeta(at))) || CanBePut(world, at, world.GetMeta(at)); }
 
+	void ScarecrowBlock::Boxes(std::uint8_t meta, BoxList& out) const
+	{
+		if (!(meta & kOther))
+		{
+			AddTurned(out, meta, { 0.4375f, 0.0f, 0.4375f }, { 0.5625f, 0.5f, 0.5625f });       // post
+			AddTurned(out, meta, { 0.3125f, 0.5f, 0.21875f }, { 0.6875f, 1.0f, 0.78125f });     // the shirt hangs
+			return;
+		}
+		AddTurned(out, meta, { 0.34375f, 0.0f, 0.25f }, { 0.65625f, 0.4375f, 0.75f });          // shirt
+		AddTurned(out, meta, { 0.40625f, 0.21875f, 0.0625f }, { 0.59375f, 0.40625f, 0.25f });   // sleeves, then the straw out of them
+		AddTurned(out, meta, { 0.40625f, 0.21875f, 0.75f }, { 0.59375f, 0.40625f, 0.9375f });
+		AddTurned(out, meta, { 0.4375f, 0.25f, 0.0f }, { 0.5625f, 0.375f, 0.0625f });
+		AddTurned(out, meta, { 0.4375f, 0.25f, 0.9375f }, { 0.5625f, 0.375f, 1.0f });
+		AddTurned(out, meta, { 0.34375f, 0.4375f, 0.34375f }, { 0.65625f, 0.75f, 0.65625f });   // head
+		AddTurned(out, meta, { 0.21875f, 0.75f, 0.21875f }, { 0.78125f, 0.8125f, 0.78125f });   // hat
+		AddTurned(out, meta, { 0.34375f, 0.8125f, 0.34375f }, { 0.65625f, 1.0f, 0.65625f });
+	}
+
+	std::uint16_t ScarecrowBlock::BoxTile(int box, int face, std::uint8_t meta) const
+	{
+		static constexpr int ahead[4] = { int(Face::West), int(Face::East), int(Face::North), int(Face::South) };   // it looks at who put it there
+		const auto tile = [&](Face of) { return m_Traits.Tiles[std::size_t(of)]; };
+		if (!(meta & kOther)) return tile(box == 0 ? Face::Down : Face::East);
+		if (box < 3) return tile(Face::East);
+		if (box == 5 && face == ahead[meta & 3]) return tile(Face::West);
+		return tile(box < 6 ? Face::Up : Face::Down);
+	}
+
 	StandBlock::StandBlock(std::string id, std::string name) : FurnitureBlock(std::move(id), std::move(name), {
 		{ { 0.1875f, 0.0f, 0.1875f }, { 0.8125f, 0.125f, 0.8125f } }, { { 0.3125f, 0.125f, 0.3125f }, { 0.6875f, 0.5f, 0.6875f } },   // foot, post
 		{ { 0.125f, 0.5f, 0.125f }, { 0.875f, 0.6875f, 0.875f } } }, Station::Stand)

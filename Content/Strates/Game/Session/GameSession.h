@@ -43,6 +43,7 @@
 #include "Herds.h"
 #include "Lodgings.h"
 #include "Practice.h"
+#include "Scarecrows.h"
 #include "LostBags.h"
 #include "Omens.h"
 #include "Siege.h"
@@ -58,6 +59,7 @@ namespace Strates
 		std::unique_ptr<WorldStorage> Storage;
 		std::unique_ptr<WorldGenerator> Land;
 		std::map<std::array<int, 3>, Inventory> Shelves;
+		Scarecrows Watch;
 		using Written = std::map<std::array<int, 3>, std::string>;
 		Written Notes;                       // what is written on the signs
 		Written Ways;                        // the Travel Stones it knows, and their names

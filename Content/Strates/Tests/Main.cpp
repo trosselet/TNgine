@@ -12,6 +12,7 @@
 #include <Game/Blocks/HomeBlocks.h>
 #include <Game/Session/Barrels.h>
 #include <Game/Session/Stands.h>
+#include <Game/Session/Scarecrows.h>
 #include <Game/Session/LostBags.h>
 #include <Game/World/Felling.h>
 #include <Game/Blocks/FluidBlock.h>
@@ -4816,6 +4817,28 @@ namespace
 		}
 		CHECK(came > 5);
 
+		// Near a Scarecrow, none comes; further, they still do.
+		Scarecrows watch;
+		watch.Notice({ 8, 10, 8 });
+		CHECK(watch.Guards({ 8, 10, 8 }) && watch.Guards({ 8, 10, 32 }) && !watch.Guards({ 8, 10, 33 }) && !watch.Guards({ 26, 10, 26 }) && watch.Guards({ 8, -14, 8 }));
+		Scarecrows again;
+		again.Load(watch.Save());
+		CHECK(again.Count() == 1 && again.Save() == watch.Save() && again.Guards({ 8, 10, 8 }));
+		again.Forget({ 8, 10, 8 });
+		CHECK(again.Count() == 0 && again.Save().empty() && !again.Guards({ 8, 10, 8 }));
+		creatures.Guarded = [&](const glm::ivec3& at) { return watch.Guards(at); };
+		CHECK(creatures.DangerAt(world, { 11, 10, 8 }, 0.0f) == Danger::None && creatures.DangerAt(world, { 1, 10, 13 }, 1.0f) == Danger::None);
+		int hostile = 0, near = 0;
+		for (int i = 0; i < 4000; ++i)
+		{
+			creatures.Clear();
+			creatures.Update(world, player, nullptr, 1.0f, 0.31f);
+			creatures.EachOne([&](Creature& who, const CreatureKind& kind) { if (!kind.Hostile) return; ++hostile; near += watch.Guards(BlockAt(who.GetBody().Position)); });
+		}
+		CHECK(near == 0);
+		std::printf("with a scarecrow: %d hostile further\n", hostile);
+		creatures.Guarded = nullptr;
+
 		DangerMarks marks;
 		marks.Update(world, creatures, { 8.5f, 10.0f, 8.5f }, 0.0f);
 		CHECK(marks.All().empty() && !marks.Shown());
@@ -6286,6 +6309,23 @@ namespace
 					CHECK(Stands::Use(stand, nothing).Moved && !Stands::Shown(stand) && nothing.CountOf(sword) == 1 && !Stands::Use(stand, full).Told.empty());
 					session.ShelfAt(stands) = {};
 				}
+				// A Scarecrow is known as long as it stands, whichever half goes.
+				{
+					const glm::ivec3 far = stands + glm::ivec3(0, 0, -2);
+					const BlockId floor = world.GetBlock(far - glm::ivec3(0, 1, 0));
+					world.SetBlock(far - glm::ivec3(0, 1, 0), world.Blocks().Find("schiste"));
+					for (const int half : { 0, 1 })
+					{
+						CHECK(session.Creatures().Guarded && !session.Creatures().Guarded(far));
+						CHECK(world.SetBlock(far, world.Blocks().Find("epouvantail"), 2) && world.BlockAt(far + glm::ivec3(0, 1, 0)).Key() == "epouvantail");
+						CHECK(session.Creatures().Guarded(far + glm::ivec3(10, 0, 10)) && session.NoteAt(far).find("24 blocks") != std::string::npos);
+						world.SetBlock(far + glm::ivec3(0, half, 0), kAir);
+						for (int i = 0; i < 3; ++i) session.Update({}, 1.0f / 60.0f);
+						CHECK(world.GetBlock(far) == kAir && world.GetBlock(far + glm::ivec3(0, 1, 0)) == kAir && !session.Creatures().Guarded(far));
+					}
+					world.SetBlock(far - glm::ivec3(0, 1, 0), floor);
+				}
+
 				// A Training Dummy counts the blows and stays up; crouched, one takes it down.
 				world.SetBlock(stands, world.Blocks().Find("mannequin"));
 				CHECK(session.NoteAt(stands).find("Strike it") != std::string::npos);
