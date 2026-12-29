@@ -819,6 +819,20 @@ namespace Strates
 				{ "fleur_cendre", Crop(Rgb(0x4A3A44), Rgb(0x9A6A5A), 5, 0.75f, Rgb(0xFF8A3A), 4, vec2(0.09f, 0.09f)) },
 				{ "fougere_givre", Blades(Rgb(0x7FA9C9), Rgb(0xF0FAFF), 9, 0.85f) },
 				{ "bouton_spore", Crop(Rgb(0xB9A6C9), Rgb(0xEDE2F2), 3, 0.55f, Rgb(0x6FE0C8), 3, vec2(0.13f, 0.08f)) },
+				{ "fleur_cime", [](Canvas& c)
+				{
+					// Low leaves, and flowers of six pale petals around a violet heart.
+					Blades(Rgb(0x4E7F6C), Rgb(0x9CC7A2), 7, 0.45f)(c);
+					for (const vec2 at : { vec2(0.30f, 0.44f), vec2(0.70f, 0.38f), vec2(0.50f, 0.62f) })
+					{
+						for (int i = 0; i < 6; ++i) c.Dab(at + vec2(std::cos(float(i) * 1.0472f), std::sin(float(i) * 1.0472f)) * 0.085f, vec2(0.050f), vec4(i % 2 ? Rgb(0xFFF8EC) : Rgb(0xE2DAF4), 1.0f));
+						c.Dab(at, vec2(0.050f), vec4(Rgb(0x8A5FC4), 1.0f));
+						c.Dab(at - 0.012f, vec2(0.024f), vec4(Rgb(0xFFD98A), 1.0f));
+					}
+				} },
+				{ "touffe_cime", Blades(Rgb(0x7E7A5C), Rgb(0xD9D09A), 10, 0.70f) },
+				{ "toison", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 cell = glm::fract(p * 5.0f + vec2(glm::fract(std::floor(p.y * 5.0f) * 0.5f), 0.0f)) - 0.5f; return vec4(vec3(1.0f - 0.42f * glm::smoothstep(0.25f, 0.62f, glm::length(cell))) * (0.94f + 0.06f * c.Clouds(p, 6, 6)), 1.0f); }); } },
+				{ "longue_vue", [](Canvas& c) { Beds(Rgb(0xA8743A), Rgb(0xF2C878), 5, 0.04f, 0.4f)(c); for (const float y : { 0.12f, 0.88f }) for (float x = 0.05f; x < 1.0f; x += 0.1f) c.Dab(vec2(x, y), vec2(0.06f, 0.05f), vec4(Rgb(0x5B4270), 1.0f)); } },
 				{ "ecaille", Beds(vec3(0.62f), vec3(1.0f), 4, 0.10f, 0.5f) },
 				{ "peau", [](Canvas& c) { c.Fill([&](vec2 p) { return Paint(vec3(0.80f), vec3(1.0f), 0.25f + c.Clouds(p, 3, 4) * 0.75f, 4); }); } },
 				{ "dalle", Beds(vec3(0.42f), vec3(0.95f), 6, 0.22f, 0.9f) },

@@ -36,7 +36,7 @@ namespace Strates
 		Work(world, intent, dt);
 	}
 
-	bool Player::Ride(const World& world, float saddle)
+	bool Player::Ride(const World& world, float saddle, bool sure)
 	{
 		Body after = m_Body;
 		after.Height = Body().Height + saddle;
@@ -44,6 +44,7 @@ namespace Strates
 		m_Body.Height = after.Height;
 		m_EyeLag += saddle - m_Saddle;   // the eye gets there gently
 		m_Saddle = saddle;
+		m_Sure = sure;
 		return true;
 	}
 
@@ -67,7 +68,7 @@ namespace Strates
 		else if (swimming) velocity.y = Ease(velocity.y, (intent.Jump ? 3.6f : intent.Dive ? -3.6f : -0.9f) * (intent.Jump || intent.Dive ? 1.0f + 0.6f * Helped.Swims : 1.0f), 5.0f, dt);
 		else
 		{
-			if (intent.Jump && m_Body.OnGround() && velocity.y < kJumpSpeed) velocity.y = Riding() ? 11.0f : kJumpSpeed;
+			if (intent.Jump && m_Body.OnGround() && velocity.y < kJumpSpeed) velocity.y = Riding() ? m_Sure ? 13.0f : 11.0f : kJumpSpeed;
 			velocity.y = std::max(velocity.y - kGravity * dt, -kMostFall);
 			if ((Glides || Helped.Glides) && intent.Jump && velocity.y < -2.4f) velocity.y = Ease(velocity.y, -2.4f, 9.0f, dt);
 			if (!Riding() && (world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 0.1f, 0.0f))).Climbs || world.TraitsAt(BlockAt(m_Body.Position + glm::vec3(0.0f, 1.0f, 0.0f))).Climbs))
@@ -98,7 +99,7 @@ namespace Strates
 			if (Heard) Heard(Sound::Throw, m_Body.Position);
 		}
 		else if (!Flying && !swimming && m_Body.OnGround() && fall > 7.0f) Shake({ 0.0f, -std::min(0.10f, (fall - 7.0f) * 0.008f) });
-		if (!Flying && !swimming && m_Body.OnGround() && !under.Springs) m_Vitals.Land(Riding() ? fall * 0.6f : fall);
+		if (!Flying && !swimming && m_Body.OnGround() && !under.Springs) m_Vitals.Land(m_Sure ? 0.0f : Riding() ? fall * 0.6f : fall);
 		// Steps, and the water it goes into.
 		m_Stride += m_Body.OnGround() && !Flying ? glm::length(glm::vec2(velocity.x, velocity.z)) * dt : 0.0f;
 		if (m_Stride > 2.1f)

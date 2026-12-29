@@ -27,7 +27,7 @@ namespace Strates::Sprites
 			{ "eclat_ferrane", "nugget" }, { "eclat_verdine", "nugget" }, { "eclat_aurine", "nugget" }, { "eclat_cobalt", "nugget" },
 			{ "eclat_luminelle", "crystal" }, { "eclat_creux", "crystal" }, { "eclat_couronne", "crystal" },
 			{ "eclat_sel", "powder" }, { "sel_trempe", "powder" }, { "poussiere_etoile", "powder" },
-			{ "coeur_strate", "heart" }, { "echo", "echo" }, { "plume", "feather" }, { "soie_pli", "cloth" }, { "fourrure_givre", "fur" },
+			{ "coeur_strate", "heart" }, { "echo", "echo" }, { "plume", "feather" }, { "soie_pli", "cloth" }, { "fourrure_givre", "fur" }, { "toison", "fur" },
 			{ "ecaille_braise", "scale" }, { "dent_mer", "tooth" }, { "nageoire", "fin" }, { "perle", "pearl" }, { "cle_donjon", "key" },
 			{ "terminal_poche", "tablet", { 0.44f, 0.38f, 0.52f }, { 0.76f, 0.64f, 1.0f } },
 			{ "fiole", "bottle", { 0.80f, 0.90f, 0.96f } },

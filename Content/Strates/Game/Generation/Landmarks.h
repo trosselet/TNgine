@@ -20,6 +20,8 @@ namespace Strates
 		virtual ~Landmark() = default;
 		virtual const char* Name() const = 0;
 		virtual glm::ivec2 Reach(std::uint32_t seed) const = 0;                 // half its size along X and Z
+		// From a place drawn at random, the one it wants nearby.
+		virtual glm::ivec2 Seek(const Heights&, int x, int z) const { return { x, z }; }
 		// Where its middle goes, over that place; under 0: not there.
 		virtual int Foot(const Heights& ground, int x, int z, std::uint32_t seed) const = 0;
 		virtual void Place(ColumnBuilder& out, const glm::ivec3& foot, const Heights& ground, std::uint32_t seed) const = 0;
@@ -39,4 +41,5 @@ namespace Strates
 	};
 
 	std::vector<std::unique_ptr<Landmark>> MakeLandmarks(const BlockRegistry& blocks);
+	std::unique_ptr<Landmark> MakeLookout(const BlockRegistry& blocks);   // on the summits, apart from the others
 }

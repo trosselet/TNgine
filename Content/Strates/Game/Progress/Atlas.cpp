@@ -1,5 +1,6 @@
 #include "Atlas.h"
 
+#include <algorithm>
 #include <sstream>
 
 namespace Strates
@@ -18,6 +19,16 @@ namespace Strates
 			m_ToDraw.pop_back();
 			m_Squares[{ z, x }] = ColorAt(x * kSquare + kSquare / 2, z * kSquare + kSquare / 2);
 		}
+	}
+
+	void Atlas::Reveal(const glm::vec3& from, int squares)
+	{
+		const int px = SquareOf(from.x), pz = SquareOf(from.z);
+		const auto far = [&](const std::pair<int, int>& at) { return (at.first - pz) * (at.first - pz) + (at.second - px) * (at.second - px); };
+		for (int z = -squares; z <= squares; ++z)
+			for (int x = -squares; x <= squares; ++x)
+				if (x * x + z * z <= squares * squares && m_Squares.emplace(std::pair{ pz + z, px + x }, kBlank).second) m_ToDraw.push_back({ pz + z, px + x });
+		std::stable_sort(m_ToDraw.begin(), m_ToDraw.end(), [&](const auto& a, const auto& b) { return far(a) > far(b); });   // taken from the end
 	}
 
 	const glm::vec3* Atlas::Find(int squareX, int squareZ) const

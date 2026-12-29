@@ -282,6 +282,17 @@ namespace Strates
 		m_Journal.Note(Deed::Reach, "borne");
 	}
 
+	void GameSession::LookOut(const glm::ivec3& lens)
+	{
+		// The higher the lens, the further one sees.
+		const int squares = std::clamp((lens.y - kSeaLevel) / 3, 0, 40);
+		if ((m_World.GetLight(lens) >> 4) < 14) { Tell("There is a roof over it: nothing to see from here"); return; }
+		if (squares <= Atlas::kSight) { Tell("Nothing to see from so low: take it up a mountain"); return; }
+		Here().Map.Reveal(glm::vec3(lens), squares);
+		if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.35f, 1.5f);
+		Tell("You see the land " + std::to_string(squares * Atlas::kSquare) + " blocks around: it is on your map now (M)");
+	}
+
 	bool GameSession::TakeWay(const glm::ivec3& stone)
 	{
 		if (!Here().Ways.contains({ stone.x, stone.y, stone.z })) return false;
@@ -478,7 +489,7 @@ namespace Strates
 			const glm::vec3 ahead(-std::sin(m_Player.Yaw), 0.0f, -std::cos(m_Player.Yaw)), right(-ahead.z, 0.0f, ahead.x);
 			// Those who live there by day.
 			const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
-			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, Night() > 0.9f ? 1.0f : 0.0f, 0.0f, 1.0f, Tonight() == Omen::Restless };
+			const Place place{ Here().Land->BiomeAt(here.x, here.z).Name, Night() > 0.9f ? 1.0f : 0.0f, 0.0f, 1.0f, Tonight() == Omen::Restless, m_Player.GetBody().Position.y };
 			float side = -3.2f;
 			std::size_t trait = 0;
 			for (const CreatureKind& kind : m_Creatures->Kinds())
@@ -508,6 +519,7 @@ namespace Strates
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
 		if (m_Player.LastOpened() == Station::Way) FindWay(m_Player.OpenedAt());
+		if (m_Player.LastOpened() == Station::Lookout) { m_Player.TakeOpened(); LookOut(m_Player.OpenedAt()); }
 		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
 		if (m_Player.LastOpened() == Station::Home) { m_Player.TakeOpened(); Tell(Here().Homes.Say(m_World, m_Player.OpenedAt())); }
 		if (m_Player.LastOpened() == Station::Fold)
@@ -684,7 +696,27 @@ namespace Strates
 			const glm::vec3 at = m_Player.Eye() + m_Player.Forward() * std::max(0.0f, target.Distance - 0.05f);
 			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, ChipsOf(m_World.BlockAt(target.Block), m_World.GetMeta(target.Block), target.Block, 0.035f));
 		}
+		Spray(dt);
 		m_Debris.Update(m_World, dt);
+	}
+
+	void GameSession::Spray(float dt)
+	{
+		constexpr float kHeard = 40.0f;
+		const glm::vec3 eye = m_Player.Eye();
+		if ((m_FallWait -= dt) <= 0.0f)
+		{
+			m_FallWait = 1.0f;
+			m_Fall = Here().Land->NearestFall(eye, kHeard);
+			if (m_Fall && !m_World.TraitsAt(BlockAt(m_Fall->Landing())).Fluid) m_Fall.reset();   // someone stopped it
+		}
+		const float near = m_Fall ? std::clamp(1.0f - glm::length(m_Fall->Landing() - eye) / kHeard, 0.0f, 1.0f) : 0.0f;
+		m_Falling += (near - m_Falling) * std::min(1.0f, dt * 3.0f);
+		if (!m_Fall || (m_SprayWait -= dt) > 0.0f) return;
+		m_SprayWait = 0.05f;
+		const float aside = (m_Dice.Unit() * 2.0f - 1.0f) * (float(m_Fall->Half) + 0.5f);
+		const glm::vec3 at = m_Fall->Landing() + glm::vec3(float(m_Fall->Way.y), 0.0f, float(m_Fall->Way.x)) * aside + glm::vec3(float(m_Fall->Way.x), 0.0f, float(m_Fall->Way.y)) * 0.6f;
+		if (m_Debris.Count() < 60) m_Debris.Burst(m_World, at + glm::vec3(0.0f, 0.1f, 0.0f), glm::vec3(float(m_Fall->Way.x), 3.0f, float(m_Fall->Way.y)), 1.5f, 2, { m_LineTile, glm::vec3(0.86f, 0.96f, 1.0f), 0.0f, 0.075f });
 	}
 
 	std::optional<GameSession::Stronghold> GameSession::Defended() const
@@ -1047,8 +1079,8 @@ namespace Strates
 		else if (met->IsFriend())
 		{
 			if (met->Saddle() <= 0.0f || m_Player.Riding() || m_Player.Flying || (met->Swims() && !m_Player.GetBody().InFluid())) return intent;
-			if (!m_Player.Ride(m_World, met->Saddle())) Tell("There is no room to ride here");
-			else { m_Creatures->Ridden = met; m_Journal.Note(Deed::Ride, kind->Key); if (Body& body = m_Player.GetBody(); !body.Overlaps(m_World, met->GetBody().Position)) body.Position = met->GetBody().Position; Tell(met->Swims() ? "Its garden gives you air. Ctrl on the bottom to get down" : "Ctrl to get down"); }
+			if (!m_Player.Ride(m_World, met->Saddle(), met->SureFooted())) Tell("There is no room to ride here");
+			else { m_Creatures->Ridden = met; m_Journal.Note(Deed::Ride, kind->Key); if (Body& body = m_Player.GetBody(); !body.Overlaps(m_World, met->GetBody().Position)) body.Position = met->GetBody().Position; Tell(met->SureFooted() ? "No fall can hurt you on its back. Ctrl to get down" : met->Swims() ? "Its garden gives you air. Ctrl on the bottom to get down" : "Ctrl to get down"); }
 		}
 		else if (met->Elite() && *met->Craves()) Tell("This one cannot be tamed");
 		else if (*met->Craves() && !held.Empty() && held.What->Key() == met->Craves())
@@ -1352,7 +1384,7 @@ namespace Strates
 		const float fall = m_Weather->Strength(), height = glm::clamp((m_Player.Eye().y - float(kSeaLevel)) / 60.0f, 0.0f, 1.0f);
 		const bool rain = m_Weather->Kind() == Fall::Rain;
 		const float wind = (0.05f + 0.12f * height + (rain ? 0.05f : m_Weather->Kind() == Fall::Spores ? 0.0f : 0.22f) * fall) * (0.15f + 0.85f * open);
-		m_Sounds->Around(under ? 0.02f : wind, rain && !under ? 0.30f * fall * (0.25f + 0.75f * open) : 0.0f, under ? 1.0f : 0.75f * (1.0f - open));
+		m_Sounds->Around(under ? 0.02f : wind, under ? 0.0f : (rain ? 0.30f * fall * (0.25f + 0.75f * open) : 0.0f) + 0.34f * m_Falling * m_Falling, under ? 1.0f : 0.75f * (1.0f - open));
 
 		// Now and then a few notes, never the same: a walk on five degrees, lower at night.
 		if (m_NotesLeft == 0 && (m_NextPhrase -= dt) <= 0.0f) { m_NotesLeft = m_Dice.Range(5, 11); m_NextNote = 0.0f; m_NextPhrase = 35.0f + 50.0f * m_Dice.Unit(); }

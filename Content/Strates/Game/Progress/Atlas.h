@@ -21,6 +21,8 @@ namespace Strates
 		std::function<glm::vec3(int x, int z)> ColorAt;
 
 		void Update(const glm::vec3& player);
+		// Seen from afar, that many squares around; the nearest are drawn first.
+		void Reveal(const glm::vec3& from, int squares);
 		const glm::vec3* Find(int squareX, int squareZ) const;
 		std::size_t Count() const { return m_Squares.size(); }
 		static int SquareOf(float at) { return int(std::floor(at / float(kSquare))); }

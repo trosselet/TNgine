@@ -13,7 +13,10 @@ namespace Strates
 		float Night = 0.0f;
 		float Lamp = 0.0f, Sky = 0.0f;  // light there, 0..1
 		bool Restless = false;          // on such a night (Session/Omens.h)
+		float Height = 64.0f;           // of its ground
 	};
+
+	constexpr float kHeights = 100.0f;   // from there up, those of the summits
 
 	struct CreatureKind
 	{
@@ -38,6 +41,7 @@ namespace Strates
 	void AddHollowKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddReefKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddNightKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
+	void AddHeightKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddRaiders(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddKilnKinds(std::vector<CreatureKind>& kinds, TileSet& tiles);
 	void AddUnfired(std::vector<CreatureKind>& kinds, TileSet& tiles);

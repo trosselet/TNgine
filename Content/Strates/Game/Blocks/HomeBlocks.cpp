@@ -131,5 +131,6 @@ namespace Strates
 		pot("fougere_givre", "Frost Fern", 0);
 		pot("fleur_cendre", "Cinder Bloom", 6);
 		pot("bouton_spore", "Spore Button", 8);
+		pot("fleur_cime", "Peak Flower", 0);
 	}
 }

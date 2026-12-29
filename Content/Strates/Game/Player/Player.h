@@ -49,7 +49,7 @@ namespace Strates
 		float Drawn() const { return m_Drawn; }                   // the bow it draws, 0..1
 		// On something that carries it `saddle` higher (0: on foot again). False, and nothing changes, when
 		// there is no room.
-		bool Ride(const World& world, float saddle);
+		bool Ride(const World& world, float saddle, bool sure = false);   // sure: on something no fall hurts
 		bool Riding() const { return m_Saddle > 0.0f; }
 		bool Soaring() const { return m_Soaring; }                // on its wing
 		const UseContext::Bite& Hook() const { return m_Hook; }   // what it hangs from, when On
@@ -136,6 +136,7 @@ namespace Strates
 		float m_Stagger = 0.0f;             // seconds before its feet hold again
 		glm::vec2 m_Lean{ 0.0f }, m_BlowSide{ 0.0f };
 		float m_Stride = 0.0f;
+		bool m_Sure = false;
 		float m_Saddle = 0.0f, m_EyeLag = 0.0f;
 		int m_Blocked = 0;
 		bool m_Drawing = false;             // the sling, until it is ready again

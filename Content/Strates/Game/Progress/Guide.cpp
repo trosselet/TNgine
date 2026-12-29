@@ -32,7 +32,8 @@ namespace Strates
 			{ "eclat_creux", "In the great rooms deep under the ground" },
 			{ "poussiere_etoile", "Stars fall on some nights, and stay on the ground" },
 			{ "cle_donjon", "Dungeons: down a stair under four posts" },
-			{ "borne", "One stands in each hamlet" },
+			{ "borne", "One stands in each hamlet, and on the lookouts of the highest mountains" },
+			{ "longue_vue", "On the lookouts of the highest mountains" },
 			{ "medaille_hameau", "Hold a hamlet against a raid (Journal)" },
 			{ "cruche_pleine", "Use a Clay Jug on water" },
 			{ "raie_schiste", "Fishing, nearly anywhere" },
@@ -79,6 +80,8 @@ namespace Strates
 			{ "cle_donjon", "It opens the Locked Door of a dungeon." },
 			{ "cruche", "Right click on water to fill it." },
 			{ "cruche_pleine", "Right click to pour the water out." },
+			{ "longue_vue", "Right click it: all the land around goes on your map. The higher it stands, the further it sees." },
+			{ "fleur_cime", "A Cragfleece will do anything for it." },
 			{ "tambour", "It calls a raid on a hamlet." },
 		};
 
@@ -98,6 +101,7 @@ namespace Strates
 				if (kind.Likes({ country, 1.0f, 0.0f, 1.0f })) night.push_back(country);
 			}
 			const bool deep = kind.Likes({ countries[0], 0.0f, 0.0f, 0.0f }) || kind.Likes({ countries[0], 0.0f, 0.4f, 0.0f });
+			if (day.empty() && kind.Likes({ countries[0], 0.0f, 0.0f, 1.0f, false, 150.0f })) return " high in the mountains";
 			const std::vector<std::string>& out = day.empty() ? night : day;
 			if (out.empty()) return deep ? " deep under the ground" : kind.Likes({ countries[0], 1.0f, 0.0f, 1.0f, true }) ? " on a Restless Night" : "";
 			std::string where = out.size() <= 2 ? " in " + out[0] + (out.size() == 2 ? " and " + out[1] : "") : "";

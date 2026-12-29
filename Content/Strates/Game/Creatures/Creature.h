@@ -72,6 +72,7 @@ namespace Strates
 		virtual const char* Craves() const { return ""; }       // the item that wins it over; empty: nothing does
 		virtual const char* Sheds() const { return ""; }        // what it gives its friend now and then
 		virtual float Saddle() const { return 0.0f; }           // how high one rides it; 0: one does not
+		virtual bool SureFooted() const { return false; }       // no fall hurts who rides it, and it leaps higher
 		virtual bool Swims() const { return false; }            // lives in the water: there it follows, fights and is ridden
 		virtual Station Opens() const { return Station::Hand; } // what talking to it opens
 		static constexpr int kTrust = 3;
@@ -151,6 +152,7 @@ namespace Strates
 		void Go(const World& world, float yaw, float speed, float dt);
 		float Stride() const { return m_Stride; }   // for the legs
 		float m_Pace = 1.2f, m_Flight = 3.6f;
+		int m_Leaps = 1, m_Drops = 2;   // blocks it can go up, and down, at once
 
 	private:
 		float m_Goal = 0.0f, m_Until = 0.0f, m_Afraid = 0.0f, m_Stride = 0.0f;

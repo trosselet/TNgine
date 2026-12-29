@@ -241,7 +241,77 @@ namespace Strates
 			static constexpr int kHalf = 48;
 			BlockId m_Wall, m_Stone, m_Low, m_Lamp, m_Rail, m_Power, m_Ladder, m_Cache;
 		};
+
+		// On a summit: a round floor open to the wind, a lens to see the land from, a Travel Stone to come
+		// back, and a guarded chest for those who climbed.
+		class Lookout final : public Landmark
+		{
+		public:
+			explicit Lookout(const BlockRegistry& blocks) : m_Wall(blocks.Find("appareil")), m_Inlay(blocks.Find("marqueterie")), m_Low(blocks.Find("muret")), m_Lamp(blocks.Find("bulbe")), m_Lens(blocks.Find("longue_vue")),
+				m_Way(blocks.Find("borne")), m_Guarded(blocks.Find("reliquaire")), m_Cache(blocks.Find("cache")) {}
+			const char* Name() const override { return "Lookout"; }
+			ivec2 Reach(std::uint32_t) const override { return ivec2(kHalf + 1); }
+
+			ivec2 Seek(const Heights& ground, int x, int z) const override
+			{
+				ivec2 at(x, z);
+				int height = ground(x, z);
+				for (int stride = 24; stride >= 2; stride /= 2)
+					for (bool higher = true; higher;)
+					{
+						higher = false;
+						for (int face = 0; face < 8; ++face)
+						{
+							static const ivec2 around[8] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } };
+							const ivec2 next = at + around[face] * stride;
+							if (const int there = ground(next.x, next.y); there > height) { at = next; height = there; higher = true; }
+						}
+					}
+				return at;
+			}
+
+			int Foot(const Heights& ground, int x, int z, std::uint32_t) const override
+			{
+				const int here = ground(x, z);
+				return here >= kHigh && here < kWorldHeight - 16 ? here : -1;
+			}
+
+			void Place(ColumnBuilder& out, const ivec3& foot, const Heights& ground, std::uint32_t) const override
+			{
+				const Span span = Within(out, foot, -kHalf, kHalf, -kHalf, kHalf);
+				for (int z = span.Z0; z <= span.Z1; ++z)
+					for (int x = span.X0; x <= span.X1; ++x)
+					{
+						const int far = x * x + z * z, ax = std::abs(x), az = std::abs(z);
+						if (far > kHalf * kHalf + 2) continue;
+						const auto set = [&](int y, BlockId block, int meta = 0) { out.SetWorld(foot + ivec3(x, y, z), block, std::uint8_t(meta)); };
+						for (int y = std::clamp(ground(foot.x + x, foot.z + z) - foot.y, -24, 0) - 1; y <= 0; ++y) set(y, m_Wall);
+						for (int y = 1; y <= 7; ++y) set(y, kAir);
+						if (far <= 5) set(0, m_Inlay);
+						const bool rim = far > (kHalf - 1) * (kHalf - 1) + 2;
+						if (ax == 4 && az == 4)   // four posts that carry a ring
+						{
+							for (int y = 1; y <= 5; ++y) set(y, m_Wall);
+							set(6, m_Lamp);
+						}
+						else if (rim && ax > 1 && az > 1) set(1, m_Low, 15);
+						if ((ax == 4 && az < 4) || (az == 4 && ax < 4)) set(5, m_Wall);
+						// Steps on the four sides, where the wall is open: the ground can be lower.
+					}
+				const auto put = [&](const ivec3& at, BlockId block) { if (out.Holds(foot + at)) out.SetWorld(foot + at, block); };
+				put({ 0, 1, 0 }, m_Lens);
+				put({ 3, 1, 3 }, m_Way);
+				put({ -3, 1, -3 }, m_Guarded);
+				put({ 3, 1, -3 }, m_Cache);
+			}
+
+		private:
+			static constexpr int kHalf = 6, kHigh = 146;
+			BlockId m_Wall, m_Inlay, m_Low, m_Lamp, m_Lens, m_Way, m_Guarded, m_Cache;
+		};
 	}
+
+	std::unique_ptr<Landmark> MakeLookout(const BlockRegistry& blocks) { return std::make_unique<Lookout>(blocks); }
 
 	std::vector<std::unique_ptr<Landmark>> MakeLandmarks(const BlockRegistry& blocks)
 	{

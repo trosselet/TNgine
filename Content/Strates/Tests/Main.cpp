@@ -911,6 +911,31 @@ namespace
 		int fall = 0, deepest = 0;
 		for (int i = 6 * kSize + 6; i < kSize * kSize; ++i) for (const int over : { 6, 6 * kSize }) if (const int gap = std::abs(heights[std::size_t(i)] - heights[std::size_t(i - over)]); gap > deepest) { deepest = gap; fall = i; }
 		std::printf("  highest at %d %d; a fall of %d blocks at %d %d\n", (top % kSize - kSize / 2) * 2, (top / kSize - kSize / 2) * 2, deepest, (fall % kSize - kSize / 2) * 2, (fall / kSize - kSize / 2) * 2);
+		// The highest falls, and the lookouts.
+		std::vector<Waterfall> falls;
+		for (int z = -14; z < 14; ++z) for (int x = -14; x < 14; ++x) if (const auto fall = land.FallIn(x, z)) falls.push_back(*fall);
+		std::sort(falls.begin(), falls.end(), [](const Waterfall& a, const Waterfall& b) { return a.Lip.y - a.Foot > b.Lip.y - b.Foot; });
+		std::printf("  %d falls; the highest:", int(falls.size()));
+		for (std::size_t i = 0; i < std::min<std::size_t>(falls.size(), 6); ++i) std::printf("  %d %d %d to %d, way %d %d;", falls[i].Lip.x, falls[i].Lip.y, falls[i].Lip.z, falls[i].Foot, falls[i].Way.x, falls[i].Way.y);
+		std::printf("\n  lookouts:");
+		for (int z = -3; z < 3; ++z) for (int x = -3; x < 3; ++x) if (const auto site = land.SiteIn(x, z); site && std::string(site->What->Name()) == "Lookout") std::printf("  %d %d %d;", site->Foot.x, site->Foot.y, site->Foot.z);
+		std::printf("\n");
+		// Where the plants of the heights stand the thickest.
+		int most = 0;
+		glm::ivec3 meadow(0);
+		for (int z = -30; z < 30; ++z) for (int x = -30; x < 30; ++x)
+		{
+			const int ground = land.GroundHeight(x * 32 + 16, z * 32 + 16);
+			if (ground < 106 || ground > 124) continue;
+			World world(f.Blocks);
+			Column& column = world.Add({ x, z });
+			column.Data = land.Generate({ x, z });
+			column.Generated = true;
+			int plants = 0;
+			for (int i = 0; i < kSectionSize * kSectionSize; ++i) for (int y = 104; y < 130; ++y) { const std::string& key = world.BlockAt({ x * kSectionSize + i % kSectionSize, y, z * kSectionSize + i / kSectionSize }).Key(); plants += key == "fleur_cime" ? 4 : key == "touffe_cime"; }
+			if (plants > most) { most = plants; meadow = { x * 32 + 16, ground, z * 32 + 16 }; }
+		}
+		std::printf("  the richest meadow of the heights: %d %d %d\n", meadow.x, meadow.y, meadow.z);
 		int hamlets = 0, sites = 0;
 		for (int z = -4; z < 4; ++z) for (int x = -4; x < 4; ++x) { hamlets += land.HamletIn(x, z).has_value(); sites += land.SiteIn(x, z).has_value(); }
 		std::printf("  of 64 squares: %d hamlets, %d ruins\n", hamlets, sites);
@@ -1505,6 +1530,8 @@ namespace
 		same(TerraceGenerator(f.Blocks, 42, 3), "edition 3", 30, 7558508702213686803ull);
 		same(TerraceGenerator(f.Blocks, 42, 6), "edition 6", 0, 3104656711208592898ull);
 		same(TerraceGenerator(f.Blocks, 7, 6), "edition 6 b", 60, 16023330803663161344ull);
+		same(TerraceGenerator(f.Blocks, 7, 7), "edition 7", -20, 11359423089707728744ull);
+		same(TerraceGenerator(f.Blocks, 42, 7), "edition 7 b", -10, 13758249069893743752ull);
 		same(FoldGenerator(f.Blocks, 42), "above", 0, 3923988802369326609ull);
 		same(KilnGenerator(f.Blocks, 42), "below", 0, 14170546284968632267ull);
 	}
@@ -2277,6 +2304,112 @@ namespace
 		CHECK(copy.Find(0, 0));
 	}
 
+	// The falls, the plants and the lookouts of the ranges, and those who live there.
+	void TestHeights(const Fixture& f)
+	{
+		const TerraceGenerator land(f.Blocks, 7), before(f.Blocks, 7, 7);
+		const BlockId water = f.Blocks.Find("eau");
+		int falls = 0, rivers = 0, moved = 0, open = 0, tried = 0, shown = 0;
+		for (int sz = -16; sz < 16; ++sz) for (int sx = -16; sx < 16; ++sx)
+		{
+			CHECK(!before.FallIn(sx, sz));
+			const auto fall = land.FallIn(sx, sz);
+			if (!fall) continue;
+			++falls;
+			rivers += fall->River;
+			CHECK(fall->Lip.y - fall->Foot >= Falls::kLeast - 1);
+			if (tried >= 8 || (falls & 1)) continue;
+			++tried;
+			World world(f.Blocks);
+			const ColumnPos middle = ColumnPos::Of(fall->Lip.x, fall->Lip.z);
+			for (int z = middle.Z - 2; z <= middle.Z + 2; ++z) for (int x = middle.X - 2; x <= middle.X + 2; ++x) { Column& column = world.Add({ x, z }); column.Data = land.Generate({ x, z }); column.Generated = true; }
+			const glm::ivec3 foot(fall->Lip.x + fall->Way.x * 3, fall->Foot + 1, fall->Lip.z + fall->Way.y * 3);
+			for (int y = foot.y; y < fall->Lip.y; ++y) open += world.GetBlock({ foot.x, y, foot.z }) != water;
+			// Woken all at once, the water stays as it was laid.
+			std::vector<std::pair<glm::ivec3, int>> laid;
+			const auto each = [&](const auto& visit) { for (int z = -12; z <= 12; ++z) for (int x = -12; x <= 12; ++x) for (int y = std::max(fall->Foot - 6, kSeaLevel + 1); y < fall->Lip.y + 4; ++y) visit(glm::ivec3(fall->Lip.x + x, y, fall->Lip.z + z)); };
+			each([&](const glm::ivec3& at) { if (world.GetBlock(at) == water) { laid.push_back({ at, world.GetMeta(at) }); world.Wake(at, 0.1f); } });
+			for (int i = 0; i < 200; ++i) world.Advance(0.05f);
+			std::size_t after = 0;
+			each([&](const glm::ivec3& at) { after += world.GetBlock(at) == water; });
+			int changed = std::abs(int(after) - int(laid.size()));
+			if (after != laid.size()) each([&](const glm::ivec3& at) { if (world.GetBlock(at) == water && std::none_of(laid.begin(), laid.end(), [&](const auto& one) { return one.first == at; }) && changed < 10000 && ++shown < 6) std::printf("  new water at %d %d %d\n", at.x - fall->Lip.x, at.y - fall->Foot, at.z - fall->Lip.z); });
+			for (const auto& [at, meta] : laid) changed += world.GetBlock(at) != water || world.GetMeta(at) != meta;
+			if (changed) std::printf("the fall at %d %d %d (%d high) moves: %d cells of %d\n", fall->Lip.x, fall->Lip.y, fall->Lip.z, fall->Lip.y - fall->Foot, changed, int(laid.size()));
+			moved += changed;
+		}
+		std::printf("%d falls in 32 x 32 squares, %d into rivers\n", falls, rivers);
+		CHECK(falls > 30 && rivers > 3 && tried == 8 && open == 0 && moved == 0);
+
+		int lookouts = 0, flowers = 0, grass = 0, low = 0;
+		for (int sz = -4; sz < 4; ++sz) for (int sx = -4; sx < 4; ++sx)
+		{
+			const auto site = land.SiteIn(sx, sz);
+			if (!site || std::string(site->What->Name()) != "Lookout") continue;
+			CHECK(site->Foot.y >= 146 && site->Foot.y == land.GroundHeight(site->Foot.x, site->Foot.z));
+			if (++lookouts > 3) continue;
+			std::map<std::string, int> blocks;
+			const ColumnPos middle = ColumnPos::Of(site->Foot.x, site->Foot.z);
+			for (int cz = middle.Z - 2; cz <= middle.Z + 2; ++cz) for (int cx = middle.X - 2; cx <= middle.X + 2; ++cx)
+			{
+				World peak(f.Blocks);
+				Column& column = peak.Add({ cx, cz });
+				column.Data = land.Generate({ cx, cz });
+				column.Generated = true;
+				for (int z = 0; z < kSectionSize; ++z) for (int x = 0; x < kSectionSize; ++x) for (int y = 40; y < kWorldHeight; ++y)
+				{
+					const std::string& key = peak.BlockAt({ cx * kSectionSize + x, y, cz * kSectionSize + z }).Key();
+					if (key == "longue_vue" || key == "borne" || key == "reliquaire") ++blocks[key];
+					flowers += key == "fleur_cime";
+					grass += key == "touffe_cime";
+					low += (key == "fleur_cime" || key == "touffe_cime") && y < TerraceGenerator::kTreeLine - 16;
+				}
+			}
+			if (blocks["longue_vue"] != 1) std::printf("lookout at %d %d %d: %d lenses, %d stones, %d chests\n", site->Foot.x, site->Foot.y, site->Foot.z, blocks["longue_vue"], blocks["borne"], blocks["reliquaire"]);
+			CHECK(blocks["longue_vue"] == 1 && blocks["borne"] >= 1 && blocks["reliquaire"] >= 1);
+		}
+		std::printf("%d lookouts in 64 squares; around three of them %d peak flowers, %d tufts\n", lookouts, flowers, grass);
+		CHECK(lookouts > 5 && flowers > 10 && grass > flowers && low == 0);
+
+		// What the lens shows, the nearest first.
+		Atlas atlas;
+		atlas.ColorAt = [](int, int) { return glm::vec3(0.5f); };
+		atlas.Reveal({ 8.0f, 150.0f, 8.0f }, 20);
+		atlas.Update({ 8.0f, 150.0f, 8.0f });
+		CHECK(atlas.Count() > 1200 && atlas.Find(0, 0) && !atlas.Find(20, 0));
+		for (int i = 0; i < 400; ++i) atlas.Update({ 8.0f, 150.0f, 8.0f });
+		CHECK(atlas.Find(20, 0) && atlas.Find(0, -20) && !atlas.Find(21, 0));
+
+		// It lives up there only, goes over two blocks, and spares its rider the falls.
+		World world(f.Blocks);
+		Flatland(world, f);
+		TileSet tiles;
+		Population population(MakeBestiary(tiles), 5);
+		const CreatureKind& kind = *population.Find("toison_cime");
+		const std::string country = "Aigue Meadow";
+		CHECK(!kind.Likes({ country, 0.0f, 0.0f, 1.0f }) && kind.Likes({ country, 0.0f, 0.0f, 1.0f, false, 140.0f }) && !kind.Likes({ country, 0.0f, 0.0f, 0.0f, false, 140.0f }));
+		for (int z = -16; z < 32; ++z) for (int y = 10; y < 12; ++y) world.SetBlock({ 20, y, z }, f.Blocks.Find("schiste"));
+		const auto crosses = [&](const char* key)
+		{
+			Creature& who = population.Add(*population.Find(key), { 17.0f, 10.0f, 16.5f });
+			who.Befriend();
+			for (int i = 0; i < 300; ++i) population.Update(world, { 27.0f, 10.0f, 16.5f }, nullptr, 0.0f, 1.0f / 60.0f);
+			const bool over = who.GetBody().Position.x > 21.0f;
+			population.Dismiss(*population.Find(key));
+			return over;
+		};
+		CHECK(crosses("toison_cime") && !crosses("feuilletin"));
+		const auto hurt = [&](float saddle, bool sure)
+		{
+			Player player;
+			player.GetBody().Position = { 8.5f, 40.0f, 8.5f };
+			if (saddle > 0.0f) CHECK(player.Ride(world, saddle, sure));
+			for (int i = 0; i < 240; ++i) player.Update(world, {}, 1.0f / 60.0f);
+			return player.Health().Vigour() < 99.0f;
+		};
+		CHECK(hurt(0.0f, false) && hurt(1.15f, false) && !hurt(1.15f, true));
+	}
+
 	void TestFold(const Fixture& f)
 	{
 		const FoldGenerator fold(f.Blocks, 42);
@@ -2578,7 +2711,7 @@ namespace
 			{ "schiste", 1 }, { "ocrelle", 1 }, { "rosepierre", 1 }, { "nacre", 2 }, { "poudrelle", 1 }, { "bleuargile", 2 }, { "terreau", 1 }, { "givrine", 1 }, { "lamellier", 3 }, { "lamelles", 1 }, { "flutier", 2 },
 			{ "bulbe", 6 }, { "plumeau", 8 }, { "fougere_givre", 8 }, { "fleur_cendre", 8 }, { "bouton_spore", 8 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
 			{ "echo", 240 }, { "feuillet", 10 }, { "nectar", 12 }, { "epi_thermelle", 6 }, { "gousse_perlune", 12 }, { "racine_rouge", 10 }, { "courge_fruit", 10 }, { "piment_feu", 10 }, { "baie_givre", 10 }, { "spore_douce", 20 }, { "bouton_spore", 8 },
-			{ "chapeau", 6 }, { "raie_schiste", 25 }, { "corallin", 25 }, { "givrelle", 25 }, { "anguille", 40 }, { "aveugline", 40 }, { "voilefin", 40 }, { "plume", 40 }, { "soie_pli", 90 }, { "fourrure_givre", 30 }, { "ecaille_braise", 30 }, { "fleur_verre", 15 },
+			{ "chapeau", 6 }, { "raie_schiste", 25 }, { "corallin", 25 }, { "givrelle", 25 }, { "anguille", 40 }, { "aveugline", 40 }, { "voilefin", 40 }, { "plume", 40 }, { "soie_pli", 90 }, { "fourrure_givre", 30 }, { "toison", 20 }, { "fleur_cime", 10 }, { "touffe_cime", 2 }, { "ecaille_braise", 30 }, { "fleur_verre", 15 },
 			{ "perle", 60 }, { "nageoire", 40 }, { "dent_mer", 60 }, { "poussiere_etoile", 90 }, { "noyau_elite", 150 }, { "coeur_strate", 150 }, { "noyau_ardent", 150 }, { "voix_creuse", 150 }, { "noyau_geode", 150 }, { "eclat_couronne", 200 }, { "coeur_four", 200 } };
 		std::map<const Item*, float> alone, along;
 		for (const auto& [key, seconds] : found) { const Item* item = f.Items.Find(key); CHECK(item != nullptr); if (item) alone[item] = along[item] = seconds; }
@@ -4628,7 +4761,7 @@ namespace
 			if (goal.What == Deed::Own) CHECK(f.Items.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Fell) CHECK(goal.Of == "elite" || goal.Of == "raid" || bestiary.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Open) CHECK(f.Blocks.Find(goal.Of) != kAir);
-			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr);
+			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr || bestiary.Find(goal.Of) != nullptr);
 		}
 		Journal journal;
 		CHECK(journal.Next() == 0 && journal.Due() < 0);
@@ -4662,7 +4795,7 @@ namespace
 				if (const auto known = found.find(site->What->Name()); known == found.end() || glm::length(from) < glm::length(glm::vec2(float(known->second.Foot.x), float(known->second.Foot.z)))) found[site->What->Name()] = *site;
 			}
 		std::printf("%d great ruins in 256 squares\n", count);
-		CHECK(count > 90 && found.size() == 3);
+		CHECK(count > 90 && found.size() == 4);
 		for (const auto& [name, site] : found)
 		{
 			std::printf("nearest %s: %d %d %d\n", name.c_str(), site.Foot.x, site.Foot.y, site.Foot.z);
@@ -5312,6 +5445,7 @@ int main(int argc, char** argv)
 		[&] { TestLowerSaves(f); },
 		[&] { TestOldLands(f); },
 		[&] { TestDungeons(f); },
+		[&] { TestHeights(f); },
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
 	};

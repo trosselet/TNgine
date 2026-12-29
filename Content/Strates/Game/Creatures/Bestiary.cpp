@@ -991,6 +991,7 @@ namespace Strates
 		AddReefKinds(kinds, set);
 		AddHollowKinds(kinds, set);
 		AddNightKinds(kinds, set);
+		AddHeightKinds(kinds, set);
 		for (CreatureKind& kind : kinds) if (kind.Key == "grisou") kind.Hostile = true;
 		return kinds;
 	}

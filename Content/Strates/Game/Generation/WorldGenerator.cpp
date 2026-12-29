@@ -25,7 +25,7 @@ namespace Strates
 
 	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition)
 		: m_Seed(seed), m_Edition(edition), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_Blocks(blocks), m_CaveB(seed + 8), m_Range(seed + 9), m_Peaks(seed + 10), m_Gorge(seed + 11),
-		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_Snow(blocks.Find("givrine")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed), m_Dungeons(blocks, seed)
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_Snow(blocks.Find("givrine")), m_HighFlower(blocks.Find("fleur_cime")), m_HighGrass(blocks.Find("touffe_cime")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed), m_Dungeons(blocks, seed), m_Falls(blocks, seed)
 	{
 		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
 		m_Veins = {
@@ -57,6 +57,7 @@ namespace Strates
 		m_Biomes.push_back({ "Parasol Wood", moss, soil, { 0.52f, 0.74f, 0.86f }, -0.60f, 0.70f, { { parasol, 0.70f, 10 }, { button, 0.05f, 1 }, { grass, 0.10f, 1 } }, Fall::Spores });
 		m_Biomes.push_back({ "Salt Pans", salt, salt, { 0.96f, 0.84f, 0.86f }, 0.10f, -0.70f, { { crystal, 0.40f, 12 } }, Fall::Dust, salt });
 		m_Landmarks = MakeLandmarks(blocks);
+		m_Lookout = MakeLookout(blocks);
 		m_Commons = std::make_unique<Commons>(blocks);
 		const glm::ivec2 doors[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 		for (std::size_t i = 0; i < 4; ++i) m_Houses[i] = std::make_unique<TierHouse>(blocks, doors[i]);
@@ -210,6 +211,11 @@ namespace Strates
 		CarveCaves(out, heights);
 		m_Hollows.Place(out, [this](int x, int z) { return GroundHeight(x, z); }, [this](int x, int z) { return OpensAt(x, z) && !OverDungeon(x, z, Hollows::kWidest + 3); });
 		PlaceGrowths(out, heights);
+		if (Heights())
+		{
+			PlaceHeights(out, heights);
+			PlaceFalls(out);
+		}
 		m_SeaBed.Place(out, [&](int x, int z) { return heights[HeightIndex(x - origin.x, z - origin.z)]; },
 			[&](int x, int z) { return m_Edition >= 4 || glm::length(glm::vec2(float(x), float(z))) >= 900.0f; });
 		for (const Site& site : SitesNear(origin)) site.What->Place(out, site.Foot, [this](int x, int z) { return GroundHeight(x, z); }, site.Seed);
@@ -358,6 +364,55 @@ namespace Strates
 				}
 	}
 
+	void TerraceGenerator::PlaceHeights(ColumnBuilder& out, const std::vector<int>& heights) const
+	{
+		const glm::ivec3 origin = out.Origin();
+		for (int z = 0; z < kSectionSize; ++z)
+			for (int x = 0; x < kSectionSize; ++x)
+			{
+				const int wx = origin.x + x, wz = origin.z + z, ground = heights[HeightIndex(x, z)];
+				if (ground <= 104 || SlopeAt(heights, x, z) > 1 || out.Get(x, ground, z) == kAir || out.Get(x, ground + 1, z) != kAir) continue;
+				const float warp = m_Warp.Fractal(float(wx) / 70.0f, float(wz) / 70.0f, 2) * 14.0f;
+				if (float(ground) <= float(kTreeLine) + warp) continue;
+				// In patches; under the snow, only a flower here and there.
+				Random dice(HashCell(wx, 43, wz, m_Seed));
+				const bool snowy = float(ground) > float(kSnowLine) + warp;
+				const float patch = std::max(0.0f, m_Damp.At(float(wx) / 13.0f, float(wz) / 13.0f));
+				if (dice.Chance(snowy ? 0.004f : 0.05f * patch)) out.Set(x, ground + 1, z, m_HighFlower);
+				else if (!snowy && dice.Chance(0.04f + 0.5f * patch)) out.Set(x, ground + 1, z, m_HighGrass);
+			}
+	}
+
+	std::optional<Waterfall> TerraceGenerator::FallIn(int squareX, int squareZ) const
+	{
+		if (!Heights()) return {};
+		const auto fall = m_Falls.In(squareX, squareZ, [this](int x, int z) { return GroundHeight(x, z); });
+		if (!fall) return {};
+		const auto hamlet = NearestHamlet(glm::vec3(fall->Lip));
+		return hamlet && std::max(std::abs(hamlet->x - fall->Lip.x), std::abs(hamlet->z - fall->Lip.z)) < Hamlet::kWide + Falls::kAround ? std::nullopt : fall;
+	}
+
+	std::optional<Waterfall> TerraceGenerator::NearestFall(const glm::vec3& at, float reach) const
+	{
+		std::optional<Waterfall> best;
+		const int x = int(std::floor(at.x)), z = int(std::floor(at.z)), far = int(reach) + Falls::kAround;
+		for (int sz = Falls::Square(z - far); sz <= Falls::Square(z + far); ++sz)
+			for (int sx = Falls::Square(x - far); sx <= Falls::Square(x + far); ++sx)
+				if (const auto fall = FallIn(sx, sz))
+					if (const float away = glm::length(fall->Landing() - at); away < reach) { reach = away; best = fall; }
+		return best;
+	}
+
+	void TerraceGenerator::PlaceFalls(ColumnBuilder& out) const
+	{
+		const glm::ivec3 origin = out.Origin();
+		constexpr int kFar = Falls::kAround;
+		for (int sz = Falls::Square(origin.z - kFar); sz <= Falls::Square(origin.z + kSectionSize - 1 + kFar); ++sz)
+			for (int sx = Falls::Square(origin.x - kFar); sx <= Falls::Square(origin.x + kSectionSize - 1 + kFar); ++sx)
+				if (const auto fall = FallIn(sx, sz); fall && fall->Lip.x >= origin.x - kFar && fall->Lip.z >= origin.z - kFar && fall->Lip.x < origin.x + kSectionSize + kFar && fall->Lip.z < origin.z + kSectionSize + kFar)
+					m_Falls.Place(out, *fall, [this](int x, int z) { return GroundHeight(x, z); });
+	}
+
 	void WorldGenerator::Grow(ColumnBuilder& out, const std::vector<Biome>& biomes, std::uint32_t seed, int lowest) const
 	{
 		const glm::ivec3 origin = out.Origin();
@@ -455,6 +510,18 @@ namespace Strates
 		Random dice(HashCell(squareX, 31, squareZ, m_Seed));
 		const glm::vec3 spawn = SpawnPoint();
 		const bool any = dice.Chance(0.8f);
+		// In the ranges, first of all a lookout on a summit.
+		if (Heights())
+			for (int i = 0; i < 4 && !found; ++i)
+			{
+				const Landmark::Heights ground = [this](int gx, int gz) { return GroundHeight(gx, gz); };
+				Random own(HashCell(squareX, 32 + i, squareZ, m_Seed));
+				const glm::ivec2 low(squareX * Landmark::kSpacing + kIn, squareZ * Landmark::kSpacing + kIn), high = low + Landmark::kSpacing - 2 * kIn;
+				const glm::ivec2 top = m_Lookout->Seek(ground, own.Range(low.x, high.x), own.Range(low.y, high.y));
+				if (top.x < low.x || top.y < low.y || top.x > high.x || top.y > high.y) continue;
+				if (const auto hamlet = NearestHamlet({ float(top.x), 0.0f, float(top.y) }); hamlet && Site{ m_Lookout.get(), { top.x, 0, top.y }, 0 }.Covers(hamlet->x, hamlet->z, Hamlet::kWide + Feature::kReach)) continue;
+				if (const int foot = m_Lookout->Foot(ground, top.x, top.y, 0); foot >= 0) found = Site{ m_Lookout.get(), { top.x, foot, top.y }, 0 };
+			}
 		for (int i = 0; any && i < 24 && !found; ++i)
 		{
 			const int x = squareX * Landmark::kSpacing + dice.Range(kIn, Landmark::kSpacing - kIn), z = squareZ * Landmark::kSpacing + dice.Range(kIn, Landmark::kSpacing - kIn);

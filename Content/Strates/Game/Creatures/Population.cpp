@@ -136,7 +136,7 @@ namespace Strates
 		if (y <= 1) return;   // no ground there
 		const std::uint8_t light = world.GetLight({ x, y, z });
 		static const std::string nowhere;
-		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless })) return;
+		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless, float(y) })) return;
 		Body room;
 		room.Width = kind.Width;
 		room.Height = kind.Height;

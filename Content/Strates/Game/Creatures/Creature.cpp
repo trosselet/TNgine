@@ -177,14 +177,16 @@ namespace Strates
 			const glm::ivec3 front = BlockAt(next + glm::vec3(0.0f, 0.2f, 0.0f));
 			if (m_Body.OnGround() && world.TraitsAt(front).Solid)
 			{
-				if (world.TraitsAt(front + glm::ivec3(0, 1, 0)).Solid) m_Goal = Yaw + 1.9f;
-				else velocity.y = 7.8f;
+				int high = 1;
+				while (high <= m_Leaps && world.TraitsAt(front + glm::ivec3(0, high, 0)).Solid) ++high;
+				if (high > m_Leaps) m_Goal = Yaw + 1.9f;
+				else velocity.y = high == 1 ? 7.8f : 10.8f;
 			}
 			else if (m_Body.OnGround())
 			{
 				int drop = 0;
-				while (drop < 4 && !world.TraitsAt(front - glm::ivec3(0, drop + 1, 0)).Solid) ++drop;
-				if (drop > 2 && m_Afraid <= 0.0f) { m_Goal = Yaw + 2.4f; speed = 0.0f; }
+				while (drop < m_Drops + 2 && !world.TraitsAt(front - glm::ivec3(0, drop + 1, 0)).Solid) ++drop;
+				if (drop > m_Drops && m_Afraid <= 0.0f) { m_Goal = Yaw + 2.4f; speed = 0.0f; }
 			}
 		}
 		const float grip = 1.0f - std::exp(-8.0f * dt);

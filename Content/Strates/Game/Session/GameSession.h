@@ -178,6 +178,8 @@ namespace Strates
 		void AnswerBell();
 		void Haul(float dt);                 // the machines, and those they carry
 		PlayerIntent Collect(PlayerIntent intent);   // the use button on a loaded conveyor takes what is there
+		void Spray(float dt);                       // the foam at the foot of a waterfall nearby
+		void LookOut(const glm::ivec3& lens);   // the land around goes on the map
 		void Settle(float dt);               // the Tierfolk of the hamlet nearby
 		void Fish(float dt);
 		void Parry(const Vitals::Catch& caught);   // what its shield took
@@ -248,6 +250,8 @@ namespace Strates
 		ItemModels m_Models;
 		Figure m_Figure;
 		Look m_Look = Look::Eyes;
+		std::optional<Waterfall> m_Fall;            // the nearest one
+		float m_Falling = 0.0f, m_SprayWait = 0.0f, m_FallWait = 0.0f;   // m_Falling: how loud it is, 0..1
 		Debris m_Debris;
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;

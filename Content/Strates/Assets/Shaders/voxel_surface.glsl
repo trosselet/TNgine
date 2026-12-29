@@ -29,6 +29,15 @@ void main()
     float mirror = 0.08 + 0.75 * pow(grazing, 4.0);
     vec3 up = look; up.y = abs(up.y);
     color = mix(color, SkyColor(up), mirror * clamp(inLight.g * 2.0, 0.0, 1.0));
+    if (abs(normal.y) < 0.3)   // what falls: threads of foam that go down, in the grain of the tiles
+    {
+        vec3 world = inView + frame.eye.xyz;
+        float across = floor((abs(normal.x) > 0.5 ? world.z : world.x) * 16.0), own = fract(sin(across * 12.9898) * 43758.5453);
+        float along = fract(floor((world.y + frame.eye.w * (4.0 + 3.0 * own)) * 8.0) / 8.0 * (0.10 + 0.08 * own) + own * 7.0);
+        float foam = smoothstep(0.45, 0.95, along) * (0.35 + 0.5 * own);
+        color = mix(color, vec3(0.88, 0.97, 1.0) * inLight, foam);
+        alpha = mix(alpha, 0.97, foam);
+    }
     alpha = mix(texel.a, 0.96, mirror);
 #endif
     outColor = vec4(mix(color, inFog.rgb, inFog.a), mix(alpha, 1.0, inFog.a));

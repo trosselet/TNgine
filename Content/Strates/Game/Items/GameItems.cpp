@@ -107,6 +107,8 @@ namespace Strates
 		// ---- From the far countries ----
 		items.Add<Material>("ecaille_braise", "Ember Scale", Material::Shape::Shard, glm::vec3(0.96f, 0.46f, 0.26f));
 		items.Add<Material>("fourrure_givre", "Frost Fur", Material::Shape::Plate, glm::vec3(0.84f, 0.92f, 1.0f));
+		items.Add<Material>("toison", "Fleece", Material::Shape::Plate, glm::vec3(0.96f, 0.91f, 0.82f));
+		items.Add<Mantle>("manteau_toison", "Fleece Coat", 0.68f, 0.24f, glm::vec3(0.92f, 0.86f, 0.76f), glm::vec3(0.58f, 0.50f, 0.68f));
 		items.Add<Material>("eclat_sel", "Pure Salt", Material::Shape::Shard, glm::vec3(1.0f, 0.88f, 0.92f));
 		items.Add<Food>("spore_douce", "Sweet Spore", Material::Shape::Drop, glm::vec3(0.52f, 0.92f, 0.78f), 18.0f, 6.0f);
 		items.Add<Food>("soupe_spore", "Spore Soup", Material::Shape::Drop, glm::vec3(0.42f, 0.70f, 0.78f), 75.0f, 25.0f);
@@ -376,7 +378,7 @@ namespace Strates
 		book.Add(Station::Press, "rideau", 4, { { "hampe", 1 }, { "feuillet", 2 } });
 		book.Add(Station::Press, "etagere", 2, { { "planches", 3 }, { "feuillet", 1 } });
 		book.Add(Station::Press, "poutre", 4, { { "lamellier", 2 } });
-		for (const char* plant : { "clochelume", "plumeau", "fougere_givre", "fleur_cendre", "bouton_spore" }) book.Add(Station::Press, std::string("pot_") + plant, 1, { { "bleuargile", 1 }, { plant, 1 } });
+		for (const char* plant : { "clochelume", "plumeau", "fougere_givre", "fleur_cendre", "bouton_spore", "fleur_cime" }) book.Add(Station::Press, std::string("pot_") + plant, 1, { { "bleuargile", 1 }, { plant, 1 } });
 		book.Add(Station::Press, "carpette", 4, { { "feuillet", 2 }, { "lamelles", 1 } });
 		book.Add(Station::Press, "pinceau", 1, { { "hampe", 1 }, { "feuillet", 1 }, { "clochelume", 2 } });
 		for (const PaintColor& color : kPaintColors)
@@ -403,6 +405,9 @@ namespace Strates
 
 		book.Add(Station::Press, "moissonneur", 1, { { "appareil", 3 }, { "plaque_ferrane", 2 }, { "eclat_verdine", 2 } });
 		book.Add(Station::Press, "fabricant", 1, { { "appareil", 3 }, { "presse", 1 }, { "plaque_ferrane", 2 }, { "plaque_verdine", 1 } });
+		book.Add(Station::Press, "manteau_toison", 1, { { "manteau_feuillet", 1 }, { "toison", 5 } });
+		book.Add(Station::Press, "carpette", 8, { { "toison", 1 } });
+		book.Add(Station::Press, "longue_vue", 1, { { "vitrail", 2 }, { "plaque_aurine", 1 }, { "plaque_ferrane", 2 } });
 		book.Add(Station::Press, "manteau_fourrure", 1, { { "manteau_feuillet", 1 }, { "fourrure_givre", 6 } });
 		book.Add(Station::Press, "cloche_ardente", 1, { { "plaque_ferrane", 1 }, { "echo", 1 }, { "ecaille_braise", 4 } });
 		book.Add(Station::Press, "fronde_ardente", 1, { { "fronde_coeur", 1 }, { "noyau_ardent", 2 } });
