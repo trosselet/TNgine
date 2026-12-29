@@ -525,6 +525,9 @@ namespace Strates
 		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);
 		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
 		const PlayerIntent left = Collect(Meet(Fight(Drive(intent, dt), dt)));
+		if (intent.Pick) PickAimed();
+		const ItemStack held = m_Player.Bag().Held();
+		const int hand = m_Player.Bag().Selected();
 		m_One = intent.Dive;
 		m_Digging = true;
 		m_Player.Update(m_World, left, dt);
@@ -577,6 +580,12 @@ namespace Strates
 			m_Creatures->StrikeAround(m_Player.GetBody().Position, wave.Wide, wave.Harm * Might(0.0f));
 			if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.8f, 0.6f);
 		}
+		// The last one of a stack was used, or a tool broke: the next one comes from the bag.
+		if (Inventory& bag = m_Player.Bag(); !held.Empty() && bag.Held().Empty() && bag.Selected() == hand && (held.What->MaxStack() > 1 || held.Lifetime() > 0))
+		{
+			const bool more = bag.Refill(*held.What);
+			if (held.Lifetime() > 0) Tell(held.What->Name() + (more ? " broke: you take the next one" : " broke"));
+		}
 		m_Sinks = intent.Dive;
 		Haul(dt);
 		Fish(dt);
@@ -622,6 +631,17 @@ namespace Strates
 	{
 		const Boons& helped = m_Player.Helped;
 		return m_Callings.Force() * (1.0f + helped.Force + share) * (m_Player.Health().Vigour() < 35.0f ? 1.0f + helped.Fury : 1.0f);
+	}
+
+	void GameSession::PickAimed()
+	{
+		const BlockHit& target = m_Player.Target();
+		if (!target.Hit) return;
+		const Block& block = m_World.BlockAt(target.Block);
+		// The block itself, or else what it leaves: Dirt for Moss.
+		for (const std::string& key : { block.Key(), block.GetDrop().Item })
+			if (const Item* item = m_Items.Find(key); item && m_Player.Bag().Bring(*item)) return;
+		Tell("No " + block.Name() + " in your bag");
 	}
 
 	void GameSession::Shoot()

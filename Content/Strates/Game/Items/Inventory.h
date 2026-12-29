@@ -54,6 +54,10 @@ namespace Strates
 		void Tidy(int from = 0);
 		// Hands over, from that slot on, whatever the other one holds some of already. Returns how many things went.
 		int Match(Inventory& to, int from = 0);
+		// Takes one of these in hand, from the belt or from the bag: false when there is none.
+		bool Bring(const Item& item);
+		// The hand is empty: more of the same comes from the bag, the tools that lasted longest first. False without any.
+		bool Refill(const Item& item);
 		bool IsEmpty() const;
 		int CountOf(const Item& item) const;
 		// The one that Take would take first: null when there is none.

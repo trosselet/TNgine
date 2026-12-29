@@ -23,6 +23,7 @@ namespace Strates
 		bool Jump = false, Dive = false, Run = false;
 		bool Break = false, Use = false;
 		bool ToggleFlight = false;
+		bool Pick = false;          // takes in hand what it looks at
 	};
 
 	class Player

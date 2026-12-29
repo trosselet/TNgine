@@ -120,6 +120,33 @@ namespace Strates
 		return gone;
 	}
 
+	bool Inventory::Bring(const Item& item)
+	{
+		const auto has = [&](int slot) { return !At(slot).Empty() && At(slot).What == &item; };
+		if (has(m_Selected)) return true;
+		for (int slot = 0; slot < kBelt; ++slot) if (has(slot)) { m_Selected = slot; return true; }
+		for (int slot = kBelt; slot < m_Room; ++slot)
+		{
+			if (!has(slot)) continue;
+			// An empty place of the belt first; else what is in hand goes where that was.
+			for (int i = 0; i < kBelt && !Held().Empty(); ++i) if (At(i).Empty()) m_Selected = i;
+			std::swap(m_Slots[std::size_t(m_Selected)], m_Slots[std::size_t(slot)]);
+			return true;
+		}
+		return false;
+	}
+
+	bool Inventory::Refill(const Item& item)
+	{
+		if (!Held().Empty()) return false;
+		int best = -1;
+		for (int slot = kBelt; slot < m_Room; ++slot)   // what is on the belt was put there on purpose
+			if (!At(slot).Empty() && At(slot).What == &item && (best < 0 || At(slot).Wear > At(best).Wear)) best = slot;
+		if (best < 0) return false;
+		std::swap(m_Slots[std::size_t(m_Selected)], m_Slots[std::size_t(best)]);
+		return true;
+	}
+
 	bool Inventory::IsEmpty() const { return std::all_of(m_Slots.begin(), m_Slots.end(), [](const ItemStack& stack) { return stack.Empty(); }); }
 
 	int Inventory::CountOf(const Item& item) const

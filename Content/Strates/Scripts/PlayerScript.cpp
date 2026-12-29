@@ -84,6 +84,7 @@ void PlayerScript::OnUpdate(float dt)
 	// ---- Hands ----
 	m_Intent.Break = platform.ButtonHeld(0) && m_Released;
 	m_Intent.Use = platform.ButtonHeld(1) && m_Released;
+	m_Intent.Pick = platform.ButtonPressed(2);
 	if (IsJournalOpen())   // the wheel and the numbers turn its pages
 	{
 		if (const float wheel = platform.Wheel(); wheel != 0.0f) m_Chapter = (m_Chapter + (wheel > 0.0f ? Strates::Journal::kChapters - 1 : 1)) % Strates::Journal::kChapters;

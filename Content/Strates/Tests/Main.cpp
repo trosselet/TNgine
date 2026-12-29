@@ -840,6 +840,28 @@ namespace
 		shelf.Hand(1, full);
 		CHECK(shelf.At(1).Count == 50 && !shelf.IsEmpty() && Inventory().IsEmpty());   // no room: it stays
 
+		// Taken in hand: from the belt, then from the bag to a free place of the belt, then in exchange.
+		{
+			const Item &stone = *f.Items.Find("schiste"), &planks = *f.Items.Find("planches"), &lamp = *f.Items.Find("lampion");
+			Inventory one;
+			one.Load("schiste:3;planches:4;-:0;-:0;-:0;-:0;-:0;-:0;lampion:5;", f.Items);
+			CHECK(one.Bring(planks) && one.Selected() == 1);
+			CHECK(one.Bring(lamp) && one.Selected() >= 2 && one.Held().Count == 5 && one.At(Inventory::kBelt).Empty() && one.At(1).Count == 4);
+			CHECK(!one.Bring(chisel) && one.Held().What == &lamp);
+			one.Load("schiste:3;schiste:3;schiste:3;schiste:3;schiste:3;schiste:3;schiste:3;schiste:3;lampion:5;", f.Items);
+			one.Select(6);
+			CHECK(one.Bring(lamp) && one.Selected() == 6 && one.Held().What == &lamp && one.At(Inventory::kBelt).What == &stone && one.At(Inventory::kBelt).Count == 3);
+			// The next one: the most worn first, never from the belt.
+			one.Load("-:0;burin_ocrelle:1:9;-:0;-:0;-:0;-:0;-:0;-:0;burin_ocrelle:1:2;burin_ocrelle:1:7;", f.Items);
+			one.Select(0);
+			CHECK(one.Refill(chisel) && one.Held().Wear == 7 && one.At(Inventory::kBelt + 1).Empty() && one.At(1).Wear == 9);
+			CHECK(!one.Refill(chisel));
+			one.TakeOne(0);
+			CHECK(one.Refill(chisel) && one.Held().Wear == 2);
+			one.TakeOne(0);
+			CHECK(!one.Refill(chisel) && one.Held().Empty());
+		}
+
 		// Tidied: full stacks, one kind after the other, the belt and what has its own wear left alone.
 		{
 			const Item &stone = *f.Items.Find("schiste"), &planks = *f.Items.Find("planches");
@@ -5904,6 +5926,30 @@ namespace
 			CHECK(world.GetBlock(at + glm::ivec3(0, 1, -3)) == kAir && world.GetBlock(at + glm::ivec3(0, 1, -4)) == iron && world.GetBlock(at + glm::ivec3(0, 1, -5)) == iron);
 			for (int i = 0; i < 3; ++i) world.SetBlock(at + glm::ivec3(0, 1, -3 - i), kAir);
 			player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f);
+
+			// The hand is filled again: a tool that breaks, and the block looked at.
+			{
+				const Inventory before = player.Bag();
+				const Item& pick = *session.Items().Find("burin_ferrane");
+				world.SetBlock(at + glm::ivec3(0, 1, -3), iron);
+				player.Bag() = {};
+				player.Bag().Load("burin_ferrane:1:" + std::to_string(pick.Lifetime() - 1) + ";-:0;-:0;-:0;-:0;-:0;-:0;-:0;burin_ferrane:1:5;" + world.Blocks().Get(iron).Key() + ":7;", session.Items());
+				player.Bag().Select(0);
+				PlayerIntent work;
+				work.Break = work.Dive = true;
+				for (int i = 0; i < 400 && world.GetBlock(at + glm::ivec3(0, 1, -3)) == iron; ++i) { player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f); player.GetBody().Velocity = glm::vec3(0.0f); session.Update(work, 1.0f / 60.0f); }
+				CHECK(player.Bag().Held().What == &pick && player.Bag().Held().Wear == 5 && player.Bag().CountOf(pick) == 1);
+				CHECK(session.Notice().find("broke") != std::string::npos);
+				world.SetBlock(at + glm::ivec3(0, 1, -3), iron);
+				PlayerIntent take;
+				take.Pick = true;
+				session.Update({}, 1.0f / 60.0f);
+				session.Update(take, 1.0f / 60.0f);
+				CHECK(player.Bag().Held().What && player.Bag().Held().What->Key() == world.Blocks().Get(iron).Key());
+				CHECK(player.Bag().Selected() > 0 && player.Bag().CountOf(pick) == 1);
+				world.SetBlock(at + glm::ivec3(0, 1, -3), kAir);
+				player.Bag() = before;
+			}
 
 			// A flask digs the rock, and leaves a chest alone.
 			for (int x = -2; x <= 2; ++x) for (int y = 0; y < 4; ++y) world.SetBlock(at + glm::ivec3(x, y, -8), session.Blocks().Find("schiste"));

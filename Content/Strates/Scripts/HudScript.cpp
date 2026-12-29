@@ -752,8 +752,6 @@ private:
 		Craft::EndSheet(ui);
 	}
 
-	// The land already seen: runs of squares of the same colour. The wheel goes further away, the left
-	// button drags it, a click puts a mark or takes it away, the right button comes back to the player.
 	// The land around, in the corner, north at the top. The renderer draws it; here are its frame and the marks.
 	void Around(UI::Context& ui, GameSession& session)
 	{
@@ -802,6 +800,8 @@ private:
 		ui.EndBox();
 	}
 
+	// The land already seen: runs of squares of the same colour. The wheel goes further away, the left
+	// button drags it, a click puts a mark or takes it away, the right button comes back to the player.
 	void Map(UI::Context& ui, GameSession& session, int zoom)
 	{
 		constexpr int kWide = 50, kHigh = 28;
