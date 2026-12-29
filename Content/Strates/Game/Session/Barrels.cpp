@@ -40,7 +40,7 @@ namespace Strates::Barrels
 		return moved > 0 ? Outcome{ true, Told(barrel) } : Outcome{ false, "The bag is full" };
 	}
 
-	void Build(const World& world, const Stores& stores, const vec3& eye, const ItemModels& models, std::uint16_t plain, std::vector<BodyPart>& out)
+	void Build(const World& world, const Stores& stores, const vec3& eye, const ItemModels& models, std::vector<BodyPart>& out)
 	{
 		struct Seen { float Far; vec3 Front, Way; const Item* What; float Sky, Lamp; };
 		static thread_local std::vector<Seen> seen;
@@ -68,18 +68,7 @@ namespace Strates::Barrels
 			if (pieces.empty()) continue;
 			if (used + pieces.size() > kPieces)
 			{
-				vec3 sum(0.0f);
-				float share = 0.0f;
-				for (const ItemModel::Piece& piece : pieces) { const vec3 side = piece.High - piece.Low; sum += piece.Color * side.x * side.y; share += side.x * side.y; }
-				BodyPart plate;
-				plate.Center = one.Front;
-				plate.Half = vec3(0.17f, 0.17f, 0.02f);
-				plate.Turn = turn;
-				plate.Color = pieces[0].Textured ? pieces[0].Color : sum / std::max(share, 0.001f);
-				plate.Tile = pieces[0].Textured ? pieces[0].Tile : plain;
-				plate.Sky = one.Sky;
-				plate.Lamp = one.Lamp;
-				out.push_back(plate);
+				models.PlacePlate(*one.What, one.Front, turn, one.Sky, one.Lamp, out);
 				continue;
 			}
 			used += pieces.size();

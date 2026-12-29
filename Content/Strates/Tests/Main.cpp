@@ -11,6 +11,7 @@
 #include <Game/Player/Wardrobe.h>
 #include <Game/Blocks/HomeBlocks.h>
 #include <Game/Session/Barrels.h>
+#include <Game/Session/Stands.h>
 #include <Game/Session/LostBags.h>
 #include <Game/World/Felling.h>
 #include <Game/Blocks/FluidBlock.h>
@@ -4930,12 +4931,22 @@ namespace
 		Barrels::Stores stores;
 		stores[{ 6, 10, 6 }] = barrel;
 		const ItemModels models(const_cast<TileSet&>(f.Tiles));
-		const auto shown = [&](const glm::vec3& eye) { std::vector<BodyPart> parts; Barrels::Build(world, stores, eye, models, 0, parts); return parts; };
+		const auto shown = [&](const glm::vec3& eye) { std::vector<BodyPart> parts; Barrels::Build(world, stores, eye, models, parts); return parts; };
 		const auto parts = shown({ 6.5f, 11.0f, 2.0f });
 		CHECK(!parts.empty() && parts.size() <= Barrels::kPieces && shown({ 6.5f, 11.0f, 12.0f }).empty() && shown({ 6.5f, 11.0f, -40.0f }).empty());
 		for (const BodyPart& part : parts) CHECK(std::abs(part.Center.z - 6.0f) < 0.1f);
 		for (int x = 0; x < 14; ++x) if (x != 6) { world.SetBlock({ x, 10, 6 }, block.Id(), meta); Inventory& kept = stores[{ x, 10, 6 }]; kept.Dedicate(Barrels::kBulk); kept.Add(ore, 9); }
 		CHECK(shown({ 6.5f, 11.0f, 2.0f }).size() <= Barrels::kPieces + stores.size());
+
+		// Display Stands: never more boxes than their share, however many there are.
+		Stands::Stores stands;
+		for (int x = 0; x < 14; ++x) { world.SetBlock({ x, 10, 9 }, f.Blocks.Find("presentoir")); stands[{ x, 10, 9 }].Put({ f.Items.Find("lame_ferrane"), 1 }); }
+		std::vector<BodyPart> several;
+		Stands::Build(world, stands, { 6.5f, 11.0f, 2.0f }, 1.0f, models, several);
+		CHECK(several.size() > stands.size() && several.size() <= Stands::kPieces + stands.size());
+		several.clear();
+		Stands::Build(world, stands, { 6.5f, 11.0f, -60.0f }, 1.0f, models, several);
+		CHECK(several.empty());
 	}
 
 	// StratesTests --workshop=folder: a world called Workshop, with machines at work, to go and look at them.
@@ -6246,6 +6257,35 @@ namespace
 				world.SetBlock(stands, kAir);
 				world.SetBlock(stands + glm::ivec3(0, 0, -1), kAir);
 
+				// A Display Stand shows one thing, with its wear, and gives it back.
+				world.SetBlock(stands, world.Blocks().Find("presentoir"));
+				{
+					const Item &sword = *session.Items().Find("lame_ferrane"), &grain = *session.Items().Find("epi_thermelle");
+					player.Bag() = {};
+					player.Bag().Put({ &sword, 1, 7, 2 });
+					use = {};
+					press(false);
+					press(true);
+					CHECK(player.Bag().IsEmpty() && session.NoteAt(stands) == sword.Name() && Stands::Shown(session.ShelfAt(stands)) == &sword);
+					press(false);
+					CHECK(session.View(1.0f).Bodies.size() > 0);
+					player.Bag().Add(grain, 5);                    // another one in hand: they change places
+					press(true);
+					CHECK(Stands::Shown(session.ShelfAt(stands)) == &grain && player.Bag().CountOf(grain) == 4 && player.Bag().CountOf(sword) == 1);
+					CHECK(player.Bag().Last(sword)->Wear == 7 && player.Bag().Last(sword)->Temper == 2);
+					press(false);
+					use.Break = true;                              // what shows something does not break
+					for (int i = 0; i < 200; ++i) session.Update(use, 1.0f / 60.0f);
+					CHECK(world.BlockAt(stands).Key() == "presentoir" && session.Notice() == "Take what is on it first");
+					use = {};
+					Inventory full, stand;
+					full.Add(dirt, dirt.MaxStack() * full.Slots());
+					stand.Put({ &sword, 1 });
+					CHECK(!Stands::Use(stand, full).Moved && Stands::Shown(stand) == &sword);
+					Inventory nothing;
+					CHECK(Stands::Use(stand, nothing).Moved && !Stands::Shown(stand) && nothing.CountOf(sword) == 1 && !Stands::Use(stand, full).Told.empty());
+					session.ShelfAt(stands) = {};
+				}
 				// A Training Dummy counts the blows and stays up; crouched, one takes it down.
 				world.SetBlock(stands, world.Blocks().Find("mannequin"));
 				CHECK(session.NoteAt(stands).find("Strike it") != std::string::npos);

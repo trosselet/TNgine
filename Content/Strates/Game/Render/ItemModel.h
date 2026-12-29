@@ -43,6 +43,8 @@ namespace Strates
 		const ItemModel& Of(const Item& item) const;
 		// Its boxes, in the world: `origin` is where the middle of its cell goes.
 		void Place(const Item& item, const glm::vec3& origin, const glm::mat3& turn, float size, float sky, float lamp, std::vector<BodyPart>& out) const;
+		// A single plate of its colour, when there are too many to show them whole.
+		void PlacePlate(const Item& item, const glm::vec3& origin, const glm::mat3& turn, float sky, float lamp, std::vector<BodyPart>& out) const;
 
 	private:
 		const TileSet* m_Tiles = nullptr;

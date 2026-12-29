@@ -192,6 +192,12 @@ namespace Strates
 
 	bool LadderBlock::CanStay(const World& world, const glm::ivec3& at) const { return !world.IsLoaded(at + WayOf(world.GetMeta(at))) || CanBePut(world, at, world.GetMeta(at)); }
 
+	StandBlock::StandBlock(std::string id, std::string name) : FurnitureBlock(std::move(id), std::move(name), {
+		{ { 0.1875f, 0.0f, 0.1875f }, { 0.8125f, 0.125f, 0.8125f } }, { { 0.3125f, 0.125f, 0.3125f }, { 0.6875f, 0.5f, 0.6875f } },   // foot, post
+		{ { 0.125f, 0.5f, 0.125f }, { 0.875f, 0.6875f, 0.875f } } }, Station::Stand)
+	{
+	}
+
 	DummyBlock::DummyBlock(std::string id, std::string name) : FurnitureBlock(std::move(id), std::move(name), {
 		{ { 0.25f, 0.0f, 0.25f }, { 0.75f, 0.125f, 0.75f } }, { { 0.4375f, 0.125f, 0.4375f }, { 0.5625f, 0.25f, 0.5625f } },   // foot, post
 		{ { 0.4375f, 0.5f, 0.0f }, { 0.5625f, 0.625f, 0.25f } }, { { 0.4375f, 0.5f, 0.75f }, { 0.5625f, 0.625f, 1.0f } },         // arms

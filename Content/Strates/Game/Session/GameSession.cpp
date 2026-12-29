@@ -1,6 +1,7 @@
 #include "GameSession.h"
 
 #include "Barrels.h"
+#include "Stands.h"
 #include "Rigging.h"
 
 #include <Game/World/Felling.h>
@@ -87,7 +88,7 @@ namespace Strates
 		{
 			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
 			if (shelf == Here().Shelves.end() || shelf->second.IsEmpty()) return false;
-			Tell("Empty it, or carry it: Ctrl and right click, empty hand");
+			Tell(m_World.BlockAt(at).GetStation() == Station::Stand ? "Take what is on it first" : "Empty it, or carry it: Ctrl and right click, empty hand");
 			return true;
 		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
@@ -1459,6 +1460,13 @@ namespace Strates
 			if (done.Moved && m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.4f, 1.2f);
 			if (!done.Moved) Tell(done.Told);   // else one reads it on the barrel
 		}
+		if (pressed && !m_Collecting && target.Hit && !intent.Dive && m_World.BlockAt(target.Block).GetStation() == Station::Stand)
+		{
+			m_Collecting = true;
+			const Stands::Outcome done = Stands::Use(ShelfAt(target.Block), m_Player.Bag());
+			if (done.Moved && m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.4f, 1.4f);
+			if (!done.Moved) Tell(done.Told);
+		}
 		if (!m_Collecting && target.Hit)
 			if (const ItemStack what = Here().Goods.TakeAt(target.Block); !what.Empty())
 			{
@@ -1768,6 +1776,11 @@ namespace Strates
 			const Item* what = Here().Goods.OrderAt(at);
 			return what ? "Makes " + what->Name() : "Show it what to make: use it with that in hand";
 		}
+		if (m_World.BlockAt(at).GetStation() == Station::Stand)
+		{
+			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });
+			return Stands::Told(kept == Here().Shelves.end() ? Inventory() : kept->second);
+		}
 		if (dynamic_cast<const DummyBlock*>(&m_World.BlockAt(at))) return m_Practice.Told(at);
 		if (m_World.BlockAt(at).GetStation() == Station::Barrel)
 		{
@@ -1900,7 +1913,8 @@ namespace Strates
 		else if (m_Look == Look::Eyes) m_HandView.Build(m_World, m_Player, m_Motion, m_Models, view.Bodies);
 		else m_Figure.Build(m_World, m_Player, m_Motion, m_Models, m_Time, view.Bodies);
 		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
-		Barrels::Build(m_World, Here().Shelves, view.Eye, m_Models, m_LineTile, view.Bodies);
+		Barrels::Build(m_World, Here().Shelves, view.Eye, m_Models, view.Bodies);
+		Stands::Build(m_World, Here().Shelves, view.Eye, m_Time, m_Models, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		m_Dangers.Build(m_LineTile, view.Bodies);   // last: if there is too much to draw, they go first
 		return view;

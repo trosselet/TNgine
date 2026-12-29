@@ -135,6 +135,17 @@ namespace Strates
 		Station m_Station;
 	};
 
+	// Shows one thing (Session/Stands.h). Tiles: the cloth it lies on above, wood to the sides.
+	class StandBlock final : public FurnitureBlock
+	{
+	public:
+		StandBlock(std::string id, std::string name);
+		std::uint16_t BoxTile(int box, int face, std::uint8_t) const override { return m_Traits.Tiles[std::size_t(box == kPlate && face == int(Face::Up) ? Face::Up : Face::East)]; }
+
+	private:
+		static constexpr int kPlate = 2;
+	};
+
 	// Takes blows without harm and says what they are worth (Session/Practice.h). Tiles: a target above, straw to
 	// the sides, wood below.
 	class DummyBlock final : public FurnitureBlock

@@ -29,6 +29,6 @@ namespace Strates
 		const Item* Kind(const Inventory& barrel);   // null: empty
 		std::string Told(const Inventory& barrel);   // "Holds 320 Dirt"
 
-		void Build(const World& world, const Stores& stores, const glm::vec3& eye, const ItemModels& models, std::uint16_t plain, std::vector<BodyPart>& out);
+		void Build(const World& world, const Stores& stores, const glm::vec3& eye, const ItemModels& models, std::vector<BodyPart>& out);
 	}
 }

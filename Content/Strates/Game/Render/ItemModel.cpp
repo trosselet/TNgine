@@ -116,6 +116,24 @@ namespace Strates
 		return made != m_Made.end() ? made->second : m_Made.emplace(&item, ItemModel::Of(item, *m_Tiles, m_Plain)).first->second;
 	}
 
+	void ItemModels::PlacePlate(const Item& item, const vec3& origin, const glm::mat3& turn, float sky, float lamp, std::vector<BodyPart>& out) const
+	{
+		const std::vector<ItemModel::Piece>& pieces = Of(item).Pieces;
+		if (pieces.empty()) return;
+		vec3 sum(0.0f);
+		float share = 0.0f;
+		for (const ItemModel::Piece& piece : pieces) { const vec3 side = piece.High - piece.Low; sum += piece.Color * side.x * side.y; share += side.x * side.y; }
+		BodyPart plate;
+		plate.Center = origin;
+		plate.Half = vec3(0.17f, 0.17f, 0.02f);
+		plate.Turn = turn;
+		plate.Color = pieces[0].Textured ? pieces[0].Color : sum / std::max(share, 0.001f);
+		plate.Tile = pieces[0].Textured ? pieces[0].Tile : m_Plain;
+		plate.Sky = sky;
+		plate.Lamp = lamp;
+		out.push_back(plate);
+	}
+
 	void ItemModels::Place(const Item& item, const vec3& origin, const glm::mat3& turn, float size, float sky, float lamp, std::vector<BodyPart>& out) const
 	{
 		for (const ItemModel::Piece& piece : Of(item).Pieces)
