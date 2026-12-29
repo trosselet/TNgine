@@ -60,7 +60,7 @@ namespace Strates
 		if (block.Grows())
 		{
 			if (block.Feed(world, at, dice)) return true;
-			context.Told = dynamic_cast<const CropBlock*>(&block) ? "It is ripe: break it" : "There is no room here for a tree";
+			context.Told = dynamic_cast<const CropBlock*>(&block) ? "It is ripe: right click to pick it" : "There is no room here for a tree";
 			return false;
 		}
 		if (block.Key() != "tapis") return false;

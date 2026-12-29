@@ -514,12 +514,14 @@ private:
 		const Block& block = session.GetWorld().BlockAt(target.Block);
 		const Item* shown = session.Items().Find(block.Key());
 		std::string name = block.Name();
+		bool ripe = false;
 		if (const auto* crop = dynamic_cast<const CropBlock*>(&block))   // what grows, not what was sown
 			if (const Item* yield = session.Items().Find(crop->Yield()))
 			{
 				const int grown = session.GetWorld().GetMeta(target.Block);
 				shown = yield;
-				name = yield->Name() + (grown >= CropBlock::kRipe ? ", ripe" : std::format(", {}% grown", grown * 100 / CropBlock::kRipe));
+				ripe = grown >= CropBlock::kRipe;
+				name = yield->Name() + (ripe ? ", ripe" : std::format(", {}% grown", grown * 100 / CropBlock::kRipe));
 			}
 		const Item* tool = session.Help().ToolFor(block);
 		const ItemStack& held = session.GetPlayer().Bag().Held();
@@ -540,7 +542,8 @@ private:
 		if (shown) ui.Image(Picture(*shown), { 32.0f, 32.0f });
 		ui.BeginColumn(1.0f);
 		ui.Text(name, 17.0f, Ink());
-		if (block.Hardness() < 0.0f) ui.Text("Cannot be broken", 13.0f, Craft::Faded());
+		if (ripe) ui.Text("Right click to pick it", 13.0f, Craft::Leaf());
+		else if (block.Hardness() < 0.0f) ui.Text("Cannot be broken", 13.0f, Craft::Faded());
 		else
 		{
 			UI::BoxStyle row;

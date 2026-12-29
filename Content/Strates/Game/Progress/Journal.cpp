@@ -23,7 +23,7 @@ namespace Strates
 			{ "sac_dos", 0, "Make a Small Backpack", "Rope is made by hand from leaves and a stick; right click the backpack to wear it", Deed::Own, "sac_dos", 1, { "lampion", 4 } },
 			{ "graines", 0, "Find Grain Seeds", "Break Tall Grass: one in eight or so holds some", Deed::Own, "thermelle", 1, { "thermelle", 4 } },
 			{ "semer", 0, "Plant seeds", "Dig off the Moss, then right button on the Dirt below, seeds in hand", Deed::Sow, "", 1, { "epi_thermelle", 2 } },
-			{ "pain", 0, "Bake Flat Bread", "When the grain is tall and golden, break it, and bake it in a Furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
+			{ "pain", 0, "Bake Flat Bread", "When the grain is tall and golden, right click it, and bake it in a Furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
 			{ "pousse", 0, "Find a Tree Sapling", "Leaves hold some, 1 in 20; planted on Moss, it becomes a tree", Deed::Own, "pousse", 1, { "engrais", 4 } },
 			{ "talent", 0, "Choose a talent", "Rank 3 in a calling, then K", Deed::Learn, "", 1, { "infusion", 2 } },
 

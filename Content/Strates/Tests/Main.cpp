@@ -823,6 +823,12 @@ namespace
 		CHECK(world.GetBlock({ 9, 10, 3 }) == dusk && world.GetMeta({ 9, 10, 3 }) == 0);   // it waits for the dark
 		world.Break({ 3, 10, 3 });
 		CHECK(left.size() == 2 && left[0].Item == "epi_thermelle" && left[0].Count == 4);
+		const auto& kind = dynamic_cast<const CropBlock&>(f.Blocks.Get(crop));
+		for (int i = 0; i < 20; ++i)
+		{
+			const std::vector<Drop> picked = kind.Pick({ world, { 6, 10, 3 }, std::uint8_t(CropBlock::kRipe) }, dice);   // one seed stays in the ground
+			CHECK(!picked.empty() && picked[0].Item == "epi_thermelle" && picked[0].Count == 2 && (picked.size() == 1 || picked[1].Count == 1));
+		}
 		world.Break({ 6, 10, 3 });
 		CHECK(left[0].Count == 2);                                     // a thin bed gives less
 		for (const char* key : { "epi_thermelle", "gousse_perlune", "galette", "rangement" }) CHECK(f.Items.Find(key));
@@ -6105,7 +6111,33 @@ namespace
 				press(true);                                      // the hand is empty now
 				CHECK(session.ShelfAt(stands).IsEmpty() && player.Bag().CountOf(dirt) == dirt.MaxStack() + 3);
 				press(false);
+
+				// A ripe crop is picked and grows again; the button held, the next one too. A green one is left alone.
+				const glm::ivec3 bed = stands - glm::ivec3(0, 1, 0);
+				const BlockId under = world.GetBlock(bed), crop = world.Blocks().Find("thermelle");
+				const Item& grain = *session.Items().Find("epi_thermelle");
+				const auto grown = [&](int meta) { world.SetBlock(stands, kAir); world.SetBlock(bed, world.Blocks().Find("terreau")); CHECK(world.SetBlock(stands, crop, std::uint8_t(meta))); };
+				player.Bag() = {};
+				grown(1);
+				press(true);
+				CHECK(world.GetMeta(stands) == 1 && player.Bag().CountOf(grain) == 0);
+				press(false);
+				grown(CropBlock::kRipe);
+				press(true);
+				const int once = player.Bag().CountOf(grain);
+				CHECK(once >= 2 && world.GetBlock(stands) == crop && world.GetMeta(stands) == 0 && player.Bag().CountOf(*session.Items().Find("thermelle")) <= 1);
+				grown(CropBlock::kRipe);
+				press(true);
+				CHECK(player.Bag().CountOf(grain) == 2 * once && world.GetMeta(stands) == 0);
+				press(false);
+				player.Bag() = {};
+				player.Bag().Add(dirt, dirt.MaxStack() * player.Bag().Slots());
+				grown(CropBlock::kRipe);
+				press(true);
+				CHECK(world.GetMeta(stands) == CropBlock::kRipe && player.Bag().CountOf(grain) == 0);   // no room: it waits
+				press(false);
 				world.SetBlock(stands, kAir);
+				world.SetBlock(bed, under);
 				player.Bag() = before;
 			}
 

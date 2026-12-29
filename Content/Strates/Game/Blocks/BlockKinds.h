@@ -134,6 +134,8 @@ namespace Strates
 		bool Grows() const override { return true; }
 		bool Feed(World& world, const glm::ivec3& at, Random& dice) const override;
 		const std::string& Yield() const { return m_Yield; }
+		// What picking it by hand gives, once ripe: one of its seeds stays, to grow again.
+		std::vector<Drop> Pick(const BrokenBlock& ripe, Random& dice) const;
 
 	private:
 		std::string m_Yield;

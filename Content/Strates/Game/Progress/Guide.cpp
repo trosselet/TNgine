@@ -320,7 +320,8 @@ namespace Strates
 			{
 				say("1. Dig off the green Moss, or put down some Dirt.");
 				say("2. Right click the bare Dirt with the seeds in hand.");
-				say(item.Key() == "perlune" ? "3. Wait: this one grows in the dark. Break it once it is ripe." : "3. Wait: it needs light. Break it once it is ripe.");
+				say(item.Key() == "perlune" ? "3. Wait: this one grows in the dark. Right click it once it is ripe." : "3. Wait: it needs light. Right click it once it is ripe.");
+				say("4. It grows again by itself. Hold the button to pick a whole row.");
 			}
 		}
 	}

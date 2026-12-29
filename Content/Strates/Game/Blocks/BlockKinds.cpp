@@ -124,6 +124,14 @@ namespace Strates
 		return { { m_Yield, 1 + beds }, { Key(), dice.Range(1, 2) } };
 	}
 
+	std::vector<Drop> CropBlock::Pick(const BrokenBlock& ripe, Random& dice) const
+	{
+		std::vector<Drop> out = Leaves(ripe, dice);
+		for (Drop& drop : out) if (drop.Item == Key()) --drop.Count;
+		std::erase_if(out, [](const Drop& drop) { return drop.Count <= 0; });
+		return out;
+	}
+
 	PropBlock::PropBlock(std::string id, std::string name, glm::vec3 low, glm::vec3 high) : GroundedBlock(std::move(id), std::move(name)), m_Low(low), m_High(high)
 	{
 		m_Traits.FullCube = m_Traits.HidesNeighbours = m_Traits.Solid = false;

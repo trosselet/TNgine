@@ -27,6 +27,7 @@ namespace Strates
 			{ "abattage", "serpe_bois", "Cut a tree at its foot with an axe: all of it comes down. Crouch (Ctrl) to take one log only.", [](S s) { return s.Has("serpe_bois") > 0; } },
 			{ "etabli", "presse", "Put the Crafting Table down, then right click it. Far more can be made there.", [](S s) { return s.Has("presse") > 0; } },
 			{ "graines", "thermelle", "Seeds grow on bare Dirt: dig off the green Moss, then right click the Dirt with the seeds in hand.", [](S s) { return s.Has("thermelle") > 0; } },
+			{ "recolte", "epi_thermelle", "Right click a ripe crop to pick it: it grows again. Keep the button held to pick a whole row.", [](S s) { return s.Has("epi_thermelle") > 0; } },
 			{ "minerai", "eclat_ferrane", "Raw Iron melts in a Furnace, with Coal. Iron Plates make better tools.", [](S s) { return s.Has("eclat_ferrane") > 0; } },
 			{ "lumiere", "lampion", "Put Lanterns where you live and dig: they keep you warm, and creatures away.", [](S s) { return s.Has("lampion") > 0; } },
 			{ "armure", "casque_ferrane", "Right click with a piece of armour in hand to wear it.",

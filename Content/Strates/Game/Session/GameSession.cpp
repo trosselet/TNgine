@@ -1328,9 +1328,26 @@ namespace Strates
 		return seen.What;
 	}
 
+	bool GameSession::Pick(const glm::ivec3& at)
+	{
+		const std::uint8_t meta = m_World.GetMeta(at);
+		const auto* crop = dynamic_cast<const CropBlock*>(&m_World.BlockAt(at));
+		if (!crop || meta < CropBlock::kRipe) return false;
+		const std::vector<Drop> found = crop->Pick({ m_World, at, meta }, m_Dice);
+		Inventory after = m_Player.Bag();
+		for (const Drop& drop : found)
+			if (const Item* item = m_Items.Find(drop.Item); item && after.Add(*item, drop.Count) > 0) { Tell("The bag is full"); m_Picking = false; return true; }   // it waits
+		m_Debris.Burst(m_World, glm::vec3(at) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 1.6f, 8, ChipsOf(*crop, meta, at, 0.05f));
+		m_Picking = true;
+		if (!m_World.SetBlock(at, crop->Id(), 0)) return true;
+		for (const Drop& drop : found) Give(drop);
+		if (m_Sounds) m_Sounds->Play(Sound::StepEarth, glm::vec3(at) + 0.5f, 0.7f, 1.3f);
+		return true;
+	}
+
 	PlayerIntent GameSession::Collect(PlayerIntent intent)
 	{
-		if (!intent.Use) { m_Collecting = m_Using = false; return intent; }
+		if (!intent.Use) { m_Collecting = m_Using = m_Picking = false; return intent; }
 		const bool pressed = !std::exchange(m_Using, true);   // else it is the press that has just put the block there
 		if (const ItemStack& held = m_Player.Bag().Held(); !m_Collecting && !held.Empty() && held.What->Key() == "terminal_poche")
 		{
@@ -1341,6 +1358,7 @@ namespace Strates
 			else m_Player.Open(Station::Network, *m_Terminal);
 		}
 		const BlockHit& target = m_Player.Target();
+		if ((m_Picking || (pressed && !m_Collecting)) && target.Hit && !intent.Dive && Pick(target.Block)) m_Collecting = true;
 		if (pressed && !m_Collecting && target.Hit && !intent.Dive && dynamic_cast<const CrafterBlock*>(&m_World.BlockAt(target.Block)))
 		{
 			m_Collecting = true;

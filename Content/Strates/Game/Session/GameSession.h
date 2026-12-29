@@ -312,6 +312,8 @@ namespace Strates
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
 		int m_TerminalRealm = 0;
 		mutable std::vector<Edge> m_Planned;                                   // where a Building Wand would build
+		bool Pick(const glm::ivec3& at);                                // a ripe crop there, that grows again
+		bool m_Picking = false;                                         // from one to the next while the button is held
 		bool m_Collecting = false, m_Using = false, m_Sinks = false;   // m_Using: the use button was held already
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };
