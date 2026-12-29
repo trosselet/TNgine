@@ -311,6 +311,7 @@ namespace Strates
 		std::map<std::array<int, 3>, Seen> m_Networks;
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
 		int m_TerminalRealm = 0;
+		mutable std::vector<Edge> m_Planned;                                   // where a Building Wand would build
 		bool m_Collecting = false, m_Using = false, m_Sinks = false;   // m_Using: the use button was held already
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };

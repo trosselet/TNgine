@@ -342,7 +342,7 @@ namespace Strates
 		const bool spent = m_Bag.Held().What->Use(context);
 		if (spent) m_Bag.TakeOne(m_Bag.Selected());
 		if (context.Thrown.Harm > 0.0f) { m_Thrown = context.Thrown; Shake({ 0.0f, 0.018f }); m_UseWait = 0.42f; m_Drawing = true; }
-		if (Heard && (spent || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
+		if (Heard && (spent || context.Built || context.Thrown.Harm > 0.0f)) Heard(noise, m_Target.Hit ? glm::vec3(m_Target.Block) + 0.5f : Eye());
 		if (!context.Called.empty()) m_Called = context.Called;
 		if (!context.Given.empty()) m_Given = context.Given;
 		if (!context.Launched.empty()) { m_Launched = context.Launched; m_LaunchedAt = context.LaunchedAt; }

@@ -51,6 +51,7 @@ namespace Strates
 		bool Whistles = false;              // out: calls its friends back
 		std::string Launched;               // out: the vehicle it puts there (Vehicles/Vehicle.h)
 		glm::vec3 LaunchedAt{ 0.0f };
+		bool Built = false;                 // out: it built something by itself
 		bool Stoops = false;                // Ctrl is held
 		float Pause = 0.0f;                 // out: seconds before it can be used again (0: as usual)
 	};

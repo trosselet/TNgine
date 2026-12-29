@@ -1,5 +1,6 @@
 #include "GameItems.h"
 #include "Brush.h"
+#include "BuildingWand.h"
 #include "Buckler.h"
 
 #include <Game/Blocks/GameBlocks.h>
@@ -207,6 +208,8 @@ namespace Strates
 		items.Add<Material>("eclat_cobalt", "Raw Cobalt", Material::Shape::Shard, glm::vec3(0.30f, 0.48f, 0.98f));
 		items.Add<Material>("plaque_cobalt", "Cobalt Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.54f, 1.0f));
 		items.Add<Brush>("pinceau", "Paint Brush");
+		items.Add<BuildingWand>("baguette", "Building Wand", 9, glm::vec3(0.80f, 0.72f, 0.70f));
+		items.Add<BuildingWand>("grande_baguette", "Great Building Wand", 25, glm::vec3(0.36f, 0.82f, 0.62f));
 		items.Add<Bell>("cloche_four", "Kiln Bell", "cru");
 		items.Add<Material>("coeur_four", "Kiln Heart", Material::Shape::Drop, glm::vec3(1.0f, 0.60f, 0.30f));
 		items.Add<Blade>("lame_four", "Molten Sword", 24.0f, 4600, glm::vec3(1.0f, 0.62f, 0.26f), 0.6f);
@@ -390,6 +393,8 @@ namespace Strates
 		book.Add(Station::Press, "poutre", 4, { { "lamellier", 2 } });
 		for (const char* plant : { "clochelume", "plumeau", "fougere_givre", "fleur_cendre", "bouton_spore", "fleur_cime" }) book.Add(Station::Press, std::string("pot_") + plant, 1, { { "bleuargile", 1 }, { plant, 1 } });
 		book.Add(Station::Press, "carpette", 4, { { "feuillet", 2 }, { "lamelles", 1 } });
+		book.Add(Station::Press, "baguette", 1, { { "plaque_ferrane", 3 }, { "hampe", 2 } });
+		book.Add(Station::Press, "grande_baguette", 1, { { "plaque_verdine", 4 }, { "baguette", 1 } });
 		book.Add(Station::Press, "pinceau", 1, { { "hampe", 1 }, { "feuillet", 1 }, { "clochelume", 2 } });
 		for (const PaintColor& color : kPaintColors)
 		{

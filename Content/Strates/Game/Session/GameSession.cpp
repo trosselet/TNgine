@@ -20,6 +20,7 @@
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Blocks/NetworkBlocks.h>
 #include <Game/Blocks/RailBlock.h>
+#include <Game/Items/BuildingWand.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
@@ -1740,6 +1741,12 @@ namespace Strates
 		view.HasTarget = target.Hit && m_Look != Look::Front;
 		view.Target = glm::vec3(target.Block);
 		if (target.Hit) view.Outline = &m_Outline.Of(m_World, target.Block);
+		if (const ItemStack& held = m_Player.Bag().Held(); target.Hit && !held.Empty())
+			if (const auto* wand = dynamic_cast<const BuildingWand*>(held.What))
+			{
+				m_Planned = BuildingWand::Frame(wand->Plan(m_World, target, m_Player.Bag(), m_Player.GetBody().Low(), m_Player.GetBody().High()), target.Block);
+				if (!m_Planned.empty()) view.Outline = &m_Planned;
+			}
 		view.Breaking = m_Player.BreakProgress();
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);

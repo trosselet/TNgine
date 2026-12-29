@@ -29,6 +29,7 @@
 #include <Game/World/WorldStorage.h>
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
+#include <Game/Items/BuildingWand.h>
 #include <Game/Items/Facts.h>
 #include <Game/Progress/Guide.h>
 #include <Game/Progress/Tips.h>
@@ -4719,6 +4720,44 @@ namespace
 		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
 	}
 
+	// A layer more on a wall or a floor, at once.
+	void TestWand(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto* wand = dynamic_cast<const BuildingWand*>(f.Items.Find("baguette"));
+		const auto* great = dynamic_cast<const BuildingWand*>(f.Items.Find("grande_baguette"));
+		const Item& planks = *f.Items.Find("planches");
+		const BlockId plank = f.Blocks.Find("planches");
+		for (int x = 2; x < 6; ++x) for (int y = 14; y < 17; ++y) world.SetBlock({ x, y, 6 }, plank);   // a wall of 4 by 3
+		world.SetBlock({ 2, 14, 5 }, f.Blocks.Find("schiste"));                                       // one of them is covered
+		world.SetBlock({ 8, 14, 6 }, plank);                                                          // this one touches none
+		const BlockHit wall{ .Hit = true, .Block = { 4, 15, 6 }, .Side = Face::North };
+		const glm::vec3 low(4.2f, 30.0f, 1.0f), high(4.8f, 31.8f, 1.6f);
+		Inventory bag;
+		const auto plan = [&](const BuildingWand& with) { return with.Plan(world, wall, bag, low, high); };
+		CHECK(wand && great && plan(*wand).empty());
+		bag.Add(planks, 5);
+		CHECK(plan(*wand).size() == 5 && plan(*wand)[0] == glm::ivec3(4, 15, 5));
+		bag.Add(planks, 25);
+		CHECK(plan(*wand).size() == 9 && plan(*great).size() == 11);
+		for (const glm::ivec3& at : wand->Plan(world, { .Hit = true, .Block = { 10, 9, 10 }, .Side = Face::Up }, [&] { Inventory own; own.Add(*f.Items.Find(world.BlockAt({ 10, 9, 10 }).Key()), 40); return own; }(), low, high)) CHECK(at.y == 10 && std::abs(at.x - 10) <= 1 && std::abs(at.z - 10) <= 1);
+		for (const glm::ivec3& at : plan(*great)) CHECK(at.z == 5 && world.BlockAt(at + glm::ivec3(0, 0, 1)).Id() == plank && world.TraitsAt(at).Replaceable);
+		CHECK(great->Plan(world, wall, bag, { 4.2f, 14.0f, 5.2f }, { 4.8f, 15.8f, 5.8f }).size() == 9);   // not where one stands
+
+		// Its frame: that of a single cell, then of two as one box, with no line between them.
+		CHECK(BuildingWand::Frame({ { 1, 2, 3 } }, { 1, 2, 3 }).size() == 12);
+		CHECK(BuildingWand::Frame({ { 1, 2, 3 }, { 2, 2, 3 } }, { 1, 2, 3 }).size() == 16);
+
+		const auto use = [&](const BuildingWand& with, const BlockHit& at) { UseContext context{ world, at, low, high }; context.Bag = &bag; CHECK(!with.Use(context)); return context; };
+		CHECK(use(*great, wall).Built && bag.CountOf(planks) == 19 && world.BlockAt({ 5, 16, 5 }).Id() == plank && world.BlockAt({ 2, 14, 5 }).Key() == "schiste" && !world.TraitsAt({ 7, 15, 5 }).Solid);
+		// Nothing it cannot build with, and nothing taken from the bag then.
+		CHECK(use(*wand, { .Hit = true, .Block = { 2, 14, 5 }, .Side = Face::Up }).Told.find("in your bag") != std::string::npos);
+		world.SetBlock({ 10, 14, 6 }, f.Blocks.Find("rangement"));
+		bag.Add(*f.Items.Find("rangement"), 3);
+		CHECK(!use(*wand, { .Hit = true, .Block = { 10, 14, 6 }, .Side = Face::Up }).Built && bag.CountOf(*f.Items.Find("rangement")) == 3 && bag.CountOf(planks) == 19);
+	}
+
 	// A lot of one thing, by hand, by the cables, and across a save.
 	void TestBarrels(const Fixture& f)
 	{
@@ -6324,6 +6363,7 @@ int main(int argc, char** argv)
 		[&] { TestFreight(f); },
 		[&] { TestNetwork(f); },
 		[&] { TestBarrels(f); },
+		[&] { TestWand(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },
