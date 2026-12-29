@@ -131,6 +131,12 @@ namespace Strates
 			m_Player.Health().Blow(from, shot.Harm * share);
 			if (shot.Chill > 0.0f) m_Player.Health().Chill(shot.Chill * 2.0f);
 		};
+		m_Volley->OnStopped = [this](const glm::ivec3& at, const Shot& shot)
+		{
+			if (!dynamic_cast<const DummyBlock*>(&m_World.BlockAt(at))) return;
+			Drill(at, shot.Harm);
+			if (const BlockHit& seen = m_Player.Target(); !seen.Hit || seen.Block != at) Tell(m_Practice.Told(at));   // too far to read it there
+		};
 		m_Volley->OnBurst = [this](const glm::vec3& at, const Shot& shot) { Blast(at, shot); };
 		m_Realms[0].Map.ColorAt = [land = m_Realms[0].Land.get()](int x, int z)
 		{
@@ -523,6 +529,7 @@ namespace Strates
 		}
 		m_SinceFainted += dt;
 		m_NoticeAge += dt;
+		m_Practice.Update(dt);
 		m_Player.Drunk.Update(dt);
 		m_Player.Helped = Trinket::Sum(m_Player.Trinkets);
 		m_Player.Helped += Armour::Sum(m_Player.Suit);
@@ -910,6 +917,18 @@ namespace Strates
 		return true;
 	}
 
+	namespace { float Rest(const ItemStack& with) { return with.Empty() ? 0.45f : with.What->Rest() * (1.0f - with.Runes().Haste); } }   // between two blows
+
+	float GameSession::Blow(const ItemStack& with) const { return (with.Empty() ? 2.0f : with.What->Strength() * with.Power()) * Might(m_Player.Helped.Blows); }
+
+	void GameSession::Drill(const glm::ivec3& at, float harm)
+	{
+		m_Practice.Take(at, m_Player.Bag().Held().Empty() ? nullptr : m_Player.Bag().Held().What, harm);
+		const glm::vec3 middle = glm::vec3(at) + glm::vec3(0.5f, 0.55f, 0.5f);
+		m_Debris.Burst(m_World, middle - m_Player.Forward() * 0.35f, -m_Player.Forward() + glm::vec3(0.0f, 1.0f, 0.0f), 1.8f, 6, { m_LineTile, glm::vec3(0.96f, 0.82f, 0.48f), 0.0f, 0.03f });
+		if (m_Sounds) m_Sounds->Play(Sound::BreakFibre, middle, 0.6f, 1.1f + 0.2f * m_Dice.Unit());
+	}
+
 	PlayerIntent GameSession::Fight(PlayerIntent intent, float dt)
 	{
 		m_StrikeWait = std::max(0.0f, m_StrikeWait - dt);
@@ -926,11 +945,20 @@ namespace Strates
 		const ItemStack& with = m_Player.Bag().Held();
 		const float reach = with.Empty() ? 3.6f : with.What->Reach();
 		Creature* aimed = m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall.Hit ? std::min(wall.Distance, reach) : reach);
+		if (!aimed && wall.Hit && !intent.Dive && wall.Distance <= reach && dynamic_cast<const DummyBlock*>(&m_World.BlockAt(wall.Block)))
+		{
+			intent.Break = false;
+			if (m_StrikeWait > 0.0f) return intent;
+			m_StrikeWait = Rest(with);
+			m_Fought = true;
+			Drill(wall.Block, Blow(with));
+			return intent;
+		}
 		if (!aimed || aimed == m_Creatures->Ridden) return intent;
 		intent.Break = false;   // not the block behind it
 		if (aimed->IsFriend()) return intent;
 		if (m_StrikeWait > 0.0f) return intent;
-		m_StrikeWait = with.Empty() ? 0.45f : with.What->Rest() * (1.0f - with.Runes().Haste);
+		m_StrikeWait = Rest(with);
 		const glm::vec3 aimedAt = aimed->GetBody().Position;
 		m_Fought = true;
 		Inventory& bag = m_Player.Bag();
@@ -938,7 +966,7 @@ namespace Strates
 		m_Creatures->Mark(*aimed);
 		const float dazes = with.Empty() ? 0.0f : with.What->Dazes(), more = aimed->Dazed() && !with.Empty() ? with.What->OnDazed() : 1.0f;
 		const RunePower& rune = with.Runes();
-		const float harm = (with.Empty() ? 2.0f : with.What->Strength() * with.Power()) * more * Might(m_Player.Helped.Blows);
+		const float harm = Blow(with) * more;
 		if (rune.Leech > 0.0f) m_Player.Health().Feed(0.0f, std::min(harm, aimed->Vigour()) * rune.Leech);
 		if (rune.Burn > 0.0f || rune.Chill > 0.0f) aimed->Afflict(rune.Burn, rune.Chill);
 		m_HitFell = m_Creatures->Strike(*aimed, harm, m_Player.GetBody().Position);
@@ -1740,6 +1768,7 @@ namespace Strates
 			const Item* what = Here().Goods.OrderAt(at);
 			return what ? "Makes " + what->Name() : "Show it what to make: use it with that in hand";
 		}
+		if (dynamic_cast<const DummyBlock*>(&m_World.BlockAt(at))) return m_Practice.Told(at);
 		if (m_World.BlockAt(at).GetStation() == Station::Barrel)
 		{
 			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });

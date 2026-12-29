@@ -879,6 +879,13 @@ namespace Strates
 						c.Dab(at - 0.012f, vec2(0.024f), vec4(Rgb(0xFFD98A), 1.0f));
 					}
 				} },
+				{ "paille", Beds(Rgb(0xB98A3E), Rgb(0xF4D58A), 9, 0.05f, 0.55f) },
+				{ "cible", [](Canvas& c)   // rings on the straw, where the body of the dummy is
+				{
+					Beds(Rgb(0xB98A3E), Rgb(0xF4D58A), 9, 0.05f, 0.55f)(c);
+					const vec2 middle(0.5f, 0.515f);
+					for (const auto& [wide, color] : { std::pair{ 0.21f, Rgb(0xB8433C) }, { 0.155f, Rgb(0xFFF1D6) }, { 0.10f, Rgb(0xB8433C) }, { 0.045f, Rgb(0xFFF1D6) } }) c.Dab(middle, vec2(wide), vec4(color, 1.0f));
+				} },
 				{ "touffe_cime", Blades(Rgb(0x7E7A5C), Rgb(0xD9D09A), 10, 0.70f) },
 				{ "toison", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 cell = glm::fract(p * 5.0f + vec2(glm::fract(std::floor(p.y * 5.0f) * 0.5f), 0.0f)) - 0.5f; return vec4(vec3(1.0f - 0.42f * glm::smoothstep(0.25f, 0.62f, glm::length(cell))) * (0.94f + 0.06f * c.Clouds(p, 6, 6)), 1.0f); }); } },
 				{ "longue_vue", [](Canvas& c) { Beds(Rgb(0xA8743A), Rgb(0xF2C878), 5, 0.04f, 0.4f)(c); for (const float y : { 0.12f, 0.88f }) for (float x = 0.05f; x < 1.0f; x += 0.1f) c.Dab(vec2(x, y), vec2(0.06f, 0.05f), vec4(Rgb(0x5B4270), 1.0f)); } },

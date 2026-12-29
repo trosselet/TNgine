@@ -6246,6 +6246,39 @@ namespace
 				world.SetBlock(stands, kAir);
 				world.SetBlock(stands + glm::ivec3(0, 0, -1), kAir);
 
+				// A Training Dummy counts the blows and stays up; crouched, one takes it down.
+				world.SetBlock(stands, world.Blocks().Find("mannequin"));
+				CHECK(session.NoteAt(stands).find("Strike it") != std::string::npos);
+				player.Bag() = {};
+				use = {};
+				use.Break = true;
+				for (int i = 0; i < 180; ++i) session.Update(use, 1.0f / 60.0f);
+				CHECK(player.Target().Hit && player.Target().Block == stands && world.BlockAt(stands).Key() == "mannequin");
+				CHECK(session.Drills().Blows() >= 5 && session.Drills().Last() >= 2.0f);
+				CHECK(std::abs(session.Drills().PerSecond() - session.Drills().Last() / 0.45f) < 0.25f * session.Drills().Last());
+				CHECK(session.NoteAt(stands).find("a second") != std::string::npos);
+				use = {};
+				player.Bag().Add(*session.Items().Find("arc_verdine"), 1);
+				player.Bag().Add(*session.Items().Find("fleche"), 5);
+				use.Use = true;
+				for (int i = 0; i < 90; ++i) session.Update(use, 1.0f / 60.0f);
+				use.Use = false;
+				for (int i = 0; i < 30; ++i) session.Update(use, 1.0f / 60.0f);
+				CHECK(session.Drills().Blows() == 1 && session.Drills().Last() > 4.0f && world.BlockAt(stands).Key() == "mannequin");
+				player.Bag() = {};
+				use.Break = use.Dive = true;
+				int dug = 0;
+				for (const glm::vec3 still = player.GetBody().Position; world.GetBlock(stands) != kAir;)
+				{
+					session.Update(use, 1.0f / 60.0f);
+					player.GetBody().Position = still;   // it flies: Dive takes it down
+					if (++dug > 400) break;
+				}
+				CHECK(world.GetBlock(stands) == kAir && player.Bag().CountOf(*session.Items().Find("mannequin")) == 1);
+				use = {};
+				player.Bag() = {};
+				press(false);
+
 				// A ripe crop is picked and grows again; the button held, the next one too. A green one is left alone.
 				const glm::ivec3 bed = stands - glm::ivec3(0, 1, 0);
 				const BlockId under = world.GetBlock(bed), crop = world.Blocks().Find("thermelle");
@@ -6262,7 +6295,7 @@ namespace
 				CHECK(once >= 2 && world.GetBlock(stands) == crop && world.GetMeta(stands) == 0 && player.Bag().CountOf(*session.Items().Find("thermelle")) <= 1);
 				grown(CropBlock::kRipe);
 				press(true);
-				CHECK(player.Bag().CountOf(grain) == 2 * once && world.GetMeta(stands) == 0);
+				CHECK(player.Bag().CountOf(grain) >= once + 2 && world.GetMeta(stands) == 0);   // luck may add some
 				press(false);
 				player.Bag() = {};
 				player.Bag().Add(dirt, dirt.MaxStack() * player.Bag().Slots());

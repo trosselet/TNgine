@@ -192,5 +192,18 @@ namespace Strates
 
 	bool LadderBlock::CanStay(const World& world, const glm::ivec3& at) const { return !world.IsLoaded(at + WayOf(world.GetMeta(at))) || CanBePut(world, at, world.GetMeta(at)); }
 
+	DummyBlock::DummyBlock(std::string id, std::string name) : FurnitureBlock(std::move(id), std::move(name), {
+		{ { 0.25f, 0.0f, 0.25f }, { 0.75f, 0.125f, 0.75f } }, { { 0.4375f, 0.125f, 0.4375f }, { 0.5625f, 0.25f, 0.5625f } },   // foot, post
+		{ { 0.4375f, 0.5f, 0.0f }, { 0.5625f, 0.625f, 0.25f } }, { { 0.4375f, 0.5f, 0.75f }, { 0.5625f, 0.625f, 1.0f } },         // arms
+		{ { 0.34375f, 0.25f, 0.25f }, { 0.65625f, 0.75f, 0.75f } }, { { 0.375f, 0.75f, 0.375f }, { 0.625f, 1.0f, 0.625f } } })   // body, head
+	{
+	}
+
+	std::uint16_t DummyBlock::BoxTile(int box, int face, std::uint8_t meta) const
+	{
+		const bool ahead = (meta & 3) < 2 ? face < 2 : face >= 4;
+		return m_Traits.Tiles[std::size_t(box < 4 ? Face::Down : box == 4 && ahead ? Face::Up : Face::East)];
+	}
+
 	bool FurnitureBlock::CanStay(const World& world, const glm::ivec3& at) const { return world.TopOf(at - kUp) >= 1.0f; }
 }

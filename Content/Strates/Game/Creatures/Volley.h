@@ -24,6 +24,7 @@ namespace Strates
 
 		std::function<void(const glm::vec3& at, bool creature)> OnHit;
 		std::function<void(const glm::vec3& at, const Shot& shot)> OnBurst;
+		std::function<void(const glm::ivec3& block, const Shot& shot)> OnStopped;   // what was not hostile, by a block
 		// What is hostile only hits this one (null: nobody); `share`, 0..1, is how much of it.
 		const Body* Quarry = nullptr;
 		std::function<void(const Shot& shot, float share, const glm::vec3& from)> OnWound;

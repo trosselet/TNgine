@@ -121,7 +121,7 @@ namespace Strates
 	};
 
 	// Stands on the ground and faces whoever puts it there.
-	class FurnitureBlock final : public ShapedBlock
+	class FurnitureBlock : public ShapedBlock
 	{
 	public:
 		FurnitureBlock(std::string id, std::string name, std::vector<CellBox> boxes, Station station = Station::Hand) : ShapedBlock(std::move(id), std::move(name)), m_Boxes(std::move(boxes)), m_Station(station) {}
@@ -133,5 +133,14 @@ namespace Strates
 	private:
 		std::vector<CellBox> m_Boxes;
 		Station m_Station;
+	};
+
+	// Takes blows without harm and says what they are worth (Session/Practice.h). Tiles: a target above, straw to
+	// the sides, wood below.
+	class DummyBlock final : public FurnitureBlock
+	{
+	public:
+		DummyBlock(std::string id, std::string name);
+		std::uint16_t BoxTile(int box, int face, std::uint8_t meta) const override;
 	};
 }

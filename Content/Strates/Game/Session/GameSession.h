@@ -42,6 +42,7 @@
 #include "Delve.h"
 #include "Herds.h"
 #include "Lodgings.h"
+#include "Practice.h"
 #include "LostBags.h"
 #include "Omens.h"
 #include "Siege.h"
@@ -88,6 +89,7 @@ namespace Strates
 		Look LooksFrom() const { return m_Look; }
 		void SetViewDistance(int columns);
 		void SetLook(Look look) { m_Look = look; }
+		const Practice& Drills() const { return m_Practice; }
 		const Burden& Carried() const { return m_Burden; }
 		void ToggleDangers();                                             // of where creatures can come
 		const DangerMarks& Dangers() const { return m_Dangers; }
@@ -294,6 +296,7 @@ namespace Strates
 		Debris m_Debris;
 		DangerMarks m_Dangers;
 		Burden m_Burden;
+		Practice m_Practice;
 		bool m_Bearing = false, m_BearUse = false;                      // the press that lifted or put it down lasts
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;
@@ -325,6 +328,8 @@ namespace Strates
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
 		int m_TerminalRealm = 0;
 		mutable std::vector<Edge> m_Planned;                                   // where a Building Wand would build
+		float Blow(const ItemStack& with) const;                        // what a blow with that is worth
+		void Drill(const glm::ivec3& at, float harm);                   // a blow on a dummy
 		PlayerIntent Bear(PlayerIntent intent);                         // with a chest in the arms, or to take one
 		bool Pick(const glm::ivec3& at);                                // a ripe crop there, that grows again
 		bool m_Picking = false;                                         // from one to the next while the button is held

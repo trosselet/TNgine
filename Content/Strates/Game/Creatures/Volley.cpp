@@ -107,6 +107,7 @@ namespace Strates
 			if (stopped)
 			{
 				const glm::vec3 at = flight.At + way * std::max(0.0f, wall.Distance - 0.05f);
+				if (OnStopped && !flight.Hostile) OnStopped(wall.Block, flight.What);
 				Land(creatures, flight, at, nullptr);
 				if (!flight.What.Leaves.empty() && m_Stuck.size() < 48) m_Stuck.push_back({ at, way, wall.Block, flight.What });
 				return true;
