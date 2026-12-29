@@ -5014,6 +5014,48 @@ namespace
 		return i;
 	}
 
+	void TestCragfleece()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_cragfleece";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Friends";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			Population& creatures = session.Creatures();
+			creatures.Appearing = false;
+			Player& player = session.GetPlayer();
+			const glm::ivec3 at = BlockAt(player.GetBody().Position);
+			for (int y = -1; y < 26; ++y) for (int z = -5; z <= 5; ++z) for (int x = -5; x <= 5; ++x) session.GetWorld().SetBlock(at + glm::ivec3(x, y, z), y < 0 ? session.Blocks().Find("schiste") : kAir);
+			for (int i = 0; i < 30; ++i) session.Update({}, 1.0f / 60.0f);
+			// Won over with Peak Flowers. Off a height on its back, nothing hurts.
+			player.Yaw = 0.0f;
+			player.Pitch = -0.35f;   // it is lower than the eye
+			player.Bag() = {};
+			player.Bag().Add(*session.Items().Find("fleur_cime"), 3);
+			Creature& crag = creatures.Add(*creatures.Find("toison_cime"), player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f));
+			PlayerIntent use, down;
+			use.Use = down.Dive = true;
+			const auto greet = [&] { for (int i = 0; i < 2; ++i) session.Update({}, 1.0f / 60.0f); crag.GetBody().Position = player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f); session.Update(use, 1.0f / 60.0f); };
+			for (int i = 0; i < 3; ++i) { CHECK(!crag.IsFriend()); greet(); }
+			CHECK(crag.IsFriend());
+			greet();
+			CHECK(player.Riding() && creatures.Ridden == &crag);
+			const float vigour = player.Health().Vigour();
+			player.GetBody().Position.y += 20.0f;
+			for (int i = 0; i < 150; ++i) session.Update({}, 1.0f / 60.0f);
+			CHECK(player.Riding() && player.GetBody().OnGround() && player.Health().Vigour() >= vigour - 0.01f);
+			for (int i = 0; i < 3 && !session.Update(down, 1.0f / 60.0f); ++i) wait(session);
+			CHECK(!player.Riding());
+		}
+		std::filesystem::remove_all(folder);
+	}
+
 	void TestFriends()
 	{
 		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_friends";
@@ -5448,6 +5490,7 @@ int main(int argc, char** argv)
 		[&] { TestHeights(f); },
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
+		[&] { TestCragfleece(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
 	if (!parted) Timings(f);
