@@ -12,7 +12,7 @@ namespace Strates
 	{
 	public:
 		static constexpr int kReach = 2;             // columns around the player
-		static constexpr float kPicks = 1200.0f;     // a second, in each column: a cell about every 110 s
+		static constexpr float kPicks = 300.0f * float(kSectionsHigh);     // a second, in each column: a cell about every 110 s
 
 		explicit RandomTicks(std::uint64_t seed) : m_Dice(seed) {}
 		void Update(World& world, const glm::vec3& center, float rate, float dt);

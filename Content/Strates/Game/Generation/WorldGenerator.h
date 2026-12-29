@@ -72,7 +72,7 @@ namespace Strates
 	public:
 		// `edition`: how the land was when a world was made. In the first one, the far countries are only
 		// found a long way from the start, where nobody had been yet.
-		static constexpr int kEdition = 6;   // 3: great ruins, 4: life on the sea bed, 5: great rooms under the ground, 6: dungeons; older worlds only have them far away
+		static constexpr int kEdition = 7;   // 3: great ruins, 4: life on the sea bed, 5: great rooms under the ground, 6: dungeons, 7: ranges and gorges; older worlds only have them far away
 		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;
@@ -86,9 +86,13 @@ namespace Strates
 		// The great room of a square (Hollows::kSpacing), if there is one.
 		std::optional<Hollow> HollowIn(int squareX, int squareZ) const;
 
+		// Over this no tree grows, and over that it is always snow; a little more or less from place to place.
+		static constexpr int kTreeLine = 108, kSnowLine = 122;
+
 	private:
 		struct Climate { float Heat, Damp; std::size_t Countries; };   // how many of m_Biomes there can be there
 		Climate ClimateAt(int x, int z) const;
+		bool Ranges() const { return m_Edition >= 7; }   // its mountains, tables and gorges
 		glm::vec3 PlantColorAt(int x, int z) const;
 		BlockId RockAt(int x, int y, int z, float warp) const;
 		void CarveCaves(ColumnBuilder& out, const std::vector<int>& heights) const;
@@ -103,12 +107,13 @@ namespace Strates
 
 		std::uint32_t m_Seed;
 		int m_Edition;
-		Noise m_Land, m_Hills, m_Terraces, m_Warp, m_Heat, m_Damp, m_CaveA, m_CaveB;
+		Noise m_Land, m_Hills, m_Terraces, m_Warp, m_Heat, m_Damp, m_CaveA, m_CaveB, m_Range, m_Peaks, m_Gorge;
 		std::vector<Biome> m_Biomes;
-		BlockId m_Bedrock, m_Deep, m_Water, m_Sand, m_Ice;
+		BlockId m_Bedrock, m_Deep, m_Water, m_Sand, m_Ice, m_Snow;
 		std::vector<BlockId> m_Beds;
 		struct Vein { BlockId Ore; int Lowest, Highest, Tries, Size; };
-		std::vector<Vein> m_Veins;
+		const BlockRegistry& m_Blocks;
+		std::vector<Vein> m_Veins, m_HighVeins;   // the second ones: in the ranges too
 		SeaBed m_SeaBed;
 		Hollows m_Hollows;
 		Dungeons m_Dungeons;

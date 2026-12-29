@@ -12,7 +12,7 @@ namespace Strates
 {
 	FoldGenerator::FoldGenerator(const BlockRegistry& blocks, std::uint32_t seed)
 		: m_Seed(seed), m_Isles(seed + 11), m_Relief(seed + 12), m_Land(seed + 13),
-		m_Nacre(blocks.Find("nacre")), m_Deep(blocks.Find("rosepierre")), m_Ore(blocks.Find("aurine")), m_Light(blocks.Find("luminelle")), m_Water(blocks.Find("eau"))
+		m_Blocks(blocks), m_Nacre(blocks.Find("nacre")), m_Deep(blocks.Find("rosepierre")), m_Ore(blocks.Find("aurine")), m_Light(blocks.Find("luminelle")), m_Water(blocks.Find("eau"))
 	{
 		const BlockId moss = blocks.Find("mue");
 		const auto plume = std::make_shared<Tuft>(blocks, "plumeau");
@@ -61,10 +61,12 @@ namespace Strates
 					for (int y = slice.Bottom; y <= slice.Top; ++y)
 					{
 						const std::uint32_t dice = HashCell(wx >> 1, y >> 1, wz >> 1, m_Seed);   // small pockets
-						BlockId block = (y / 3) % 3 == 1 ? m_Deep : m_Nacre;
+						const BlockId rock = (y / 3) % 3 == 1 ? m_Deep : m_Nacre;
+						BlockId block = rock;
 						if (dice % 97 == 0) block = m_Ore;
 						else if (y <= slice.Bottom + 1 && dice % 31 == 1) block = m_Light;      // lamps under the isles
-						out.Set(x, y, z, y == slice.Top ? biome.Cover : block);
+						if (y == slice.Top) block = biome.Cover;
+						out.Set(x, y, z, block, block == rock ? std::uint8_t(0) : m_Blocks.Get(block).MetaIn(m_Blocks.Get(rock)));
 					}
 				}
 			}

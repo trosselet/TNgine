@@ -23,7 +23,7 @@ namespace Strates
 		};
 
 		// Cells next to each other: light goes down to its neighbours, losing one and what they absorb.
-		void Spread(std::vector<std::uint8_t>& light, const std::vector<std::uint8_t>& loss, std::vector<int>& queue)
+		void Spread(std::vector<std::uint8_t>& light, const std::vector<std::uint8_t>& loss, std::vector<int>& queue, int high)
 		{
 			for (std::size_t head = 0; head < queue.size(); ++head)
 			{
@@ -45,7 +45,7 @@ namespace Strates
 				if (z > 0) reach(cell - kSpan);
 				if (z < kSpan - 1) reach(cell + kSpan);
 				if (y > 0) reach(cell - kLayer);
-				if (y < kWorldHeight - 1) reach(cell + kLayer);
+				if (y < high - 1) reach(cell + kLayer);
 			}
 		}
 	}
@@ -55,7 +55,13 @@ namespace Strates
 		thread_local Workspace work;
 		work.Queue.clear();
 		work.Emitters.clear();
-		std::memset(work.Glow.data(), 0, work.Glow.size());
+
+		// Over the highest section that holds something there is only the sun; one more, for what shines up there.
+		int sections = 1;
+		for (const ColumnData& column : around) for (int s = 0; s < kSectionsHigh; ++s) if (column.Blocks[std::size_t(s)] != EmptySection()) sections = std::max(sections, s + 1);
+		sections = std::min(sections + 1, kSectionsHigh);
+		const int high = sections * kSectionSize;
+		std::memset(work.Glow.data(), 0, std::size_t(high) * kLayer);
 
 		// ---- What each cell absorbs ----
 		for (int cz = 0; cz < 3; ++cz)
@@ -65,7 +71,7 @@ namespace Strates
 				const int baseX = (cx - 1) * kSectionSize + kMargin, baseZ = (cz - 1) * kSectionSize + kMargin;
 				const int x0 = std::max(0, -baseX), x1 = std::min(kSectionSize, kSpan - baseX);
 				const int z0 = std::max(0, -baseZ), z1 = std::min(kSectionSize, kSpan - baseZ);
-				for (int s = 0; s < kSectionsHigh; ++s)
+				for (int s = 0; s < sections; ++s)
 				{
 					const SectionBlocks& blocks = *column.Blocks[std::size_t(s)];
 					const bool empty = column.Blocks[std::size_t(s)] == EmptySection();
@@ -96,7 +102,7 @@ namespace Strates
 		{
 			int level = kMaxLight;
 			ground[std::size_t(i)] = 0;
-			for (int y = kWorldHeight - 1; y >= 0; --y)
+			for (int y = high - 1; y >= 0; --y)
 			{
 				const std::size_t cell = std::size_t(i + y * kLayer);
 				level = std::max(0, level - work.Loss[cell]);
@@ -115,16 +121,17 @@ namespace Strates
 				if (x < kSpan - 1) highest = std::max(highest, ground[std::size_t(x + 1 + z * kSpan)]);
 				if (z > 0) highest = std::max(highest, ground[std::size_t(x + (z - 1) * kSpan)]);
 				if (z < kSpan - 1) highest = std::max(highest, ground[std::size_t(x + (z + 1) * kSpan)]);
-				for (int y = own; y <= std::min(highest, kWorldHeight - 1); ++y) work.Queue.push_back(At(x, y, z));
+				for (int y = own; y <= std::min(highest, high - 1); ++y) work.Queue.push_back(At(x, y, z));
 			}
-		Spread(work.Sky, work.Loss, work.Queue);
+		Spread(work.Sky, work.Loss, work.Queue, high);
 
 		work.Queue = work.Emitters;
-		Spread(work.Glow, work.Loss, work.Queue);
+		Spread(work.Glow, work.Loss, work.Queue, high);
 
 		// ---- The middle column ----
 		std::array<std::shared_ptr<const SectionLight>, kSectionsHigh> result;
-		for (int s = 0; s < kSectionsHigh; ++s)
+		result.fill(UniformLight(true));
+		for (int s = 0; s < sections; ++s)
 		{
 			auto light = std::make_shared<SectionLight>();
 			bool bright = true;

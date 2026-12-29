@@ -205,11 +205,12 @@ namespace Strates
 		}
 
 		// A mineral grown in rock: angular shards in bunches, one side in the light, set in a dark bed.
-		Painter Vein(Painter rock, vec3 core, vec3 edge, int bunches)
+		Painter Vein(Painter rock, vec3 core, vec3 edge, int bunches, int turn = 0)
 		{
 			return [=](Canvas& c)
 			{
 				rock(c);
+				for (int i = 0; i < turn; ++i) c.Dice().Next();   // two minerals of one rock are not laid out alike
 				const int across = bunches > 4 ? 3 : 2;   // spread over the tile, never in one heap
 				for (int i = 0; i < std::min(bunches, across * across); ++i)
 				{
@@ -592,6 +593,13 @@ namespace Strates
 			}
 		}
 
+		// The minerals, painted in any rock: "ferrane@ocrelle" is iron in yellow stone.
+		struct Mineral { const char* Key; std::uint32_t Core, Edge; int Bunches; };
+		constexpr Mineral kMinerals[] = {
+			{ "braisite", 0xFFD27A, 0xD9492F, 3 }, { "verdine", 0xC9FFD9, 0x2FA27A, 3 }, { "ferrane", 0xF4E7DA, 0xA3887C, 4 },
+			{ "luminelle", 0xFFFFFF, 0x7FD6FF, 6 }, { "cobalt", 0xCFE4FF, 0x2F5CE8, 5 }, { "aurine", 0xFFF2B0, 0xE0A53A, 4 },
+		};
+
 		const std::unordered_map<std::string, Painter>& Painters()
 		{
 			static const Painter schist = Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.20f, 0.55f);
@@ -608,10 +616,6 @@ namespace Strates
 				{ "poudrelle", Loose(Rgb(0xF0B595), Rgb(0xFBD6B8), Rgb(0xFCE4CC), 2) },
 				{ "givrine", Strokes(Rgb(0xC3CCEA), Rgb(0xF6F8FF), 40, vec2(0.09f, 0.05f)) },
 				{ "givrine_cote", Hanging(Rgb(0xC3CCEA), Rgb(0xF6F8FF), false) },
-				{ "braisite", Vein(schist, Rgb(0xFFD27A), Rgb(0xD9492F), 3) },
-				{ "verdine", Vein(schist, Rgb(0xC9FFD9), Rgb(0x2FA27A), 3) },
-				{ "ferrane", Vein(schist, Rgb(0xF4E7DA), Rgb(0xA3887C), 4) },
-				{ "luminelle", Vein(Beds(Rgb(0x262A44), Rgb(0x4B5478), 5, 0.24f, 0.6f), Rgb(0xFFFFFF), Rgb(0x7FD6FF), 6) },
 				{ "lamellier_ecorce", Bark(Rgb(0xA98C86), Rgb(0xF0DCCB), 4, true) },
 				{ "lamellier_coupe", Rings(Rgb(0xC08C70), Rgb(0xF1CCA4)) },
 				{ "lamelles", Leaves() },
@@ -631,7 +635,6 @@ namespace Strates
 				{ "corail_bleu", Loose(Rgb(0x3A62B0), Rgb(0x74B4EE), Rgb(0xD0F4FF), 16) },
 				{ "terre_cuite", Beds(Rgb(0x9A4E3A), Rgb(0xE0976A), 4, 0.10f, 0.5f) },
 				{ "suie", Beds(Rgb(0x2C2029), Rgb(0x5A4350), 5, 0.26f, 0.6f) },
-				{ "cobalt", Vein(Beds(Rgb(0x9A4E3A), Rgb(0xE0976A), 4, 0.10f, 0.5f), Rgb(0xCFE4FF), Rgb(0x2F5CE8), 5) },
 				{ "email", [](Canvas& c) { c.Fill([&](vec2 p) { const float crack = std::abs(c.Clouds(p, 5, 5, 3) - 0.5f); const vec3 blue = glm::mix(Rgb(0x2A4FB8), Rgb(0x6FB6F2), c.Clouds(p, 3, 3) * 0.6f + c.Clouds(p, 9, 9, 1) * 0.4f); return vec4(crack < 0.025f ? blue * 0.86f : blue, 1.0f); }); } },
 				{ "email_cote", [](Canvas& c) { Beds(Rgb(0x9A4E3A), Rgb(0xE0976A), 4, 0.10f, 0.5f)(c); for (int i = 0; i < 8; ++i) { const float x = (float(i) + 0.5f) / 8.0f, tall = 0.12f + 0.20f * c.Dice().Unit(); for (int k = 0; k < 6; ++k) c.Dab(vec2(x, tall * float(k) / 5.0f), vec2(0.085f, 0.07f), vec4(glm::mix(Rgb(0x6FB6F2), Rgb(0x2A4FB8), float(k) / 5.0f), 1.0f)); } } },
 				{ "cheminee", Bark(Rgb(0x7E3F34), Rgb(0xD0825C), 3, true) },
@@ -645,7 +648,6 @@ namespace Strates
 				{ "four_cote", [](Canvas& c) { Beds(Rgb(0x2C2029), Rgb(0x6A4E58), 6, 0.05f, 0.5f)(c); for (int i = 0; i < 20; ++i) { const float a = 3.14159f * float(i) / 19.0f; c.Dab(vec2(0.5f - 0.30f * std::cos(a), 0.72f - 0.44f * std::sin(a)), vec2(0.06f), vec4(Rgb(0xFFB347), 1.0f)); } for (int i = 0; i < 5; ++i) c.Dab(vec2(0.5f, 0.72f - 0.07f * float(i)), vec2(0.20f - 0.03f * float(i), 0.06f), vec4(glm::mix(Rgb(0xFFE9A8), Rgb(0xE8502A), float(i) / 4.0f), 1.0f)); } },
 				{ "nacre", Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f) },
 				{ "mue_cote", [](Canvas& c) { Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f)(c); for (int i = 0; i < 12; ++i) c.Dab(vec2((float(i) + 0.5f) / 12.0f, 0.02f), vec2(0.07f, 0.08f + 0.12f * c.Dice().Unit()), vec4(Rgb(0xA99AD0), 1.0f)); } },
-				{ "aurine", Vein(Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f), Rgb(0xFFF2B0), Rgb(0xE0A53A), 4) },
 				{ "brique_donjon", Masonry(Rgb(0x2C3347), Rgb(0x5B6A80)) },
 				{ "porte_scellee", [](Canvas& c) { Masonry(Rgb(0x4A2F3E), Rgb(0x8C5A5E))(c); c.Dab(vec2(0.5f), vec2(0.30f), vec4(Rgb(0xD9A24A), 1.0f)); c.Dab(vec2(0.5f), vec2(0.21f), vec4(Rgb(0x4A2F3E), 1.0f)); c.Dab(vec2(0.5f, 0.45f), vec2(0.08f), vec4(Rgb(0xFFE2A0), 1.0f)); c.Dab(vec2(0.5f, 0.58f), vec2(0.04f, 0.10f), vec4(Rgb(0xFFE2A0), 1.0f)); } },
 				{ "pointes", Beds(Rgb(0x3C4256), Rgb(0x7C869C), 4, 0.10f, 0.5f) },
@@ -796,9 +798,19 @@ namespace Strates
 
 	TilePixels PaintTile(const std::string& name, std::uint32_t seed)
 	{
+		// A mineral is painted over the very tile of its rock: the beds go on from one block to the next.
+		const std::size_t in = name.find('@');
+		const std::string base = in == std::string::npos ? name : name.substr(in + 1);
 		std::uint32_t mixed = seed;
-		for (char letter : name) mixed = mixed * 31u + std::uint8_t(letter);
+		for (char letter : base) mixed = mixed * 31u + std::uint8_t(letter);
 		Canvas canvas(mixed);
+		if (in != std::string::npos)
+			for (const Mineral& mineral : kMinerals)
+				if (const auto rock = Painters().find(base); rock != Painters().end() && name.compare(0, in, mineral.Key) == 0)
+				{
+					Vein(rock->second, Rgb(mineral.Core), Rgb(mineral.Edge), mineral.Bunches, 1 + int(&mineral - kMinerals) * 3)(canvas);
+					return canvas.Pixels();
+				}
 		for (const PaintColor& color : kPaintColors)
 		{
 			if (name == std::string("enduit_") + color.Key) { Plaster(Rgb(color.Rgb))(canvas); return canvas.Pixels(); }

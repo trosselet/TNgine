@@ -163,13 +163,14 @@ namespace Strates
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
 		void Feel(const PlayerIntent& intent, float dt);   // what one sees and feels of what is done
-		Debris::Look ChipsOf(const BlockTraits& traits, const glm::ivec3& at, float size) const;   // what flies off a block there
+		Debris::Look ChipsOf(const Block& block, std::uint8_t meta, const glm::ivec3& at, float size) const;   // what flies off a block there
 		void Struck(const Creature& who);
 		bool CallRaid();
 		struct Stronghold { glm::ivec3 At; const char* What; };
 		std::optional<Stronghold> Defended() const;   // the hearth of a hamlet, or a door in a village of the player's, when one is near                     // on the hamlet one is in
 		void Defend(float dt);
 		void Watch(float dt);                // the nights that are not like the others
+		Fall Falling(int x, int z, int y) const;   // out of the sky there: snow on the heights
 		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
 		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }

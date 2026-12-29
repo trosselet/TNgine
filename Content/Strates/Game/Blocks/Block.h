@@ -159,6 +159,8 @@ namespace Strates
 		virtual void FindTiles(TileSet& /*tiles*/) {}
 		// The tile of a face for this meta (full cubes).
 		virtual std::uint16_t FaceTile(int face, std::uint8_t /*meta*/) const { return m_Traits.Tiles[std::size_t(face)]; }
+		// The meta it has where it lies in that rock, when it takes its look from it (OreBlock).
+		virtual std::uint8_t MetaIn(const Block& /*rock*/) const { return 0; }
 		// The mesh of a block that is not a full cube.
 		virtual void BuildShape(ShapeBuilder& /*shape*/, std::uint8_t /*meta*/) const {}
 

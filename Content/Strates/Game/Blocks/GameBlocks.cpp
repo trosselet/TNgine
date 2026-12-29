@@ -37,10 +37,11 @@ namespace Strates
 		blocks.Add<SnowLayer>(SnowLayer::kKey, "Snow Layer").Tile("givrine").Hard(0.08f).Of(Matter::Earth);
 
 		// ---- Veins ----
-		blocks.Add<SolidBlock>("braisite", "Coal Vein").Tile("braisite").Hard(2.0f).Glow(3).Of(Matter::Rock, 1).Drops("eclat_braisite", 2);
-		blocks.Add<SolidBlock>("verdine", "Jade Vein").Tile("verdine").Hard(2.2f).Of(Matter::Rock, 2).Drops("eclat_verdine");
-		blocks.Add<SolidBlock>("ferrane", "Iron Vein").Tile("ferrane").Hard(2.4f).Of(Matter::Rock, 1).Drops("eclat_ferrane", 2);
-		blocks.Add<SolidBlock>("luminelle", "Glow Crystal").Tile("luminelle").Hard(1.8f).Glow(12).Of(Matter::Rock, 2).Drops("eclat_luminelle", 3);
+		const std::vector<std::string> beds = { "schiste", "nuitee", "ocrelle", "rosepierre", "bleuargile" };   // the rocks of the ground
+		blocks.Add<OreBlock>("braisite", "Coal Vein", beds).Hard(2.0f).Glow(3).Of(Matter::Rock, 1).Drops("eclat_braisite", 2);
+		blocks.Add<OreBlock>("verdine", "Jade Vein", beds).Hard(2.2f).Of(Matter::Rock, 2).Drops("eclat_verdine");
+		blocks.Add<OreBlock>("ferrane", "Iron Vein", beds).Hard(2.4f).Of(Matter::Rock, 1).Drops("eclat_ferrane", 2);
+		blocks.Add<OreBlock>("luminelle", "Glow Crystal", std::vector<std::string>{ "nuitee", "schiste", "ocrelle", "rosepierre", "bleuargile", "nacre" }).Hard(1.8f).Glow(12).Of(Matter::Rock, 2).Drops("eclat_luminelle", 3);
 
 		// ---- Plants ----
 		blocks.Add<PillarBlock>("lamellier", "Log").Tiles("lamellier_coupe", "lamellier_ecorce", "lamellier_coupe").Hard(1.1f).Of(Matter::Fibre);
@@ -78,14 +79,14 @@ namespace Strates
 		// ---- The Upper Fold ----
 		blocks.Add<SolidBlock>("nacre", "Sky Stone").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Hard(0.6f).Tint().Of(Matter::Earth);
-		blocks.Add<SolidBlock>("aurine", "Gold Vein").Tile("aurine").Hard(2.8f).Glow(4).Of(Matter::Rock, 3).Drops("eclat_aurine", 2);
+		blocks.Add<OreBlock>("aurine", "Gold Vein", std::vector<std::string>{ "nacre", "rosepierre" }).Hard(2.8f).Glow(4).Of(Matter::Rock, 3).Drops("eclat_aurine", 2);
 		blocks.Add<PlantBlock>("plumeau", "Sky Flower", 0.95f).Tile("plumeau").Hard(0.05f).Glow(7);
 
 		// ---- The Kiln ----
 		blocks.Add<SolidBlock>("terre_cuite", "Baked Clay").Tile("terre_cuite").Hard(1.6f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("emaillee", "Glazed Clay").Tiles("email", "email_cote", "terre_cuite").Hard(1.7f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("suie", "Soot Rock").Tile("suie").Hard(2.0f).Of(Matter::Rock);
-		blocks.Add<SolidBlock>("cobalt", "Cobalt Vein").Tile("cobalt").Hard(3.2f).Of(Matter::Rock, 4).Drops("eclat_cobalt", 2);
+		blocks.Add<OreBlock>("cobalt", "Cobalt Vein", std::vector<std::string>{ "terre_cuite", "suie" }).Hard(3.2f).Of(Matter::Rock, 4).Drops("eclat_cobalt", 2);
 		blocks.Add<PillarBlock>("cheminee", "Clay Chimney").Tiles("cheminee_coupe", "cheminee", "cheminee_coupe").Hard(1.6f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("verre_souffle", "Blown Glass").Tile("verre_souffle").Hard(0.7f).Glow(11).Of(Matter::Rock);
 		blocks.Add<MoltenBlock>("verre_fondu", "Molten Glass").Tile("verre_fondu").Hard(-1.0f).Glow(14);

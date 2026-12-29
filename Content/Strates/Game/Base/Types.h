@@ -18,7 +18,7 @@ namespace Strates
 	inline constexpr int kSectionSize = 1 << kSectionBits;
 	inline constexpr int kSectionMask = kSectionSize - 1;
 	inline constexpr int kSectionVolume = kSectionSize * kSectionSize * kSectionSize;
-	inline constexpr int kSectionsHigh = 4;
+	inline constexpr int kSectionsHigh = 7;
 	inline constexpr int kWorldHeight = kSectionSize * kSectionsHigh;
 	inline constexpr int kSeaLevel = 40;
 	inline constexpr int kMaxLight = 15;

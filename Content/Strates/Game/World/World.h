@@ -17,7 +17,7 @@ namespace Strates
 		bool Generated = false;
 		bool Modified = false;              // differs from what was generated or saved: to save
 		bool LightDirty = true, LightBusy = false, Lit = false;
-		std::array<bool, kSectionsHigh> MeshDirty = { true, true, true, true };
+		std::array<bool, kSectionsHigh> MeshDirty = [] { std::array<bool, kSectionsHigh> all; all.fill(true); return all; }();
 		std::array<bool, kSectionsHigh> MeshBusy = {};
 		bool Urgent = false;                // changed by the player: before the loading
 	};

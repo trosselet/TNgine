@@ -131,6 +131,7 @@ namespace Strates
 			const int height = land->GroundHeight(x, z);
 			if (height < kSeaLevel) return glm::vec3(0.22f, 0.44f, 0.56f) * (1.0f - 0.03f * float(std::min(kSeaLevel - height, 16)));
 			// One bed out of two darker, and lighter with the height: cliffs show as lines.
+			if (height > TerraceGenerator::kSnowLine) return glm::vec3(height / 6 % 2 ? 0.97f : 0.88f);
 			return glm::min(land->BiomeAt(x, z).PlantColor * (0.62f + 0.012f * float(height - kSeaLevel)) * (height / 6 % 2 ? 1.0f : 0.86f), glm::vec3(1.0f));
 		};
 		m_Realms[1].Map.ColorAt = [land = m_Realms[1].Land.get()](int x, int z)
@@ -190,7 +191,7 @@ namespace Strates
 		m_Delve->Heard = [this](Sound sound, const glm::vec3& at) { if (m_Sounds) m_Sounds->Play(sound, at, 0.8f, 1.0f); };
 		m_World.OnBroken = [this](const BrokenBlock& broken, const Block& block)
 		{
-			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, ChipsOf(block.Traits(), broken.At, 0.06f));
+			m_Debris.Burst(m_World, glm::vec3(broken.At) + 0.5f, glm::vec3(0.0f, 0.8f, 0.0f), 2.6f, 12, ChipsOf(block, broken.Meta, broken.At, 0.06f));
 			const bool dug = block.GetMatter() == Matter::Rock || block.GetMatter() == Matter::Earth;
 			for (Drop drop : block.Leaves(broken, m_Dice))
 			{
@@ -555,12 +556,12 @@ namespace Strates
 		Here().Map.Update(m_Player.GetBody().Position);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
-		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Here().Land->BiomeAt(here.x, here.z).Weather, m_Storm, dt);
+		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Falling(here.x, here.z, here.y), m_Storm, dt);
 		m_Snowing = true;   // nothing else has to know
 		m_Snow.Update(m_World, m_Player.GetBody().Position, m_Weather->Kind() == Fall::Rime ? m_Weather->Strength() : 0.0f, [this](int x, int z)
 		{
 			for (const glm::ivec2 near : { glm::ivec2(0, 0), glm::ivec2(12, 0), glm::ivec2(-12, 0), glm::ivec2(0, 12), glm::ivec2(0, -12) })   // it drifts over the edge of the country
-				if (Here().Land->BiomeAt(x + near.x, z + near.y).Weather == Fall::Rime) return true;
+				if (Falling(x + near.x, z + near.y, Here().Land->GroundHeight(x + near.x, z + near.y)) == Fall::Rime) return true;
 			return false;
 		}, dt);
 		m_Snowing = false;
@@ -579,6 +580,11 @@ namespace Strates
 		Listen(dt);
 		if ((m_SinceSave += dt) > kSaveEvery) Save();
 		return true;
+	}
+
+	Fall GameSession::Falling(int x, int z, int y) const
+	{
+		return m_Here == 0 && y > TerraceGenerator::kSnowLine ? Fall::Rime : Here().Land->BiomeAt(x, z).Weather;
 	}
 
 	float GameSession::Might(float share) const
@@ -627,9 +633,10 @@ namespace Strates
 				}
 	}
 
-	Debris::Look GameSession::ChipsOf(const BlockTraits& traits, const glm::ivec3& at, float size) const
+	Debris::Look GameSession::ChipsOf(const Block& block, std::uint8_t meta, const glm::ivec3& at, float size) const
 	{
-		Debris::Look look = Debris::Of(m_Tiles, traits.Tiles[0], m_LineTile, size);
+		const BlockTraits& traits = block.Traits();
+		Debris::Look look = Debris::Of(m_Tiles, traits.FullCube ? block.FaceTile(0, meta) : traits.Tiles[0], m_LineTile, size);
 		if (traits.Tinted && traits.Pass != RenderPass::Opaque) look.Color *= m_World.PlantsAt(at.x, at.z);
 		return look;
 	}
@@ -675,7 +682,7 @@ namespace Strates
 			m_Chips = 0.0f;
 			const BlockHit& target = m_Player.Target();
 			const glm::vec3 at = m_Player.Eye() + m_Player.Forward() * std::max(0.0f, target.Distance - 0.05f);
-			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, ChipsOf(m_World.TraitsAt(target.Block), target.Block, 0.035f));
+			m_Debris.Burst(m_World, at, -m_Player.Forward() * 1.2f + glm::vec3(0.0f, 0.8f, 0.0f), 1.1f, 2, ChipsOf(m_World.BlockAt(target.Block), m_World.GetMeta(target.Block), target.Block, 0.035f));
 		}
 		m_Debris.Update(m_World, dt);
 	}
@@ -849,6 +856,7 @@ namespace Strates
 		Surroundings around;
 		around.Night = Night();
 		around.Heat = Here().Land->BiomeAt(head.x, head.z).Heat;
+		if (m_Here == 0 && head.y > TerraceGenerator::kTreeLine) around.Heat = std::max(-0.8f, around.Heat - float(head.y - TerraceGenerator::kTreeLine) / 60.0f);   // colder and colder on the way up
 		around.Lamp = float(light & 15) / 15.0f;
 		around.Sheltered = (light >> 4) < 12 || m_World.RoofOver(head.x, head.z) > m_Player.Eye().y;
 		around.Weather = m_Weather->WarmthRate();

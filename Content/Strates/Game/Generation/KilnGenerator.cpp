@@ -10,7 +10,7 @@ namespace Strates
 {
 	KilnGenerator::KilnGenerator(const BlockRegistry& blocks, std::uint32_t seed)
 		: m_Seed(seed), m_Relief(seed + 21), m_Roof(seed + 22), m_Pillars(seed + 23), m_Land(seed + 24),
-		m_Clay(blocks.Find("terre_cuite")), m_Soot(blocks.Find("suie")), m_Ore(blocks.Find("cobalt")), m_Blown(blocks.Find("verre_souffle")),
+		m_Blocks(blocks), m_Clay(blocks.Find("terre_cuite")), m_Soot(blocks.Find("suie")), m_Ore(blocks.Find("cobalt")), m_Blown(blocks.Find("verre_souffle")),
 		m_Molten(blocks.Find("verre_fondu")), m_Bedrock(blocks.Find("fondement"))
 	{
 		const BlockId glazed = blocks.Find("emaillee");
@@ -50,6 +50,11 @@ namespace Strates
 	{
 		const std::uint32_t dice = HashCell(x >> 1, y >> 1, z >> 1, m_Seed);   // small pockets
 		if (dice % 83 == 0 && (dice >> 8) % 3 == 0) return m_Ore;
+		return BedAt(y, warp);
+	}
+
+	BlockId KilnGenerator::BedAt(int y, float warp) const
+	{
 		const int bed = int(std::floor((float(y) + warp * 7.0f) / 3.0f));
 		return bed % 4 == 0 || y < 20 ? m_Soot : m_Clay;
 	}
@@ -72,7 +77,7 @@ namespace Strates
 					BlockId block = RockAt(wx, y, wz, warp);
 					if (y == 0 || y == kTop) block = m_Bedrock;
 					else if (room.Open() && y == room.Floor) block = y <= kGlass + 1 ? m_Soot : biome.Cover;
-					out.Set(x, y, z, block);
+					out.Set(x, y, z, block, block == m_Ore ? m_Blocks.Get(m_Ore).MetaIn(m_Blocks.Get(BedAt(y, warp))) : std::uint8_t(0));
 				}
 			}
 		Hang(out);

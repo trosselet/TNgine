@@ -21,6 +21,7 @@
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
 #include <Game/Meshing/Outline.h>
+#include <Game/World/WorldStorage.h>
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Progress/Guide.h>
@@ -873,6 +874,40 @@ namespace
 		}
 	}
 
+	// StratesTests --relief=file.ppm --seed=N: the land from above, a pixel for two blocks, and how high it is.
+	void ShowRelief(const Fixture& f, const std::string& path, std::uint32_t seed)
+	{
+		const TerraceGenerator land(f.Blocks, seed);
+		constexpr int kSize = 900;
+		std::vector<int> heights(std::size_t(kSize * kSize));
+		std::vector<std::thread> crew;
+		for (int part = 0; part < 4; ++part) crew.emplace_back([&, part] { for (int i = part; i < kSize * kSize; i += 4) heights[std::size_t(i)] = land.GroundHeight((i % kSize - kSize / 2) * 2, (i / kSize - kSize / 2) * 2); });
+		for (std::thread& one : crew) one.join();
+		std::ofstream out(path, std::ios::binary);
+		out << "P6\n" << kSize << ' ' << kSize << "\n255\n";
+		std::array<int, 16> bands{};
+		int walls = 0;
+		for (int i = 0; i < kSize * kSize; ++i)
+		{
+			const int here = heights[std::size_t(i)], west = i % kSize ? heights[std::size_t(i - 1)] : here, north = i >= kSize ? heights[std::size_t(i - kSize)] : here;
+			++bands[std::size_t(here / 16)];
+			walls += std::abs(here - west) > 8;
+			const float light = std::clamp(1.0f + 0.07f * float(2 * here - west - north), 0.35f, 1.5f), t = float(here - 40) / 130.0f;
+			const glm::vec3 color = here <= kSeaLevel ? glm::vec3(40, 90, 150) : here > TerraceGenerator::kSnowLine ? glm::vec3(225, 230, 240) : glm::mix(glm::vec3(80, 150, 110), glm::vec3(150, 120, 130), std::clamp(t * 2.0f, 0.0f, 1.0f));
+			for (int c = 0; c < 3; ++c) out.put(char(std::uint8_t(std::clamp(color[c] * (here <= kSeaLevel ? 1.0f : light), 0.0f, 255.0f))));
+		}
+		std::printf("seed %u, highest %d, one step in %d is a wall, spawn at %.0f\n", seed, *std::max_element(heights.begin(), heights.end()), kSize * kSize / std::max(walls, 1), land.SpawnPoint().y);
+		for (std::size_t band = 0; band < bands.size(); ++band) if (bands[band]) std::printf("  %3d: %.1f%%\n", int(band) * 16, 100.0f * float(bands[band]) / float(kSize * kSize));
+		// The highest place and the deepest fall, to go and see them.
+		const int top = int(std::max_element(heights.begin(), heights.end()) - heights.begin());
+		int fall = 0, deepest = 0;
+		for (int i = 6 * kSize + 6; i < kSize * kSize; ++i) for (const int over : { 6, 6 * kSize }) if (const int gap = std::abs(heights[std::size_t(i)] - heights[std::size_t(i - over)]); gap > deepest) { deepest = gap; fall = i; }
+		std::printf("  highest at %d %d; a fall of %d blocks at %d %d\n", (top % kSize - kSize / 2) * 2, (top / kSize - kSize / 2) * 2, deepest, (fall % kSize - kSize / 2) * 2, (fall / kSize - kSize / 2) * 2);
+		int hamlets = 0, sites = 0;
+		for (int z = -4; z < 4; ++z) for (int x = -4; x < 4; ++x) { hamlets += land.HamletIn(x, z).has_value(); sites += land.SiteIn(x, z).has_value(); }
+		std::printf("  of 64 squares: %d hamlets, %d ruins\n", hamlets, sites);
+	}
+
 	// StratesTests --tiles=file.ppm: every tile, as the graphics card gets them.
 	// StratesTests --start: what the first minutes ask for, and how far it is from where one appears, in many worlds.
 	void ShowTiles(const Fixture& f, const std::string& path)
@@ -1420,6 +1455,131 @@ namespace
 			std::printf("%s: %d fell, %d deeds\n", key, fell, who.Tie.Deeds);
 			CHECK(fell == 1 && who.GetBody().InFluid());
 		}
+	}
+
+	// A number for some land, that does not depend on the order of the blocks. The look of the minerals is left out:
+	// it changes nothing one has built.
+	std::uint64_t SumOfLand(const Fixture& f, const WorldGenerator& land, int from)
+	{
+		std::vector<std::uint32_t> names(f.Blocks.Count());
+		for (std::size_t id = 0; id < names.size(); ++id)
+		{
+			const Block& block = f.Blocks.Get(BlockId(id));
+			std::uint32_t sum = 2166136261u;
+			for (const char letter : block.Key()) sum = (sum ^ std::uint8_t(letter)) * 16777619u;
+			names[id] = (sum & ~1u) | std::uint32_t(dynamic_cast<const OreBlock*>(&block) != nullptr);
+		}
+		std::uint64_t sum = 1469598103934665603ull;
+		for (int i = 0; i < 16; ++i)
+		{
+			const ColumnData column = land.Generate({ from + (i * 7) % 39 - 19, (i * 11) % 37 - 18 });
+			for (int s = 0; s < kSectionsHigh; ++s)
+			{
+				if (column.Blocks[std::size_t(s)] == EmptySection()) continue;
+				const SectionBlocks& cells = *column.Blocks[std::size_t(s)];
+				for (std::size_t cell = 0; cell < kSectionVolume; ++cell)
+					if (const BlockId id = cells.Ids[cell]; id != kAir) sum = (sum ^ (std::uint64_t(names[id]) << 32 | std::uint64_t(s) << 24 | cell << 4 | (names[id] & 1u ? 0u : cells.Meta[cell]))) * 1099511628211ull;
+			}
+		}
+		return sum;
+	}
+
+	// A world keeps the land it was made with, whatever is added to the new ones: these numbers never change.
+	void TestOldLands(const Fixture& f)
+	{
+		const auto same = [&](const WorldGenerator& land, const char* what, int from, std::uint64_t known)
+		{
+			const std::uint64_t sum = SumOfLand(f, land, from);
+			if (sum != known) std::printf("%s at %d: %llu\n", what, from, static_cast<unsigned long long>(sum));
+			CHECK(sum == known);
+		};
+		same(TerraceGenerator(f.Blocks, 42, 1), "edition 1", 0, 12244980152313351128ull);
+		same(TerraceGenerator(f.Blocks, 42, 3), "edition 3", 30, 7558508702213686803ull);
+		same(TerraceGenerator(f.Blocks, 42, 6), "edition 6", 0, 3104656711208592898ull);
+		same(TerraceGenerator(f.Blocks, 7, 6), "edition 6 b", 60, 16023330803663161344ull);
+		same(FoldGenerator(f.Blocks, 42), "above", 0, 3923988802369326609ull);
+		same(KilnGenerator(f.Blocks, 42), "below", 0, 14170546284968632267ull);
+	}
+
+	// What was written when the worlds were 128 high, four sections in a file, is still read.
+	void TestLowerSaves(const Fixture& f)
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_lower";
+		std::filesystem::remove_all(folder);
+		{
+			FileWorldStorage storage(folder, f.Blocks);
+			ColumnBuilder out({ 3, -2 });
+			out.Set(5, 40, 6, f.Blocks.Find("planches"));
+			out.Set(7, 127, 8, f.Blocks.Find("lamellier"), 2);
+			storage.Save({ 3, -2 }, out.Finish());
+			std::filesystem::path file;
+			for (const auto& entry : std::filesystem::directory_iterator(folder)) if (entry.path().extension() == ".strate") file = entry.path();
+			CHECK(!file.empty());
+			std::filesystem::resize_file(file, std::filesystem::file_size(file) - std::uintmax_t(kSectionsHigh - 4));   // a byte for each empty section over them
+			const auto back = storage.Load({ 3, -2 });
+			CHECK(back.has_value());
+			if (back)
+			{
+				CHECK(back->Blocks[1]->Ids[std::size_t(CellIndex(5, 8, 6))] == f.Blocks.Find("planches"));
+				CHECK(back->Blocks[3]->Ids[std::size_t(CellIndex(7, 31, 8))] == f.Blocks.Find("lamellier") && back->Blocks[3]->Meta[std::size_t(CellIndex(7, 31, 8))] == 2);
+				for (std::size_t s = 4; s < kSectionsHigh; ++s) CHECK(back->Blocks[s] == EmptySection());
+			}
+		}
+		std::filesystem::remove_all(folder);
+	}
+
+	void TestOres(const Fixture& f)
+	{
+		// Each mineral has a look of its own in each rock, and the land gives it the one of the rock around it.
+		const auto look = [&](const WorldGenerator& land, int columns, std::initializer_list<const char*> keys)
+		{
+			std::unordered_map<BlockId, std::array<int, 16>> seen;
+			int right = 0, wrong = 0;
+			for (int i = 0; i < columns; ++i)
+			{
+				const ColumnData column = land.Generate({ (i * 7) % 39 - 19, (i * 11) % 37 - 18 });
+				const auto at = [&](int x, int y, int z) { return column.Blocks[std::size_t(y >> kSectionBits)]->Ids[std::size_t(CellIndex(x, y & kSectionMask, z))]; };
+				for (int y = 4; y < kWorldHeight - 1; ++y) for (int z = 1; z < kSectionSize - 1; ++z) for (int x = 1; x < kSectionSize - 1; ++x)
+				{
+					const auto* ore = dynamic_cast<const OreBlock*>(&f.Blocks.Get(at(x, y, z)));
+					if (!ore) continue;
+					const std::uint8_t meta = column.Blocks[std::size_t(y >> kSectionBits)]->Meta[std::size_t(CellIndex(x, y & kSectionMask, z))];
+					if (meta >= ore->Rocks().size()) { ++wrong; continue; }
+					++seen[ore->Id()][meta];
+					for (const glm::ivec3 step : { glm::ivec3(1, 0, 0), glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, 1), glm::ivec3(0, 0, -1) })
+					{
+						const std::string& rock = f.Blocks.Get(at(x + step.x, y, z + step.z)).Key();
+						if (std::find(ore->Rocks().begin(), ore->Rocks().end(), rock) != ore->Rocks().end()) (rock == ore->Rocks()[meta] ? right : wrong)++;
+					}
+				}
+			}
+			std::printf("ores: %d beside their own rock, %d beside another\n", right, wrong);
+			CHECK(right > 200 && right > wrong * 8);
+			for (const char* key : keys)
+			{
+				const auto& ore = dynamic_cast<const OreBlock&>(f.Blocks.Get(f.Blocks.Find(key)));
+				int looks = 0;
+				for (std::size_t rock = 0; rock < ore.Rocks().size(); ++rock) looks += seen[ore.Id()][rock] > 0;
+				CHECK(looks >= 2);
+			}
+		};
+		look(TerraceGenerator(f.Blocks, 42), 40, { "braisite", "verdine", "ferrane", "luminelle" });
+		look(FoldGenerator(f.Blocks, 42), 20, { "aurine" });
+		look(KilnGenerator(f.Blocks, 42), 20, { "cobalt" });
+		for (const char* key : { "braisite", "verdine", "ferrane", "luminelle", "aurine", "cobalt" })
+		{
+			const auto& ore = dynamic_cast<const OreBlock&>(f.Blocks.Get(f.Blocks.Find(key)));
+			std::set<std::uint16_t> looks;
+			for (std::size_t rock = 0; rock < ore.Rocks().size(); ++rock)
+			{
+				CHECK(f.Blocks.Find(ore.Rocks()[rock]) != kAir);
+				CHECK(ore.MetaIn(f.Blocks.Get(f.Blocks.Find(ore.Rocks()[rock]))) == rock);
+				looks.insert(ore.FaceTile(0, std::uint8_t(rock)));
+			}
+			CHECK(looks.size() == ore.Rocks().size());
+			CHECK(ore.FaceTile(0, 200) == ore.FaceTile(0, 0));
+		}
+		std::printf("%d tiles of 256\n", int(f.Tiles.Count()));
 	}
 
 	void TestHollows(const Fixture& f)
@@ -4730,8 +4890,8 @@ namespace
 			for (int i = 0; i < 30; ++i) session.Update({}, 1.0f / 60.0f);
 			Creature& walker = creatures.Add(*creatures.Find("arpenteur"), player.GetBody().Position + glm::vec3(0.0f, 0.0f, -2.2f));
 			player.Yaw = player.Pitch = 0.0f;
+			player.Bag() = {};   // whatever the plants cut just now have left
 			player.Bag().Add(*session.Items().Find("epi_thermelle"), 5);
-			player.Bag().Select(2);                                    // after what one starts with
 			PlayerIntent use;
 			use.Use = true;
 			const auto meet = [&]
@@ -5043,6 +5203,7 @@ int main(int argc, char** argv)
 	if (argc > 1 && std::string(argv[1]).rfind("--tiles=", 0) == 0) { ShowTiles(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--icons=", 0) == 0) { ShowIcons(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--where") { SurveyWhere(f); return 0; }
+	if (argc > 2 && std::string(argv[1]).rfind("--relief=", 0) == 0) { ShowRelief(f, argv[1] + 9, std::uint32_t(std::atoi(argv[2] + 7))); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
@@ -5131,6 +5292,9 @@ int main(int argc, char** argv)
 		[&] { TestFriends(f); },
 		[&] { TestHerds(f); },
 		[&] { TestHollows(f); },
+		[&] { TestOres(f); },
+		[&] { TestLowerSaves(f); },
+		[&] { TestOldLands(f); },
 		[&] { TestDungeons(f); },
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },

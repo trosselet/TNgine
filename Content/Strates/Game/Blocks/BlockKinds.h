@@ -19,6 +19,23 @@ namespace Strates
 		using Block::Block;
 	};
 
+	// A mineral in the rock it grew in: one look for each of the rocks it can lie in. The meta says which; the
+	// first one is what it has when nothing is known. Its tiles are called "mineral@rock" (TilePainter).
+	class OreBlock final : public SolidBlock
+	{
+	public:
+		OreBlock(std::string id, std::string name, std::vector<std::string> rocks) : SolidBlock(std::move(id), std::move(name)), m_Rocks(std::move(rocks)) { Tile(TileIn(0)); }
+		const std::vector<std::string>& Rocks() const { return m_Rocks; }
+		std::uint8_t MetaIn(const Block& rock) const override;
+		void FindTiles(TileSet& tiles) override;
+		std::uint16_t FaceTile(int, std::uint8_t meta) const override { return m_Looks[meta < m_Looks.size() ? meta : 0]; }
+
+	private:
+		std::string TileIn(std::size_t rock) const { return Key() + '@' + m_Rocks[rock]; }
+		std::vector<std::string> m_Rocks;
+		std::vector<std::uint16_t> m_Looks;
+	};
+
 	// Its air rises: it holds wings up, and everybody when it `blows`.
 	class DraftBlock final : public SolidBlock
 	{

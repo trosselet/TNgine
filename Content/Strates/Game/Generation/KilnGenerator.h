@@ -21,12 +21,14 @@ namespace Strates
 	private:
 		struct Room { int Floor = 0, Roof = 0; bool Open() const { return Roof - Floor > 4; } };   // the last cell of the ground, the first of the roof
 		Room RoomAt(int x, int z) const;
-		BlockId RockAt(int x, int y, int z, float warp) const;
+		BlockId BedAt(int y, float warp) const;
+		BlockId RockAt(int x, int y, int z, float warp) const;   // the bed there, or what it holds
 		void Hang(ColumnBuilder& out) const;   // what comes down from the roof
 
 		std::uint32_t m_Seed;
 		Noise m_Relief, m_Roof, m_Pillars, m_Land;
 		std::vector<Biome> m_Biomes;
+		const BlockRegistry& m_Blocks;
 		BlockId m_Clay, m_Soot, m_Ore, m_Blown, m_Molten, m_Bedrock;
 	};
 }

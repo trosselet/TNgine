@@ -172,6 +172,7 @@ namespace Strates
 			for (std::size_t s = 0; s < kSectionsHigh; ++s)
 			{
 				if (!column->MeshDirty[s]) continue;
+				if (column->Data.Blocks[s] == EmptySection()) { column->MeshDirty[s] = false; continue; }   // the open sky
 				waiting = true;
 				if (column->MeshBusy[s]) continue;
 				if (!gathered && !m_World.Neighbourhood(at, &Column::Lit, around)) break;

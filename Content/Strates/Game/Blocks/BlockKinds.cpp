@@ -1,6 +1,8 @@
 #include "BlockKinds.h"
 
 #include <algorithm>
+
+#include <Game/Render/TileSet.h>
 #include <iterator>
 
 #include <Game/Base/Noise.h>
@@ -27,6 +29,18 @@ namespace Strates
 		m_Traits.Visible = m_Traits.FullCube = m_Traits.HidesNeighbours = m_Traits.Solid = m_Traits.Targetable = false;
 		m_Traits.Replaceable = true;
 		m_Traits.LightLoss = 0;
+	}
+
+	std::uint8_t OreBlock::MetaIn(const Block& rock) const
+	{
+		const auto it = std::find(m_Rocks.begin(), m_Rocks.end(), rock.Key());
+		return it == m_Rocks.end() ? std::uint8_t(0) : std::uint8_t(it - m_Rocks.begin());
+	}
+
+	void OreBlock::FindTiles(TileSet& tiles)
+	{
+		m_Looks.clear();
+		for (std::size_t rock = 0; rock < m_Rocks.size(); ++rock) m_Looks.push_back(tiles.Index(TileIn(rock)));
 	}
 
 	std::uint16_t PillarBlock::FaceTile(int face, std::uint8_t meta) const

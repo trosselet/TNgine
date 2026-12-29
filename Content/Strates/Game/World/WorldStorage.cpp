@@ -89,7 +89,11 @@ namespace Strates
 		for (std::size_t s = 0; s < kSectionsHigh; ++s)
 		{
 			column.Light[s] = UniformLight(true);
-			if (!in.Get<std::uint8_t>()) { column.Blocks[s] = EmptySection(); continue; }
+			if (!in.Get<std::uint8_t>())   // nothing there, or written when the worlds were less high
+			{
+				column.Blocks[s] = EmptySection();
+				continue;
+			}
 			auto blocks = std::make_shared<SectionBlocks>();
 			for (std::size_t cell = 0; cell < kSectionVolume;)
 			{
