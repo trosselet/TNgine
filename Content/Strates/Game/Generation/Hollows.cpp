@@ -7,9 +7,10 @@ namespace Strates
 {
 	using glm::ivec3;
 
-	Hollows::Hollows(const BlockRegistry& blocks, std::uint32_t seed)
-		: m_Seed(seed), m_Rough(seed + 60), m_Moss(blocks.Find("mousse_creux")), m_Cap(blocks.Find("chapeau")), m_Stem(blocks.Find("chapeau_pied")), m_GreatCap(blocks.Find("grand_chapeau")),
-		m_Crystal(blocks.Find("cristal_creux")), m_Water(blocks.Find("eau")), m_Rock(blocks.Find("nuitee")), m_Bedrock(blocks.Find("fondement")) {}
+	Hollows::Hollows(const BlockRegistry& blocks, std::uint32_t seed, bool bones)
+		: m_Seed(seed), m_Bones(bones), m_Rough(seed + 60), m_Moss(blocks.Find("mousse_creux")), m_Cap(blocks.Find("chapeau")), m_Stem(blocks.Find("chapeau_pied")), m_GreatCap(blocks.Find("grand_chapeau")),
+		m_Crystal(blocks.Find("cristal_creux")), m_Water(blocks.Find("eau")), m_Rock(blocks.Find("nuitee")), m_Bedrock(blocks.Find("fondement")),
+		m_Dust(blocks.Find("sable_os")), m_Bone(blocks.Find("os_geant")), m_Amber(blocks.Find("ambre_bloc")), m_Cache(blocks.Find("cache")) {}
 
 	std::optional<Hollow> Hollows::In(int squareX, int squareZ, const Heights& ground) const
 	{
@@ -22,6 +23,7 @@ namespace Strates
 		hollow.Middle = { squareX * kSpacing + dice.Range(kIn, kSpacing - 1 - kIn), dice.Range(17, 27), squareZ * kSpacing + dice.Range(kIn, kSpacing - 1 - kIn) };
 		hollow.What = dice.Chance(0.55f) ? Hollow::Kind::Caps : Hollow::Kind::Crystals;
 		hollow.Seed = dice.Next();
+		if (m_Bones && dice.Chance(0.3f)) hollow.What = Hollow::Kind::Bones;   // last: the others stay as they were
 		// Deep enough everywhere.
 		const int top = hollow.Middle.y + int(hollow.High) + kRoof, side = int(hollow.Wide * 0.6f);
 		for (const glm::ivec2 step : { glm::ivec2(0, 0), glm::ivec2(1, 0), glm::ivec2(-1, 0), glm::ivec2(0, 1), glm::ivec2(0, -1) })
@@ -70,7 +72,7 @@ namespace Strates
 	void Hollows::Dress(ColumnBuilder& out, const Hollow& hollow) const
 	{
 		const ivec3 origin = out.Origin();
-		const bool caps = hollow.What == Hollow::Kind::Caps;
+		const bool caps = hollow.What == Hollow::Kind::Caps, bones = hollow.What == Hollow::Kind::Bones;
 		for (int z = 0; z < kSectionSize; ++z)
 			for (int x = 0; x < kSectionSize; ++x)
 			{
@@ -79,7 +81,12 @@ namespace Strates
 				const std::uint32_t chance = HashCell(wx, 62, wz, hollow.Seed) % 1000u;
 				if (const BlockId there = out.Get(x, floor, z); floor > PoolOf(hollow) && there != kAir && there != m_Water && there != m_Bedrock && out.Get(x, floor + 1, z) == kAir)
 				{
-					if (caps) { out.Set(x, floor, z, m_Moss); if (chance < 150) out.Set(x, floor + 1, z, m_Cap); }
+					if (bones)
+					{
+						for (int y = 0; y < 3 && floor - y > 3 && out.Get(x, floor - y, z) != kAir && out.Get(x, floor - y, z) != m_Bedrock; ++y) out.Set(x, floor - y, z, m_Dust);
+						if (chance < 34) out.Set(x, floor + 1, z, chance < 12 ? m_Bone : m_Amber);
+					}
+					else if (caps) { out.Set(x, floor, z, m_Moss); if (chance < 150) out.Set(x, floor + 1, z, m_Cap); }
 					else if (chance < 60) for (int y = 1; y <= 1 + int(chance % 3u); ++y) out.Set(x, floor + y, z, m_Crystal);
 				}
 				// What hangs.
@@ -87,7 +94,7 @@ namespace Strates
 				int top = hollow.Middle.y;
 				while (top < kWorldHeight - 2 && out.Get(x, top + 1, z) == kAir) ++top;
 				if (Depth(hollow, wx, top, wz) >= 1.0f || out.Get(x, top + 1, z) == m_Water) continue;
-				for (int y = 0; y < 1 + int(chance % 4u) && top - y > hollow.Middle.y; ++y) out.Set(x, top - y, z, caps ? m_GreatCap : m_Crystal);
+				for (int y = 0; y < 1 + int(chance % 4u) && top - y > hollow.Middle.y; ++y) out.Set(x, top - y, z, bones ? m_Amber : caps ? m_GreatCap : m_Crystal);
 			}
 	}
 
@@ -106,6 +113,7 @@ namespace Strates
 				int room = 0;
 				while (room < 14 && Depth(hollow, x, floor + 1 + room, z) < 1.0f) ++room;
 				if (room < 5) continue;
+				if (hollow.What == Hollow::Kind::Bones && !dice.Chance(0.45f)) continue;
 				const auto put = [&](const ivec3& at, BlockId block) { if (Depth(hollow, at.x, at.y, at.z) < 1.0f && out.Holds(at)) out.SetWorld(at, block); };
 				if (hollow.What == Hollow::Kind::Caps)
 				{
@@ -118,6 +126,12 @@ namespace Strates
 						for (int dz = -kReach; dz <= kReach; ++dz) for (int dx = -kReach; dx <= kReach; ++dx)
 							if (const float far = glm::length(glm::vec2(float(dx), float(dz))); far <= radius && (y > 0 || far > radius - 1.3f)) put({ x + dx, floor + tall - 1 + y, z + dz }, m_GreatCap);
 					}
+				}
+				else if (hollow.What == Hollow::Kind::Bones)   // a lump of amber, rounded
+				{
+					const float wide = 1.2f + 0.9f * dice.Unit(), high = 1.2f + 1.6f * dice.Unit();
+					for (int dy = 0; dy <= 3; ++dy) for (int dz = -2; dz <= 2; ++dz) for (int dx = -2; dx <= 2; ++dx)
+						if (glm::length(glm::vec3(float(dx) / wide, float(dy) / high, float(dz) / wide)) <= 1.0f) put({ x + dx, floor + 1 + dy, z + dz }, m_Amber);
 				}
 				else   // a bunch of points that part from one foot
 				{
@@ -137,6 +151,48 @@ namespace Strates
 			}
 	}
 
+	void Hollows::Lay(ColumnBuilder& out, const Hollow& hollow) const
+	{
+		const int floor = FloorOf(hollow, hollow.Middle.x, hollow.Middle.z);
+		if (floor < 4) return;
+		const bool turned = hollow.Seed & 1u;
+		const int half = int(hollow.Wide * 0.5f), tall = std::min(8, hollow.Middle.y + int(hollow.High * 0.8f) - floor - 1);
+		// Along its back, aside from it, and up from the floor in the middle.
+		const auto put = [&](int along, int aside, int up, BlockId block, bool always = false)
+		{
+			const ivec3 at(hollow.Middle.x + (turned ? aside : along - 3), floor + up, hollow.Middle.z + (turned ? along - 3 : aside));
+			if (up <= 0 && Depth(hollow, at.x, at.y, at.z) >= 1.0f) return false;
+			if ((always || Depth(hollow, at.x, at.y, at.z) < 1.0f) && out.Holds(at)) out.SetWorld(at, block);
+			return true;
+		};
+		for (int along = -half; along <= half; ++along)
+		{
+			const float share = float(along) / float(half + 1), thin = std::sqrt(1.0f - share * share);
+			const int back = std::max(1, int(std::lround(float(tall) * thin)));
+			put(along, 0, back, m_Bone);
+			put(along, 0, back - 1, m_Bone);   // no gap where it bends
+			if ((along + half) % 3 != 1) continue;
+			put(along, 0, back + 1, m_Bone);
+			// A pair of ribs, down to the ground.
+			const int wide = std::max(2, int(std::lround(6.0f * thin)));
+			const auto rib = [&](int aside) { const float s = float(aside) / float(wide); return int(std::lround(float(back) * std::sqrt(std::max(0.0f, 1.0f - s * s)))); };
+			for (const int side : { -1, 1 }) for (int aside = 1; aside <= wide; ++aside)
+			{
+				const int top = std::max(1, rib(aside)), low = aside == wide ? -8 : std::min(top, rib(aside + 1) + 1);
+				for (int up = top; up >= low && put(along, side * aside, up, m_Bone); --up) {}
+			}
+		}
+		// Its head, on the ground in front of it, with something kept in it.
+		for (int along = 0; along < 6; ++along) for (int aside = -2; aside <= 2; ++aside) for (int up = -3; up <= 4; ++up)
+		{
+			const bool rim = std::abs(aside) == 2 || up <= 0 || up == 4 || along == 0;
+			const bool snout = along >= 4 && (up > 2 || std::abs(aside) == 2), corner = std::abs(aside) == 2 && up == 4;
+			const bool eye = along == 3 && std::abs(aside) == 2 && (up == 2 || up == 3), mouth = along == 5 && up >= 1 && up <= 2;
+			if (snout || corner) continue;
+			put(half + 1 + along, aside, up, eye || mouth ? kAir : rim || (along >= 4 && up == 2) ? m_Bone : up == 1 && along == 1 && aside == 0 ? m_Cache : kAir, up > 0);   // whole, even where the wall took it
+		}
+	}
+
 	void Hollows::Place(ColumnBuilder& out, const Heights& ground, const std::function<bool(int x, int z)>& opens) const
 	{
 		const ivec3 origin = out.Origin();
@@ -150,6 +206,7 @@ namespace Strates
 				Carve(out, *hollow, ground);
 				Dress(out, *hollow);
 				Grow(out, *hollow);
+				if (hollow->What == Hollow::Kind::Bones) Lay(out, *hollow);
 			}
 	}
 }

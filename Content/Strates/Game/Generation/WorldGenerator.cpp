@@ -25,7 +25,7 @@ namespace Strates
 
 	TerraceGenerator::TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition)
 		: m_Seed(seed), m_Edition(edition), m_Land(seed + 1), m_Hills(seed + 2), m_Terraces(seed + 3), m_Warp(seed + 4), m_Heat(seed + 5), m_Damp(seed + 6), m_CaveA(seed + 7), m_Blocks(blocks), m_CaveB(seed + 8), m_Range(seed + 9), m_Peaks(seed + 10), m_Gorge(seed + 11),
-		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_Snow(blocks.Find("givrine")), m_HighFlower(blocks.Find("fleur_cime")), m_HighGrass(blocks.Find("touffe_cime")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed), m_Dungeons(blocks, seed), m_Falls(blocks, seed)
+		m_Bedrock(blocks.Find("fondement")), m_Deep(blocks.Find("nuitee")), m_Water(blocks.Find("eau")), m_Sand(blocks.Find("poudrelle")), m_Ice(blocks.Find("glace")), m_Snow(blocks.Find("givrine")), m_HighFlower(blocks.Find("fleur_cime")), m_HighGrass(blocks.Find("touffe_cime")), m_SeaBed(blocks, seed), m_Hollows(blocks, seed, edition >= 9), m_Dungeons(blocks, seed), m_Falls(blocks, seed)
 	{
 		for (const char* key : { "schiste", "ocrelle", "schiste", "rosepierre", "schiste", "bleuargile", "ocrelle", "rosepierre" }) m_Beds.push_back(blocks.Find(key));
 		m_Veins = {

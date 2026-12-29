@@ -75,7 +75,7 @@ namespace Strates
 	public:
 		// `edition`: how the land was when a world was made. In the first one, the far countries are only
 		// found a long way from the start, where nobody had been yet.
-		static constexpr int kEdition = 8;   // 3: great ruins, 4: life on the sea bed, 5: great rooms under the ground, 6: dungeons, 7: ranges and gorges, 8: falls, plants and lookouts in the ranges; older worlds only have them far away
+		static constexpr int kEdition = 9;   // 3: great ruins, 4: life on the sea bed, 5: great rooms under the ground, 6: dungeons, 7: ranges and gorges, 8: falls, plants and lookouts in the ranges, 9: great bones under the ground; older worlds only have them far away
 		TerraceGenerator(const BlockRegistry& blocks, std::uint32_t seed, int edition = kEdition);
 		ColumnData Generate(ColumnPos at) const override;
 		glm::vec3 SpawnPoint() const override;

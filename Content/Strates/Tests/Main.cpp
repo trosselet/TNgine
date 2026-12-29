@@ -812,6 +812,35 @@ namespace
 		for (const CellBox& box : Outline::Seen(world, { 5, 60, 5 })) CHECK(box.High.y < 0.75f && box.High.x - box.Low.x < 0.75f);
 	}
 
+	// StratesTests --hollows --seed=N: the great rooms around the start, and those of the bones seen from above.
+	void ShowHollows(const Fixture& f, std::uint32_t seed)
+	{
+		const TerraceGenerator land(f.Blocks, seed);
+		for (int sz = -6; sz <= 6; ++sz) for (int sx = -6; sx <= 6; ++sx)
+		{
+			const auto hollow = land.HollowIn(sx, sz);
+			if (!hollow || hollow->What != Hollow::Kind::Bones) continue;
+			const glm::ivec3 middle = hollow->Middle;
+			std::printf("bones at %d %d %d, %.0f wide, %.0f high\n", middle.x, middle.y, middle.z, hollow->Wide, hollow->High);
+			World world(f.Blocks);
+			const ColumnPos at = ColumnPos::Of(middle.x, middle.z);
+			for (int z = at.Z - 2; z <= at.Z + 2; ++z) for (int x = at.X - 2; x <= at.X + 2; ++x) { Column& column = world.Add({ x, z }); column.Data = land.Generate({ x, z }); column.Generated = true; }
+			for (int z = -20; z <= 20; ++z)
+			{
+				for (int x = -20; x <= 20; ++x)
+				{
+					char mark = '#';
+					for (int y = middle.y + int(hollow->High); y > 4 && mark != 'O'; --y)
+						if (const std::string& key = world.BlockAt({ middle.x + x, y, middle.z + z }).Key(); key == "os_geant") mark = 'O';
+						else if (key == "ambre_bloc") mark = 'a';
+						else if (key == "sable_os" && mark == '#') mark = '.';
+					std::putchar(mark);
+				}
+				std::putchar('\n');
+			}
+		}
+	}
+
 	// StratesTests --find=block --seed=N: where the nearest ones are, to go and look at them.
 	void FindBlock(const Fixture& f, const std::string& key, std::uint32_t seed, const std::string& where)
 	{
@@ -1594,6 +1623,8 @@ namespace
 		same(TerraceGenerator(f.Blocks, 7, 6), "edition 6 b", 60, 16023330803663161344ull);
 		same(TerraceGenerator(f.Blocks, 7, 7), "edition 7", -20, 11359423089707728744ull);
 		same(TerraceGenerator(f.Blocks, 42, 7), "edition 7 b", -10, 13758249069893743752ull);
+		same(TerraceGenerator(f.Blocks, 7, 8), "edition 8", -20, 14403965962341498990ull);
+		same(TerraceGenerator(f.Blocks, 42, 8), "edition 8 b", 0, 11044277018278491172ull);
 		same(FoldGenerator(f.Blocks, 42), "above", 0, 3923988802369326609ull);
 		same(KilnGenerator(f.Blocks, 42), "below", 0, 14170546284968632267ull);
 	}
@@ -1690,19 +1721,20 @@ namespace
 	void TestHollows(const Fixture& f)
 	{
 		const TerraceGenerator now(f.Blocks, 42), before(f.Blocks, 42, 4);
-		int caps = 0, crystals = 0, old = 0, leaks = 0, thin = 0, made = 0;
+		int caps = 0, crystals = 0, bones = 0, whole = 0, lived = 0, old = 0, leaks = 0, thin = 0, made = 0;
 		for (int sz = -5; sz <= 5; ++sz) for (int sx = -5; sx <= 5; ++sx)
 		{
 			old += before.HollowIn(sx, sz).has_value();
 			const auto hollow = now.HollowIn(sx, sz);
 			if (!hollow) continue;
-			(hollow->What == Hollow::Kind::Caps ? caps : crystals)++;
-			if (made++ >= 8) continue;
+			const bool great = hollow->What == Hollow::Kind::Bones;
+			(great ? bones : hollow->What == Hollow::Kind::Caps ? caps : crystals)++;
+			if (great ? bones > 5 : made++ >= 8) continue;
 			// Whole, with the columns around it.
 			World world(f.Blocks);
 			const ColumnPos middle = ColumnPos::Of(hollow->Middle.x, hollow->Middle.z);
 			for (int z = middle.Z - 2; z <= middle.Z + 2; ++z) for (int x = middle.X - 2; x <= middle.X + 2; ++x) { Column& column = world.Add({ x, z }); column.Data = now.Generate({ x, z }); column.Generated = true; }
-			int air = 0, water = 0, lit = 0;
+			int air = 0, water = 0, lit = 0, bone = 0, caches = 0;
 			for (int z = -22; z <= 22; ++z) for (int x = -22; x <= 22; ++x)
 			{
 				const glm::ivec3 at = hollow->Middle + glm::ivec3(x, 0, z);
@@ -1713,6 +1745,7 @@ namespace
 					const BlockTraits& traits = world.TraitsAt(there);
 					air += world.GetBlock(there) == kAir;
 					lit += traits.LightEmitted > 0;
+					if (great) { bone += world.BlockAt(there).Key() == "os_geant"; caches += world.BlockAt(there).Key() == "cache"; }
 					if (!traits.Fluid || y > ground - 7 || (world.GetMeta(there) & FluidBlock::kFalling)) continue;   // a drowned well has a fall
 					++water;
 					for (const glm::ivec3 step : { glm::ivec3(0, -1, 0), glm::ivec3(1, 0, 0), glm::ivec3(-1, 0, 0), glm::ivec3(0, 0, 1), glm::ivec3(0, 0, -1) })
@@ -1720,10 +1753,32 @@ namespace
 				}
 				if (x * x + z * z < 100) for (int y = ground - 5; y < ground; ++y) thin += f.Blocks.Traits(world.GetBlock({ at.x, y, at.z })).LightEmitted > 0 && world.BlockAt({ at.x, y, at.z }).Key() == "grand_chapeau";
 			}
-			std::printf("%s at %d %d %d: %d air, %d water, %d lit\n", hollow->What == Hollow::Kind::Caps ? "caps" : "crystals", hollow->Middle.x, hollow->Middle.y, hollow->Middle.z, air, water, lit);
+			std::printf("%s at %d %d %d: %d air, %d water, %d lit, %d of bone, %d chests\n", great ? "bones" : hollow->What == Hollow::Kind::Caps ? "caps" : "crystals", hollow->Middle.x, hollow->Middle.y, hollow->Middle.z, air, water, lit, bone, caches);
+			if (great)
+			{
+				CHECK(bone > 90);
+				whole += caches == 1;
+				// Who comes near finds those who live there.
+				for (auto& [where, column] : world.Columns()) column.Data.Light.fill(UniformLight(false));   // no day down there
+				TileSet paint;
+				Population around(MakeBestiary(paint), 21);
+				const glm::vec3 near = glm::vec3(hollow->Middle) + glm::vec3(-24.0f, 0.0f, 0.0f);
+				for (int i = 0; i < 1200; ++i) around.Update(world, near, nullptr, 0.0f, 0.05f);   // a minute
+				const int newts = around.CountOf(*around.Find("ambrin")), pickers = around.CountOf(*around.Find("ronge_os"));
+				std::printf("  after a minute: %d newts, %d pickers\n", newts, pickers);
+				lived += newts > 0 && pickers > 0;
+			}
 			CHECK(air > 1500 && lit > 20);
 		}
-		std::printf("hollows: %d of caps, %d of crystals, %d leaks\n", caps, crystals, leaks);
+		std::printf("hollows: %d of caps, %d of crystals, %d of bones (%d with their chest), %d leaks\n", caps, crystals, bones, whole, leaks);
+		CHECK(bones > 3 && whole >= 4 && lived >= 4);
+		// Older lands keep the rooms they had.
+		const TerraceGenerator last(f.Blocks, 42, 8);
+		for (int sz = -5; sz <= 5; ++sz) for (int sx = -5; sx <= 5; ++sx)
+		{
+			const auto then = last.HollowIn(sx, sz), here = now.HollowIn(sx, sz);
+			CHECK(then.has_value() == here.has_value() && (!then || (then->What != Hollow::Kind::Bones && then->Middle == here->Middle && (here->What == Hollow::Kind::Bones || here->What == then->What))));
+		}
 		CHECK(caps > 3 && crystals > 3 && old == 0 && leaks == 0 && thin == 0);
 
 		// The Dripfang goes up, waits, falls on who goes by; the others live.
@@ -1743,11 +1798,36 @@ namespace
 		run({ 27.5f, 40.0f, 27.5f }, 60 * 14);
 		CHECK(drip.GetBody().Position.y > 16.8f);                      // back up
 		Random dice(5);
-		for (const char* key : { "aile_creux", "dos_gemme" })
+		for (const char* key : { "aile_creux", "dos_gemme", "ambrin" })
 		{
 			Creature& who = population.Add(*population.Find(key), { 10.5f, 12.0f, 10.5f });
 			run({ 26.5f, 10.0f, 26.5f }, 900);
 			CHECK(who.GetBody().Position.y > 9.5f && who.GetBody().Position.y < 18.0f && f.Items.Find(who.Leaves(dice).Item));
+		}
+		// The Bonepicker is one more bone until one comes near; then it warns, and runs.
+		{
+			Population among(MakeBestiary(tiles), 11);
+			among.Appearing = false;
+			Vitals prey;
+			Creature& picker = among.Add(*among.Find("ronge_os"), { 16.5f, 10.0f, 16.5f });
+			const auto wait = [&](const glm::vec3& player, int frames) { for (int i = 0; i < frames; ++i) among.Update(world, player, &prey, 0.0f, 1.0f / 60.0f); };
+			wait({ 26.5f, 10.0f, 16.5f }, 300);
+			std::vector<BodyPart> asleep, awake;
+			picker.Build(asleep);
+			CHECK(prey.Vigour() == 100.0f && glm::length(picker.GetBody().Position - glm::vec3(16.5f, 10.0f, 16.5f)) < 0.3f);
+			wait({ 20.0f, 10.0f, 16.5f }, 60);
+			picker.Build(awake);
+			CHECK(awake.size() > asleep.size() && prey.Vigour() == 100.0f);
+			wait({ 20.0f, 10.0f, 16.5f }, 600);
+			CHECK(prey.Vigour() < 95.0f && prey.Vigour() > 20.0f);
+			// They only come where the dust of the great bones is.
+			static const std::string meadow = "Aigue Meadow";
+			for (const char* key : { "ambrin", "ronge_os" })
+			{
+				const CreatureKind& kind = *among.Find(key);
+				const Place there{ meadow, 0.0f, 0.4f, 0.0f, false, 20.0f, "sable_os" }, other{ meadow, 0.0f, 0.4f, 0.0f, false, 20.0f, "nuitee" }, open{ meadow, 0.0f, 0.4f, 1.0f, false, 60.0f, "sable_os" };
+				CHECK(kind.Likes(there) && !kind.Likes(other) && !kind.Likes(open));
+			}
 		}
 	}
 
@@ -2833,7 +2913,7 @@ namespace
 		// What is found, dug, caught or left by a creature: seconds for one, about.
 		static const std::pair<const char*, float> found[] = {
 			{ "schiste", 1 }, { "ocrelle", 1 }, { "rosepierre", 1 }, { "nacre", 2 }, { "poudrelle", 1 }, { "bleuargile", 2 }, { "terreau", 1 }, { "givrine", 1 }, { "lamellier", 3 }, { "lamelles", 1 }, { "flutier", 2 },
-			{ "bulbe", 6 }, { "plumeau", 8 }, { "fougere_givre", 8 }, { "fleur_cendre", 8 }, { "bouton_spore", 8 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
+			{ "bulbe", 6 }, { "plumeau", 8 }, { "fougere_givre", 8 }, { "fleur_cendre", 8 }, { "bouton_spore", 8 }, { "clochelume", 3 }, { "algue", 4 }, { "eclat_braisite", 5 }, { "eclat_ferrane", 8 }, { "eclat_verdine", 25 }, { "eclat_luminelle", 12 }, { "eclat_aurine", 40 }, { "eclat_creux", 20 }, { "os", 6 }, { "ambre", 20 }, { "sable_os", 2 }, { "eclat_cobalt", 40 }, { "eclat_sel", 15 },
 			{ "echo", 240 }, { "feuillet", 10 }, { "nectar", 12 }, { "epi_thermelle", 6 }, { "gousse_perlune", 12 }, { "racine_rouge", 10 }, { "courge_fruit", 10 }, { "piment_feu", 10 }, { "baie_givre", 10 }, { "spore_douce", 20 }, { "bouton_spore", 8 },
 			{ "chapeau", 6 }, { "raie_schiste", 25 }, { "corallin", 25 }, { "givrelle", 25 }, { "anguille", 40 }, { "aveugline", 40 }, { "voilefin", 40 }, { "plume", 40 }, { "soie_pli", 90 }, { "fourrure_givre", 30 }, { "toison", 20 }, { "fleur_cime", 10 }, { "touffe_cime", 2 }, { "ecaille_braise", 30 }, { "fleur_verre", 15 },
 			{ "perle", 60 }, { "nageoire", 40 }, { "dent_mer", 60 }, { "poussiere_etoile", 90 }, { "noyau_elite", 150 }, { "coeur_strate", 150 }, { "noyau_ardent", 150 }, { "voix_creuse", 150 }, { "noyau_geode", 150 }, { "eclat_couronne", 200 }, { "coeur_four", 200 } };
@@ -5646,6 +5726,7 @@ int main(int argc, char** argv)
 	if (argc > 1 && std::string(argv[1]).rfind("--tiles=", 0) == 0) { ShowTiles(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--icons=", 0) == 0) { ShowIcons(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--where") { SurveyWhere(f); return 0; }
+	if (argc > 2 && std::string(argv[1]) == "--hollows") { ShowHollows(f, std::uint32_t(std::atoi(argv[2] + 7))); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--relief=", 0) == 0) { ShowRelief(f, argv[1] + 9, std::uint32_t(std::atoi(argv[2] + 7))); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }

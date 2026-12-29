@@ -90,6 +90,110 @@ namespace Strates
 			Tiles m_Tiles;
 		};
 
+		// Sleeps in an old skull among the great bones: from afar, one more bone. Who comes near wakes it: it goes round
+		// sideways, lifts its claws (that is the time to step aside), then runs straight ahead.
+		class Bonepicker final : public Walker
+		{
+		public:
+			explicit Bonepicker(const Tiles& tiles) : Walker(24.0f, 0.9f, 0.8f), m_Tiles(tiles) { m_Pace = 1.1f; }
+			Drop Leaves(Random& dice) const override { return dice.Chance(0.35f) ? Drop{ "ambre", dice.Range(1, 2) } : Drop{ "os", dice.Range(2, 4) }; }
+			void Strike(float strength, const vec3& from) override { m_Up = std::max(m_Up, 0.01f); m_Calm = 6.0f; Walker::Strike(strength, from); }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 bone(0.95f, 0.89f, 0.76f), flesh(0.66f, 0.34f, 0.30f);
+				const float up = 0.20f * m_Up, claws = m_Ready > 0.0f ? 1.0f : 0.25f;
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.30f + up, -0.06f }, { 0.36f, 0.26f, 0.36f }, bone, { -0.08f, 0, 0 }));
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.20f + up, 0.36f }, { 0.22f, 0.14f, 0.16f }, bone * 0.92f, { 0.10f, 0, 0 }));
+				for (const float side : { -1.0f, 1.0f })
+				{
+					out.push_back(Part(m_Tiles.Skin, { side * 0.17f, 0.34f + up, 0.29f }, { 0.085f, 0.085f, 0.03f }, vec3(0.10f, 0.07f, 0.09f)));
+					if (m_Up <= 0.05f) continue;
+					BodyPart eye = Part(m_Tiles.Lamp, { side * 0.17f, 0.34f + up, 0.325f }, vec3(0.035f + 0.02f * claws), glm::mix(vec3(1.0f, 0.74f, 0.30f), vec3(1.0f, 0.34f, 0.18f), claws));
+					eye.Glow = m_Up;
+					out.push_back(eye);
+					for (int leg = 0; leg < 3; ++leg)
+					{
+						const float step = 0.07f * std::sin(Stride() * 7.0f + 2.1f * float(leg) + (side > 0.0f ? 3.14f : 0.0f));
+						out.push_back(Part(m_Tiles.Skin, { side * 0.40f, 0.14f * m_Up, -0.26f + 0.20f * float(leg) + step }, { 0.035f, 0.17f * m_Up, 0.035f }, flesh, { 0, 0, side * 0.45f }));
+					}
+					out.push_back(Part(m_Tiles.Skin, { side * 0.40f, 0.26f + 0.22f * claws, 0.36f }, { 0.05f, 0.05f, 0.18f }, flesh, { -0.7f * claws, side * -0.25f, 0 }));
+					out.push_back(Part(m_Tiles.Shell, { side * 0.38f, 0.30f + 0.42f * claws, 0.54f }, { 0.09f, 0.07f, 0.12f }, flesh * 1.3f, { -0.7f * claws, 0, 0 }));
+				}
+			}
+
+		protected:
+			void Think(Senses& senses, float dt) override
+			{
+				const vec3 toward = senses.Player - m_Body.Position;
+				const float flat = glm::length(glm::vec2(toward.x, toward.z)), yaw = std::atan2(toward.x, toward.z);
+				const bool close = senses.Prey && std::abs(toward.y) < 5.0f;
+				if (close && flat < (m_Calm > 0.0f ? 16.0f : 4.5f)) m_Calm = 6.0f;
+				else m_Calm -= dt;
+				m_Up = glm::clamp(m_Up + (m_Calm > 0.0f ? 3.0f : -2.0f) * dt, 0.0f, 1.0f);
+				m_Rest -= dt;
+				if (m_Calm <= 0.0f || m_Up < 1.0f || !close) { m_Ready = m_Run = 0.0f; Go(senses.Where, Yaw, 0.0f, dt); return; }
+				if (m_Run > 0.0f)
+				{
+					m_Run -= dt;
+					Go(senses.Where, m_Way, 7.6f, dt);
+					if (flat < 1.25f && std::abs(toward.y) < 1.5f) { senses.Prey->Blow(m_Body.Position, 9.0f); if (senses.Heard) senses.Heard(Sound::Strike, m_Body.Position); m_Run = 0.0f; }
+					if (m_Run <= 0.0f) m_Rest = 1.8f;
+					return;
+				}
+				if (m_Ready > 0.0f)
+				{
+					if (m_Ready > 0.2f) m_Way = yaw;   // then it does not turn any more
+					Go(senses.Where, m_Way, 0.0f, dt);
+					if ((m_Ready -= dt) <= 0.0f) { m_Run = 0.9f; if (senses.Heard) senses.Heard(Sound::Throw, m_Body.Position); }
+					return;
+				}
+				if (m_Rest <= 0.0f && flat < 7.0f) { m_Ready = 0.7f; m_Side = senses.Dice.Chance(0.5f) ? 1.0f : -1.0f; return; }
+				if (flat > 6.0f) Go(senses.Where, yaw, 3.6f, dt);
+				else Go(senses.Where, yaw + m_Side * (1.57f + 0.3f * (4.0f - flat)), 2.4f, dt);
+			}
+
+		private:
+			Tiles m_Tiles;
+			float m_Up = 0.0f, m_Calm = 0.0f, m_Rest = 0.6f, m_Ready = 0.0f, m_Run = 0.0f, m_Way = 0.0f, m_Side = 1.0f;   // m_Up: out of its skull, 0..1
+		};
+
+		// A long low one, with lumps of amber down its back that light its way. What it likes are Red Roots.
+		class AmberNewt final : public Walker
+		{
+		public:
+			explicit AmberNewt(const Tiles& tiles) : Walker(16.0f, 0.8f, 0.6f), m_Tiles(tiles) { m_Pace = 1.0f; m_Flight = 4.2f; }
+			Drop Leaves(Random& dice) const override { return { "ambre", dice.Range(1, 2) }; }
+			const char* Craves() const override { return "racine_rouge"; }
+			const char* Sheds() const override { return "ambre"; }
+
+			void Build(std::vector<BodyPart>& out) const override
+			{
+				const vec3 skin(0.66f, 0.38f, 0.40f), belly(0.86f, 0.62f, 0.46f), amber(1.0f, 0.62f, 0.20f);
+				const float step = Stride() * 5.0f;
+				const auto sway = [&](float back) { return 0.07f * back * std::sin(step * 0.8f + m_Age * 0.9f - back * 1.5f); };
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.24f, 0 }, { 0.19f, 0.12f, 0.36f }, skin));
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.15f, 0.02f }, { 0.16f, 0.06f, 0.33f }, belly));
+				out.push_back(Part(m_Tiles.Skin, { 0, 0.28f, 0.50f }, { 0.20f, 0.10f, 0.18f }, skin * 1.12f));
+				for (int i = 0; i < 4; ++i) out.push_back(Part(m_Tiles.Skin, { sway(float(i + 1)), 0.23f - 0.02f * float(i), -0.44f - 0.19f * float(i) }, { 0.12f - 0.024f * float(i), 0.09f - 0.016f * float(i), 0.11f }, skin * (1.0f + 0.05f * float(i))));
+				for (int i = 0; i < 4; ++i)
+				{
+					BodyPart lump = Part(m_Tiles.Shell, { i == 3 ? sway(1.0f) : 0.0f, 0.38f - 0.015f * float(i), 0.24f - 0.23f * float(i) }, vec3(0.085f - 0.010f * float(i)), amber, { 0.785f, 0, 0.5f });
+					lump.Glow = 0.75f + 0.2f * std::sin(m_Age * 1.8f - 0.8f * float(i));
+					out.push_back(lump);
+				}
+				for (const float side : { -1.0f, 1.0f })
+				{
+					out.push_back(Part(m_Tiles.Lamp, { side * 0.17f, 0.36f, 0.56f }, vec3(0.045f), { 0.12f, 0.08f, 0.10f }));
+					for (const float front : { -1.0f, 1.0f })
+						out.push_back(Part(m_Tiles.Skin, { side * 0.25f, 0.09f, front * 0.24f + 0.08f * std::sin(step + (side * front > 0.0f ? 0.0f : 3.14f)) }, { 0.08f, 0.09f, 0.05f }, skin * 0.85f, { 0, 0, side * 0.5f }));
+				}
+			}
+
+		private:
+			Tiles m_Tiles;
+		};
+
 		// Hangs from the ceiling like one more stone, and lets itself fall on who goes by.
 		class Dripfang final : public Creature
 		{
@@ -163,7 +267,14 @@ namespace Strates
 		const auto lit = [](const Place& p) { return p.Sky < 0.05f && p.Lamp > 0.25f; };
 		kinds.push_back({ "aile_creux", "Gloamwing", 5, 0.5f, 0.5f, lit, [tiles] { return std::make_unique<Gloamwing>(tiles); } });
 		kinds.push_back({ "dos_gemme", "Gemback", 3, 0.95f, 0.8f, lit, [tiles] { return std::make_unique<Gemback>(tiles); }, 0, "", 0.6f });
+		kinds.back().Dwells = "mousse_creux";
 		kinds.push_back({ "croc_goutte", "Dripfang", 3, 0.7f, 0.9f, [](const Place& p) { return p.Sky < 0.05f; }, [tiles] { return std::make_unique<Dripfang>(tiles); }, 0, "", 0.5f });
 		kinds.back().Hostile = true;
+		const auto bones = [](const Place& p) { return p.Sky < 0.05f && p.Ground == "sable_os"; };
+		kinds.push_back({ "ambrin", "Amber Newt", 3, 0.8f, 0.6f, bones, [tiles] { return std::make_unique<AmberNewt>(tiles); } });
+		kinds.back().Dwells = "sable_os";
+		kinds.push_back({ "ronge_os", "Bonepicker", 3, 0.9f, 0.8f, bones, [tiles] { return std::make_unique<Bonepicker>(tiles); } });
+		kinds.back().Hostile = true;
+		kinds.back().Dwells = "sable_os";
 	}
 }

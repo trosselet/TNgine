@@ -76,6 +76,12 @@ namespace Strates
 		blocks.Add<SolidBlock>("cristal_creux", "Cave Crystal Block").Tile("cristal_creux").Hard(1.6f).Glow(12).Of(Matter::Rock, 2).Drops("eclat_creux", 2);
 		blocks.Add<SolidBlock>("lampe_cristal", "Crystal Lamp").Tile("lampe_cristal").Hard(0.6f).Glow(15).Of(Matter::Rock);
 
+		blocks.Add<SolidBlock>("sable_os", "Bone Dust").Tile("sable_os").Strewn().Hard(0.45f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("os_geant", "Bone Block").Tile("os_geant").Hard(1.4f).Of(Matter::Rock).Drops("os", 2);
+		blocks.Add<SolidBlock>("ambre_bloc", "Amber Block").Tile("ambre_bloc").Hard(1.2f).Glow(14).Of(Matter::Rock).Drops("ambre", 2);
+		blocks.Add<SolidBlock>("brique_os", "Bone Bricks").Tile("brique_os").Hard(1.6f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("lampe_ambre", "Amber Lamp").Tile("lampe_ambre").Hard(0.6f).Glow(15).Of(Matter::Rock);
+
 		// ---- The Upper Fold ----
 		blocks.Add<SolidBlock>("nacre", "Sky Stone").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Strewn(false).Hard(0.6f).Tint().Of(Matter::Earth);

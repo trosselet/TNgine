@@ -30,6 +30,8 @@ namespace Strates
 		// Where things are, when neither breaking or beating something nor kLies says it.
 		const Line kPlaces[] = {
 			{ "eclat_creux", "In the great rooms deep under the ground" },
+			{ "os", "Great bones lie in some of the great rooms deep under the ground" },
+			{ "ambre", "Around the great bones, deep under the ground" },
 			{ "poussiere_etoile", "Stars fall on some nights, and stay on the ground" },
 			{ "cle_donjon", "Dungeons: down a stair under four posts" },
 			{ "borne", "One stands in each hamlet, and on the lookouts of the highest mountains" },
@@ -106,6 +108,7 @@ namespace Strates
 			}
 			const bool deep = kind.Likes({ countries[0], 0.0f, 0.0f, 0.0f }) || kind.Likes({ countries[0], 0.0f, 0.4f, 0.0f });
 			if (day.empty() && kind.Likes({ countries[0], 0.0f, 0.0f, 1.0f, false, 150.0f })) return " high in the mountains";
+			if (!deep && kind.Likes({ countries[0], 0.0f, 0.4f, 0.0f, false, 20.0f, "sable_os" })) return " among the great bones, deep under the ground";
 			const std::vector<std::string>& out = day.empty() ? night : day;
 			if (out.empty()) return deep ? " deep under the ground" : kind.Likes({ countries[0], 1.0f, 0.0f, 1.0f, true }) ? " on a Restless Night" : "";
 			std::string where = out.size() <= 2 ? " in " + out[0] + (out.size() == 2 ? " and " + out[1] : "") : "";

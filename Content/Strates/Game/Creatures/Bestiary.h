@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <string_view>
 
 #include "Creature.h"
 
@@ -14,6 +15,7 @@ namespace Strates
 		float Lamp = 0.0f, Sky = 0.0f;  // light there, 0..1
 		bool Restless = false;          // on such a night (Session/Omens.h)
 		float Height = 64.0f;           // of its ground
+		std::string_view Ground = "";   // the block it stands on
 	};
 
 	constexpr float kHeights = 100.0f;   // from there up, those of the summits
@@ -31,6 +33,7 @@ namespace Strates
 		float Highest = 1e6f;                           // its bell is not answered above this height
 		bool Hostile = false;                           // comes in numbers on a Restless Night
 		bool Swims = false;                             // appears in the water
+		std::string Dwells;                             // the ground it lives on, where it comes first; empty: any
 	};
 
 	// Every kind of creature. Their tiles are painted here: before the texture is built.

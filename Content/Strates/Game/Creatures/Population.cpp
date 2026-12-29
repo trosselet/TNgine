@@ -101,8 +101,8 @@ namespace Strates
 		// Of this world, and of those that come by themselves: else each new kind would make all the others rarer.
 		for (int i = 0; i < 8 && (drawn->Realm != Realm || drawn->Most == 0 || !drawn->Bell.empty()); ++i) drawn = &any();
 		if (world.TraitsAt(BlockAt(player + glm::vec3(0.0f, 1.0f, 0.0f))).Fluid) for (int i = 0; i < 6 && !drawn->Swims; ++i) drawn = &any();   // under water, mostly those that swim
-		const CreatureKind& kind = *drawn;
-		if (kind.Realm != Realm || CountOf(kind) >= (Gentle && kind.Hostile ? 1 : kind.Most + (Restless && kind.Hostile ? 1 : 0)) || !m_Dice.Chance(kind.Chance)) return;
+		const auto wanted = [&](const CreatureKind& kind) { return kind.Realm == Realm && CountOf(kind) < (Gentle && kind.Hostile ? 1 : kind.Most + (Restless && kind.Hostile ? 1 : 0)) && m_Dice.Chance(kind.Chance); };
+		if (drawn->Swims && !wanted(*drawn)) return;
 		float angle = 0.0f;
 		int x = 0, z = 0;
 		const auto look = [&](float nearest, float farthest)
@@ -113,8 +113,9 @@ namespace Strates
 			z = int(std::floor(player.z + std::cos(angle) * far));
 		};
 		look(kNearest, kFarthest);
-		if (kind.Swims)
+		if (drawn->Swims)
 		{
+			const CreatureKind& kind = *drawn;
 			// One sees less far there, and some seas are small.
 			for (int i = 0; i < 8; ++i) { look(14.0f, 36.0f); if (world.TraitsAt({ x, kSeaLevel - 2, z }).Fluid) break; }
 			int bed = kSeaLevel;
@@ -134,9 +135,14 @@ namespace Strates
 		if (!world.IsLoaded({ x, y, z }) || world.TraitsAt({ x, y, z }).Solid) return;
 		while (y > 1 && !world.TraitsAt({ x, y - 1, z }).Solid) { if (world.TraitsAt({ x, y - 1, z }).Fluid) return; --y; }
 		if (y <= 1) return;   // no ground there
+		const std::string& ground = world.BlockAt({ x, y - 1, z }).Key();
+		// Where some are at home, they come before the others: such places are small, and one soon leaves them.
+		for (const CreatureKind& own : m_Kinds) if (!own.Dwells.empty() && own.Dwells == ground && m_Dice.Chance(0.5f)) drawn = &own;
+		const CreatureKind& kind = *drawn;
+		if (!wanted(kind)) return;
 		const std::uint8_t light = world.GetLight({ x, y, z });
 		static const std::string nowhere;
-		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless, float(y) })) return;
+		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless, float(y), ground })) return;
 		Body room;
 		room.Width = kind.Width;
 		room.Height = kind.Height;

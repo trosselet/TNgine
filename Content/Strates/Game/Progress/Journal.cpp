@@ -52,6 +52,7 @@ namespace Strates
 			{ "sifflet", 2, "Make a Whistle", "It calls your friends back from anywhere", Deed::Own, "sifflet", 1, { "nectar", 2 } },
 			{ "rang_ami", 2, "Raise a friend to rank 3", "It fights beside you; Ctrl and use tells it what to do", Deed::Raise, "", 3, { "collier_ferrane", 1 } },
 			{ "eclat_creux", 2, "Find a Cave Crystal", "Great rooms lie deep under the ground", Deed::Own, "eclat_creux", 1, { "lampion", 8 } },
+			{ "ambre", 2, "Find Amber", "It shines around great bones, deep under the ground", Deed::Own, "ambre", 1, { "racine_rouge", 6 } },
 			{ "mangeoire", 2, "Make a Trough", "Put what a creature likes in it: it comes and stays", Deed::Own, "mangeoire", 1, { "epi_thermelle", 12 } },
 			{ "petit", 2, "Have a young one born", "Two of a kind around a full Trough", Deed::Breed, "", 1, { "nectar", 4 } },
 			{ "lustre", 2, "Make a Hanging Lamp", "It hangs from a ceiling, or from a Chain", Deed::Own, "lustre", 1, { "chaine", 6 } },
