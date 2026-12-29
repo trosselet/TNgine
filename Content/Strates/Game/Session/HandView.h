@@ -14,6 +14,7 @@ namespace Strates
 	{
 		const Item* Held = nullptr;      // what is shown: the other one goes down first
 		const Item* Shield = nullptr;
+		const Item* Load = nullptr;      // carried in both arms: nothing else shows then (Session/Burden.h)
 		float Raised = 0.0f;             // the shield: 0 down .. 1
 		float Up = 0.0f;                 // what is held: 0 out of the view .. 1
 		float Swing = 1.0f, Push = 1.0f; // 0..1 along a blow, a use; 1: done

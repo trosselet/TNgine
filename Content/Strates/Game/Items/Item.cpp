@@ -32,6 +32,7 @@ namespace Strates
 			context.Told = m_Block.Needs();
 			return false;
 		}
+		context.BuiltAt = at;
 		return world.SetBlock(at, m_Block.Id(), meta);
 	}
 

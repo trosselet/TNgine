@@ -87,7 +87,7 @@ namespace Strates
 		{
 			const auto shelf = Here().Shelves.find({ at.x, at.y, at.z });
 			if (shelf == Here().Shelves.end() || shelf->second.IsEmpty()) return false;
-			Tell("Empty it first");
+			Tell("Empty it, or carry it: Ctrl and right click, empty hand");
 			return true;
 		};
 		m_Creatures = std::make_unique<Population>(std::move(kinds), m_Seed ^ FreshSeed());
@@ -442,6 +442,7 @@ namespace Strates
 		m_Journal.Load(text("journal"));
 		m_Tips.Load(text("conseils"));
 		m_Kept.Load(text("rappels"), m_Recipes);
+		m_Burden.Load(text("porte"), m_Items);
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
@@ -463,7 +464,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "rappels", m_Kept.Save(m_Recipes) }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
+		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "rappels", m_Kept.Save(m_Recipes) }, { "porte", m_Burden.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
 			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "dos", m_Player.Pack.Empty() ? std::string("-") : m_Player.Pack.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
 		for (Realm& realm : m_Realms)
 		{
@@ -485,8 +486,9 @@ namespace Strates
 		m_SinceSave = 0.0f;
 	}
 
-	bool GameSession::Update(const PlayerIntent& intent, float dt)
+	bool GameSession::Update(const PlayerIntent& asked, float dt)
 	{
+		const PlayerIntent intent = Bear(asked);
 		if (m_Leaving)
 		{
 			const glm::ivec3 stone = *std::exchange(m_Leaving, std::nullopt);
@@ -527,7 +529,7 @@ namespace Strates
 		m_Player.Helped += m_Talents.Sum();
 		const Boons& helped = m_Player.Helped += m_Player.Drunk.Sum();
 		m_Player.DigSpeed = m_Callings.DigSpeed() * (1.0f + helped.Dig);
-		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace);
+		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace) * (m_Burden.Any() ? Burden::kPace : 1.0f);
 		const PlayerIntent left = Collect(Meet(Fight(Drive(intent, dt), dt)));
 		if (intent.Pick) PickAimed();
 		const ItemStack held = m_Player.Bag().Held();
@@ -731,6 +733,7 @@ namespace Strates
 		m_Figure.Update(m_Player, dt);
 		m_Motion.Update(m_Player, (intent.Break && !m_UseHeld && m_Swing > 0.0f) || digs || fought, intent.Use && !m_UseHeld, dt);
 		m_UseHeld = intent.Use;
+		m_Motion.Load = m_Burden.What();
 		// Chips, as long as it digs.
 		m_Chips = digs ? m_Chips + dt : 0.12f;
 		if (digs && m_Chips > 0.16f)
@@ -1361,6 +1364,45 @@ namespace Strates
 		return true;
 	}
 
+	PlayerIntent GameSession::Bear(PlayerIntent intent)
+	{
+		const bool pressed = intent.Use && !m_BearUse;
+		m_BearUse = intent.Use;
+		if (!intent.Use) m_Bearing = false;
+		const BlockHit& target = m_Player.Target();
+		if (m_Burden.Any())
+		{
+			if (pressed)
+			{
+				m_Bearing = true;
+				UseContext context{ m_World, target, m_Player.GetBody().Low(), m_Player.GetBody().High() };
+				context.Forward = m_Player.Forward();
+				if (m_Burden.PutDown(context, [this](const glm::ivec3& at) -> Inventory& { return ShelfAt(at); }))
+				{
+					m_Networks.clear();
+					if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.7f, 0.8f);
+				}
+				else Tell("There is no room for it there");
+			}
+			intent.Break = intent.Run = false;
+		}
+		else if (pressed && intent.Dive && target.Hit && m_Player.Bag().Held().Empty() && !m_Player.Riding() && KeepsThings(m_World.BlockAt(target.Block).GetStation()))
+		{
+			m_Bearing = true;
+			const Block& block = m_World.BlockAt(target.Block);
+			if (const Item* what = m_Items.Find(block.Key()))
+			{
+				m_Burden.Lift(*what, ShelfAt(target.Block));
+				Here().Shelves.erase({ target.Block.x, target.Block.y, target.Block.z });
+				m_World.SetBlock(target.Block, kAir);
+				m_Networks.clear();   // they knew the chest that was there
+				Tell("You carry the " + what->Name() + ". Right click to put it down");
+			}
+		}
+		if (m_Bearing) intent.Use = false;
+		return intent;
+	}
+
 	PlayerIntent GameSession::Collect(PlayerIntent intent)
 	{
 		if (!intent.Use) { m_Collecting = m_Using = m_Picking = false; return intent; }
@@ -1739,7 +1781,7 @@ namespace Strates
 
 	float GameSession::Room(const glm::vec3& from, const glm::vec3& way, float most) const
 	{
-		constexpr float kStep = 0.08f, kMargin = 0.22f;
+		constexpr float kStep = 0.08f, kMargin = 0.22f, kAround = 0.17f;   // the corners of the view are that far from the eye
 		const auto blocked = [&](const glm::vec3& at)
 		{
 			const glm::ivec3 cell = BlockAt(at);
@@ -1749,8 +1791,24 @@ namespace Strates
 			for (const CellBox& box : m_World.BoxesAt(cell)) if (glm::all(glm::greaterThan(in, box.Low - 0.05f)) && glm::all(glm::lessThan(in, box.High + 0.05f))) return true;
 			return false;
 		};
-		for (float far = 0.0f; far < most + kMargin; far += kStep) if (blocked(from + way * far)) return std::max(0.0f, far - kMargin);
-		return most;
+		// Along a floor or a wall, the way itself may stay free while the edge of the view goes in.
+		const auto tight = [&](const glm::vec3& at)
+		{
+			for (int axis = 0; axis < 3; ++axis) for (const float side : { -kAround, kAround })
+			{
+				glm::vec3 beside = at;
+				beside[axis] += side;
+				if (blocked(beside)) return true;
+			}
+			return false;
+		};
+		float free = 0.0f;
+		for (float back = 0.0f; back < most + kMargin; back += kStep)
+		{
+			if (blocked(from + way * back)) return std::min(free, std::max(0.0f, back - kMargin));
+			if (back <= most && !tight(from + way * back)) free = back;
+		}
+		return free;
 	}
 
 	FrameView GameSession::View(float fovY) const

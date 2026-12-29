@@ -163,7 +163,8 @@ namespace Strates
 			if (m_Stretched > 0.3f) reach = body.InFluid() ? 2.6f + 0.5f * std::sin(time * 5.0f + s * 1.57f) : 2.5f;
 			else if (player.Carried) reach = 3.05f;   // hung by the hands
 			else if (aloft) reach = 0.35f;
-			if (right)
+			if (motion.Load) reach = 1.15f;
+			else if (right)
 			{
 				if (motion.Held) reach = reach * 0.45f + 0.75f * motion.Up;   // held out, for all to see
 				if (motion.Held) arm = Turned(arm, -0.42f * motion.Up * (1.0f - player.Drawn()), kY);
@@ -176,12 +177,17 @@ namespace Strates
 				reach = glm::mix(reach, 1.45f + player.Pitch, std::max(motion.Raised, player.Drawn()));
 				if (motion.Raised > 0.0f) arm = Turned(arm, -0.5f * motion.Raised, kY);
 			}
-			arm = Turned(Turned(arm, reach, kX), (right && motion.Held ? 0.20f : 0.05f) * s, kZ);
+			arm = Turned(Turned(arm, reach, kX), (motion.Load ? -0.06f : right && motion.Held ? 0.20f : 0.05f) * s, kZ);
 			box(arm, { 0.0f, -0.16f, 0.0f }, { 0.080f, 0.21f, 0.085f }, sleeve, m_Cloth);
 			box(arm, { 0.0f, -0.385f, 0.0f }, { 0.086f, 0.022f, 0.091f }, kCuff, m_Cloth);
 			box(arm, { 0.0f, -0.475f, 0.0f }, { 0.068f, 0.072f, 0.074f }, kSkin, m_Skin);
 
 			const mat4 palm = Moved(arm, { 0.0f, -0.49f, 0.0f });
+			if (motion.Load)
+			{
+				if (right) models.Place(*motion.Load, vec3(Moved(root, { 0.0f, kShoulder - 0.22f + breath, -0.52f }) * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)), glm::mat3(root), 0.56f, sky, lamp, out);
+				continue;
+			}
 			const Item* thing = right ? motion.Held : motion.Raised > 0.0f ? motion.Shield : nullptr;
 			if (!thing || (right && motion.Raised > 0.0f && thing == motion.Shield)) continue;
 			const auto place = [&](const mat4& frame, float size, const vec3& grip)

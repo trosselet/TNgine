@@ -6215,6 +6215,37 @@ namespace
 				CHECK(session.ShelfAt(stands).IsEmpty() && player.Bag().CountOf(dirt) == dirt.MaxStack() + 3);
 				press(false);
 
+				// Carried with all it holds, then put down: Ctrl and an empty hand. Nothing else is done with the arms full.
+				world.SetBlock(stands, world.Blocks().Find("rangement"));
+				session.ShelfAt(stands) = {};
+				session.ShelfAt(stands).Add(dirt, 7);
+				player.Bag() = {};
+				use.Dive = true;
+				press(true);
+				CHECK(session.Carried().Any() && session.Carried().What()->Key() == "rangement" && world.GetBlock(stands) == kAir);
+				press(true);                                      // the same press goes on
+				CHECK(session.Carried().Any() && world.GetBlock(stands) == kAir);
+				{
+					Burden again;
+					again.Load(session.Carried().Save(), session.Items());
+					CHECK(again.Any() && again.Save() == session.Carried().Save() && again.Save().find("terreau:7") != std::string::npos);
+					again.Load("-", session.Items());
+					CHECK(!again.Any() && again.Save() == "-");
+				}
+				use.Dive = false;
+				press(false);
+				press(true);                                      // nothing to stand it on in the air
+				CHECK(session.Carried().Any());
+				press(false);
+				world.SetBlock(stands + glm::ivec3(0, 0, -1), world.Blocks().Find("schiste"));
+				press(false);
+				press(true);
+				CHECK(!session.Carried().Any() && world.BlockAt(stands).Key() == "rangement" && session.ShelfAt(stands).CountOf(dirt) == 7 && player.Bag().IsEmpty());
+				press(false);
+				session.ShelfAt(stands) = {};
+				world.SetBlock(stands, kAir);
+				world.SetBlock(stands + glm::ivec3(0, 0, -1), kAir);
+
 				// A ripe crop is picked and grows again; the button held, the next one too. A green one is left alone.
 				const glm::ivec3 bed = stands - glm::ivec3(0, 1, 0);
 				const BlockId under = world.GetBlock(bed), crop = world.Blocks().Find("thermelle");

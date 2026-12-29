@@ -35,6 +35,7 @@
 #include "Freight.h"
 #include "StorageNetwork.h"
 #include "GameServices.h"
+#include "Burden.h"
 #include "DangerMarks.h"
 #include "Debris.h"
 #include "HandView.h"
@@ -87,6 +88,7 @@ namespace Strates
 		Look LooksFrom() const { return m_Look; }
 		void SetViewDistance(int columns);
 		void SetLook(Look look) { m_Look = look; }
+		const Burden& Carried() const { return m_Burden; }
 		void ToggleDangers();                                             // of where creatures can come
 		const DangerMarks& Dangers() const { return m_Dangers; }
 		void Save();
@@ -291,6 +293,8 @@ namespace Strates
 		float m_Falling = 0.0f, m_SprayWait = 0.0f, m_FallWait = 0.0f;   // m_Falling: how loud it is, 0..1
 		Debris m_Debris;
 		DangerMarks m_Dangers;
+		Burden m_Burden;
+		bool m_Bearing = false, m_BearUse = false;                      // the press that lifted or put it down lasts
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;
 		std::unique_ptr<Volley> m_Volley;
@@ -321,6 +325,7 @@ namespace Strates
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
 		int m_TerminalRealm = 0;
 		mutable std::vector<Edge> m_Planned;                                   // where a Building Wand would build
+		PlayerIntent Bear(PlayerIntent intent);                         // with a chest in the arms, or to take one
 		bool Pick(const glm::ivec3& at);                                // a ripe crop there, that grows again
 		bool m_Picking = false;                                         // from one to the next while the button is held
 		bool m_Collecting = false, m_Using = false, m_Sinks = false;   // m_Using: the use button was held already

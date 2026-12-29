@@ -89,6 +89,13 @@ namespace Strates
 			limb(at + turn * vec3(0.0f, 0.0f, 0.100f * wide), vec3(0.022f, 0.024f, 0.052f) * wide, turn, Figure::SleeveOf(player));
 		};
 
+		if (motion.Load)
+		{
+			const vec3 step(std::sin(motion.Walk) * 0.004f * motion.Sway, -std::abs(std::cos(motion.Walk)) * 0.006f * motion.Sway - motion.Fall, 0.0f);
+			place(*motion.Load, vec3(0.0f, -0.165f, -0.285f) + step, Turned(0.12f, kX), 0.185f, vec3(0.0f));
+			for (const float side : { -1.0f, 1.0f }) arm(vec3(0.112f * side, -0.185f, -0.255f) + step, side, false);
+			return;
+		}
 		const bool shieldOnly = motion.Shield && motion.Raised > 0.0f && motion.Held == motion.Shield;
 		if (motion.Shield && motion.Raised > 0.0f)
 			place(*motion.Shield, { -0.090f, -0.085f - 0.24f * (1.0f - motion.Raised) * (1.0f - motion.Raised), -0.260f }, Turned(0.30f, kY) * Turned(-0.12f, kX), 0.20f, vec3(0.0f));
