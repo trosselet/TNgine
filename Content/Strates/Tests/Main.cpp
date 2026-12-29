@@ -8,6 +8,7 @@
 #include <set>
 #include <thread>
 
+#include <Game/Player/Wardrobe.h>
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/KilnBlocks.h>
 #include <Game/Blocks/BlockKinds.h>
@@ -2316,6 +2317,56 @@ namespace
 	}
 
 	// More rows with a backpack, nothing lost when it goes, and older saves as they were.
+	// Every thing that is worn has one place or the three of the trinkets, goes there from the bag, and comes back.
+	void TestWardrobe(const Fixture& f)
+	{
+		using Wardrobe::Outcome;
+		int worn = 0;
+		for (std::size_t id = 0; id < f.Items.Count(); ++id)
+		{
+			const Item& item = f.Items.Get(ItemId(id));
+			int places = 0;
+			for (int i = 0; i < Wardrobe::kPlaces; ++i) places += Wardrobe::Fits(Wardrobe::Place(i), item);
+			CHECK(places == 0 || places == 1 || places == 3);
+			Player player;
+			player.Bag().Add(item, 1);
+			CHECK((Wardrobe::PutOn(player, 0) == Outcome::Done) == (places > 0));
+			CHECK(player.Bag().CountOf(item) == (places > 0 ? 0 : 1));
+			if (!places) continue;
+			++worn;
+			for (int i = 0; i < Wardrobe::kPlaces; ++i)
+			{
+				if (Wardrobe::At(player, Wardrobe::Place(i)).Empty()) continue;
+				CHECK(Wardrobe::At(player, Wardrobe::Place(i)).What == &item && !Wardrobe::Told(player, Wardrobe::Place(i)).empty());
+				CHECK(Wardrobe::TakeOff(player, Wardrobe::Place(i)) == Outcome::Done && Wardrobe::At(player, Wardrobe::Place(i)).Empty());
+			}
+			CHECK(player.Bag().CountOf(item) == 1 && player.Bag().Slots() == Inventory::kSlots);
+		}
+		CHECK(worn > 20);
+		// The old one goes back to the bag, even a full one; nothing is lost when there is no room.
+		Player player;
+		const Item &leaf = *f.Items.Find("manteau_feuillet"), &iron = *f.Items.Find("manteau_ferrane"), &stone = *f.Items.Find("planches");
+		player.Bag().Add(leaf, 1);
+		CHECK(Wardrobe::PutOn(player, Wardrobe::Place::Head, 0) == Outcome::Nothing && Wardrobe::PutOn(player, Wardrobe::Place::Shoulders, 0) == Outcome::Done);
+		player.Bag().Add(iron, 1);
+		player.Bag().Add(stone, stone.MaxStack() * (Inventory::kSlots - 1));
+		CHECK(Wardrobe::PutOn(player, 0) == Outcome::Done && player.Worn.What == &iron && player.Bag().At(0).What == &leaf);
+		player.Bag().Take(leaf, 1);
+		player.Bag().Add(stone, stone.MaxStack());
+		CHECK(Wardrobe::TakeOff(player, Wardrobe::Place::Shoulders) == Outcome::Full && player.Worn.What == &iron);
+		// Trinkets: an empty place first, never the same twice.
+		Player other;
+		std::vector<const Item*> charms;
+		for (std::size_t id = 0; id < f.Items.Count(); ++id) if (Wardrobe::Fits(Wardrobe::Place::CharmA, f.Items.Get(ItemId(id)))) charms.push_back(&f.Items.Get(ItemId(id)));
+		for (int i = 0; i < 4; ++i) other.Bag().Add(*charms[std::size_t(i)], 1);
+		for (int i = 0; i < 3; ++i) CHECK(Wardrobe::PutOn(other, i) == Outcome::Done && other.Trinkets[std::size_t(i)].What == charms[std::size_t(i)]);
+		CHECK(Wardrobe::PutOn(other, Wardrobe::Place::CharmB, 3) == Outcome::Done && other.Trinkets[1].What == charms[3] && other.Bag().CountOf(*charms[1]) == 1);
+		other.Bag().Add(*charms[0], 1);
+		int slot = 0;
+		while (other.Bag().At(slot).What != charms[0]) ++slot;
+		CHECK(Wardrobe::PutOn(other, Wardrobe::Place::CharmC, slot) == Outcome::Twice && other.Bag().CountOf(*charms[0]) == 1);
+	}
+
 	void TestBackpacks(const Fixture& f)
 	{
 		const Item &small = *f.Items.Find("sac_dos"), &large = *f.Items.Find("grand_sac"), &stone = *f.Items.Find("schiste");
@@ -5829,6 +5880,7 @@ int main(int argc, char** argv)
 		[&] { TestCrops(f); },
 		[&] { TestShelves(f); },
 		[&] { TestBackpacks(f); },
+		[&] { TestWardrobe(f); },
 		[&] { TestWeather(f); },
 		[&] { TestSnow(f); },
 		[&] { TestOutline(f); },

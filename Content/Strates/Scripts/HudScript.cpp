@@ -12,6 +12,7 @@
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
 #include <Game/Blocks/BlockKinds.h>
+#include <Game/Player/Wardrobe.h>
 #include <Game/Render/Sprites.h>
 
 #include "MenuScript.h"
@@ -702,6 +703,7 @@ private:
 				const bool clicked = Craft::BeginSlot(ui, "place", place, slot == m_Carried);
 				Contents(ui, bag.At(slot), place < 38.0f ? 26.0f : place < kSlot ? 29.0f : 32.0f);
 				ui.EndBox();
+				if (ui.IsLastItemRightClicked()) { Tell(session, Wardrobe::PutOn(session.GetPlayer(), slot)); m_Carried = -1; }
 				if (!bag.At(slot).Empty()) { ui.SetTooltip(TitleOf(bag.At(slot))); Point(ui, *bag.At(slot).What); }
 				ui.PopID();
 				if (!clicked) continue;
@@ -717,7 +719,7 @@ private:
 		if (Craft::Button(ui, "renvoyer", "To the chests", !session.ChestsBy(session.GetPlayer().GetBody().Position).empty(), 140.0f)) { session.PutAway(); m_Carried = -1; }
 		ui.SetTooltip("Sends to the chests near by what they hold some of already. The belt stays as it is");
 		ui.EndRow();
-		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click a stack to move it. Point at anything and press G: all about it.", 13.0f, Craft::Faded());
+		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click: move a stack. Right click: wear it. G: all about what you point at.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
 	}
 
@@ -1532,80 +1534,34 @@ private:
 		}
 	}
 
-	// The place of the wing. A click with one in hand puts it on; a click on the worn one takes it off.
-	void WingPlace(UI::Context& ui, Player& player)
-	{
-		const bool clicked = ui.BeginButtonBox("aile", Craft::Hollow(38.0f, false)).Clicked;
-		Worn(ui, player.Sail.What, "wing", 28.0f);
-		ui.EndBox();
-		const Wing* worn = player.Sails();
-		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a wing: hold the jump in the air to fly"));
-		if (!clicked) return;
-		if (m_Carried >= 0)
-		{
-			const Item* carried = player.Bag().At(m_Carried).What;
-			if (!dynamic_cast<const Wing*>(carried) || carried == worn) return;
-			player.Bag().TakeOne(m_Carried);
-			if (worn) player.Bag().Add(*worn, 1);   // where the other one was
-			player.Sail = { carried, 1, 0 };
-			m_Carried = -1;
-		}
-		else if (worn && player.Bag().Add(*worn, 1) == 0) player.Sail = {};
-	}
-
-	// The place of the backpack, in the same way.
-	void PackPlace(UI::Context& ui, GameSession& session)
+	// One of the places of what is worn. A click with something in hand puts it on, a click without takes it off.
+	void WearPlace(UI::Context& ui, GameSession& session, Wardrobe::Place place)
 	{
 		Player& player = session.GetPlayer();
-		const bool clicked = ui.BeginButtonBox("dos", Craft::Hollow(38.0f, false)).Clicked;
-		const Backpack* worn = player.Packs();
-		Worn(ui, worn, "backpack", 28.0f);
+		const Item* carried = m_Carried >= 0 ? player.Bag().At(m_Carried).What : nullptr;
+		ui.PushID(int(place) + 950);
+		const bool clicked = ui.BeginButtonBox("tenue", Craft::Hollow(38.0f, carried && Wardrobe::Fits(place, *carried))).Clicked;   // lit: it goes here
+		Worn(ui, Wardrobe::At(player, place).What, std::string(Wardrobe::Shadow(place)), 28.0f);
 		ui.EndBox();
-		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a backpack: more room in the bag"));
+		ui.SetTooltip(Wardrobe::Told(player, place));
+		ui.PopID();
 		if (!clicked) return;
-		Inventory& bag = player.Bag();
-		if (m_Carried < 0)
-		{
-			if (worn && !Backpack::Change(player.Pack, nullptr, bag)) session.Tell("Empty the last rows of the bag first");
-			return;
-		}
-		const auto* carried = dynamic_cast<const Backpack*>(bag.At(m_Carried).What);
-		if (!carried || carried == worn) return;
-		const Inventory before = bag;
-		bag.TakeOne(m_Carried);
-		if (Backpack::Change(player.Pack, carried, bag)) m_Carried = -1;
-		else { bag = before; session.Tell("Empty the last rows of the bag first"); }
+		const Wardrobe::Outcome outcome = carried ? Wardrobe::PutOn(player, place, m_Carried) : Wardrobe::TakeOff(player, place);
+		if (carried && outcome == Wardrobe::Outcome::Done) m_Carried = -1;
+		Tell(session, outcome);
+	}
+
+	static void Tell(GameSession& session, Wardrobe::Outcome outcome)
+	{
+		if (outcome == Wardrobe::Outcome::Twice) session.Tell("You already wear one");
+		if (outcome == Wardrobe::Outcome::Full) session.Tell("Make some room in the bag first");
 	}
 
 	// The armour, a place for each part, and what it is worth.
-	void Suit(UI::Context& ui, GameSession& session, const UI::BoxStyle& peg)
+	void Suit(UI::Context& ui, GameSession& session)
 	{
-		Player& player = session.GetPlayer();
 		ui.BeginRow(7.0f);
-		for (std::size_t i = 0; i < player.Suit.size(); ++i)   // a click takes one off, or puts on the one carried
-		{
-			ItemStack& worn = player.Suit[i];
-			const auto* piece = dynamic_cast<const Armour*>(worn.What);
-			ui.PushID(int(i) + 970);
-			const bool clicked = ui.BeginButtonBox("armure", peg).Clicked;
-			static const char* const shadows[] = { "helmet", "leggings", "boots" };
-			static const char* const places[] = { "The place of a helmet", "The place of leggings", "The place of boots" };
-			Worn(ui, piece, shadows[i], 26.0f);
-			ui.EndBox();
-			ui.SetTooltip(piece ? piece->Name() + ". " + piece->Of().Name + " Set: " + piece->Of().Told : std::string(places[i]));
-			ui.PopID();
-			if (!clicked) continue;
-			if (m_Carried >= 0)
-			{
-				const auto* carried = dynamic_cast<const Armour*>(player.Bag().At(m_Carried).What);
-				if (!carried || std::size_t(carried->Goes()) != i || carried == piece) continue;
-				player.Bag().TakeOne(m_Carried);
-				if (piece) player.Bag().Add(*piece, 1);   // where the other one was
-				worn = { carried, 1, 0 };
-				m_Carried = -1;
-			}
-			else if (piece && player.Bag().Add(*piece, 1) == 0) worn = {};
-		}
+		for (const Wardrobe::Place place : { Wardrobe::Place::Head, Wardrobe::Place::Legs, Wardrobe::Place::Feet }) WearPlace(ui, session, place);
 		for (int i = 0; i < kCallings; ++i)   // what one is good at, and how far the next rank is
 		{
 			const Calling calling = static_cast<Calling>(i);
@@ -1631,30 +1587,11 @@ private:
 	void Person(UI::Context& ui, GameSession& session)
 	{
 		ui.BeginRow(7.0f);
-		const UI::BoxStyle peg = Craft::Hollow(38.0f, false);
-		ui.BeginButtonBox("epaules", peg);
-		const Item* mantle = session.GetPlayer().Worn.What;
-		Worn(ui, mantle, "coat", 26.0f);
-		ui.EndBox();
-		ui.SetTooltip(mantle ? mantle->Name() : std::string("The place of a coat: right click one in hand to put it on"));
-		Player& player = session.GetPlayer();
-		WingPlace(ui, player);
-		PackPlace(ui, session);
-		for (std::size_t i = 0; i < player.Trinkets.size(); ++i)   // a click takes one off
-		{
-			ItemStack& worn = player.Trinkets[i];
-			const auto* trinket = dynamic_cast<const Trinket*>(worn.What);
-			ui.PushID(int(i) + 950);
-			const bool clicked = ui.BeginButtonBox("parure", peg).Clicked;
-			Worn(ui, trinket, "ring", 26.0f);
-			ui.EndBox();
-			ui.SetTooltip(trinket ? trinket->Name() + ": " + trinket->Told() : std::string("The place of a ring, a bead or a fang: right click one in hand to put it on"));
-			ui.PopID();
-			if (clicked && trinket && player.Bag().Add(*trinket, 1) == 0) worn = {};
-		}
+		const Player& player = session.GetPlayer();
+		for (int i = 0; i < int(Wardrobe::Place::Head); ++i) WearPlace(ui, session, Wardrobe::Place(i));
 		ui.Text(std::format("Protection {:.0f}%", 100.0f * player.Health().Warding), 15.0f, Ink());
 		ui.EndRow();
-		Suit(ui, session, peg);
+		Suit(ui, session);
 		if (const ArmourSet* set = Armour::Whole(player.Suit)) ui.Text(std::format("{} Set: {}", set->Name, set->Told), 14.0f, Craft::Leaf());
 	}
 
