@@ -34,6 +34,9 @@ namespace Strates
 			{ "cobalt", "Cobalt", { 5, 13.5f, 3600, { 0.30f, 0.48f, 0.98f } }, "plaque_cobalt" },
 			{ "etoile", "Star", { 6, 15.0f, 4200, { 0.70f, 0.82f, 1.0f } }, "eclat_couronne" },
 		};
+
+		// Before all of them, made by hand from the first trunk: it takes what a hand takes, quicker.
+		const ToolGrade kWooden{ 0, 1.7f, 40, { 0.78f, 0.56f, 0.38f } };
 	}
 
 	void RegisterGameItems(ItemRegistry& items)
@@ -255,6 +258,10 @@ namespace Strates
 		items.Add<Material>("epi_thermelle", "Grain", Material::Shape::Shard, glm::vec3(0.98f, 0.62f, 0.34f));
 		items.Add<Food>("galette", "Flat Bread", Material::Shape::Plate, glm::vec3(0.96f, 0.56f, 0.38f), 60.0f, 20.0f);
 		items.Add<Food>("gousse_perlune", "Night Bean", Material::Shape::Drop, glm::vec3(0.72f, 0.66f, 0.96f), 4.0f, 0.0f, 70.0f);   // air for divers
+		items.Add<Burin>("burin_bois", "Wooden Pickaxe", kWooden);
+		items.Add<Serpe>("serpe_bois", "Wooden Axe", kWooden);
+		items.Add<Racloir>("racloir_bois", "Wooden Shovel", kWooden);
+		items.Add<Blade>("lame_bois", "Wooden Sword", 5.0f, kWooden.Lifetime, kWooden.Color);
 		for (const Head& head : kHeads)
 		{
 			const std::string key = head.Key, name = head.Name;
@@ -282,6 +289,11 @@ namespace Strates
 		book.Add(Station::Hand, "hampe", 3, { { "planches", 1 } });
 		book.Add(Station::Hand, "hampe", 2, { { "flutier", 1 } });
 		book.Add(Station::Hand, "presse", 1, { { "planches", 4 }, { "schiste", 2 }, { "planches", 1 } });
+
+		book.Add(Station::Hand, "burin_bois", 1, { { "hampe", 2 }, { "planches", 3 } });
+		book.Add(Station::Hand, "serpe_bois", 1, { { "hampe", 1 }, { "planches", 2 }, { "hampe", 1 } });
+		book.Add(Station::Hand, "racloir_bois", 1, { { "hampe", 2 }, { "planches", 1 } });
+		book.Add(Station::Hand, "lame_bois", 1, { { "hampe", 1 }, { "planches", 2 } });
 
 		// ---- At the press ----
 		for (const Head& head : kHeads)

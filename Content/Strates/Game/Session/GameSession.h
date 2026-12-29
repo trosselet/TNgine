@@ -18,6 +18,7 @@
 #include <Game/Progress/Guide.h>
 #include <Game/Progress/Journal.h>
 #include <Game/Progress/Talents.h>
+#include <Game/Progress/Tips.h>
 #include <Game/Vehicles/Fleet.h>
 #include <Game/Meshing/Outline.h>
 #include <Game/Player/Figure.h>
@@ -123,6 +124,7 @@ namespace Strates
 		StorageNetwork& NetworkAt(const glm::ivec3& at);
 		Freight& Goods() { return Here().Goods; }
 		Fleet& Vehicles() { return Here().Vehicles; }
+		Tips& Advice() { return m_Tips; }
 		const Journal& Goals() const { return m_Journal; }
 		void Engraved() { m_Journal.Note(Deed::Engrave, ""); }
 		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
@@ -187,6 +189,7 @@ namespace Strates
 		PlayerIntent Drive(PlayerIntent intent, float dt);   // gets in a vehicle, out of it, or takes it back
 		void Roll(const PlayerIntent& intent, float dt);      // the vehicles, and who sits in one
 		void Aim(float dt);                  // the journal
+		void Advise(float dt);              // the tips
 		void Accompany(float dt);            // the friends: the one it rides, what they shed
 		void Listen(float dt);               // blows felt, wind, rain, music
 
@@ -262,6 +265,7 @@ namespace Strates
 		Errands m_Errands;
 		Journal m_Journal;
 		float m_NextAim = 2.0f;
+		float m_SinceAdvice = 0.0f;
 		bool m_Boarding = false;             // the use button is still held since
 		VehicleTiles m_VehicleTiles;
 		Giver m_Talking;
@@ -274,6 +278,7 @@ namespace Strates
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };
 		std::string m_Notice;
+		Tips m_Tips;
 		float m_NoticeAge = 1e6f;
 		std::string m_Facing;                // the great creature that was there last frame
 		std::optional<glm::ivec3> m_Warded;   // the reliquary whose keepers are awake

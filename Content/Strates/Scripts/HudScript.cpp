@@ -4,12 +4,15 @@
 #include <cmath>
 #include <format>
 #include <functional>
+#include <map>
 #include <span>
 #include <unordered_map>
 
 #include <Game/Progress/Guide.h>
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
+#include <Game/Blocks/BlockKinds.h>
+#include <Game/Render/Sprites.h>
 
 #include "MenuScript.h"
 #include "PlayerScript.h"
@@ -54,6 +57,8 @@ public:
 		}
 
 		PlayerScript* player = GetScript<PlayerScript>(Find("Joueur"));
+		m_Under = 0.0f;
+		session->Advice().On = Services()->Likes.GivesTips && !(player && (player->IsBagOpen() || player->IsMapOpen() || player->IsJournalOpen()));   // it waits for one to see it
 		const bool guided = std::exchange(m_Guided, player && player->IsGuideOpen());
 		if (m_Guided)
 		{
@@ -111,11 +116,12 @@ public:
 			m_Writing = false;
 			if (const BlockHit& target = session->GetPlayer().Target(); target.Hit) Read(ui, session->NoteAt(target.Block));
 			Belt(ui, *session);
+			if (!(player && player->IsMapOpen())) Looked(ui, *session);
 			if (player && player->IsMapOpen()) Map(ui, *session);
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Blow(ui, session->GetPlayer().Health());
 		const bool apart = !(player && (player->IsBagOpen() || player->IsMapOpen()));   // the corners are free
-		if (apart) { Drunk(ui, *session); Duties(ui, *session); }
+		if (apart) { Drunk(ui, *session); Duties(ui, *session); Advice(ui, *session); }
 		Fainted(ui, session->SinceFainted());
 		Tidings(ui, *session);
 		if (apart) Place(ui, *session);
@@ -131,6 +137,7 @@ private:
 	{
 		m_Of = opened;
 		m_Pictures.clear();
+		m_Drawings.clear();
 		m_LastHeld = nullptr;
 		m_Chosen = nullptr;
 		m_Kept.clear();
@@ -227,6 +234,19 @@ private:
 		return clicked;
 	}
 
+	// What does the work: a tool or a table, or the hand when there is none.
+	bool Maker(UI::Context& ui, int id, const Item* with, const char* bare, float size)
+	{
+		if (with) return Cell(ui, id, *with, size, 0);
+		ui.PushID(id);
+		ui.BeginButtonBox("main", Craft::Hollow(size, false));
+		ui.Image(Hand(), { size - 10.0f, size - 10.0f });
+		ui.EndBox();
+		ui.SetTooltip(bare);
+		ui.PopID();
+		return false;
+	}
+
 	// All that is known of a thing. Returns another one, when it was clicked.
 	const Item* About(UI::Context& ui, const Guide::Page& page, const Item& item)
 	{
@@ -241,6 +261,13 @@ private:
 			m_Before.pop_back();
 			m_Way = m_UsedPage = 0;
 		}
+		const auto* carried = dynamic_cast<const BlockItem*>(&item);
+		if (carried && !page.Made.empty() && carried->Builds().Hardness() >= 0.0f)   // the others say it below
+		{
+			ui.Text("Break it with", 14.0f, Craft::Faded());
+			const Item* tool = Session()->Help().ToolFor(carried->Builds());
+			if (Maker(ui, 6300, tool, "By hand", 34.0f)) next = tool;
+		}
 		ui.EndRow();
 
 		for (const std::string& note : page.Notes) Paragraph(ui, note, kLetters, Ink());
@@ -250,24 +277,86 @@ private:
 			m_Way %= int(page.Made.size());
 			const Recipe& recipe = *page.Made[std::size_t(m_Way)];
 			ui.BeginRow(10.0f);
-			ui.Text(recipe.Where == Station::Hand ? std::string("Make it by hand, in the bag") : std::format("Make it at a {}", Guide::StationName(recipe.Where)), 15.0f, Coral());
+			ui.Text("How to make it", 15.0f, Coral());
 			if (page.Made.size() > 1 && Craft::Button(ui, "autre", std::format("Other way {}/{}", m_Way + 1, page.Made.size()), true, 118.0f, Craft::Tone::Plain, 24.0f)) ++m_Way;
 			ui.EndRow();
-			ui.BeginRow(5.0f);
+			UI::BoxStyle line;
+			line.Dir = UI::Direction::Row;
+			line.CrossAlign = UI::Align::Center;
+			line.Gap = 5.0f;
+			ui.BeginBox("recette", line);
 			for (std::size_t i = 0; i < recipe.Pile.size(); ++i)
 			{
 				if (i > 0) ui.Text("+", 16.0f, Craft::Faded());
 				if (Cell(ui, int(i) + 6100, *recipe.Pile[i].What, 40.0f, recipe.Pile[i].Count)) next = recipe.Pile[i].What;
 			}
-			ui.Text(std::format("gives {}", recipe.Count), 15.0f, Ink());
-			ui.EndRow();
+			ui.Text(">", 18.0f, Craft::Faded());
+			const Item* station = Session()->Help().StationItem(recipe.Where);
+			if (Maker(ui, 6150, station, "By hand, in the bag", 46.0f)) next = station;
+			ui.Text(">", 18.0f, Craft::Faded());
+			Cell(ui, 6151, item, 40.0f, recipe.Count);
+			ui.EndBox();
 		}
 
 		if (!page.Found.empty())
 		{
+			// What it is broken out of comes in pictures, the rest in words, as much of it as there is room for.
+			constexpr int kAcross = 4;
+			std::vector<const Guide::Clue*> drawn, told;
+			for (const Guide::Clue& clue : page.Found) (clue.Shown ? drawn : told).push_back(&clue);
+			const std::size_t pictures = std::min(drawn.size(), std::size_t(kAcross * 2));
+			const float room = 300.0f - 19.0f * float(page.Notes.size()) - (page.Made.empty() ? 0.0f : 78.0f) - (page.Used.empty() ? 0.0f : 72.0f) - 43.0f * float((pictures + kAcross - 1) / kAcross) - 26.0f - (pictures > 0 ? 40.0f : 0.0f);
+			const std::size_t words = std::min(told.size(), std::size_t(std::max(1.0f, room / 20.0f)));
 			ui.Text(page.Made.empty() ? "How to get it" : "Or", 15.0f, Coral());
-			for (std::size_t i = 0; i < std::min(page.Found.size(), kClues); ++i) Paragraph(ui, "- " + page.Found[i].Text, kLetters, Ink());
-			if (page.Found.size() > kClues) ui.Text(std::format("and {} other ways", page.Found.size() - kClues), 13.0f, Craft::Faded());
+			std::vector<std::pair<const Item*, std::string>> where;
+			for (std::size_t i = 0; i < pictures; ++i)
+			{
+				const Guide::Clue& clue = *drawn[i];
+				if (i % kAcross == 0) ui.BeginRow(8.0f);
+				UI::BoxStyle pair;
+				pair.Dir = UI::Direction::Row;
+				pair.CrossAlign = UI::Align::Center;
+				pair.Gap = 3.0f;
+				ui.PushID(int(i) + 6400);
+				ui.BeginBox("source", pair);
+				if (Cell(ui, 0, *clue.Shown, 38.0f, 0)) next = clue.Shown;
+				const std::string lies = clue.As == Guide::Clue::Way::Sought ? Guide::WhereIs(*clue.Shown) : std::string();
+				ui.SetTooltip(lies.empty() ? clue.Text : clue.Text + "\n" + lies);
+				if (!lies.empty() && where.size() < 2) where.emplace_back(clue.Shown, lies);
+				if (clue.As == Guide::Clue::Way::Sought && clue.Share != "once ripe")   // a chest is opened, a crop picked
+				{
+					ui.Text("+", 14.0f, Craft::Faded());
+					if (Maker(ui, 1, clue.With, "By hand", 38.0f)) next = clue.With;
+				}
+				if (!clue.Share.empty()) ui.Text(clue.Share, 13.0f, Craft::Faded());
+				ui.EndBox();
+				ui.PopID();
+				if (i % kAcross == kAcross - 1 || i + 1 == pictures) ui.EndRow();
+			}
+			for (const auto& [block, lies] : where)   // the world, the layers and the countries
+			{
+				UI::BoxStyle line;
+				line.Dir = UI::Direction::Row;
+				line.CrossAlign = UI::Align::Center;
+				line.Gap = 7.0f;
+				ui.PushID(block->Key());
+				ui.BeginBox("lieu", line);
+				ui.Image(Picture(*block), { 20.0f, 20.0f });
+				ui.BeginColumn(0.0f);
+				for (std::size_t from = 0; from < lies.size();)
+				{
+					const std::size_t to = std::min(lies.find('\n', from), lies.size());
+					Paragraph(ui, std::string_view(lies).substr(from, to - from), kLetters - 4, Craft::Leaf());
+					from = to + 1;
+				}
+				ui.EndColumn();
+				ui.EndBox();
+				ui.PopID();
+			}
+			ui.BeginColumn(2.0f);
+			for (std::size_t i = 0; i < words; ++i) Paragraph(ui, "- " + told[i]->Text, kLetters, Ink());
+			ui.EndColumn();
+			if (const std::size_t left = page.Found.size() - pictures - words; left > 0) ui.Text(left == 1 ? std::string("and another way") : std::format("and {} other ways", left), 13.0f, Craft::Faded());
 		}
 
 		if (!page.Used.empty())
@@ -369,6 +458,100 @@ private:
 			it->second = Services()->Renderer->AddPicture(item.Picture(Session()->Tiles(), size), size);
 		}
 		return it->second;
+	}
+
+	// One of the drawings that is not of an item.
+	std::uint32_t Drawing(const std::string& name, const glm::vec3& color)
+	{
+		const auto [it, added] = m_Drawings.emplace(name, 0u);
+		if (added) it->second = Services()->Renderer->AddPicture(Sprites::Draw(name, color, 96), 96);
+		return it->second;
+	}
+	std::uint32_t Hand() { return Drawing("hand", { 0.93f, 0.68f, 0.55f }); }
+
+	// Whether what is in the hand breaks it and gets something out of it.
+	static void Mark(UI::Context& ui, bool good)
+	{
+		static constexpr std::array<std::string_view, 7> kYes = { "......##", ".....##.", "....##..", "##.##...", ".####...", "..##....", "........" };
+		static constexpr std::array<std::string_view, 7> kNo = { "##...##.", ".##.##..", "..###...", "..###...", ".##.##..", "##...##.", "........" };
+		const Craft::Ink1 inks[] = { { '#', good ? UI::Color::Hex(0x3FA34D) : UI::Color::Hex(0xD0342C) } };
+		Craft::Dots(ui, "marque", good ? kYes : kNo, 2.0f, inks);
+	}
+
+	// The name of the block one looks at, and the tool for it.
+	void Looked(UI::Context& ui, GameSession& session)
+	{
+		const BlockHit& target = session.GetPlayer().Target();
+		if (!Services()->Likes.NamesBlocks || !target.Hit) return;
+		const Block& block = session.GetWorld().BlockAt(target.Block);
+		const Item* shown = session.Items().Find(block.Key());
+		std::string name = block.Name();
+		if (const auto* crop = dynamic_cast<const CropBlock*>(&block))   // what grows, not what was sown
+			if (const Item* yield = session.Items().Find(crop->Yield()))
+			{
+				const int grown = session.GetWorld().GetMeta(target.Block);
+				shown = yield;
+				name = yield->Name() + (grown >= CropBlock::kRipe ? ", ripe" : std::format(", {}% grown", grown * 100 / CropBlock::kRipe));
+			}
+		const Item* tool = session.Help().ToolFor(block);
+		const ItemStack& held = session.GetPlayer().Bag().Held();
+		const bool whole = block.Grade() == 0 || (!held.Empty() && held.What->Harvests(block)), quick = !tool || (!held.Empty() && held.What->BreakingSpeed(block) > 1.0f);
+
+		const Creature* great = session.Creatures().Great();
+		if (!great) great = session.Creatures().Elite(session.GetPlayer().GetBody().Position, 18.0f);
+		UI::BoxStyle panel = Pinned(0.5f, 0.0f);
+		panel.Offset = { 0.0f, great || session.Raid().On() ? 52.0f : 0.0f };
+		panel.Dir = UI::Direction::Row;
+		panel.CrossAlign = UI::Align::Center;
+		panel.Gap = 9.0f;
+		panel.Pad = UI::Padding::XY(10.0f, 4.0f);
+		panel.Background = Craft::Paper(0.94f);
+		panel.BorderWidth = 3.0f;
+		panel.BorderColor = Craft::Wood();
+		ui.BeginBox("regarde", panel);
+		if (shown) ui.Image(Picture(*shown), { 32.0f, 32.0f });
+		ui.BeginColumn(1.0f);
+		ui.Text(name, 17.0f, Ink());
+		if (block.Hardness() < 0.0f) ui.Text("Cannot be broken", 13.0f, Craft::Faded());
+		else
+		{
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.CrossAlign = UI::Align::Center;
+			row.Gap = 5.0f;
+			ui.BeginBox("outil", row);
+			ui.Image(tool ? Picture(*tool) : Hand(), { 24.0f, 24.0f });
+			Mark(ui, whole);
+			const std::string with = !tool ? std::string("By hand") : block.Grade() > 0 ? tool->Name() + " or better" : tool->Name();
+			ui.Text(with, 13.0f, !whole ? Coral() : quick ? Craft::Leaf() : Craft::Faded());   // grey: it does, slowly
+			ui.EndBox();
+		}
+		ui.EndColumn();
+		ui.EndBox();
+		m_Under = 50.0f;
+	}
+
+	// A word of advice, when it is of use.
+	void Advice(UI::Context& ui, GameSession& session)
+	{
+		const Tips& tips = session.Advice();
+		const Tip* tip = tips.Current();
+		if (!tip) return;
+		UI::BoxStyle card = Pinned(1.0f, 0.0f);
+		card.Dir = UI::Direction::Row;
+		card.CrossAlign = UI::Align::Center;
+		card.Gap = 10.0f;
+		card.Pad = UI::Padding::XY(10.0f, 7.0f);
+		card.Background = Craft::Paper(0.96f);
+		card.BorderWidth = 3.0f;
+		card.BorderColor = Craft::Wood();
+		ui.BeginBox("conseil", card);
+		if (const Item* icon = session.Items().Find(tip->Icon)) ui.Image(Picture(*icon), { 32.0f, 32.0f });
+		ui.BeginColumn(1.0f);
+		ui.Text("Tip", 13.0f, Coral());
+		Paragraph(ui, tip->Text, 32, Ink());
+		ui.EndColumn();
+		ui.EndBox();
 	}
 
 	void Contents(UI::Context& ui, const ItemStack& stack)
@@ -1228,7 +1411,7 @@ private:
 		{
 			const float alpha = std::min(1.0f, (4.0f - session.NoticeAge()) * 1.5f);
 			UI::BoxStyle note = Pinned(0.5f, 0.0f);
-			note.Offset = { 0.0f, great || raid.On() ? 60.0f : 8.0f };
+			note.Offset = { 0.0f, (great || raid.On() ? 60.0f : 8.0f) + m_Under };
 			note.Pad = UI::Padding::XY(16.0f, 7.0f);
 			note.Background = Craft::Paper(alpha);
 			note.BorderWidth = 3.0f;
@@ -1391,6 +1574,8 @@ private:
 	std::string m_Sought;
 	int m_SoughtPage = 0, m_Way = 0, m_UsedPage = 0;
 	bool m_Guided = false;
+	float m_Under = 0.0f;               // the height taken by the name of what one looks at
+	std::map<std::string, std::uint32_t> m_Drawings;
 	std::string m_Search, m_Note;
 	bool m_Writing = false;
 	int m_WayPage = 0;

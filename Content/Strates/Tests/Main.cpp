@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <thread>
 
 #include <Game/Blocks/FluidBlock.h>
 #include <Game/Blocks/KilnBlocks.h>
@@ -23,6 +24,7 @@
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
 #include <Game/Progress/Guide.h>
+#include <Game/Progress/Tips.h>
 #include <Game/Render/Sprites.h>
 #include <Game/Session/GameSession.h>
 #include <Game/Session/WorldList.h>
@@ -687,6 +689,7 @@ namespace
 		mine.ViewDistance = 7;
 		mine.MouseSpeed = 1.4f;
 		mine.TurnedMouse = mine.ShowsFps = true;
+		mine.NamesBlocks = mine.GivesTips = false;
 		CHECK(Settings::Read(mine.Write()) == mine);
 		CHECK(Settings::Read("") == Settings());
 		const Settings odd = Settings::Read("view=900\nfield=abc\nvolume=-3\nunknown=1\nturned\n");
@@ -778,6 +781,96 @@ namespace
 			}
 		for (int z = -2; z < 2; ++z) for (int x = -2; x < 2; ++x)
 			if (const auto hamlet = generator.HamletIn(x, z)) std::printf("hamlet %d %d %d (%s)\n", hamlet->x, hamlet->y, hamlet->z, generator.BiomeAt(hamlet->x, hamlet->z).Name.c_str());
+	}
+
+	// StratesTests --where: where each block lies in the worlds as they are made. Writes the lines of
+	// Game/Progress/Whereabouts.inl; to run again when a generator changes (TestGuide tells when).
+	struct Lie
+	{
+		std::array<int, kWorldHeight> Heights{};
+		std::map<std::string, int> Countries;
+		int Total = 0, Open = 0, Columns = 0;   // cells, those on the ground, and columns that hold some
+	};
+	struct Survey { std::map<BlockId, Lie> Found; std::map<std::string, int> Looked; };   // cells looked at, by country
+
+	Survey SurveyRealm(const Fixture& f, int realm, int seeds, int across, int stride)
+	{
+		std::vector<Survey> parts(static_cast<std::size_t>(seeds));
+		std::vector<std::thread> crew;
+		for (int s = 0; s < seeds; ++s) crew.emplace_back([&, s]
+		{
+			const std::uint32_t seed = 1000u + 77u * std::uint32_t(s);
+			std::unique_ptr<WorldGenerator> land;
+			if (realm == 0) land = std::make_unique<TerraceGenerator>(f.Blocks, seed);
+			else if (realm == 1) land = std::make_unique<FoldGenerator>(f.Blocks, seed);
+			else land = std::make_unique<KilnGenerator>(f.Blocks, seed);
+			Survey& out = parts[std::size_t(s)];
+			for (int z = 0; z < across; ++z) for (int x = 0; x < across; ++x)
+			{
+				const ColumnPos at{ (x - across / 2) * stride, (z - across / 2) * stride };
+				const ColumnData column = land->Generate(at);
+				std::array<std::string, (kSectionSize * kSectionSize)> country;
+				std::array<int, (kSectionSize * kSectionSize)> ground;
+				for (int cell = 0; cell < (kSectionSize * kSectionSize); ++cell)
+				{
+					const int bx = at.X * kSectionSize + (cell & kSectionMask), bz = at.Z * kSectionSize + (cell >> kSectionBits);
+					country[std::size_t(cell)] = land->BiomeAt(bx, bz).Name;
+					ground[std::size_t(cell)] = land->GroundHeight(bx, bz);
+					++out.Looked[country[std::size_t(cell)]];
+				}
+				std::set<BlockId> here;
+				for (int part = 0; part < kSectionsHigh; ++part) for (int cell = 0; cell < kSectionVolume; ++cell)
+				{
+					const BlockId id = column.Blocks[std::size_t(part)]->Ids[std::size_t(cell)];
+					if (id == kAir) continue;
+					const int flat = cell & ((kSectionSize * kSectionSize) - 1), y = part * kSectionSize + (cell >> (2 * kSectionBits));
+					Lie& lie = out.Found[id];
+					++lie.Heights[std::size_t(y)];
+					++lie.Countries[country[std::size_t(flat)]];
+					++lie.Total;
+					lie.Open += y >= ground[std::size_t(flat)];
+					here.insert(id);
+				}
+				for (const BlockId id : here) ++out.Found[id].Columns;
+			}
+		});
+		for (std::thread& one : crew) one.join();
+		Survey all;
+		for (const Survey& part : parts)
+		{
+			for (const auto& [name, count] : part.Looked) all.Looked[name] += count;
+			for (const auto& [id, lie] : part.Found)
+			{
+				Lie& into = all.Found[id];
+				for (std::size_t y = 0; y < lie.Heights.size(); ++y) into.Heights[y] += lie.Heights[y];
+				for (const auto& [name, count] : lie.Countries) into.Countries[name] += count;
+				into.Total += lie.Total; into.Open += lie.Open; into.Columns += lie.Columns;
+			}
+		}
+		return all;
+	}
+
+	void SurveyWhere(const Fixture& f)
+	{
+		for (int realm = 0; realm < 3; ++realm)
+		{
+			const Survey all = SurveyRealm(f, realm, 4, 26, 7);
+			for (const auto& [id, lie] : all.Found)
+			{
+				if (lie.Columns < 8) continue;
+				const auto height = [&](float share) { int left = int(share * float(lie.Total)); for (int y = 0; y < kWorldHeight; ++y) if ((left -= lie.Heights[std::size_t(y)]) < 0) return y; return kWorldHeight - 1; };
+				int best = 0, most = -1;
+				for (int y = 2; y + 2 < kWorldHeight; ++y) { int near = 0; for (int d = -2; d <= 2; ++d) near += lie.Heights[std::size_t(y + d)]; if (near > most) { most = near; best = y; } }
+				if (float(most) < 1.35f * 5.0f * float(lie.Total) / float(height(0.99f) - height(0.01f) + 1)) best = -1;   // as many everywhere
+				float densest = 0.0f;
+				std::map<std::string, float> dense;
+				for (const auto& [name, looked] : all.Looked) if (looked > 2000) { const auto it = lie.Countries.find(name); dense[name] = it == lie.Countries.end() ? 0.0f : float(it->second) / float(looked); densest = std::max(densest, dense[name]); }
+				std::string in;
+				std::size_t many = 0;
+				for (const auto& [name, much] : dense) if (much > densest * 0.12f) { in += (in.empty() ? "" : ", ") + name; ++many; }
+				std::printf("{ \"%s\", %d, %d, %d, %d, %s, \"%s\" },   // %d in %d columns\n", f.Blocks.Get(id).Key().c_str(), realm, height(0.01f), height(0.99f), best, lie.Open * 2 > lie.Total ? "true" : "false", many * 10 >= dense.size() * 8 ? "" : in.c_str(), lie.Total, lie.Columns);
+			}
+		}
 	}
 
 	// StratesTests --tiles=file.ppm: every tile, as the graphics card gets them.
@@ -4238,6 +4331,48 @@ namespace
 		CHECK(tells("cloche", "The Overburden"));
 		CHECK(tells("coeur_strate", "Beat The Overburden"));
 		CHECK(tells("clochelume", "Shalecoat"));
+		// The first tool that does: of wood for what a hand takes too, better ones for the rest.
+		const auto tool = [&](const char* block) { const Item* found = guide->ToolFor(f.Blocks.Get(f.Blocks.Find(block))); return found ? found->Key() : std::string(); };
+		CHECK(tool("schiste") == "burin_bois");
+		CHECK(tool("terreau") == "racloir_bois");
+		CHECK(tool("tapis") == "racloir_bois");
+		CHECK(tool("lamellier") == "serpe_bois");
+		CHECK(tool("ferrane") == "burin_ocrelle");
+		CHECK(tool("verdine") == "burin_ferrane");
+		CHECK(tool("aurine") == "burin_verdine");
+		CHECK(tool("lampion").empty());
+		CHECK(tool("porte_scellee").empty());
+		CHECK(guide->StationItem(Station::Press)->Key() == "presse" && guide->StationItem(Station::Hearth)->Key() == "foyer" && guide->StationItem(Station::Still)->Key() == "infusoir" && guide->StationItem(Station::Pot)->Key() == "marmite");
+		CHECK(!guide->StationItem(Station::Hand));
+		// Where things lie, as told, is where they are.
+		for (int realm = 0; realm < 3; ++realm)
+		{
+			const Survey real = SurveyRealm(f, realm, 1, 12, 11);
+			for (const char* key : { "braisite", "ferrane", "verdine", "luminelle", "aurine", "cobalt", "bleuargile", "racine_sauvage", "piment_sauvage", "baie_sauvage" })
+			{
+				const auto found = real.Found.find(f.Blocks.Find(key));
+				if (found == real.Found.end() || found->second.Total < 60) continue;
+				bool told = false;
+				for (const Guide::Lie& lie : Guide::Lies(key))
+				{
+					if (lie.Realm != realm) continue;
+					told = true;
+					int within = 0, right = 0;
+					for (int y = lie.Low; y <= lie.High; ++y) within += found->second.Heights[std::size_t(y)];
+					for (const auto& [name, count] : found->second.Countries) if (!*lie.Countries || std::string(lie.Countries).find(name) != std::string::npos) right += count;
+					CHECK(within * 10 >= found->second.Total * 9);
+					CHECK(right * 10 >= found->second.Total * 8);
+				}
+				CHECK(told);
+			}
+		}
+		CHECK(guide->WhereIs(*f.Items.Find("ferrane")).find("Home World, layers") == 0);
+		CHECK(guide->WhereIs(*f.Items.Find("aurine")).find("Upper Fold") == 0);
+		CHECK(guide->WhereIs(*f.Items.Find("baie_sauvage")).find("Rime Heath, Shiver Fields") != std::string::npos);
+		CHECK(guide->WhereIs(*f.Items.Find("corail_or")).find("sea bed") != std::string::npos);
+		bool pictured = false;
+		for (const Guide::Clue& clue : page("eclat_ferrane").Found) pictured |= clue.Shown && clue.Shown->Key() == "ferrane" && clue.With && clue.With->Key() == "burin_ocrelle";
+		CHECK(pictured);
 		CHECK(page("presse").Made.size() == 1 && !page("planches").Used.empty());
 		// Whatever one needs to make something, one is told how to get.
 		for (const Recipe& recipe : f.Recipes.All())
@@ -4260,6 +4395,51 @@ namespace
 		std::printf("the guide: %d of %d things have no known way: %s\n", count, int(f.Items.Count()), hidden.c_str());
 		CHECK(count < 40);
 		CHECK(guide->Matching("grain se").size() == 1 && guide->Matching("GRAIN SE").size() == 1 && guide->Matching("zzz").empty());
+	}
+
+	void TestTips(const Fixture& f)
+	{
+		std::set<std::string> keys;
+		for (const Tip& tip : Tips::All())
+		{
+			CHECK(keys.insert(tip.Key).second);
+			CHECK(f.Items.Find(tip.Icon) != nullptr);
+			CHECK(std::string(tip.Text).size() < 125);   // four lines on the card
+		}
+		std::map<std::string, int> bag;
+		Situation now;
+		now.Has = [&](const char* key) { return bag[key]; };
+		const auto wait = [&](Tips& tips, float seconds) { for (float t = 0.0f; t < seconds; t += 0.5f) tips.Update(now, 0.5f); };
+		Tips tips;
+		wait(tips, 60.0f);
+		CHECK(!tips.Current());                       // nothing to say
+		bag["lamellier"] = 1;
+		wait(tips, 1.0f);
+		CHECK(tips.Current() && std::string(tips.Current()->Key) == "buches");
+		now.Night = 0.6f;
+		wait(tips, 5.0f);
+		CHECK(std::string(tips.Current()->Key) == "buches");   // one at a time
+		wait(tips, Tips::kShown);
+		CHECK(!tips.Current());                       // then some quiet
+		wait(tips, Tips::kQuiet);
+		CHECK(tips.Current() && std::string(tips.Current()->Key) == "nuit");
+		Tips again;
+		again.Load(tips.Save());
+		wait(again, 60.0f);
+		CHECK(!again.Current());                      // told once, even after a rest
+		now.Digging = &f.Blocks.Get(f.Blocks.Find("ferrane"));
+		again.On = false;
+		wait(again, 60.0f);
+		CHECK(!again.Current());
+		again.On = true;
+		wait(again, 1.0f);
+		CHECK(again.Current() && std::string(again.Current()->Key) == "trop_dur");
+		Tips late;                                    // an old world: what one already has needs no telling
+		wait(late, 60.0f);
+		CHECK(!late.Current());
+		// The wooden pickaxe: by hand, and it takes stone but no iron.
+		const Item& wooden = *f.Items.Find("burin_bois");
+		CHECK(wooden.BreakingSpeed(f.Blocks.Get(f.Blocks.Find("schiste"))) > 1.0f && !wooden.Harvests(*now.Digging));
 	}
 
 	void TestJournal(const Fixture& f)
@@ -4862,6 +5042,7 @@ int main(int argc, char** argv)
 	if (argc > 1 && std::string(argv[1]) == "--start") { SurveyStart(f); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--tiles=", 0) == 0) { ShowTiles(f, argv[1] + 8); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--icons=", 0) == 0) { ShowIcons(f, argv[1] + 8); return 0; }
+	if (argc > 1 && std::string(argv[1]) == "--where") { SurveyWhere(f); return 0; }
 	if (argc > 1 && std::string(argv[1]) == "--duels") { SurveyDuels(f); return 0; }
 	if (argc > 2 && std::string(argv[1]).rfind("--find=", 0) == 0) { FindBlock(f, argv[1] + 7, std::uint32_t(std::atoi(argv[2] + 7)), argc > 3 ? argv[3] : ""); return 0; }
 	if (argc > 1 && std::string(argv[1]).rfind("--workshop=", 0) == 0) { MakeWorkshop(argv[1] + 11); return 0; }
@@ -4936,6 +5117,7 @@ int main(int argc, char** argv)
 		[&] { TestVehicles(f); },
 		[&] { TestJournal(f); },
 		[&] { TestGuide(f); },
+		[&] { TestTips(f); },
 		[&] { TestLandmarks(f); },
 		[&] { TestSession(); },
 		[&] { TestArchery(f); },

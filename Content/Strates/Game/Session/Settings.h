@@ -15,6 +15,8 @@ namespace Strates
 		bool FullScreen = false;
 		bool WaitsForScreen = true;  // no more frames than the screen shows
 		bool ShowsFps = false;
+		bool NamesBlocks = true;     // what one looks at, at the top
+		bool GivesTips = true;
 
 		static constexpr int kNearest = 3, kFarthest = 10;
 

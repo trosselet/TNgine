@@ -414,6 +414,7 @@ namespace Strates
 		m_Player.Suit = Armour::Load(text("armure"), m_Items);
 		m_Errands.Load(text("services"));
 		m_Journal.Load(text("journal"));
+		m_Tips.Load(text("conseils"));
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
@@ -435,7 +436,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
+		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
 			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
 		for (Realm& realm : m_Realms)
 		{
@@ -550,6 +551,7 @@ namespace Strates
 		Fish(dt);
 		Settle(dt);
 		Aim(dt);
+		Advise(dt);
 		Here().Map.Update(m_Player.GetBody().Position);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
@@ -917,6 +919,29 @@ namespace Strates
 		m_Player.Yaw = std::remainder(m_Player.Yaw + turned, 6.2831853f);
 		m_Player.GetBody().Position = fleet.Driven->GetBody().Position + glm::vec3(0.0f, fleet.Driven->Seat(), 0.0f);
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
+	}
+
+	void GameSession::Advise(float dt)
+	{
+		constexpr float kEvery = 0.5f;
+		if ((m_SinceAdvice += dt) < kEvery) return;
+		const Inventory& bag = m_Player.Bag();
+		const ItemStack& held = bag.Held();
+		Situation now;
+		now.Has = [&](const char* key) { const Item* item = m_Items.Find(key); return item ? bag.CountOf(*item) : 0; };
+		now.Night = Night();
+		now.Warmth = m_Player.Health().Warmth();
+		now.Vigour = m_Player.Health().Vigour();
+		now.Breath = m_Player.Health().Breath();
+		now.Free = 0;
+		for (int slot = 0; slot < Inventory::kSlots; ++slot) now.Free += bag.At(slot).Empty();
+		now.Held = held.What;
+		if (!held.Empty() && held.What->Lifetime() > 0) now.Left = 1.0f - float(held.Wear) / float(held.Lifetime());
+		if (m_Player.Target().Hit && m_Player.BreakProgress() > 0.0f) now.Digging = &m_World.BlockAt(m_Player.Target().Block);
+		if (const std::optional<glm::ivec3> hamlet = NearestHamlet()) now.Hamlet = glm::distance(glm::vec2(hamlet->x, hamlet->z), glm::vec2(m_Player.GetBody().Position.x, m_Player.GetBody().Position.z)) < 40.0f;
+		now.Outside = m_Here == 0;
+		m_Tips.Update(now, m_SinceAdvice);
+		m_SinceAdvice = 0.0f;
 	}
 
 	void GameSession::Aim(float dt)

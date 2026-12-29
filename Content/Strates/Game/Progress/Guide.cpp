@@ -27,24 +27,12 @@ namespace Strates
 	{
 		struct Line { const char* Item; const char* Text; };
 
-		// Where things lie, when breaking or beating something does not say it. The heights are those F3 shows.
+		// Where things are, when neither breaking or beating something nor kLies says it.
 		const Line kPlaces[] = {
-			{ "eclat_braisite", "Coal Veins: under the ground, at heights 12 to 90" },
-			{ "eclat_verdine", "Jade Veins: under the ground, at heights 10 to 60" },
-			{ "eclat_ferrane", "Iron Veins: under the ground, at heights 5 to 48" },
-			{ "eclat_luminelle", "Glow Crystal: deep under the ground, at heights 4 to 26" },
-			{ "eclat_aurine", "Gold Veins: in the ground of the Upper Fold" },
-			{ "eclat_cobalt", "Cobalt Veins: in the walls of the Kiln" },
 			{ "eclat_creux", "In the great rooms deep under the ground" },
 			{ "poussiere_etoile", "Stars fall on some nights, and stay on the ground" },
-			{ "bleuargile", "In high hills, or 20 blocks down" },
-			{ "perle", "Pearl Shells lie on the bottom of the sea" },
 			{ "cle_donjon", "Dungeons: down a stair under four posts" },
 			{ "borne", "One stands in each hamlet" },
-			{ "racine", "It grows wild in Aigue Meadow and Slatewood Stand" },
-			{ "courge", "It grows wild in Flutereed Marsh and Parasol Wood" },
-			{ "piment", "It grows wild in Coral Scrub, Coral Dunes and Cinder Barrens" },
-			{ "baie", "It grows wild in Rime Heath and Shiver Fields" },
 			{ "medaille_hameau", "Hold a hamlet against a raid (Journal)" },
 			{ "cruche_pleine", "Use a Clay Jug on water" },
 			{ "raie_schiste", "Fishing, nearly anywhere" },
@@ -53,6 +41,11 @@ namespace Strates
 			{ "anguille", "Fishing, at night above all" },
 			{ "aveugline", "Fishing, in water under the ground" },
 			{ "voilefin", "Fishing, in the Upper Fold" },
+		};
+
+		// Counted in the worlds themselves: see the file.
+		const Guide::Lie kLies[] = {
+#include "Whereabouts.inl"
 		};
 
 		// How things are used, when trying does not say it.
@@ -131,14 +124,57 @@ namespace Strates
 
 	Guide::Guide(const BlockRegistry& blocks, const ItemRegistry& items, const RecipeBook& recipes, const std::vector<CreatureKind>& kinds) : m_Items(items), m_Pages(items.Count())
 	{
+		for (std::size_t id = 0; id < items.Count(); ++id)
+		{
+			const Item& item = items.Get(ItemId(id));
+			if (dynamic_cast<const Tool*>(&item) && item.Wide() == 0) m_Tools.push_back(&item);
+			if (const auto* carried = dynamic_cast<const BlockItem*>(&item); carried && *StationName(carried->Builds().GetStation())) m_Stations.emplace(carried->Builds().GetStation(), &item);
+		}
+		// The least lifetime first: the easiest to make.
+		std::stable_sort(m_Tools.begin(), m_Tools.end(), [](const Item* a, const Item* b) { return a->Lifetime() < b->Lifetime(); });
 		AddRecipes(recipes);
 		for (const Line& line : kPlaces) Find(line.Item, { nullptr, line.Text });
 		AddBlocks(blocks);
 		AddCreatures(kinds);
 		AddDeals();
 		for (const Line& line : kUses) Note(line.Item, line.Text);
-		AddNotes(blocks);
+		AddNotes();
 		for (Page& page : m_Pages) std::stable_sort(page.Found.begin(), page.Found.end(), [](const Clue& a, const Clue& b) { return a.As < b.As; });
+	}
+
+	const Item* Guide::ToolFor(const Block& block) const
+	{
+		if (block.Hardness() < 0.0f) return nullptr;
+		const auto first = std::find_if(m_Tools.begin(), m_Tools.end(), [&](const Item* tool) { return tool->BreakingSpeed(block) > 1.0f && tool->Harvests(block); });
+		return first != m_Tools.end() ? *first : nullptr;
+	}
+
+	const Item* Guide::StationItem(Station station) const
+	{
+		const auto it = m_Stations.find(station);
+		return station != Station::Hand && it != m_Stations.end() ? it->second : nullptr;
+	}
+
+	std::vector<Guide::Lie> Guide::Lies(std::string_view block)
+	{
+		std::vector<Lie> out;
+		for (const Lie& lie : kLies) if (block == lie.Block) out.push_back(lie);
+		return out;
+	}
+
+	std::string Guide::WhereIs(const Item& block)
+	{
+		std::string out;
+		for (const Lie& lie : Lies(block.Key()))
+		{
+			if (!out.empty()) out += '\n';
+			out += lie.Realm == 1 ? "Upper Fold" : lie.Realm == 2 ? "The Kiln" : "Home World";
+			if (lie.Open) out += lie.Realm == 0 && lie.High < kSeaLevel ? ", on the sea bed" : ", on the ground";
+			else out += std::format(", layers {} to {}", lie.Low, lie.High) + (lie.Best >= 0 ? std::format(", most near {}", lie.Best) : "");
+			if (lie.Realm == 0) out += *lie.Countries ? std::string(". Biomes: ") + lie.Countries : std::string(". Any biome");
+			else if (*lie.Countries) out += std::string(". Biomes: ") + lie.Countries;
+		}
+		return out;
 	}
 
 	void Guide::Find(const std::string& key, Clue clue) { if (const Item* item = m_Items.Find(key)) m_Pages[item->Id()].Found.push_back(std::move(clue)); }
@@ -179,6 +215,8 @@ namespace Strates
 				for (const std::string& key : once) ++left[key];
 			}
 			const Item* shown = m_Items.Find(block.Key());
+			const Item* tool = ToolFor(block);
+			const std::string with = !tool ? "" : block.Grade() > 0 ? ", with at least the " + tool->Name() : ", best with a " + tool->Name();
 			for (const auto& [key, times] : left)
 			{
 				const Item* item = m_Items.Find(key);
@@ -186,13 +224,15 @@ namespace Strates
 				if (key == block.Key())
 				{
 					// Worth saying only of what is not made.
-					if (m_Pages[item->Id()].Made.empty() && !sown) Find(key, { nullptr, "Lies in the world: break it to take it" });
+					if (m_Pages[item->Id()].Made.empty() && !sown) Find(key, { shown, "Lies in the world: break it to take it" + with, Clue::Way::Sought, tool });
 					continue;
 				}
 				if (block.Name() == item->Name()) continue;   // the same thing, in another state
+				const float share = float(times) / float(kTimes);
 				const char* chest = block.Key() == "cache" ? "In a Sealed Chest" : block.Key() == "reliquaire_ouvert" ? "In a Guarded Chest" : block.Key() == "tresor" ? "In a Dungeon Chest" : block.Key() == "coffre_cle" ? "In a Key Chest" : nullptr;
 				std::string text = chest ? chest : sown ? "Plant " + block.Name() + " and wait for it to ripen" : "Break " + block.Name();
-				Find(key, { shown, text + (sown ? "" : Often(float(times) / float(kTimes))), chest ? Clue::Way::Lucky : Clue::Way::Sought });
+				Find(key, { shown, text + (sown ? "" : Often(share)) + (sown || chest ? "" : with), chest ? Clue::Way::Lucky : Clue::Way::Sought, sown || chest ? nullptr : tool,
+					sown ? "once ripe" : share > 0.9f ? "" : std::format("1 in {:.0f}", std::max(2.0f, 1.0f / share)) });
 			}
 		}
 	}
@@ -231,13 +271,8 @@ namespace Strates
 			}
 	}
 
-	void Guide::AddNotes(const BlockRegistry&)
+	void Guide::AddNotes()
 	{
-		std::vector<const Item*> tools;
-		for (std::size_t id = 0; id < m_Items.Count(); ++id) if (const Item& item = m_Items.Get(ItemId(id)); dynamic_cast<const Tool*>(&item)) tools.push_back(&item);
-		// The least lifetime first: the easiest to make.
-		std::stable_sort(tools.begin(), tools.end(), [](const Item* a, const Item* b) { return a->Lifetime() < b->Lifetime(); });
-
 		for (std::size_t id = 0; id < m_Items.Count(); ++id)
 		{
 			const Item& item = m_Items.Get(ItemId(id));
@@ -269,15 +304,6 @@ namespace Strates
 				say(item.Key() == "perlune" ? "3. Wait: this one grows in the dark. Break it once it is ripe." : "3. Wait: it needs light. Break it once it is ripe.");
 			}
 		}
-		// What must be broken with something good enough.
-		for (Page& page : m_Pages)
-			for (Clue& clue : page.Found)
-			{
-				const auto* block = dynamic_cast<const BlockItem*>(clue.Shown);
-				if (!block || block->Builds().Grade() == 0) continue;
-				const auto least = std::find_if(tools.begin(), tools.end(), [&](const Item* tool) { return tool->Harvests(block->Builds()); });
-				if (least != tools.end()) clue.Text += ", with at least the " + (*least)->Name();
-			}
 	}
 
 	std::vector<const Item*> Guide::Matching(std::string_view text) const

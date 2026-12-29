@@ -14,7 +14,7 @@ namespace Strates
 	{
 		std::ostringstream out;
 		out << "view=" << ViewDistance << "\nfield=" << FieldOfView << "\nmouse=" << MouseSpeed << "\nvolume=" << Volume << "\nturned=" << TurnedMouse
-			<< "\nfull=" << FullScreen << "\nwaits=" << WaitsForScreen << "\nfps=" << ShowsFps << "\n";
+			<< "\nfull=" << FullScreen << "\nwaits=" << WaitsForScreen << "\nfps=" << ShowsFps << "\nnames=" << NamesBlocks << "\ntips=" << GivesTips << "\n";
 		return out.str();
 	}
 
@@ -40,6 +40,8 @@ namespace Strates
 		read("full", out.FullScreen);
 		read("waits", out.WaitsForScreen);
 		read("fps", out.ShowsFps);
+		read("names", out.NamesBlocks);
+		read("tips", out.GivesTips);
 		out.ViewDistance = std::clamp(out.ViewDistance, kNearest, kFarthest);
 		out.FieldOfView = std::clamp(out.FieldOfView, 50.0f, 100.0f);
 		out.MouseSpeed = std::clamp(out.MouseSpeed, 0.2f, 3.0f);

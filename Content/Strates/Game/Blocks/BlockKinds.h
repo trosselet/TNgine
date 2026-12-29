@@ -114,6 +114,7 @@ namespace Strates
 		const char* Needs() const override { return "Seeds grow on bare Dirt: dig off the Moss, then plant on the Dirt below"; }
 		void OnTick(World& world, const glm::ivec3& at, Random& dice) const override;
 		std::vector<Drop> Leaves(const BrokenBlock& broken, Random& dice) const override;
+		const std::string& Yield() const { return m_Yield; }
 
 	private:
 		std::string m_Yield;

@@ -278,6 +278,8 @@ void MenuScript::Options(UI::Context& ui)
 	Choice(ui, "Full screen", now.FullScreen);
 	Choice(ui, "Vertical sync", now.WaitsForScreen);
 	Choice(ui, "Show the fps", now.ShowsFps);
+	Choice(ui, "Name what you look at", now.NamesBlocks);
+	Choice(ui, "Tips", now.GivesTips);
 	const bool far = now.ViewDistance > 6;   // always a line here: nothing moves under the mouse
 	ui.Text(far ? "Far views ask a lot of the computer: watch the frame rate." : "Changes show at once.", 14.0f, far ? Craft::Coral() : Craft::Faded());
 	ui.Spacer(UI::Size::Fixed(1.0f), UI::Size::Fixed(6.0f));
