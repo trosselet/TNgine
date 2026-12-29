@@ -21,6 +21,7 @@
 #include <Game/Blocks/GameBlocks.h>
 #include <Game/Blocks/NetworkBlocks.h>
 #include <Game/Blocks/RailBlock.h>
+#include <Game/Blocks/WetBlocks.h>
 #include <Game/Items/BuildingWand.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
@@ -115,6 +116,7 @@ namespace Strates
 			realm.Goods.ChestAt = [inside](const glm::ivec3& at) { for (const Station keeps : { Station::Shelf, Station::Barrel, Station::Trough }) if (Inventory* chest = inside(keeps, at)) return chest; return static_cast<Inventory*>(nullptr); };
 			realm.Goods.Known = [this](const std::string& key) { return m_Items.Find(key); };
 			realm.Goods.Book = &m_Recipes;
+			realm.Goods.CatchAt = [this](const glm::ivec3& at, Random& dice) { return std::string(Angling::Catch(WatersAt(at), dice)); };
 			realm.Goods.IsStore = [this](const glm::ivec3& at) { return dynamic_cast<const StorageCore*>(&m_World.BlockAt(at)) != nullptr; };
 			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
@@ -1426,7 +1428,7 @@ namespace Strates
 			{
 				m_Burden.Lift(*what, ShelfAt(target.Block));
 				Here().Shelves.erase({ target.Block.x, target.Block.y, target.Block.z });
-				m_World.SetBlock(target.Block, kAir);
+				m_World.SetBlock(target.Block, block.Traits().Wet ? m_Blocks.Find("eau") : kAir);
 				m_Networks.clear();   // they knew the chest that was there
 				Tell("You carry the " + what->Name() + ". Right click to put it down");
 			}
@@ -1541,6 +1543,11 @@ namespace Strates
 		return m_Player.Eye() + ahead * 0.55f + right * 0.45f - glm::vec3(0.0f, 0.60f, 0.0f);
 	}
 
+	Waters GameSession::WatersAt(const glm::ivec3& at) const
+	{
+		return { m_Here == 1, m_Here == 0 && at.y < kSeaLevel - 6, Here().Land->BiomeAt(at.x, at.z).Heat, Night() };
+	}
+
 	void GameSession::Fish(float dt)
 	{
 		Inventory& bag = m_Player.Bag();
@@ -1552,7 +1559,7 @@ namespace Strates
 			else
 			{
 				const glm::ivec3 at = BlockAt(m_Player.GetBody().Position);
-				const std::string caught = m_Angling.Pull({ m_Here == 1, m_Here == 0 && at.y < kSeaLevel - 6, Here().Land->BiomeAt(at.x, at.z).Heat, Night() });
+				const std::string caught = m_Angling.Pull(WatersAt(at));
 				if (const Item* item = m_Items.Find(caught))
 				{
 					Give({ caught, 1 });
@@ -1783,6 +1790,13 @@ namespace Strates
 		{
 			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });
 			return Stands::Told(kept == Here().Shelves.end() ? Inventory() : kept->second);
+		}
+		if (dynamic_cast<const FishTrapBlock*>(&m_World.BlockAt(at)))
+		{
+			if (!FishTrapBlock::HasRoom(m_World, at)) return "It wants more water around it";
+			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });
+			const bool empty = kept == Here().Shelves.end() || kept->second.IsEmpty();
+			return empty ? "Nothing in it yet" : "Something is in it";
 		}
 		if (dynamic_cast<const ScarecrowBlock*>(&m_World.BlockAt(at))) return "Keeps hostile creatures away, " + std::to_string(int(Scarecrows::kReach)) + " blocks around";
 		if (dynamic_cast<const DummyBlock*>(&m_World.BlockAt(at))) return m_Practice.Told(at);

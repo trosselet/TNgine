@@ -22,6 +22,7 @@
 #include <Game/Blocks/PaintedBlocks.h>
 #include <Game/Blocks/RailBlock.h>
 #include <Game/Blocks/SignalBlocks.h>
+#include <Game/Blocks/WetBlocks.h>
 #include <Game/Creatures/Population.h>
 #include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
@@ -4787,6 +4788,52 @@ namespace
 		CHECK(Reminders::Needs(*barrel, { &bag, &chest })[0].Met() && !Reminders::Needs(*barrel, { &bag, &chest })[1].Met());
 	}
 
+	// Fish come into a trap that stands in enough water, slower when others are near, and no more once it is full.
+	void TestFishTrap(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const auto* trap = dynamic_cast<const FishTrapBlock*>(&f.Blocks.Get(f.Blocks.Find("nasse")));
+		CHECK(trap && trap->GetStation() == Station::Shelf);
+		const BlockId water = f.Blocks.Find("eau");
+		for (int z = 2; z < 9; ++z) for (int x = 2; x < 14; ++x) CHECK(world.SetBlock({ x, 9, z }, water));
+		const glm::ivec3 at(5, 9, 5), near(8, 9, 5), dry(5, 10, 12);
+		CHECK(trap->CanBePut(world, at, 0) && !trap->CanBePut(world, dry, 0) && !trap->CanBePut(world, at + glm::ivec3(0, 1, 0), 0));
+
+		Freight freight;
+		std::map<std::array<int, 3>, Inventory> baskets;
+		freight.ChestAt = [&](const glm::ivec3& there) { return world.BlockAt(there).GetStation() == Station::Shelf ? &baskets[{ there.x, there.y, there.z }] : nullptr; };
+		freight.Known = [&](const std::string& key) { return f.Items.Find(key); };
+		freight.CatchAt = [](const glm::ivec3&, Random& dice) { return std::string(Angling::Catch({}, dice)); };
+		world.OnPut = [&](const glm::ivec3& there, const Block& block) { freight.Notice(there, block); };
+		const auto held = [&](const glm::ivec3& there) { int count = 0; const Inventory& kept = baskets[{ there.x, there.y, there.z }]; for (int slot = 0; slot < kept.Slots(); ++slot) count += kept.At(slot).Count; return count; };
+		const auto run = [&](int seconds) { for (int i = 0; i < seconds; ++i) freight.Update(world, 1.0f); };
+
+		CHECK(world.SetBlock(at, trap->Id()) && freight.Machines() == 1 && FishTrapBlock::HasRoom(world, at));
+		run(600);
+		const int alone = held(at);
+		CHECK(alone >= 3 && alone <= 16);                      // about one a minute
+		const int rays = baskets.at(std::array<int, 3>{ 5, 9, 5 }).CountOf(*f.Items.Find("raie_schiste"));
+		CHECK(rays > 0);
+		run(6000);
+		CHECK(held(at) == FishTrapBlock::kHolds);              // full
+		CHECK(world.SetBlock(near, trap->Id()) && freight.Machines() == 2);
+		baskets.clear();
+		run(600);
+		CHECK(held(at) + held(near) > 0 && held(at) + held(near) < 2 * FishTrapBlock::kHolds);
+		Freight copy;
+		copy.Load(freight.Save(), f.Items);
+		CHECK(copy.Machines() == 2);
+		// What is not water around it, or too little.
+		for (int z = 3; z < 8; ++z) for (int x = 3; x < 7; ++x) if (x != 5 || z != 5) CHECK(world.SetBlock({ x, 9, z }, f.Blocks.Find("schiste")));
+		baskets.clear();
+		CHECK(!FishTrapBlock::HasRoom(world, at));
+		run(1200);
+		CHECK(held(at) == 0);
+		world.Break(at);
+		CHECK(world.GetBlock(at) == water && freight.Machines() == 1);   // the water is back
+	}
+
 	// What is thrown away can be taken back as it was, until something else is.
 	void TestTrash(const Fixture& f)
 	{
@@ -6709,6 +6756,7 @@ int main(int argc, char** argv)
 		[&] { TestNetwork(f); },
 		[&] { TestBarrels(f); },
 		[&] { TestTrash(f); },
+		[&] { TestFishTrap(f); },
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },
 		[&] { TestReminders(f); },

@@ -4,6 +4,7 @@
 #include <map>
 #include <set>
 
+#include <Game/Base/Noise.h>
 #include <Game/Blocks/MachineBlocks.h>
 #include <Game/Items/Inventory.h>
 #include <Game/Items/Recipe.h>
@@ -26,6 +27,8 @@ namespace Strates
 		std::function<void(const ItemStack&)> OnFreed;             // its conveyor is gone
 
 		std::function<const Item*(const std::string&)> Known;      // the items by their keys
+		std::function<std::string(const glm::ivec3&, Random&)> CatchAt;   // what comes into a fish trap there
+
 		const RecipeBook* Book = nullptr;                          // what crafters know
 
 		// A block was put there.
@@ -64,11 +67,13 @@ namespace Strates
 		void Pull(const World& world, const glm::ivec3& at);
 		void Harvest(World& world, const glm::ivec3& at);
 		void Craft(const World& world, const glm::ivec3& at);
+		void Fish(const World& world, const glm::ivec3& at);
 		const Look& LookOf(const Item& item, const TileSet& tiles, std::uint16_t plain) const;
 
 		std::map<glm::ivec3, Good, Before> m_Goods;
 		std::set<glm::ivec3, Before> m_Machines;                    // all but the conveyors
 		std::map<glm::ivec3, const Item*, Before> m_Orders;        // of the crafters
+		Random m_Dice{ 7 };
 		float m_NextPull = 0.0f, m_NextWork = 0.0f;
 		mutable std::map<const Item*, Look> m_Looks;
 	};

@@ -28,7 +28,7 @@ namespace Strates::Sprites
 			{ "eclat_luminelle", "crystal" }, { "eclat_creux", "crystal" }, { "eclat_couronne", "crystal" },
 			{ "eclat_sel", "powder" }, { "sel_trempe", "powder" }, { "poussiere_etoile", "powder" },
 			{ "coeur_strate", "heart" }, { "echo", "echo" }, { "os", "bone" }, { "ambre", "amber" }, { "corde", "rope" }, { "plume", "feather" }, { "soie_pli", "cloth" }, { "fourrure_givre", "fur" }, { "toison", "fur" },
-			{ "ecaille_braise", "scale" }, { "dent_mer", "tooth" }, { "nageoire", "fin" }, { "perle", "pearl" }, { "cle_donjon", "key" },
+			{ "nasse", "fish trap", { 0.86f, 0.66f, 0.40f } }, { "ecaille_braise", "scale" }, { "dent_mer", "tooth" }, { "nageoire", "fin" }, { "perle", "pearl" }, { "cle_donjon", "key" },
 			{ "terminal_poche", "tablet", { 0.44f, 0.38f, 0.52f }, { 0.76f, 0.64f, 1.0f } },
 			{ "fiole", "bottle", { 0.80f, 0.90f, 0.96f } },
 			{ "noyau_elite", "core" }, { "noyau_ardent", "core" }, { "noyau_geode", "core" }, { "coeur_four", "core" }, { "voix_creuse", "core" },

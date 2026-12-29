@@ -32,6 +32,25 @@ namespace Strates
 		return (m_Climbs && world.GetBlock(at - glm::ivec3(0, 1, 0)) == Id()) || WetBlock::CanStay(world, at);
 	}
 
+	void FishTrapBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const
+	{
+		std::array<std::uint16_t, kFaces> wicker, wood;
+		wicker.fill(m_Traits.Tiles[std::size_t(Face::East)]);
+		wood.fill(m_Traits.Tiles[std::size_t(Face::Up)]);
+		shape.Box({ 0.125f, 0.0f, 0.125f }, { 0.875f, 0.5625f, 0.875f }, wicker, 0);
+		shape.Box({ 0.0625f, 0.5625f, 0.0625f }, { 0.9375f, 0.6875f, 0.9375f }, wood, 0);
+		shape.Box({ 0.375f, 0.6875f, 0.375f }, { 0.625f, 0.8125f, 0.625f }, wood, 0);
+	}
+
+	bool FishTrapBlock::HasRoom(const World& world, const glm::ivec3& at)
+	{
+		int water = 0;
+		for (int z = -kReach; z <= kReach; ++z)
+			for (int x = -kReach; x <= kReach; ++x)
+				if (const BlockTraits& there = world.TraitsAt(at + glm::ivec3(x, 0, z)); (x || z) && there.Fluid && !there.Hot) ++water;
+		return water >= kNeeds;
+	}
+
 	ShellBlock::ShellBlock(std::string id, std::string name) : WetBlock(std::move(id), std::move(name)) { m_Traits.Pass = RenderPass::Opaque; }
 
 	void ShellBlock::BuildShape(ShapeBuilder& shape, std::uint8_t) const

@@ -26,6 +26,21 @@ namespace Strates
 		bool m_Climbs;
 	};
 
+	// A basket on the bed of any water: fish come in by themselves (Freight::Fish), and it opens like a chest.
+	class FishTrapBlock final : public WetBlock
+	{
+	public:
+		static constexpr int kReach = 2, kNeeds = 12;   // the water counted around it, at its height, and how much it wants
+		static constexpr int kApart = 6;                // nearer than that, traps share the fish
+		static constexpr int kHolds = 16;               // it catches nothing more beyond
+		static constexpr float kEvery = 60.0f;          // seconds for a catch, more or less
+
+		using WetBlock::WetBlock;
+		void BuildShape(ShapeBuilder& shape, std::uint8_t meta) const override;
+		Station GetStation() const override { return Station::Shelf; }
+		static bool HasRoom(const World& world, const glm::ivec3& at);
+	};
+
 	// Two halves ajar on the sea bed, and what shines inside.
 	class ShellBlock final : public WetBlock
 	{

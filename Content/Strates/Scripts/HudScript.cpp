@@ -88,7 +88,7 @@ public:
 			if (shelf) send = [&](int slot) { session->GetPlayer().Bag().Hand(slot, *shelf); };
 			else if (network && network->HasCore() && !m_Making) send = [&](int slot) { network->Store(session->GetPlayer().Bag(), slot); m_NextList = 0.0f; };
 			Bag(ui, *session, send);
-			if (shelf) Shelf(ui, *session, *shelf, player->OpenStation() == Station::Trough ? "Trough" : "Chest");
+			if (shelf) Shelf(ui, *session, *shelf, session->GetWorld().BlockAt(player->OpenedAt()).Name().c_str());
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
 			else if (player->OpenStation() == Station::Note) Note(ui, *session, *player);

@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include <Game/Base/Noise.h>
+#include <Game/Blocks/WetBlocks.h>
 #include <Game/World/World.h>
 
 #include "StorageNetwork.h"
@@ -16,7 +17,7 @@ namespace Strates
 	namespace
 	{
 		const ivec3 kUp(0, 1, 0);
-		bool Works(const Block& block) { return dynamic_cast<const PullerBlock*>(&block) || dynamic_cast<const LiftBlock*>(&block) || dynamic_cast<const HarvesterBlock*>(&block) || dynamic_cast<const CrafterBlock*>(&block); }
+		bool Works(const Block& block) { return dynamic_cast<const PullerBlock*>(&block) || dynamic_cast<const LiftBlock*>(&block) || dynamic_cast<const HarvesterBlock*>(&block) || dynamic_cast<const CrafterBlock*>(&block) || dynamic_cast<const FishTrapBlock*>(&block); }
 	}
 
 	const ConveyorBlock* Freight::ConveyorAt(const World& world, const ivec3& at) { return dynamic_cast<const ConveyorBlock*>(&world.BlockAt(at)); }
@@ -107,6 +108,7 @@ namespace Strates
 			if (dynamic_cast<const PullerBlock*>(&block)) { if (pull) Pull(world, at); }
 			else if (!slow) continue;
 			else if (dynamic_cast<const HarvesterBlock*>(&block)) Harvest(world, at);
+			else if (dynamic_cast<const FishTrapBlock*>(&block)) Fish(world, at);
 			else Craft(world, at);
 		}
 	}
@@ -148,6 +150,19 @@ namespace Strates
 						if (const ivec3 way = WayOf(side); world.IsLoaded(at + way) && HandTo(world, at + way, way, { what, 0.0f, {} }, Exit(at, side))) { world.SetBlock(there, crop->Id(), 0); return; }
 					return;   // nowhere to put it: it waits
 				}
+	}
+
+	void Freight::Fish(const World& world, const ivec3& at)
+	{
+		Inventory* basket = ChestAt && CatchAt && Known ? ChestAt(at) : nullptr;
+		if (!basket) return;
+		int held = 0, sharing = 0;
+		for (int slot = 0; slot < basket->Slots(); ++slot) held += basket->At(slot).Count;
+		if (held >= FishTrapBlock::kHolds || !FishTrapBlock::HasRoom(world, at)) return;
+		for (const ivec3& other : m_Machines)
+			if (const ivec3 far = glm::abs(other - at); std::max({ far.x, far.y, far.z }) < FishTrapBlock::kApart && dynamic_cast<const FishTrapBlock*>(&world.BlockAt(other))) ++sharing;
+		if (!m_Dice.Chance(kWorkEvery / (FishTrapBlock::kEvery * float(std::max(sharing, 1))))) return;
+		if (const Item* what = Known(CatchAt(at, m_Dice))) basket->Add(*what, 1);
 	}
 
 	bool Freight::Order(const ivec3& at, const Item& what)

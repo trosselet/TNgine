@@ -217,6 +217,7 @@ namespace Strates
 		void Spray(float dt);                       // the foam at the foot of a waterfall nearby
 		void LookOut(const glm::ivec3& lens);   // the land around goes on the map
 		void Settle(float dt);               // the Tierfolk of the hamlet nearby
+		Waters WatersAt(const glm::ivec3& at) const;
 		void Fish(float dt);
 		void Parry(const Vitals::Catch& caught);   // what its shield took
 		float Room(const glm::vec3& from, const glm::vec3& way, float most) const;   // how far one can step back that way

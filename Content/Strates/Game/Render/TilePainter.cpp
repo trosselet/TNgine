@@ -638,6 +638,19 @@ namespace Strates
 			});
 		}
 
+		// Laths over and under each other, with holes between.
+		void Wicker(Canvas& c)
+		{
+			c.Fill([&](vec2 p)
+			{
+				const vec2 cell = p * 4.0f, in = glm::fract(cell);
+				const bool lath = std::abs(in.y - 0.5f) < 0.26f, post = std::abs(in.x - 0.5f) < 0.20f, over = (int(cell.x) + int(cell.y)) % 2 == 0;
+				if (!lath && !post) return vec4(0.0f);
+				const float shade = post && (!lath || over) ? 0.80f : 1.0f - 0.22f * std::abs(in.x - 0.5f);
+				return vec4(glm::mix(Rgb(0x9A6A3C), Rgb(0xE2B878), c.Clouds(p, 9, 5)) * shade, 1.0f);
+			});
+		}
+
 		void Books(Canvas& c)
 		{
 			Planks()(c);
@@ -828,6 +841,7 @@ namespace Strates
 				{ "porte_haut", DoorHalf(true) },
 				{ "porte_bas", DoorHalf(false) },
 				{ "echelle", Ladder },
+				{ "osier", Wicker },
 				{ "drap", [](Canvas& c) { c.Fill([&](vec2 p) { const vec2 q = glm::fract(p * 4.0f); return vec4(Rgb(q.x < 0.25f || q.y < 0.25f ? (q.x < 0.25f && q.y < 0.25f ? 0xF4D7C0 : 0x8FB0BE) : 0x4F7F9E) * (0.88f + 0.16f * c.Clouds(p, 5, 5)), 1.0f); }); } },   // the same whichever way it is turned
 				{ "oreiller", Plaster(Rgb(0xF6EDE2)) },
 				{ "panneau", [](Canvas& c) { Planks()(c); for (int i = 0; i < 3; ++i) c.Dab(vec2(0.5f, 0.15f + 0.13f * float(i)), vec2(0.34f - 0.06f * float(i), 0.03f), vec4(Rgb(0x57384A), 1.0f)); } },

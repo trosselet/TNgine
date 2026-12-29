@@ -63,6 +63,7 @@ namespace Strates
 		blocks.Add<SeaPlant>("algue", "Kelp", 1.0f, true).Tiles("algue_pointe", "algue", "algue").Hard(0.1f).Of(Matter::Fibre);
 		blocks.Add<SeaPlant>("herbe_mer", "Sea Grass", 0.6f, false).Tile("herbe_mer").Hard(0.05f).Of(Matter::Fibre);
 		blocks.Add<SeaPlant>("algue_lueur", "Lamp Weed", 0.9f, false).Tile("algue_lueur").Hard(0.1f).Glow(10).Of(Matter::Fibre);
+		blocks.Add<FishTrapBlock>("nasse", "Fish Trap").Tiles("planches", "osier", "planches").Hard(0.6f).Of(Matter::Fibre);
 		blocks.Add<ShellBlock>("coquille", "Pearl Shell").Tiles("perle", "coquille", "coquille").Hard(0.6f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("corail_rose", "Pink Coral").Tile("corail_rose").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("corail_or", "Gold Coral").Tile("corail_or").Hard(0.8f).Of(Matter::Rock);
