@@ -32,7 +32,7 @@ namespace Strates
 				[](S s) { return s.Has("casque_ferrane") + s.Has("casque_verdine") + s.Has("casque_cobalt") > 0; } },
 			{ "hameau", "borne", "A hamlet is near. Its people have work for you, and its Travel Stone brings you back.", [](S s) { return s.Hamlet; } },
 			{ "cloche", "cloche", "This bell calls something great. Be well armed before you ring it.", [](S s) { return s.Has("cloche") > 0; } },
-			{ "guide", "bibliotheque", "Press G for the Guide. In the bag, point at anything and press G: all about it.", [](S s) { return s.Has("planches") > 0 || s.Has("schiste") > 0; } },
+			{ "guide", "bibliotheque", "Press G for the Guide. In the bag, point at anything: hold Shift for what it is good for, press G for more.", [](S s) { return s.Has("planches") > 0 || s.Has("schiste") > 0; } },
 		};
 		return all;
 	}

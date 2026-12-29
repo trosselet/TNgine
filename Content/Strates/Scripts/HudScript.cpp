@@ -163,6 +163,13 @@ private:
 		m_SoughtPage = 0;
 	}
 
+	// What is written about a thing one points at: its name, and what it is good for only while Shift is held.
+	void Label(UI::Context& ui, const std::string& sheet) const
+	{
+		const bool all = KeyHeld(Key::LeftShift) || KeyHeld(Key::RightShift);
+		ui.SetTooltip(all ? sheet : sheet.substr(0, sheet.find('\n')));
+	}
+
 	// What G tells about.
 	void Point(UI::Context& ui, const Item& item) { if (ui.IsLastItemHovered()) m_Pointed = &item; }
 
@@ -242,7 +249,7 @@ private:
 			ui.EndBox();
 		}
 		ui.EndBox();
-		ui.SetTooltip(Facts::Sheet({ &item, 1 }));
+		Label(ui, Facts::Sheet({ &item, 1 }));
 		ui.PopID();
 		return clicked;
 	}
@@ -710,7 +717,7 @@ private:
 				Contents(ui, bag.At(slot), place < 38.0f ? 26.0f : place < kSlot ? 29.0f : 32.0f);
 				ui.EndBox();
 				if (ui.IsLastItemRightClicked()) { Tell(session, Wardrobe::PutOn(session.GetPlayer(), slot)); m_Carried = -1; }
-				if (!bag.At(slot).Empty()) { ui.SetTooltip(Facts::Sheet(bag.At(slot))); Point(ui, *bag.At(slot).What); }
+				if (!bag.At(slot).Empty()) { Label(ui, Facts::Sheet(bag.At(slot))); Point(ui, *bag.At(slot).What); }
 				ui.PopID();
 				if (!clicked) continue;
 				if (send) { send(slot); continue; }
@@ -725,7 +732,7 @@ private:
 		if (Craft::Button(ui, "renvoyer", "To the chests", !session.ChestsBy(session.GetPlayer().GetBody().Position).empty(), 140.0f)) { session.PutAway(); m_Carried = -1; }
 		ui.SetTooltip("Sends to the chests near by what they hold some of already. The belt stays as it is");
 		ui.EndRow();
-		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click: move a stack. Right click: wear it. G: all about what you point at.", 13.0f, Craft::Faded());
+		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click: move a stack. Right click: wear it. Shift: what it is good for. G: more.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
 	}
 
@@ -744,7 +751,7 @@ private:
 				const bool clicked = Craft::BeginSlot(ui, "place", kSmall);
 				Contents(ui, kept.At(slot));
 				ui.EndBox();
-				if (!kept.At(slot).Empty()) { ui.SetTooltip(Facts::Sheet(kept.At(slot))); Point(ui, *kept.At(slot).What); }
+				if (!kept.At(slot).Empty()) { Label(ui, Facts::Sheet(kept.At(slot))); Point(ui, *kept.At(slot).What); }
 				ui.PopID();
 				if (clicked) kept.Hand(slot, session.GetPlayer().Bag());
 			}
@@ -1219,7 +1226,7 @@ private:
 				const ItemStack stack = index < m_Kept.size() ? m_Kept[index].What : ItemStack{};
 				Contents(ui, stack);
 				ui.EndBox();
-				if (!stack.Empty()) { ui.SetTooltip(Facts::Sheet(stack) + std::format("\n{} of them", stack.Count)); Point(ui, *stack.What); }
+				if (!stack.Empty()) { Label(ui, Facts::Sheet(stack).insert(Facts::TitleOf(stack).size(), std::format(" x{}", stack.Count))); Point(ui, *stack.What); }
 				ui.PopID();
 				if (!stack.Empty() && (clicked || one)) { network.Withdraw(stack, one ? 1 : stack.What->MaxStack(), bag); m_NextList = 0.0f; }
 			}
@@ -1308,7 +1315,7 @@ private:
 			if (ui.BeginButtonBox("recette", style).Clicked) m_Chosen = &recipe;
 			ui.Image(Picture(*recipe.Result), { 26.0f, 26.0f });
 			ui.EndBox();
-			ui.SetTooltip(Facts::Sheet({ recipe.Result, 1 }));
+			Label(ui, Facts::Sheet({ recipe.Result, 1 }));
 			Point(ui, *recipe.Result);
 			ui.PopID();
 			if (i % kPerRow == kPerRow - 1 || i + 1 == end) ui.EndRow();
@@ -1600,7 +1607,7 @@ private:
 		const bool clicked = ui.BeginButtonBox("tenue", Craft::Hollow(38.0f, carried && Wardrobe::Fits(place, *carried))).Clicked;   // lit: it goes here
 		Worn(ui, Wardrobe::At(player, place).What, std::string(Wardrobe::Shadow(place)), 28.0f);
 		ui.EndBox();
-		ui.SetTooltip(Wardrobe::Told(player, place));
+		Label(ui, Wardrobe::Told(player, place));
 		ui.PopID();
 		if (!clicked) return;
 		const Wardrobe::Outcome outcome = carried ? Wardrobe::PutOn(player, place, m_Carried) : Wardrobe::TakeOff(player, place);
