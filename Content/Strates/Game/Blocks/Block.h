@@ -39,6 +39,7 @@ namespace Strates
 		std::uint8_t Lifts = 0;       // how many blocks up its warm air holds a wing
 		bool Ticks = false;           // changes by itself, a little at a time (OnTick)
 		bool Tinted = false;          // coloured by the climate
+		std::uint8_t Turned = 0;      // the faces, a bit each in Face order, whose tile lies any way round
 		std::uint8_t LightLoss = kMaxLight;   // light lost going through it
 		std::uint8_t LightEmitted = 0;
 		RenderPass Pass = RenderPass::Opaque;
@@ -107,6 +108,8 @@ namespace Strates
 		Block& Faces(std::array<std::string, kFaces> tiles) { m_TileNames = std::move(tiles); return *this; }   // in Face order
 		Block& Hard(float seconds) { m_Hardness = seconds; return *this; }
 		Block& Glow(int light) { m_Traits.LightEmitted = std::uint8_t(light); return *this; }
+		// Its tile has no direction: turned at random from one block to the next, on its top or on all its faces.
+		Block& Strewn(bool everywhere = true) { m_Traits.Turned = everywhere ? 0x3F : std::uint8_t(1 << int(Face::Up)); return *this; }
 		Block& Tint() { m_Traits.Tinted = true; return *this; }
 		// Worked faster by the tools of its matter; from grade 1, leaves nothing without a tool of that grade.
 		Block& Of(Matter matter, int grade = 0) { m_Matter = matter; m_Grade = grade; return *this; }

@@ -29,10 +29,10 @@ namespace Strates
 		blocks.Add<SolidBlock>("bleuargile", "Blue Clay").Tile("bleuargile").Hard(0.8f).Of(Matter::Earth);
 
 		// ---- The surface ----
-		blocks.Add<SolidBlock>("terreau", "Dirt").Tile("terreau").Hard(0.5f).Of(Matter::Earth);
-		blocks.Add<SolidBlock>("tapis", "Moss").Tiles("tapis_dessus", "tapis_cote", "terreau").Hard(0.6f).Tint().Drops("terreau").Of(Matter::Earth);
-		blocks.Add<SolidBlock>("poudrelle", "Coral Sand").Tile("poudrelle").Hard(0.45f).Of(Matter::Earth);
-		blocks.Add<SolidBlock>("givrine", "Snow").Tiles("givrine", "givrine_cote", "terreau").Hard(0.5f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("terreau", "Dirt").Tile("terreau").Strewn().Hard(0.5f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("tapis", "Moss").Tiles("tapis_dessus", "tapis_cote", "terreau").Strewn(false).Hard(0.6f).Tint().Drops("terreau").Of(Matter::Earth);
+		blocks.Add<SolidBlock>("poudrelle", "Coral Sand").Tile("poudrelle").Strewn().Hard(0.45f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("givrine", "Snow").Tiles("givrine", "givrine_cote", "terreau").Strewn(false).Hard(0.5f).Of(Matter::Earth);
 
 		blocks.Add<SnowLayer>(SnowLayer::kKey, "Snow Layer").Tile("givrine").Hard(0.08f).Of(Matter::Earth);
 
@@ -69,7 +69,7 @@ namespace Strates
 		blocks.Add<HoardBlock>("tresor", "Dungeon Chest").Tiles("reliquaire_dessus", "tresor", "appareil").Hard(1.2f).Glow(12).Of(Matter::Rock);
 
 		// ---- The great rooms under the ground ----
-		blocks.Add<SolidBlock>("mousse_creux", "Cave Moss").Tiles("mousse_creux", "mousse_creux_cote", "nuitee").Hard(1.0f).Of(Matter::Rock);
+		blocks.Add<SolidBlock>("mousse_creux", "Cave Moss").Tiles("mousse_creux", "mousse_creux_cote", "nuitee").Strewn(false).Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<PlantBlock>("chapeau", "Glowcap", 0.6f).Tile("chapeau").Hard(0.05f).Glow(11);
 		blocks.Add<SolidBlock>("chapeau_pied", "Cap Stem").Tile("chapeau_pied").Hard(0.6f).Of(Matter::Fibre);
 		blocks.Add<SolidBlock>("grand_chapeau", "Great Cap").Tile("grand_chapeau").Hard(0.4f).Glow(13).Of(Matter::Fibre);
@@ -78,7 +78,7 @@ namespace Strates
 
 		// ---- The Upper Fold ----
 		blocks.Add<SolidBlock>("nacre", "Sky Stone").Tile("nacre").Hard(1.8f).Of(Matter::Rock);
-		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Hard(0.6f).Tint().Of(Matter::Earth);
+		blocks.Add<SolidBlock>("mue", "Sky Moss").Tiles("tapis_dessus", "mue_cote", "nacre").Strewn(false).Hard(0.6f).Tint().Of(Matter::Earth);
 		blocks.Add<OreBlock>("aurine", "Gold Vein", std::vector<std::string>{ "nacre", "rosepierre" }).Hard(2.8f).Glow(4).Of(Matter::Rock, 3).Drops("eclat_aurine", 2);
 		blocks.Add<PlantBlock>("plumeau", "Sky Flower", 0.95f).Tile("plumeau").Hard(0.05f).Glow(7);
 
@@ -164,13 +164,13 @@ namespace Strates
 		}
 
 		// ---- The far countries ----
-		blocks.Add<SolidBlock>("cendre", "Ash").Tile("cendre").Hard(0.4f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("cendre", "Ash").Tile("cendre").Strewn().Hard(0.4f).Of(Matter::Earth);
 		blocks.Add<PillarBlock>("basalte", "Basalt").Tiles("basalte_coupe", "basalte", "basalte_coupe").Hard(1.9f).Of(Matter::Rock);
 		blocks.Add<SolidBlock>("etoile", "Fallen Star").Tile("etoile").Hard(1.6f).Glow(14).Of(Matter::Rock).Drops("poussiere_etoile", 2);
 		blocks.Add<SolidBlock>("lampe_etoile", "Star Lamp").Tile("lampe_etoile").Hard(0.6f).Glow(15).Of(Matter::Rock);
 		blocks.Add<DraftBlock>("brasier", "Ember Rock", 24, false).Tile("brasier").Hard(1.5f).Glow(12).Of(Matter::Rock).Drops("eclat_braisite", 3);
 		blocks.Add<SolidBlock>("glace", "Ice").Tile("glace").Hard(0.6f).Of(Matter::Rock);
-		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Hard(0.6f).Of(Matter::Earth);
+		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Strewn().Hard(0.6f).Of(Matter::Earth);
 		blocks.Add<SolidBlock>("cristal_sel", "Salt Crystal").Tile("cristal_sel").Hard(0.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<PillarBlock>("ombelle_pied", "Parasol Stem").Tiles("ombelle_coupe", "ombelle_pied", "ombelle_coupe").Hard(0.8f).Of(Matter::Fibre);
 		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre);

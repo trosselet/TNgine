@@ -184,6 +184,8 @@ namespace Strates
 						const std::uint16_t faceColor = own.Pass == RenderPass::Opaque && face != int(Face::Up) ? kWhite : color;
 						const std::uint32_t flags = own.LightEmitted ? VoxelGlows : 0u;
 
+						const std::uint32_t turn = own.Turned >> face & 1 ? HashCell(x, y + section * kSectionSize, z, 90u + std::uint32_t(face)) : 0u;
+
 						std::array<VoxelVertex, 4> quad;
 						std::array<int, 4> shade{}, brightness{};
 						for (std::size_t corner = 0; corner < 4; ++corner)
@@ -204,8 +206,11 @@ namespace Strates
 							brightness[corner] = std::max(sky, glow) + shade[corner] * 60;
 
 							const glm::ivec3& c = FaceCorners(face)[corner];
-							const int u = face / 2 == 1 ? c.x * 16 : (corner == 1 || corner == 2) ? 16 : 0;
-							const int v = face / 2 == 1 ? c.z * 16 : (1 - c.y) * 16;
+							int u = face / 2 == 1 ? c.x * 16 : (corner == 1 || corner == 2) ? 16 : 0;
+							int v = face / 2 == 1 ? c.z * 16 : (1 - c.y) * 16;
+							if (turn & 1) u = 16 - u;
+							if (turn & 2) v = 16 - v;
+							if (turn & 4) std::swap(u, v);
 							quad[corner] = MakeVertex((x + c.x) * 16, (y + c.y) * 16, (z + c.z) * 16, shade[corner], tile, u, v, face, flags, sky, glow, faceColor);
 						}
 						// Split along the diagonal that keeps the shading smooth.

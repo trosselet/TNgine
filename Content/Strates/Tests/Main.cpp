@@ -776,6 +776,14 @@ namespace
 					for (int cell = 0; cell < kSectionVolume; ++cell)
 						if (column.Blocks[std::size_t(s)]->Ids[std::size_t(cell)] == wanted)
 						{
+							// --open: only those one sees from the east, standing back a little.
+							if (where == "--open")
+							{
+								const int cx = cell & kSectionMask;
+								bool open = cx < kSectionSize - 6;
+								for (int k = 1; open && k < 6; ++k) open = column.Blocks[std::size_t(s)]->Ids[std::size_t(cell + k)] == kAir;
+								if (!open) continue;
+							}
 							const int bx = x * kSectionSize + (cell & kSectionMask), bz = z * kSectionSize + ((cell >> kSectionBits) & kSectionMask);
 							std::printf("%d %d %d (%s)\n", bx, s * kSectionSize + (cell >> (2 * kSectionBits)), bz, generator.BiomeAt(bx, bz).Name.c_str());
 						}
@@ -1511,11 +1519,17 @@ namespace
 			ColumnBuilder out({ 3, -2 });
 			out.Set(5, 40, 6, f.Blocks.Find("planches"));
 			out.Set(7, 127, 8, f.Blocks.Find("lamellier"), 2);
+			for (int z = 0; z < kSectionSize; ++z) for (int x = 0; x < kSectionSize; ++x) for (int y = 10; y < 14; ++y) out.Set(x, y, z, f.Blocks.Find(y < 12 ? "ocrelle" : "bleuargile"));
+			for (int x = 4; x < 7; ++x) for (int y = 11; y < 13; ++y) out.Set(x, y, 9, f.Blocks.Find("ferrane"));   // as it was: nothing says in which rock
 			storage.Save({ 3, -2 }, out.Finish());
 			std::filesystem::path file;
 			for (const auto& entry : std::filesystem::directory_iterator(folder)) if (entry.path().extension() == ".strate") file = entry.path();
 			CHECK(!file.empty());
 			std::filesystem::resize_file(file, std::filesystem::file_size(file) - std::uintmax_t(kSectionsHigh - 4));   // a byte for each empty section over them
+			{
+				std::fstream first(file, std::ios::binary | std::ios::in | std::ios::out);
+				first.write("STR1", 4);
+			}
 			const auto back = storage.Load({ 3, -2 });
 			CHECK(back.has_value());
 			if (back)
@@ -1523,6 +1537,8 @@ namespace
 				CHECK(back->Blocks[1]->Ids[std::size_t(CellIndex(5, 8, 6))] == f.Blocks.Find("planches"));
 				CHECK(back->Blocks[3]->Ids[std::size_t(CellIndex(7, 31, 8))] == f.Blocks.Find("lamellier") && back->Blocks[3]->Meta[std::size_t(CellIndex(7, 31, 8))] == 2);
 				for (std::size_t s = 4; s < kSectionsHigh; ++s) CHECK(back->Blocks[s] == EmptySection());
+				const auto& iron = dynamic_cast<const OreBlock&>(f.Blocks.Get(f.Blocks.Find("ferrane")));
+				for (int x = 4; x < 7; ++x) for (int y = 11; y < 13; ++y) CHECK(iron.Rocks()[back->Blocks[0]->Meta[std::size_t(CellIndex(x, y, 9))]] == (y < 12 ? "ocrelle" : "bleuargile"));
 			}
 		}
 		std::filesystem::remove_all(folder);

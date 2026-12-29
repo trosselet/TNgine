@@ -18,6 +18,8 @@ namespace Strates
 
 		constexpr vec3 Rgb(int hex) { return vec3(float((hex >> 16) & 255), float((hex >> 8) & 255), float(hex & 255)) / 255.0f; }
 
+		constexpr float kDull = 250.0f / 255.0f;
+
 		// The canvas: repeating noise, soft brush strokes and speckles, all in 0..1 over the tile.
 		class Canvas
 		{
@@ -57,6 +59,9 @@ namespace Strates
 					}
 			}
 
+			// What is there does not shine by itself when its block does (voxel_surface.glsl): hardly less than opaque.
+			void Dull() { for (auto& row : m_Colors) for (vec4& color : row) color.a = kDull; }
+
 			// One pixel, wrapped around the edges.
 			void Dot(int x, int y, vec3 color)
 			{
@@ -87,14 +92,6 @@ namespace Strates
 						if (d <= 1.0f) Dot(x, y, up > size.y * 0.45f && side < size.x * 0.4f ? glm::mix(light, vec3(1.0f), 0.35f) : side < -size.x * 0.15f ? light : side < size.x * 0.45f ? color : color * 0.66f);
 						else if (std::min({ far(x - 1, y), far(x + 1, y), far(x, y - 1), far(x, y + 1) }) <= 1.0f) Dot(x, y, color * 0.30f);
 					}
-			}
-			// A short curved blade seen from above.
-			void Tuft(vec2 foot, int tall, bool right, vec3 dark, vec3 middle, vec3 light)
-			{
-				const int x = int(foot.x * float(kTileSize)), y = int(foot.y * float(kTileSize)), side = right ? 1 : -1;
-				Dot(x + side, y + 1, dark);
-				Dot(x, y + 1, dark);
-				for (int i = 0; i < tall; ++i) Dot(x + (i * 2 > tall ? side : 0), y - i, i + 1 == tall ? light : middle);
 			}
 			// A leaf of six pixels by three, one way or the other.
 			void Leaf(vec2 center, bool right, vec3 dark, vec3 middle, vec3 light)
@@ -223,17 +220,54 @@ namespace Strates
 			};
 		}
 
-		// Tufts seen from above, each lit on its top: moss, leaves, frost.
-		Painter Strokes(vec3 dark, vec3 light, int count, vec2 size)
+		// ---- Grounds without a direction ----
+		// The mesher turns these tiles at random from one block to the next (BlockTraits::Turned), so that no grid shows:
+		// nothing in them may say where the light comes from, nor be larger than a few pixels, nor be cut at the edge.
+
+		// A lawn from above: short blades that lie every way.
+		Painter Turf(vec3 dark, vec3 light, int blades)
 		{
 			return [=](Canvas& c)
 			{
-				c.Fill([&](vec2 p) { return Paint(dark, light, 0.10f + c.Clouds(p, 4, 4) * 0.45f + c.Grain(p) * 0.18f); });
-				for (int i = 0; i < count * 2; ++i)
+				c.Fill([&](vec2 p) { return Paint(dark, light, 0.16f + 0.26f * c.Clouds(p, 16, 16) + 0.22f * c.Grain(p)); });
+				static const glm::ivec2 ways[] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+				for (int i = 0; i < blades; ++i)
 				{
-					const vec2 at = c.Anywhere();
-					const float tone = 0.28f + 0.42f * c.Clouds(at, 4, 4) + 0.30f * c.Dice().Unit(), tall = size.y * (0.6f + 0.6f * c.Dice().Unit());
-					c.Tuft(at, std::max(1, Pixel32(tall)), (c.Dice().Next() & 1) != 0, Ramp(dark, light, tone - 0.24f), Ramp(dark, light, tone), Ramp(dark, light, tone + 0.24f));
+					const glm::ivec2 foot(c.Dice().Range(0, kTileSize - 1), c.Dice().Range(0, kTileSize - 1)), way = ways[c.Dice().Range(0, 7)];
+					const float tone = 0.40f + 0.38f * c.Dice().Unit();
+					const int tall = c.Dice().Range(2, 3);
+					for (int k = 0; k < tall; ++k) c.Dot(foot.x + way.x * k, foot.y + way.y * k, Ramp(dark, light, tone + (k + 1 == tall ? 0.22f : 0.0f)));
+				}
+			};
+		}
+
+		// Crumbs of every size, one over the other, and a few pebbles lying any way, light in their middle.
+		Painter Scattered(vec3 dark, vec3 light, vec3 pebble, int pebbles)
+		{
+			return [=](Canvas& c)
+			{
+				const auto lump = [&](vec2 at, vec2 size, float turn, const auto& color)   // pixels
+				{
+					const float x = std::cos(turn), y = std::sin(turn);
+					const int reach = int(std::max(size.x, size.y)) + 2;
+					for (int py = int(at.y) - reach; py <= int(at.y) + reach; ++py)
+						for (int px = int(at.x) - reach; px <= int(at.x) + reach; ++px)
+						{
+							const vec2 d = vec2(float(px), float(py)) + 0.5f - at, along = vec2(d.x * x + d.y * y, d.y * x - d.x * y);
+							if (const float far = glm::length(along / size); far <= 1.0f + 1.0f / size.x) color(px, py, far);
+						}
+				};
+				c.Fill([&](vec2 p) { return Paint(dark, light, 0.42f + 0.24f * (c.Grain(p) - 0.5f)); });
+				for (int i = 0; i < 260; ++i)
+				{
+					const float tone = 0.12f + 0.66f * c.Dice().Unit();
+					lump(c.Anywhere() * float(kTileSize), vec2(0.8f + 1.5f * c.Dice().Unit(), 0.7f + 1.0f * c.Dice().Unit()), 6.28f * c.Dice().Unit(), [&](int x, int y, float far) { if (far <= 1.0f) c.Dot(x, y, Ramp(dark, light, tone)); });
+				}
+				for (int i = 0; i < pebbles; ++i)
+				{
+					// Apart from each other, else the tile shows as a flower that comes back.
+					const vec2 at = 3.5f + (vec2(float(i * 2 % 3), float((i + i / 3) % 3)) + 0.1f + 0.8f * c.Anywhere()) * float(kTileSize - 7) / 3.0f, size(1.5f + 1.3f * c.Dice().Unit(), 1.1f + 0.7f * c.Dice().Unit());
+					lump(at, size, 6.28f * c.Dice().Unit(), [&](int x, int y, float far) { c.Dot(x, y, far < 0.55f ? glm::mix(light, pebble, 0.65f) : far <= 1.0f ? glm::mix(light, pebble, 0.25f) : Ramp(dark, light, 0.12f)); });
 				}
 			};
 		}
@@ -243,7 +277,7 @@ namespace Strates
 		{
 			return [=](Canvas& c)
 			{
-				Loose(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 5)(c);
+				Scattered(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 5)(c);
 				const TilePixels ground = c.Pixels();
 				c.Fill([&](vec2 p)
 				{
@@ -610,11 +644,11 @@ namespace Strates
 				{ "ocrelle", Beds(Rgb(0xB8783F), Rgb(0xEBBE78), 8, 0.12f, 0.7f) },
 				{ "rosepierre", Beds(Rgb(0xB86F74), Rgb(0xF0B9AE), 5, 0.16f, 0.6f) },
 				{ "bleuargile", Beds(Rgb(0x5B86A3), Rgb(0x9CC4D3), 4, 0.10f, 0.4f) },
-				{ "terreau", Loose(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 7) },
-				{ "tapis_dessus", Strokes(vec3(0.66f), vec3(0.90f), 60, vec2(0.05f, 0.09f)) },
+				{ "terreau", Scattered(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 3) },
+				{ "tapis_dessus", Turf(vec3(0.60f), vec3(0.92f), 150) },
 				{ "tapis_cote", Hanging(vec3(0.62f), vec3(0.98f), true) },
-				{ "poudrelle", Loose(Rgb(0xF0B595), Rgb(0xFBD6B8), Rgb(0xFCE4CC), 2) },
-				{ "givrine", Strokes(Rgb(0xC3CCEA), Rgb(0xF6F8FF), 40, vec2(0.09f, 0.05f)) },
+				{ "poudrelle", Scattered(Rgb(0xF0B595), Rgb(0xFBD6B8), Rgb(0xFCE4CC), 0) },
+				{ "givrine", Scattered(Rgb(0xD6DEF4), Rgb(0xF9FBFF), Rgb(0xFFFFFF), 0) },
 				{ "givrine_cote", Hanging(Rgb(0xC3CCEA), Rgb(0xF6F8FF), false) },
 				{ "lamellier_ecorce", Bark(Rgb(0xA98C86), Rgb(0xF0DCCB), 4, true) },
 				{ "lamellier_coupe", Rings(Rgb(0xC08C70), Rgb(0xF1CCA4)) },
@@ -654,7 +688,7 @@ namespace Strates
 				{ "nid", [](Canvas& c) { Loose(Rgb(0x2A1E33), Rgb(0x5A3F63), Rgb(0x8A5E8C), 16)(c); for (int i = 0; i < 4; ++i) { const vec2 at(i % 2 ? 0.70f : 0.30f, i / 2 ? 0.68f : 0.32f); c.Dab(at, vec2(0.15f), vec4(Rgb(0x1A1020), 1.0f)); c.Dab(at, vec2(0.09f), vec4(Rgb(0xFF6E8A), 1.0f)); } } },
 				{ "coffre_cle", [](Canvas& c) { Planks()(c); c.Dab(vec2(0.5f), vec2(0.24f), vec4(Rgb(0xD9A24A), 1.0f)); c.Dab(vec2(0.5f, 0.45f), vec2(0.08f), vec4(Rgb(0x3A2436), 1.0f)); c.Dab(vec2(0.5f, 0.58f), vec2(0.04f, 0.10f), vec4(Rgb(0x3A2436), 1.0f)); } },
 				{ "tresor", [](Canvas& c) { Masonry(Rgb(0x7A5A2A), Rgb(0xE0B050))(c); c.Dab(vec2(0.5f), vec2(0.26f), vec4(Rgb(0x3A2436), 1.0f)); c.Dab(vec2(0.5f), vec2(0.17f), vec4(Rgb(0x7FE6D8), 1.0f)); } },
-				{ "mousse_creux", Loose(Rgb(0x1F5560), Rgb(0x3E9C94), Rgb(0x9FF0D0), 14) },
+				{ "mousse_creux", Scattered(Rgb(0x1F5560), Rgb(0x3E9C94), Rgb(0x9FF0D0), 7) },
 				{ "mousse_creux_cote", [](Canvas& c) { Beds(Rgb(0x262A44), Rgb(0x4B5478), 5, 0.24f, 0.6f)(c); for (int i = 0; i < 26; ++i) { const float x = c.Dice().Unit(); c.Dab(vec2(x, 0.09f + 0.10f * c.Dice().Unit()), vec2(0.07f, 0.08f), vec4(glm::mix(Rgb(0x1F5560), Rgb(0x3E9C94), c.Dice().Unit()), 1.0f)); } } },
 				{ "chapeau", Crop(Rgb(0x7D8FB0), Rgb(0xDCE6F4), 3, 0.62f, Rgb(0x58E0D8), 3, vec2(0.15f, 0.09f)) },
 				{ "chapeau_pied", Bark(Rgb(0x8E93B8), Rgb(0xDDE3F2), 3, false) },
@@ -769,14 +803,14 @@ namespace Strates
 				{ "bibliotheque", Books },
 				{ "bougie", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(p.y < 0.60f ? glm::mix(Rgb(0xFFF6D8), Rgb(0xFF9E3A), p.y / 0.60f) : Rgb(0xF2E3CC) * (0.9f + 0.1f * c.Clouds(p, 5, 5)), 1.0f); }); } },
 				{ "bougie_dessus", Plaster(Rgb(0xFFF0C0)) },
-				{ "cendre", Loose(Rgb(0x3A3540), Rgb(0x5E5664), Rgb(0x8A7F8C), 6) },
+				{ "cendre", Scattered(Rgb(0x3A3540), Rgb(0x5E5664), Rgb(0x8A7F8C), 6) },
 				{ "basalte", Bark(Rgb(0x2B2A38), Rgb(0x56546A), 4, false) },
 				{ "basalte_coupe", Rings(Rgb(0x2B2A38), Rgb(0x5C5A70)) },
 				{ "etoile", Vein(Beds(Rgb(0x5C76B8), Rgb(0xA9C8F6), 4, 0.3f, 0.7f), Rgb(0xFFFFFF), Rgb(0xDDF0FF), 12) },
 				{ "lampe_etoile", Panes(Rgb(0x9FC4F2), Rgb(0xF6FBFF)) },
 				{ "brasier", Vein(Beds(Rgb(0x2B2430), Rgb(0x4A3A44), 4, 0.3f, 0.7f), Rgb(0xFFE08A), Rgb(0xE8502A), 7) },
 				{ "glace", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x8FC4E6), Rgb(0xDDF3FF), c.Clouds(p, 3, 4) * 0.7f + c.Clouds(p, 9, 9, 1) * 0.3f), 1.0f); }); for (int i = 0; i < 20; ++i) { const float t = float(i) / 19.0f; c.Dab(vec2(0.1f + 0.5f * t, 0.2f + 0.6f * t), vec2(0.025f), vec4(Rgb(0xFFFFFF), 0.7f)); } } },
-				{ "sel", Loose(Rgb(0xD8CFD6), Rgb(0xFBF6F2), Rgb(0xFFFFFF), 6) },
+				{ "sel", Scattered(Rgb(0xD8CFD6), Rgb(0xFBF6F2), Rgb(0xFFFFFF), 6) },
 				{ "cristal_sel", Vein(Loose(Rgb(0xD9A9B8), Rgb(0xF6D9DE), Rgb(0xFFFFFF), 3), Rgb(0xFFFFFF), Rgb(0xF29FB4), 6) },
 				{ "ombelle_pied", Bark(Rgb(0xB9A6C9), Rgb(0xEDE2F2), 5, false) },
 				{ "ombelle_coupe", Rings(Rgb(0xB9A6C9), Rgb(0xF3EAF6)) },
@@ -808,7 +842,9 @@ namespace Strates
 			for (const Mineral& mineral : kMinerals)
 				if (const auto rock = Painters().find(base); rock != Painters().end() && name.compare(0, in, mineral.Key) == 0)
 				{
-					Vein(rock->second, Rgb(mineral.Core), Rgb(mineral.Edge), mineral.Bunches, 1 + int(&mineral - kMinerals) * 3)(canvas);
+					rock->second(canvas);
+					canvas.Dull();
+					Vein([](Canvas&) {}, Rgb(mineral.Core), Rgb(mineral.Edge), mineral.Bunches, 1 + int(&mineral - kMinerals) * 3)(canvas);
 					return canvas.Pixels();
 				}
 		for (const PaintColor& color : kPaintColors)

@@ -9,6 +9,7 @@ layout(location = 0) out vec2 outUV;
 layout(location = 1) out vec3 outLight;      // light times the colour of the plants
 layout(location = 2) out vec4 outFog;        // rgb: colour, a: amount
 layout(location = 3) out vec3 outView;       // from the eye
+layout(location = 4) out vec3 outShine;      // the light of what shines by itself
 
 const vec3 normals[6] = vec3[](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
 
@@ -41,10 +42,10 @@ void main()
     light += vec3(1.35, 0.82, 0.46) * glow;
     light += vec3(0.010, 0.011, 0.018) + vec3(0.62, 0.34, 0.30) * side * frame.horizon.w;
     light *= mix(0.42, 1.0, shade);
-    if ((flags & 4u) != 0u) light = max(light, vec3(1.05));
 
     vec3 tint = vec3((inLight >> 16) & 31u, (inLight >> 21) & 63u, (inLight >> 27) & 31u) / vec3(31.0, 63.0, 31.0);
     outLight = light * tint * tint;   // the tint is a picked colour (sRGB), close enough to linear squared
+    outShine = (flags & 4u) != 0u ? 1.05 * tint * tint : vec3(0.0);
 
     // Inside the tile, enough for its smallest levels: its neighbours in the texture never show.
     const float inset = 0.2 / 32.0;

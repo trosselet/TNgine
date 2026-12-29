@@ -1,5 +1,7 @@
 #include "WorldStorage.h"
 
+#include <Game/Blocks/BlockKinds.h>
+
 #include <algorithm>
 #include <cstring>
 #include <fstream>
@@ -11,7 +13,43 @@ namespace Strates
 
 	namespace
 	{
-		constexpr std::uint32_t kMagic = 0x31525453;   // "STR1"
+		constexpr std::uint32_t kFirst = 0x31525453, kMagic = 0x32525453;   // "STR1": the minerals did not say yet in which rock they are; "STR2"
+
+		// Gives each mineral the look of the rock nearest to it at its height: the beds lie flat.
+		void SettleOres(ColumnData& column, const BlockRegistry& blocks)
+		{
+			std::vector<const OreBlock*> ores(blocks.Count());
+			for (std::size_t id = 0; id < ores.size(); ++id) ores[id] = dynamic_cast<const OreBlock*>(&blocks.Get(BlockId(id)));
+			for (auto& section : column.Blocks)
+			{
+				if (section == EmptySection()) continue;
+				std::shared_ptr<SectionBlocks> settled;
+				for (int y = 0; y < kSectionSize; ++y) for (int z = 0; z < kSectionSize; ++z) for (int x = 0; x < kSectionSize; ++x)
+				{
+					const std::size_t cell = std::size_t(CellIndex(x, y, z));
+					const OreBlock* ore = ores[section->Ids[cell]];
+					if (!ore) continue;
+					std::array<int, 16> near{};
+					bool found = false;
+					for (int far = 1; far < kSectionSize && !found; ++far)
+						for (int dz = -far; dz <= far; dz += far)
+							for (int dx = -far; dx <= far; dx += far)
+							{
+								const int rx = x + dx, rz = z + dz;
+								if ((!dx && !dz) || rx < 0 || rz < 0 || rx >= kSectionSize || rz >= kSectionSize) continue;
+								const std::string& rock = blocks.Get(section->Ids[std::size_t(CellIndex(rx, y, rz))]).Key();
+								const auto it = std::find(ore->Rocks().begin(), ore->Rocks().end(), rock);
+								if (it == ore->Rocks().end()) continue;
+								++near[std::size_t(it - ore->Rocks().begin())];
+								found = true;
+							}
+					if (!found) continue;
+					if (!settled) settled = std::make_shared<SectionBlocks>(*section);
+					settled->Meta[cell] = std::uint8_t(std::max_element(near.begin(), near.end()) - near.begin());
+				}
+				if (settled) section = std::move(settled);
+			}
+		}
 
 		template<typename T> void Put(std::string& out, T value) { out.append(reinterpret_cast<const char*>(&value), sizeof(T)); }
 
@@ -81,7 +119,8 @@ namespace Strates
 		if (data.empty()) return std::nullopt;
 
 		Reader in(data);
-		if (in.Get<std::uint32_t>() != kMagic) return std::nullopt;
+		const std::uint32_t magic = in.Get<std::uint32_t>();
+		if (magic != kMagic && magic != kFirst) return std::nullopt;
 		std::vector<BlockId> names(in.Get<std::uint16_t>());
 		for (BlockId& id : names) id = m_Blocks.Find(in.Text(in.Get<std::uint8_t>()));
 
@@ -107,6 +146,7 @@ namespace Strates
 			}
 			column.Blocks[s] = std::move(blocks);
 		}
+		if (magic == kFirst) SettleOres(column, m_Blocks);
 		return column;
 	}
 
