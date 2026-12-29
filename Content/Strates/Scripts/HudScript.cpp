@@ -474,6 +474,14 @@ private:
 		if (added) it->second = Services()->Renderer->AddPicture(Sprites::Draw(name, color, 96), 96);
 		return it->second;
 	}
+	// What someone wears in a place, or the shadow of what goes there.
+	void Worn(UI::Context& ui, const Item* worn, const std::string& shadow, float size)
+	{
+		if (worn) { ui.Image(Picture(*worn), { size, size }); return; }
+		const auto [it, added] = m_Drawings.emplace("shadow " + shadow, 0u);
+		if (added) it->second = Services()->Renderer->AddPicture(Sprites::Shadow(shadow, 96), 96);
+		ui.Image(it->second, { size, size });
+	}
 	std::uint32_t Hand() { return Drawing("hand", { 0.93f, 0.68f, 0.55f }); }
 
 	// Whether what is in the hand breaks it and gets something out of it.
@@ -1527,11 +1535,8 @@ private:
 	// The place of the wing. A click with one in hand puts it on; a click on the worn one takes it off.
 	void WingPlace(UI::Context& ui, Player& player)
 	{
-		UI::BoxStyle place = Craft::Hollow(38.0f, false);
-		place.Width = UI::Size::Fixed(58.0f);
-		const bool clicked = ui.BeginButtonBox("aile", place).Clicked;
-		if (!player.Sail.Empty()) ui.Image(Picture(*player.Sail.What), { 28.0f, 28.0f });
-		else ui.Text("Wing", 13.0f, Craft::Faded());
+		const bool clicked = ui.BeginButtonBox("aile", Craft::Hollow(38.0f, false)).Clicked;
+		Worn(ui, player.Sail.What, "wing", 28.0f);
 		ui.EndBox();
 		const Wing* worn = player.Sails();
 		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a wing: hold the jump in the air to fly"));
@@ -1552,12 +1557,9 @@ private:
 	void PackPlace(UI::Context& ui, GameSession& session)
 	{
 		Player& player = session.GetPlayer();
-		UI::BoxStyle place = Craft::Hollow(38.0f, false);
-		place.Width = UI::Size::Fixed(58.0f);
-		const bool clicked = ui.BeginButtonBox("dos", place).Clicked;
+		const bool clicked = ui.BeginButtonBox("dos", Craft::Hollow(38.0f, false)).Clicked;
 		const Backpack* worn = player.Packs();
-		if (worn) ui.Image(Picture(*worn), { 28.0f, 28.0f });
-		else ui.Text("Pack", 13.0f, Craft::Faded());
+		Worn(ui, worn, "backpack", 28.0f);
 		ui.EndBox();
 		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a backpack: more room in the bag"));
 		if (!clicked) return;
@@ -1586,10 +1588,11 @@ private:
 			const auto* piece = dynamic_cast<const Armour*>(worn.What);
 			ui.PushID(int(i) + 970);
 			const bool clicked = ui.BeginButtonBox("armure", peg).Clicked;
-			if (piece) ui.Image(Picture(*piece), { 26.0f, 26.0f });
-			else ui.Text(Armour::PartName(Armour::Part(i)), 11.0f, Craft::Faded());
+			static const char* const shadows[] = { "helmet", "leggings", "boots" };
+			static const char* const places[] = { "The place of a helmet", "The place of leggings", "The place of boots" };
+			Worn(ui, piece, shadows[i], 26.0f);
 			ui.EndBox();
-			if (piece) ui.SetTooltip(piece->Name() + ". " + piece->Of().Name + " Set: " + piece->Of().Told);
+			ui.SetTooltip(piece ? piece->Name() + ". " + piece->Of().Name + " Set: " + piece->Of().Told : std::string(places[i]));
 			ui.PopID();
 			if (!clicked) continue;
 			if (m_Carried >= 0)
@@ -1629,9 +1632,11 @@ private:
 	{
 		ui.BeginRow(7.0f);
 		const UI::BoxStyle peg = Craft::Hollow(38.0f, false);
-		ui.BeginBox("epaules", peg);
-		if (const ItemStack& worn = session.GetPlayer().Worn; !worn.Empty()) ui.Image(Picture(*worn.What), { 26.0f, 26.0f });
+		ui.BeginButtonBox("epaules", peg);
+		const Item* mantle = session.GetPlayer().Worn.What;
+		Worn(ui, mantle, "coat", 26.0f);
 		ui.EndBox();
+		ui.SetTooltip(mantle ? mantle->Name() : std::string("The place of a coat: right click one in hand to put it on"));
 		Player& player = session.GetPlayer();
 		WingPlace(ui, player);
 		PackPlace(ui, session);
@@ -1641,9 +1646,9 @@ private:
 			const auto* trinket = dynamic_cast<const Trinket*>(worn.What);
 			ui.PushID(int(i) + 950);
 			const bool clicked = ui.BeginButtonBox("parure", peg).Clicked;
-			if (trinket) ui.Image(Picture(*trinket), { 26.0f, 26.0f });
+			Worn(ui, trinket, "ring", 26.0f);
 			ui.EndBox();
-			if (trinket) ui.SetTooltip(trinket->Name() + ": " + trinket->Told());
+			ui.SetTooltip(trinket ? trinket->Name() + ": " + trinket->Told() : std::string("The place of a ring, a bead or a fang: right click one in hand to put it on"));
 			ui.PopID();
 			if (clicked && trinket && player.Bag().Add(*trinket, 1) == 0) worn = {};
 		}

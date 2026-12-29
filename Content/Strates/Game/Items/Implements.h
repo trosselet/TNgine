@@ -19,6 +19,16 @@ namespace Strates
 		bool m_Full;
 	};
 
+	// Spread on what grows: one step further at once. On Moss, grass and flowers come up around.
+	class Fertilizer final : public Item
+	{
+	public:
+		using Item::Item;
+		Sound UseSound() const override { return Sound::StepEarth; }
+		bool Use(UseContext& context) const override;
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+	};
+
 	// Folds the space ahead: whoever holds it comes out a little further, walls or not. It costs warmth.
 	class Needle final : public Item
 	{

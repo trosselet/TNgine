@@ -259,6 +259,7 @@ namespace Strates
 
 		items.Add<Material>("terminal_poche", "Pocket Terminal", Material::Shape::Plate, glm::vec3(0.73f, 0.61f, 1.0f));
 		items.Add<Needle>("aiguille", "Fold Needle");
+		items.Add<Fertilizer>("engrais", "Fertilizer");
 		items.Add<Jug>("cruche", "Clay Jug", "cruche_pleine", false);
 		items.Add<Jug>("cruche_pleine", "Water Jug", "cruche", true);
 		items.Add<Food>("feuillet", "Soft Flake", Material::Shape::Plate, glm::vec3(0.90f, 0.62f, 0.56f), 8.0f, 0.0f);
@@ -411,6 +412,9 @@ namespace Strates
 		book.Add(Station::Press, "corne", 1, { { "voix_creuse", 3 }, { "plaque_ferrane", 2 } });
 		book.Add(Station::Press, "manteau_creux", 1, { { "manteau_ferrane", 1 }, { "voix_creuse", 4 } });
 
+		book.Add(Station::Hand, "engrais", 3, { { "os", 2 } });
+		book.Add(Station::Hand, "engrais", 1, { { "terreau", 1 }, { "lamelles", 6 } });
+		book.Add(Station::Press, "arroseur", 1, { { "appareil", 3 }, { "plaque_ferrane", 2 }, { "vitrail", 1 } });
 		book.Add(Station::Press, "moissonneur", 1, { { "appareil", 3 }, { "plaque_ferrane", 2 }, { "eclat_verdine", 2 } });
 		book.Add(Station::Press, "fabricant", 1, { { "appareil", 3 }, { "presse", 1 }, { "plaque_ferrane", 2 }, { "plaque_verdine", 1 } });
 		book.Add(Station::Press, "manteau_toison", 1, { { "manteau_feuillet", 1 }, { "toison", 5 } });

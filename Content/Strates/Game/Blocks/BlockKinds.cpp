@@ -114,6 +114,8 @@ namespace Strates
 		world.SetBlock(at, Id(), std::uint8_t(meta + 1));
 	}
 
+	bool CropBlock::Feed(World& world, const glm::ivec3& at, Random&) const { const int meta = world.GetMeta(at); return meta < kRipe && world.SetBlock(at, Id(), std::uint8_t(meta + 1)); }
+
 	std::vector<Drop> CropBlock::Leaves(const BrokenBlock& broken, Random& dice) const
 	{
 		if (broken.Meta < kRipe) return { { Key(), 1 } };

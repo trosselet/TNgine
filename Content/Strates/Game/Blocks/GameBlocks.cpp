@@ -6,6 +6,7 @@
 
 #include "BlockKinds.h"
 #include "FluidBlock.h"
+#include "GrowthBlocks.h"
 #include "KilnBlocks.h"
 #include "SignalBlocks.h"
 #include "MachineBlocks.h"
@@ -13,6 +14,8 @@
 #include "RailBlock.h"
 #include "ShapedBlocks.h"
 #include "WetBlocks.h"
+
+#include <Game/Generation/Feature.h>
 
 namespace Strates
 {
@@ -45,11 +48,16 @@ namespace Strates
 
 		// ---- Plants ----
 		blocks.Add<PillarBlock>("lamellier", "Log").Tiles("lamellier_coupe", "lamellier_ecorce", "lamellier_coupe").Hard(1.1f).Of(Matter::Fibre);
-		blocks.Add<FoliageBlock>("lamelles", "Leaves").Tile("lamelles").Hard(0.25f).Tint().Of(Matter::Fibre);
-		blocks.Add<PillarBlock>("flutier", "Reed Stem").Tiles("flutier_coupe", "flutier_ecorce", "flutier_coupe").Hard(0.8f).Of(Matter::Fibre);
+		blocks.Add<FoliageBlock>("lamelles", "Leaves").Tile("lamelles").Hard(0.25f).Tint().Of(Matter::Fibre).Also("pousse", 0.05f);
+		blocks.Add<PillarBlock>("flutier", "Reed Stem").Tiles("flutier_coupe", "flutier_ecorce", "flutier_coupe").Hard(0.8f).Of(Matter::Fibre).Also("pousse_flute", 0.15f);
 		blocks.Add<SolidBlock>("bulbe", "Glowing Bulb").Tile("bulbe").Hard(0.4f).Glow(13).Of(Matter::Fibre);
 		blocks.Add<SeedingPlant>("frisette", "Tall Grass", 0.7f, "thermelle", 0.12f).Tile("frisette").Hard(0.05f).Tint().Drops("");
 		blocks.Add<PlantBlock>("clochelume", "Glow Flower", 0.9f).Tile("clochelume").Hard(0.05f).Glow(6);
+
+		// ---- Young trees: what they become is what stands in the land ----
+		blocks.Add<SaplingBlock>("pousse", "Tree Sapling", [](const BlockRegistry& all) { return std::make_unique<LayeredTree>(all, 5, 10); }).Tile("pousse").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<SaplingBlock>("pousse_flute", "Reed Sapling", [](const BlockRegistry& all) { return std::make_unique<LanternReed>(all); }).Tile("pousse_flute").Hard(0.05f).Of(Matter::Fibre);
+		blocks.Add<SaplingBlock>("pousse_ombelle", "Parasol Sapling", [](const BlockRegistry& all) { return std::make_unique<Parasol>(all); }).Tile("pousse_ombelle").Hard(0.05f).Of(Matter::Fibre);
 
 		// ---- The sea bed ----
 		blocks.Add<SeaPlant>("algue", "Kelp", 1.0f, true).Tiles("algue_pointe", "algue", "algue").Hard(0.1f).Of(Matter::Fibre);
@@ -179,7 +187,7 @@ namespace Strates
 		blocks.Add<SolidBlock>("sel", "Salt").Tile("sel").Strewn().Hard(0.6f).Of(Matter::Earth);
 		blocks.Add<SolidBlock>("cristal_sel", "Salt Crystal").Tile("cristal_sel").Hard(0.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<PillarBlock>("ombelle_pied", "Parasol Stem").Tiles("ombelle_coupe", "ombelle_pied", "ombelle_coupe").Hard(0.8f).Of(Matter::Fibre);
-		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre);
+		blocks.Add<SolidBlock>("ombelle", "Parasol Cap").Tiles("ombelle", "ombelle", "ombelle_dessous").Hard(0.4f).Of(Matter::Fibre).Also("pousse_ombelle", 0.05f);
 		blocks.Add<PlantBlock>("fleur_cendre", "Cinder Bloom", 0.8f).Tile("fleur_cendre").Hard(0.05f).Glow(6);
 		blocks.Add<PlantBlock>("fougere_givre", "Frost Fern", 0.75f).Tile("fougere_givre").Hard(0.05f);
 		blocks.Add<PlantBlock>("bouton_spore", "Spore Button", 0.6f).Tile("bouton_spore").Hard(0.05f).Glow(8);
@@ -208,6 +216,7 @@ namespace Strates
 		blocks.Add<SortingConveyor>("trieur", "Sorting Conveyor", "trieur", "machine").Hard(0.8f).Of(Matter::Rock);
 		blocks.Add<PullerBlock>("tireur", "Item Puller", "tireur", "machine").Hard(0.9f).Of(Matter::Rock);
 		blocks.Add<HarvesterBlock>("moissonneur", "Harvester").Tiles("moissonneur", "machine", "appareil").Hard(1.0f).Of(Matter::Rock);
+		blocks.Add<SprinklerBlock>("arroseur", "Sprinkler").Tiles("arroseur", "machine", "appareil").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<CrafterBlock>("fabricant", "Crafter", "fabricant", "machine").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<LiftBlock>("ascenseur", "Lift").Tiles("ascenseur", "machine", "appareil").Hard(1.2f).Glow(6).Of(Matter::Rock);
 

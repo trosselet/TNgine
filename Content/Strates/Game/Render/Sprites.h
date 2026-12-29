@@ -24,6 +24,9 @@ namespace Strates
 		std::vector<Pixel> DrawFor(std::string_view item, std::string_view otherwise, const glm::vec3& color, int size);
 		bool HasOwn(std::string_view item);
 
+		// Only its shape, pale: what goes in a place that is still empty.
+		std::vector<Pixel> Shadow(std::string_view drawing, int size);
+
 		std::vector<std::string_view> All();
 	}
 }

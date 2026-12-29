@@ -24,6 +24,7 @@ namespace Strates
 			{ "graines", 0, "Find Grain Seeds", "Break Tall Grass: one in eight or so holds some", Deed::Own, "thermelle", 1, { "thermelle", 4 } },
 			{ "semer", 0, "Plant seeds", "Dig off the Moss, then right button on the Dirt below, seeds in hand", Deed::Sow, "", 1, { "epi_thermelle", 2 } },
 			{ "pain", 0, "Bake Flat Bread", "When the grain is tall and golden, break it, and bake it in a Furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
+			{ "pousse", 0, "Find a Tree Sapling", "Leaves hold some, 1 in 20; planted on Moss, it becomes a tree", Deed::Own, "pousse", 1, { "engrais", 4 } },
 			{ "talent", 0, "Choose a talent", "Rank 3 in a calling, then K", Deed::Learn, "", 1, { "infusion", 2 } },
 
 			{ "fer", 1, "Smelt an Iron Plate", "Raw iron lies below the sea level", Deed::Own, "plaque_ferrane", 1, { "eclat_ferrane", 6 } },
@@ -70,6 +71,7 @@ namespace Strates
 
 			{ "wagonnet", 3, "Ride a Cart", "Put it on rails", Deed::Ride, "wagonnet", 1, { "rail", 24 } },
 			{ "convoyeur", 3, "Make a Conveyor", "It carries things into chests", Deed::Own, "convoyeur", 1, { "convoyeur", 8 } },
+			{ "arroseur", 2, "Make a Sprinkler", "Crops around it grow twice as fast", Deed::Own, "arroseur", 1, { "engrais", 8 } },
 			{ "moissonneur", 3, "Make a Harvester", "It works the fields for you", Deed::Own, "moissonneur", 1, { "epi_thermelle", 12 } },
 			{ "fabricant", 3, "Make a Crafter", "Show it what to make", Deed::Own, "fabricant", 1, { "plaque_ferrane", 4 } },
 			{ "noyau", 3, "Make a Storage Core", "All your chests in one place", Deed::Own, "noyau", 1, { "fil", 12 } },

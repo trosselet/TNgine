@@ -167,6 +167,14 @@ namespace Strates::Sprites
 
 	bool HasOwn(std::string_view item) { return OwnOf(item) != nullptr; }
 
+	std::vector<Pixel> Shadow(std::string_view drawing, int size)
+	{
+		std::vector<Pixel> out = Draw(drawing, vec3(0.8f), size);
+		// The line around it a little stronger than the inside.
+		for (Pixel& pixel : out) if (pixel.A) pixel = { 112, 76, 58, std::uint8_t(int(pixel.R) + pixel.G + pixel.B < 330 ? 150 : 95) };
+		return out;
+	}
+
 	std::vector<std::string_view> All()
 	{
 		std::vector<std::string_view> names;

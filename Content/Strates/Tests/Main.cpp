@@ -283,6 +283,11 @@ namespace
 		}
 		for (const std::string_view drawing : Sprites::All())
 		{
+			// Its shadow: the same shape, never as strong as the thing.
+			const std::vector<Pixel> thing = Sprites::Draw(drawing, glm::vec3(0.8f), Sprites::kGrid), shadow = Sprites::Shadow(drawing, Sprites::kGrid);
+			bool same = thing.size() == shadow.size();
+			for (std::size_t i = 0; same && i < thing.size(); ++i) same = (thing[i].A > 0) == (shadow[i].A > 0) && shadow[i].A < 200;
+			CHECK(same);
 			int seen = 0, line = 0;
 			bool edge = true;
 			// White is the hardest: the line takes a little of what it goes around.
@@ -557,6 +562,77 @@ namespace
 		CHECK(fell && left.Item == "coeur_strate" && left.Count >= 5);
 		CHECK(prey.Vigour() < 100.0f);
 		CHECK(population.CountOf(*population.Find("grisou")) >= 2);
+	}
+
+	void TestGrowth(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (auto& [at, column] : world.Columns()) { column.Lit = true; column.Data.Light.fill(UniformLight(true)); }
+		const auto id = [&](const char* key) { return f.Blocks.Find(key); };
+		const auto count = [&](const char* key) { int n = 0; for (int y = 10; y < 40; ++y) for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) n += world.GetBlock({ x, y, z }) == id(key); return n; };
+		const Item& food = *f.Items.Find("engrais");
+		const auto feed = [&](const glm::ivec3& at) { BlockHit target; target.Hit = true; target.Block = at; target.Side = Face::Up; UseContext context{ world, target, glm::vec3(0.0f), glm::vec3(0.0f) }; const bool spent = food.Use(context); return std::pair(spent, context.Told); };
+		const glm::ivec3 foot(16, 10, 16);
+		CHECK(!f.Blocks.Get(id("pousse")).CanStay(world, foot));       // not on rock
+		// Each kind becomes its own tree, whole across columns.
+		struct Young { const char* Key; const char* Stem; const char* Top; };
+		for (const Young& young : { Young{ "pousse", "lamellier", "lamelles" }, Young{ "pousse_flute", "flutier", "bulbe" }, Young{ "pousse_ombelle", "ombelle_pied", "ombelle" } })
+		{
+			world.SetBlock(foot - glm::ivec3(0, 1, 0), id("tapis"));
+			CHECK(f.Blocks.Get(id(young.Key)).CanStay(world, foot));
+			world.SetBlock(foot, id(young.Key));
+			CHECK(feed(foot).first && feed(foot).first && world.BlockAt(foot).Key() == young.Key);
+			// Under a roof it waits, and says why; with someone there too.
+			world.SetBlock(foot + glm::ivec3(0, 2, 0), id("schiste"));
+			const auto [spent, told] = feed(foot);
+			CHECK(!spent && !told.empty() && world.BlockAt(foot).Key() == young.Key);
+			world.SetBlock(foot + glm::ivec3(0, 2, 0), kAir);
+			world.Occupied = [&](const glm::ivec3& at) { return at == foot + glm::ivec3(0, 1, 0); };
+			CHECK(!feed(foot).first && world.BlockAt(foot).Key() == young.Key);
+			world.Occupied = {};
+			world.SetBlock(foot + glm::ivec3(1, 0, 0), id("planches"));   // what was built stays
+			CHECK(feed(foot).first);
+			CHECK(world.BlockAt(foot).Key() == young.Stem && count(young.Stem) >= 3 && count(young.Top) >= 1 && count("planches") == 1);
+			std::printf("%s: %d of its stem, %d of its top\n", young.Key, count(young.Stem), count(young.Top));
+			if (young.Top != std::string("bulbe")) CHECK(world.GetBlock(foot + glm::ivec3(-1, 0, 0)) == kAir && count(young.Top) > 20);
+			for (int y = 10; y < 40; ++y) for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) if (world.GetBlock({ x, y, z }) != kAir) world.SetBlock({ x, y, z }, kAir);
+		}
+		// By itself, in the light only.
+		world.SetBlock(foot, id("pousse"));
+		RandomTicks ticks(6);
+		const auto wait = [&](RandomTicks& with, const auto& done) { int i = 0; for (; i < 60 * 60 * 40 && !done(); ++i) with.Update(world, glm::vec3(foot), 2.0f, 1.0f / 60.0f); return i; };
+		CHECK(wait(ticks, [&] { return world.BlockAt(foot).Key() == "lamellier"; }) < 60 * 60 * 40);
+		for (int y = 10; y < 40; ++y) for (int z = 0; z < 32; ++z) for (int x = 0; x < 32; ++x) if (world.GetBlock({ x, y, z }) != kAir) world.SetBlock({ x, y, z }, kAir);
+		// Leaves hold saplings.
+		Random dice(8);
+		int found = 0;
+		for (int i = 0; i < 2000; ++i) for (const Drop& drop : f.Blocks.Get(id("lamelles")).Leaves({ world, foot }, dice)) found += drop.Item == "pousse";
+		CHECK(found > 50 && found < 160);
+		// A field, with and without water.
+		const auto field = [&](bool watered, bool stopped)
+		{
+			int grown = 0;
+			for (std::uint64_t seed = 1; seed <= 6; ++seed)
+			{
+			for (int z = 12; z <= 20; ++z) for (int x = 12; x <= 20; ++x) { world.SetBlock({ x, 9, z }, id("terreau")); world.SetBlock({ x, 10, z }, id("thermelle")); }
+			world.SetBlock(foot, watered ? id("arroseur") : kAir);
+			if (stopped) world.SetBlock(foot + glm::ivec3(1, 0, 0), id("muette"), 1);   // in the place of one crop
+			RandomTicks same(seed);
+			for (int i = 0; i < 60 * 90; ++i) same.Update(world, glm::vec3(foot), 1.0f, 1.0f / 60.0f);
+			for (int z = 12; z <= 20; ++z) for (int x = 12; x <= 20; ++x) if (world.BlockAt({ x, 10, z }).Grows()) grown += world.GetMeta({ x, 10, z });
+			}
+			return grown;
+		};
+		const int dry = field(false, false), wet = field(true, false), held = field(true, true);
+		std::printf("six fields after a minute and a half: %d dry, %d watered, %d with the sprinkler stopped\n", dry, wet, held);
+		CHECK(wet * 10 > dry * 14 && wet < dry * 3 && held <= dry && held * 10 > dry * 9);
+		// Fed: a crop is a step further, a ripe one takes nothing; moss is covered.
+		world.SetBlock({ 12, 10, 12 }, id("thermelle"));
+		CHECK(feed({ 12, 10, 12 }).first && world.GetMeta({ 12, 10, 12 }) == 1 && feed({ 12, 10, 12 }).first && feed({ 12, 10, 12 }).first);
+		CHECK(!feed({ 12, 10, 12 }).first && !feed({ 12, 10, 12 }).second.empty());
+		for (int z = 2; z <= 8; ++z) for (int x = 2; x <= 8; ++x) world.SetBlock({ x, 9, z }, id("tapis"));
+		CHECK(feed({ 5, 9, 5 }).first && count("frisette") > 4 && !feed({ 28, 9, 28 }).first);
 	}
 
 	void TestCrops(const Fixture& f)
@@ -5817,6 +5893,7 @@ int main(int argc, char** argv)
 		[&] { TestFriends(f); },
 		[&] { TestHerds(f); },
 		[&] { TestHollows(f); },
+		[&] { TestGrowth(f); },
 		[&] { TestOres(f); },
 		[&] { TestLowerSaves(f); },
 		[&] { TestOldLands(f); },

@@ -414,6 +414,26 @@ namespace Strates
 			};
 		}
 
+		// A young tree on its thin stem. `look`: flat layers of leaves, a bulb, or a cap.
+		Painter Sapling(vec3 dark, vec3 light, vec3 leafDark, vec3 leafLight, int look)
+		{
+			return [=](Canvas& c)
+			{
+				c.Fill([](vec2) { return vec4(0.0f); });
+				const float top = look == 1 ? 0.26f : 0.22f;
+				for (float y = top; y < 1.0f; y += 0.03f) { c.Dab(vec2(0.5f, y), vec2(0.055f, 0.035f), vec4(dark, 1.0f)); c.Dab(vec2(0.48f, y), vec2(0.028f, 0.03f), vec4(light, 1.0f)); }
+				const auto puff = [&](float x, float y, float wide, float high)
+				{
+					c.Dab(vec2(x, y), vec2(wide, high), vec4(leafDark, 1.0f));
+					c.Dab(vec2(x - 0.02f, y - high * 0.30f), vec2(wide * 0.84f, high * 0.62f), vec4(glm::mix(leafDark, leafLight, 0.55f), 1.0f));
+					c.Dab(vec2(x - wide * 0.25f, y - high * 0.45f), vec2(wide * 0.42f, high * 0.30f), vec4(leafLight, 1.0f));
+				};
+				if (look == 0) { puff(0.5f, 0.62f, 0.36f, 0.10f); puff(0.5f, 0.38f, 0.27f, 0.10f); puff(0.5f, 0.17f, 0.17f, 0.09f); }
+				else if (look == 1) { puff(0.5f, 0.20f, 0.16f, 0.15f); puff(0.33f, 0.66f, 0.13f, 0.05f); puff(0.67f, 0.54f, 0.13f, 0.05f); }
+				else { puff(0.5f, 0.26f, 0.38f, 0.16f); for (const float x : { 0.20f, 0.80f }) c.Dab(vec2(x, 0.42f), vec2(0.045f, 0.06f), vec4(1.0f, 0.90f, 0.55f, 1.0f)); }
+			};
+		}
+
 		// A crop: blades, and its fruits when there are some.
 		Painter Crop(vec3 dark, vec3 light, int blades, float tall, vec3 fruit, int fruits, vec2 size)
 		{
@@ -658,6 +678,9 @@ namespace Strates
 				{ "bulbe", Bulb },
 				{ "frisette", Blades(vec3(0.55f), vec3(1.0f), 8, 0.92f) },
 				{ "clochelume", Bell },
+				{ "pousse", Sapling(Rgb(0x8A5F49), Rgb(0xD9A987), Rgb(0x2C7A66), Rgb(0x7FD9B0), 0) },
+				{ "pousse_flute", Sapling(Rgb(0x56508C), Rgb(0xA9A2E0), Rgb(0xE0A048), Rgb(0xFFF0B4), 1) },
+				{ "pousse_ombelle", Sapling(Rgb(0x8F86A8), Rgb(0xEDE6F6), Rgb(0x3C6FA0), Rgb(0x9FD4F0), 2) },
 				{ "algue", Kelp(false) },
 				{ "algue_pointe", Kelp(true) },
 				{ "herbe_mer", Blades(Rgb(0x2F7F78), Rgb(0x8FE0C0), 9, 0.95f) },
@@ -765,6 +788,7 @@ namespace Strates
 				{ "fabricant_0", Belt(0, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_1", Belt(1, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_2", Belt(2, Rgb(0x2F4660), Rgb(0xFFD98A)) }, { "fabricant_3", Belt(3, Rgb(0x2F4660), Rgb(0xFFD98A)) },
 				{ "rail", Beds(Rgb(0x5A5068), Rgb(0xB4A8C0), 4, 0.02f, 0.3f) },
 				{ "rail_vif", Beds(Rgb(0x2F8F86), Rgb(0xA8FFF0), 4, 0.02f, 0.3f) },
+				{ "arroseur", [](Canvas& c) { Rings(Rgb(0x35506E), Rgb(0x9CC8E4))(c); for (int i = 0; i < 8; ++i) { const float turn = 0.7854f * float(i); c.Dab(vec2(0.5f) + 0.32f * vec2(std::cos(turn), std::sin(turn)), vec2(0.045f), vec4(Rgb(0x1E2C46), 1.0f)); } c.Dab(vec2(0.5f), vec2(0.13f), vec4(Rgb(0xE8C27C), 1.0f)); c.Dab(vec2(0.5f), vec2(0.07f), vec4(Rgb(0x6FE4E8), 1.0f)); } },
 				{ "moissonneur", Rings(Rgb(0x3C5A48), Rgb(0xB8E0A0)) },
 				{ "machine", [](Canvas& c) { Beds(Rgb(0x4B3F58), Rgb(0x8E7F96), 4, 0.02f, 0.5f)(c); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.125f + 0.25f * float(i), 0.14f), vec2(0.05f), vec4(Rgb(0xD9B27C), 1.0f)); } },
 				{ "fil", [](Canvas& c) { c.Fill([&](vec2 p) { return vec4(glm::mix(Rgb(0x6C4FA8), Rgb(0xC9A2FF), c.Clouds(p, 5, 5)), 1.0f); }); } },

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <Game/Base/Noise.h>
 #include <Game/Base/Types.h>
 
 namespace Strates
@@ -115,12 +116,20 @@ namespace Strates
 		Block& Of(Matter matter, int grade = 0) { m_Matter = matter; m_Grade = grade; return *this; }
 		Block& Drops(std::string item, int count = 1) { m_Drop = { std::move(item), count }; m_DropsItself = false; return *this; }
 
+		// Sometimes something more, for blocks that leave the same thing each time.
+		Block& Also(std::string item, float chance) { m_Extra = std::move(item); m_Luck = chance; return *this; }
+
 		const std::array<std::string, kFaces>& TileNames() const { return m_TileNames; }
 
 		// ---- Behaviour ----
 		virtual Drop GetDrop() const { return m_DropsItself ? Drop{ m_Key, 1 } : m_Drop; }
 		// All that it leaves, when that depends on luck or on where it was.
-		virtual std::vector<Drop> Leaves(const BrokenBlock& /*broken*/, Random& /*dice*/) const { return { GetDrop() }; }
+		virtual std::vector<Drop> Leaves(const BrokenBlock& /*broken*/, Random& dice) const
+		{
+			std::vector<Drop> out{ GetDrop() };
+			if (m_Luck > 0.0f && dice.Chance(m_Luck)) out.push_back({ m_Extra, 1 });
+			return out;
+		}
 		// The meta of a block put against the face `against` of another, by someone who looks that way.
 		virtual std::uint8_t PlacedMeta(Face /*against*/, const glm::vec3& /*looks*/) const { return 0; }
 		// Opened by the use button when it is not Hand.
@@ -158,6 +167,9 @@ namespace Strates
 
 		// Now and then, for the blocks that Tick (RandomTicks).
 		virtual void OnTick(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const {}
+		// A plant that grows, and what feeding it does: one step further, if it can.
+		virtual bool Grows() const { return false; }
+		virtual bool Feed(World& /*world*/, const glm::ivec3& /*at*/, Random& /*dice*/) const { return false; }
 		// Before anything is drawn: looks up the tiles it needs besides its six.
 		virtual void FindTiles(TileSet& /*tiles*/) {}
 		// The tile of a face for this meta (full cubes).
@@ -176,6 +188,8 @@ namespace Strates
 		std::array<std::string, kFaces> m_TileNames;
 		Drop m_Drop;
 		bool m_DropsItself = true;
+		std::string m_Extra;
+		float m_Luck = 0.0f;
 		float m_Hardness = 1.0f;
 		Matter m_Matter = Matter::Other;
 		int m_Grade = 0;

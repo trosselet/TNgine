@@ -1,5 +1,6 @@
 #include "Implements.h"
 
+#include <Game/Blocks/BlockKinds.h>
 #include <Game/Blocks/KilnBlocks.h>
 
 #include <Game/Blocks/RailBlock.h>
@@ -48,6 +49,34 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Jug::Picture(const TileSet&, int size) const { return Sprites::Draw("jug", glm::vec3(0.52f, 0.70f, 0.80f), m_Full ? glm::vec3(0.44f, 0.90f, 0.88f) : glm::vec3(0.34f, 0.46f, 0.62f), size); }
+
+	bool Fertilizer::Use(UseContext& context) const
+	{
+		if (!context.Target.Hit) return false;
+		World& world = context.Where;
+		const glm::ivec3 at = context.Target.Block;
+		const Block& block = world.BlockAt(at);
+		Random dice(HashCell(at.x, int(context.Eye.x * 977.0f) ^ int(context.Eye.z * 1571.0f), at.z, std::uint32_t(at.y)));
+		if (block.Grows())
+		{
+			if (block.Feed(world, at, dice)) return true;
+			context.Told = dynamic_cast<const CropBlock*>(&block) ? "It is ripe: break it" : "There is no room here for a tree";
+			return false;
+		}
+		if (block.Key() != "tapis") return false;
+		const BlockId grass = world.Blocks().Find("frisette"), flower = world.Blocks().Find("clochelume");
+		bool any = false;
+		for (int z = -2; z <= 2; ++z) for (int x = -2; x <= 2; ++x) for (int y = 1; y >= -1; --y)
+		{
+			const glm::ivec3 ground = at + glm::ivec3(x, y, z), over = ground + glm::ivec3(0, 1, 0);
+			if (world.GetBlock(over) != kAir || world.BlockAt(ground).Key() != "tapis") continue;
+			if (const float luck = dice.Unit(); luck < 0.5f) any |= world.SetBlock(over, luck < 0.05f ? flower : grass);
+			break;
+		}
+		return any;
+	}
+
+	std::vector<Pixel> Fertilizer::Picture(const TileSet&, int size) const { return Sprites::Draw("sack", glm::vec3(0.86f, 0.74f, 0.56f), glm::vec3(0.46f, 0.80f, 0.50f), size); }
 
 	bool Needle::Use(UseContext& context) const
 	{
