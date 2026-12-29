@@ -149,6 +149,7 @@ namespace Strates
 		std::vector<Reminders::Need> NeedsOf(const Recipe& recipe);
 		const Journal& Goals() const { return m_Journal; }
 		void Engraved() { m_Journal.Note(Deed::Engrave, ""); }
+		void Repaired() { if (m_Sounds) m_Sounds->PlayHere(Sound::Strike, 0.4f, 1.6f); }
 		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
 		// The great ruin nearby, if there is one.
 		std::optional<Site> NearestSite() const { return Here().Land->NearestSite(m_Player.GetBody().Position); }

@@ -167,6 +167,7 @@ namespace Strates
 		blocks.Add<FurnitureBlock>("panneau", "Sign", std::vector<CellBox>{ { { 0.4375f, 0.4375f, 0.0625f }, { 0.5625f, 1.0f, 0.9375f } }, { { 0.4375f, 0.0f, 0.4375f }, { 0.5625f, 0.4375f, 0.5625f } } }, Station::Note).Tile("panneau").Hard(0.5f).Of(Matter::Fibre);
 		blocks.Add<FurnitureBlock>("enseigne", "House Sign", std::vector<CellBox>{ { { 0.4375f, 0.375f, 0.125f }, { 0.5625f, 0.9375f, 0.875f } }, { { 0.4375f, 0.0f, 0.4375f }, { 0.5625f, 0.375f, 0.5625f } } }, Station::Home).Tile("enseigne").Hard(0.5f).Of(Matter::Fibre);
 		blocks.Add<DummyBlock>("mannequin", "Training Dummy").Tiles("cible", "paille", "planches").Hard(0.8f).Of(Matter::Fibre);
+		blocks.Add<GrindstoneBlock>("meule", "Grindstone").Tiles("schiste", "planches", "planches").Hard(1.0f).Of(Matter::Rock);
 		blocks.Add<StandBlock>("presentoir", "Display Stand").Tiles("drap", "planches", "planches").Hard(0.7f).Of(Matter::Fibre);
 		blocks.Add<ScarecrowBlock>("epouvantail", "Scarecrow").Faces({ "drap", "visage", "paille", "planches", "drap", "drap" }).Hard(0.7f).Of(Matter::Fibre);
 		blocks.Add<SolidBlock>("ratelier", "Weapon Rack").Tiles("planches", "ratelier", "planches").Hard(0.9f).Of(Matter::Fibre);

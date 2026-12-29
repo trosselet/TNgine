@@ -135,6 +135,17 @@ namespace Strates
 		Station m_Station;
 	};
 
+	// A wheel of stone in a wooden frame: worn tools are repaired there. Tiles: the wheel above, wood to the sides.
+	class GrindstoneBlock final : public FurnitureBlock
+	{
+	public:
+		GrindstoneBlock(std::string id, std::string name);
+		std::uint16_t BoxTile(int box, int, std::uint8_t) const override { return m_Traits.Tiles[std::size_t(box < kWheel ? Face::Up : Face::East)]; }
+
+	private:
+		static constexpr int kWheel = 3;   // its boxes, the first ones
+	};
+
 	// Shows one thing (Session/Stands.h). Tiles: the cloth it lies on above, wood to the sides.
 	class StandBlock final : public FurnitureBlock
 	{

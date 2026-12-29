@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include <Game/Progress/Guide.h>
+#include <Game/Items/Repairs.h>
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
 #include <Game/Blocks/BlockKinds.h>
@@ -91,6 +92,7 @@ public:
 			if (shelf) Shelf(ui, *session, *shelf, session->GetWorld().BlockAt(player->OpenedAt()).Name().c_str());
 			else if (player->OpenStation() == Station::Errand) Talk(ui, *session);
 			else if (player->OpenStation() == Station::Temper) Temper(ui, *session);
+			else if (player->OpenStation() == Station::Mend) Mend(ui, *session, session->NetworkAt(player->OpenedAt()));
 			else if (player->OpenStation() == Station::Note) Note(ui, *session, *player);
 			else if (player->OpenStation() == Station::Way) Ways(ui, *session, *player);
 			else if (network) Network(ui, *session, *network);
@@ -1490,6 +1492,45 @@ private:
 	}
 
 	// What is held, tempered once more.
+	// All that is worn in the bag, the worst first; the one chosen, and what repairing it takes.
+	void Mend(UI::Context& ui, GameSession& session, StorageNetwork& chests)
+	{
+		Inventory& bag = session.GetPlayer().Bag();
+		OpenPanel(ui, "Grindstone");
+		const std::vector<int> worn = Repairs::Worn(bag);
+		if (worn.empty())
+		{
+			ui.Text("Nothing in your bag is worn.", 14.0f, Craft::Faded());
+			Craft::EndSheet(ui);
+			return;
+		}
+		if (std::find(worn.begin(), worn.end(), m_Mending) == worn.end()) m_Mending = worn.front();
+		constexpr std::size_t kAcross = 5, kShown = 15;
+		for (std::size_t row = 0; row < std::min(worn.size(), kShown); row += kAcross)
+		{
+			ui.BeginRow(4.0f);
+			for (std::size_t i = row; i < std::min({ row + kAcross, worn.size(), kShown }); ++i)
+			{
+				ui.PushID(worn[i] + 3100);
+				const bool clicked = Craft::BeginSlot(ui, "use", kSlot, worn[i] == m_Mending);
+				Contents(ui, bag.At(worn[i]));
+				ui.EndBox();
+				Label(ui, Facts::Sheet(bag.At(worn[i])));
+				ui.PopID();
+				if (clicked) m_Mending = worn[i];
+			}
+			ui.EndRow();
+		}
+		const ItemStack stack = bag.At(m_Mending);
+		const Repairs::Cost cost = Repairs::For(*stack.What, session.Recipes(), session.Items());
+		const int whole = stack.Lifetime(), carried = cost.What ? bag.CountOf(*cost.What) + chests.CountOf(*cost.What) : 0;
+		ui.Text(Facts::TitleOf(stack), 15.0f, Ink());
+		ui.Text(std::format("Uses left {} > {} of {}", whole - stack.Wear, whole - Repairs::After(stack, cost), whole), 13.0f, Craft::Leaf());
+		if (cost.What) Bed(ui, 3200, *cost.What, 1, carried);
+		if (Button(ui, "reparer", "Repair", carried > 0) && Repairs::Do(bag, m_Mending, cost, &chests)) session.Repaired();
+		Craft::EndSheet(ui);
+	}
+
 	void Temper(UI::Context& ui, GameSession& session)
 	{
 		Inventory& bag = session.GetPlayer().Bag();
@@ -1784,6 +1825,7 @@ private:
 	int m_Page = 0;   // of what can be made
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
+	int m_Mending = -1;   // the slot chosen at a Grindstone
 	std::vector<StorageNetwork::Entry> m_Kept;   // what the network holds, as listed a moment ago
 	const Item* m_Pointed = nullptr;    // under the mouse, in the bag and beside
 	const Item* m_Subject = nullptr;    // of the guide

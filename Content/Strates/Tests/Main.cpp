@@ -23,6 +23,7 @@
 #include <Game/Blocks/RailBlock.h>
 #include <Game/Blocks/SignalBlocks.h>
 #include <Game/Blocks/WetBlocks.h>
+#include <Game/Items/Repairs.h>
 #include <Game/Items/RightTool.h>
 #include <Game/Creatures/Population.h>
 #include <Game/Generation/Ruins.h>
@@ -4819,6 +4820,44 @@ namespace
 		CHECK(RightTool::For(Inventory(), block("schiste")) == -1 && RightTool::ForFoe(Inventory()) == -1);
 	}
 
+	// Worn things are made good again, with one of what they are made of at a time, from the bag or the chests around.
+	void TestRepairs(const Fixture& f)
+	{
+		RecipeBook book(f.Items);
+		RegisterGameRecipes(book);
+		const auto cost = [&](const char* key) { return Repairs::For(*f.Items.Find(key), book, f.Items); };
+		const auto with = [&](const char* key) { return cost(key).What ? cost(key).What->Key() : std::string("none"); };
+		CHECK(with("burin_ferrane") == "plaque_ferrane" && with("racloir_ferrane") == "plaque_ferrane" && with("burin_bois") == "planches");
+		CHECK(with("bouclier_ferrane") == "plaque_ferrane" && with("lame_four") == "coeur_four" && with("fronde") == "feuillet" && with("ligne") == "eclat_ferrane");
+		CHECK(cost("racloir_ferrane").Share == 1.0f && cost("burin_ferrane").Share > 0.3f && cost("burin_ferrane").Share < 0.5f);
+		int made = 0;
+		for (std::size_t i = 0; i < f.Items.Count(); ++i)   // each one can be, and never for more than what it is made of
+		{
+			const Item* item = &f.Items.Get(ItemId(i));
+			if (item->Lifetime() == 0) continue;
+			const Repairs::Cost one = Repairs::For(*item, book, f.Items);
+			CHECK(one.What && one.What != item && one.Share > 0.0f && one.Share <= 1.0f);
+			++made;
+		}
+		CHECK(made > 40);
+
+		Inventory bag;
+		bag.Load("terreau:3;burin_ferrane:1:200:2;lame_ferrane:1:10;burin_bois:1;plaque_ferrane:1;", f.Items);
+		const std::vector<int> worn = Repairs::Worn(bag);
+		CHECK(worn.size() == 2 && worn[0] == 1 && worn[1] == 2);
+		const Repairs::Cost plate = cost("burin_ferrane");
+		const int after = Repairs::After(bag.At(1), plate);
+		CHECK(after > 0 && after < 200);
+		CHECK(Repairs::Do(bag, 1, plate) && bag.At(1).Wear == after && bag.At(1).Temper == 2 && bag.CountOf(*plate.What) == 0);
+		CHECK(!Repairs::Do(bag, 1, plate) && bag.At(1).Wear == after);   // nothing to pay with
+		// From a chest, and no further than new.
+		Inventory chest;
+		chest.Add(*plate.What, 2);
+		StorageNetwork around(std::vector<Inventory*>{ &chest });
+		CHECK(Repairs::Do(bag, 2, cost("lame_ferrane"), &around) && bag.At(2).Wear == 0 && chest.CountOf(*plate.What) == 1);
+		CHECK(!Repairs::Do(bag, 2, cost("lame_ferrane"), &around) && !Repairs::Do(bag, 0, plate, &around) && !Repairs::Do(bag, 3, plate, &around) && chest.CountOf(*plate.What) == 1);
+	}
+
 	// Fish come into a trap that stands in enough water, slower when others are near, and no more once it is full.
 	void TestFishTrap(const Fixture& f)
 	{
@@ -6788,6 +6827,7 @@ int main(int argc, char** argv)
 		[&] { TestBarrels(f); },
 		[&] { TestTrash(f); },
 		[&] { TestFishTrap(f); },
+		[&] { TestRepairs(f); },
 		[&] { TestRightTool(f); },
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },

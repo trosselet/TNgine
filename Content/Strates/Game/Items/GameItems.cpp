@@ -430,6 +430,7 @@ namespace Strates
 		book.Add(Station::Hand, "corde", 2, { { "lamelles", 6 }, { "hampe", 1 } });
 		book.Add(Station::Press, "mannequin", 1, { { "planches", 2 }, { "hampe", 3 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "nasse", 1, { { "hampe", 6 }, { "planches", 2 }, { "lamelles", 4 } });
+		book.Add(Station::Press, "meule", 1, { { "planches", 3 }, { "schiste", 4 }, { "hampe", 2 } });
 		book.Add(Station::Press, "presentoir", 1, { { "planches", 3 }, { "feuillet", 2 } });
 		book.Add(Station::Press, "epouvantail", 1, { { "hampe", 4 }, { "lamelles", 8 }, { "feuillet", 4 }, { "plaque_ferrane", 1 } });
 		book.Add(Station::Press, "poteau_corde", 2, { { "planches", 6 }, { "hampe", 2 }, { "plaque_ferrane", 1 } });

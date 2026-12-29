@@ -20,7 +20,7 @@ namespace Strates
 			{ "pioche", "burin_bois", "Stone is slow by hand. Make a Wooden Pickaxe in the bag (E): planks and sticks.",
 				[](S s) { return s.Digging && s.Digging->GetMatter() == Matter::Rock && s.Digging->Hardness() >= 1.0f && !(s.Held && s.Held->BreakingSpeed(*s.Digging) > 1.0f); } },
 			{ "nuit", "lit", "Night is coming, and creatures with it. Put lights around you, or sleep in a Bed.", [](S s) { return s.Outside && s.Night > 0.25f; } },
-			{ "usure", "trempoir", "What you hold is nearly worn out. Make another one before it breaks.", [](S s) { return s.Held && s.Held->Lifetime() > 0 && s.Left < 0.12f; } },
+			{ "usure", "meule", "What you hold is nearly worn out. A Grindstone, made at the Crafting Table, repairs it with what it is made of.", [](S s) { return s.Held && s.Held->Lifetime() > 0 && s.Left < 0.12f; } },
 			{ "sac_plein", "rangement", "The bag is nearly full. Put things in a Chest: tables nearby use what is in it, and the bag has a button to send them there.", [](S s) { return s.Free <= 4; } },
 			{ "tonneau", "tonneau", "Right click a Barrel with a stack in hand to fill it (Shift: all the bag has of it). Empty hand: a stack comes out.", [](S s) { return s.Has("tonneau") > 0; } },
 			{ "porter", "rangement", "A full Chest or Barrel can be carried: crouch (Ctrl) and right click it with an empty hand.", [](S s) { return s.Has("rangement") + s.Has("tonneau") > 0; } },
