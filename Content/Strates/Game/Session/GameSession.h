@@ -196,6 +196,7 @@ namespace Strates
 		void Shoot();                        // what the player just threw, and the arrows it finds again
 		void Blast(const glm::vec3& at, const Shot& shot);
 		void FollowVein();
+		void TakeRightTool();                // R: the best thing of the bag for what one looks at
 		void PickAimed();                    // the block looked at comes in hand, from the bag
 		void Cut(const glm::ivec3& at, const Block& trunk);   // with an axe: the whole tree comes down
 		void BringDown();                    // what is cut, a little each frame

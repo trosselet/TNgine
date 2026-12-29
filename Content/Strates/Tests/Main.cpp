@@ -23,6 +23,7 @@
 #include <Game/Blocks/RailBlock.h>
 #include <Game/Blocks/SignalBlocks.h>
 #include <Game/Blocks/WetBlocks.h>
+#include <Game/Items/RightTool.h>
 #include <Game/Creatures/Population.h>
 #include <Game/Generation/Ruins.h>
 #include <Game/Items/GameItems.h>
@@ -4788,6 +4789,36 @@ namespace
 		CHECK(Reminders::Needs(*barrel, { &bag, &chest })[0].Met() && !Reminders::Needs(*barrel, { &bag, &chest })[1].Met());
 	}
 
+	// The best thing of the bag for a block, or for a foe; what is in hand stays when nothing is better.
+	void TestRightTool(const Fixture& f)
+	{
+		const auto block = [&](const char* key) -> const Block& { return f.Blocks.Get(f.Blocks.Find(key)); };
+		Inventory bag;
+		bag.Load("terreau:3;burin_bois:1;serpe_bois:1;-:0;-:0;-:0;-:0;-:0;racloir_bois:1;burin_ferrane:1:5;lame_ferrane:1;marteau_geode:1;", f.Items);
+		const auto what = [&](int slot) { return slot < 0 ? std::string("none") : bag.At(slot).What->Key(); };
+		CHECK(what(RightTool::For(bag, block("schiste"))) == "burin_ferrane");
+		CHECK(what(RightTool::For(bag, block("terreau"))) == "racloir_bois");
+		CHECK(what(RightTool::For(bag, block("lamellier"))) == "serpe_bois");
+		CHECK(what(RightTool::For(bag, block("fondement"))) == "none");
+		CHECK(what(RightTool::ForFoe(bag)) == "marteau_geode");   // it strikes harder than the iron sword
+		// From the bag to a free place of the belt; nothing is lost.
+		bag.Grasp(RightTool::For(bag, block("schiste")));
+		CHECK(bag.Held().What->Key() == "burin_ferrane" && bag.Held().Wear == 5 && bag.At(0).Count == 3 && bag.At(1).What->Key() == "burin_bois");
+		CHECK(RightTool::For(bag, block("schiste")) == bag.Selected());
+		// Two as good: the one in hand.
+		bag.Load("burin_bois:1:3;burin_bois:1:8;", f.Items);
+		bag.Select(1);
+		CHECK(RightTool::For(bag, block("schiste")) == 1);
+		bag.Select(4);
+		CHECK(RightTool::For(bag, block("schiste")) == 0);
+		// What digs wide, only when nothing else does it. What the hand does as well: nothing.
+		bag.Load("marteau_geode:1;terreau:4;", f.Items);
+		CHECK(RightTool::For(bag, block("schiste")) == 0 && RightTool::For(bag, block("terreau")) == -1);
+		bag.Load("burin_ferrane:1;lame_bois:1;lame_ferrane:1;", f.Items);
+		CHECK(RightTool::ForFoe(bag) == 2);
+		CHECK(RightTool::For(Inventory(), block("schiste")) == -1 && RightTool::ForFoe(Inventory()) == -1);
+	}
+
 	// Fish come into a trap that stands in enough water, slower when others are near, and no more once it is full.
 	void TestFishTrap(const Fixture& f)
 	{
@@ -6757,6 +6788,7 @@ int main(int argc, char** argv)
 		[&] { TestBarrels(f); },
 		[&] { TestTrash(f); },
 		[&] { TestFishTrap(f); },
+		[&] { TestRightTool(f); },
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },
 		[&] { TestReminders(f); },

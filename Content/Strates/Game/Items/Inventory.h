@@ -62,6 +62,7 @@ namespace Strates
 		int Match(Inventory& to, int from = 0);
 		// Takes one of these in hand, from the belt or from the bag: false when there is none.
 		bool Bring(const Item& item);
+		void Grasp(int slot);   // the same, with what is in that slot
 		// The hand is empty: more of the same comes from the bag, the tools that lasted longest first. False without any.
 		bool Refill(const Item& item);
 		bool IsEmpty() const;

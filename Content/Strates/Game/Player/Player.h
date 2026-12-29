@@ -24,6 +24,7 @@ namespace Strates
 		bool Break = false, Use = false;
 		bool ToggleFlight = false;
 		bool Pick = false;          // takes in hand what it looks at
+		bool Suit = false;          // takes in hand what suits what it looks at best
 	};
 
 	class Player

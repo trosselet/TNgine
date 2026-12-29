@@ -133,16 +133,16 @@ namespace Strates
 	{
 		const auto has = [&](int slot) { return !At(slot).Empty() && At(slot).What == &item; };
 		if (has(m_Selected)) return true;
-		for (int slot = 0; slot < kBelt; ++slot) if (has(slot)) { m_Selected = slot; return true; }
-		for (int slot = kBelt; slot < m_Room; ++slot)
-		{
-			if (!has(slot)) continue;
-			// An empty place of the belt first; else what is in hand goes where that was.
-			for (int i = 0; i < kBelt && !Held().Empty(); ++i) if (At(i).Empty()) m_Selected = i;
-			std::swap(m_Slots[std::size_t(m_Selected)], m_Slots[std::size_t(slot)]);
-			return true;
-		}
+		for (int slot = 0; slot < m_Room; ++slot) if (has(slot)) { Grasp(slot); return true; }
 		return false;
+	}
+
+	void Inventory::Grasp(int slot)
+	{
+		if (slot < kBelt) { m_Selected = slot; return; }
+		// An empty place of the belt first; else what is in hand goes where that was.
+		for (int i = 0; i < kBelt && !Held().Empty(); ++i) if (At(i).Empty()) m_Selected = i;
+		std::swap(m_Slots[std::size_t(m_Selected)], m_Slots[std::size_t(slot)]);
 	}
 
 	bool Inventory::Refill(const Item& item)

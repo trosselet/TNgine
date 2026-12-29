@@ -25,6 +25,7 @@
 #include <Game/Items/BuildingWand.h>
 #include <Game/Items/GameItems.h>
 #include <Game/Items/Tempering.h>
+#include <Game/Items/RightTool.h>
 #include <Game/Items/Rune.h>
 #include <Game/Items/Implements.h>
 #include <Game/Items/Mantle.h>
@@ -545,6 +546,7 @@ namespace Strates
 		m_Player.Pace = m_Callings.Pace() * (1.0f + helped.Pace) * (m_Burden.Any() ? Burden::kPace : 1.0f);
 		const PlayerIntent left = Collect(Meet(Fight(Drive(intent, dt), dt)));
 		if (intent.Pick) PickAimed();
+		if (intent.Suit) TakeRightTool();
 		const ItemStack held = m_Player.Bag().Held();
 		const int hand = m_Player.Bag().Selected();
 		m_One = intent.Dive;
@@ -651,6 +653,24 @@ namespace Strates
 	{
 		const Boons& helped = m_Player.Helped;
 		return m_Callings.Force() * (1.0f + helped.Force + share) * (m_Player.Health().Vigour() < 35.0f ? 1.0f + helped.Fury : 1.0f);
+	}
+
+	void GameSession::TakeRightTool()
+	{
+		const BlockHit& target = m_Player.Target();
+		Inventory& bag = m_Player.Bag();
+		constexpr float kFar = 12.0f;   // a creature is seen coming
+		const float wall = target.Hit ? std::min(target.Distance, kFar) : kFar;
+		if (m_Creatures->Aimed(m_Player.Eye(), m_Player.Forward(), wall, nullptr, true))
+		{
+			if (const int slot = RightTool::ForFoe(bag); slot >= 0) bag.Grasp(slot);
+			else Tell("No weapon in your bag");
+			return;
+		}
+		if (!target.Hit) return;
+		const Block& block = m_World.BlockAt(target.Block);
+		if (const int slot = RightTool::For(bag, block); slot >= 0) bag.Grasp(slot);
+		else Tell(block.Hardness() < 0.0f ? "Nothing breaks this" : block.Grade() > 0 ? "No tool in your bag is strong enough for " + block.Name() : "No tool in your bag is better than the hand for " + block.Name());
 	}
 
 	void GameSession::PickAimed()

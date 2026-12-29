@@ -27,7 +27,7 @@ namespace Strates
 			{ "buches", "lamellier", "Press E: a Log makes Planks, and Planks make Sticks, tools and a Crafting Table.", [](S s) { return s.Has("lamellier") > 0; } },
 			{ "abattage", "serpe_bois", "Cut a tree at its foot with an axe: all of it comes down. Crouch (Ctrl) to take one log only.", [](S s) { return s.Has("serpe_bois") > 0; } },
 			{ "etabli", "presse", "Put the Crafting Table down, then right click it. Far more can be made there.", [](S s) { return s.Has("presse") > 0; } },
-			{ "rappel", "presse", "In the Guide (G), press Keep in view on a recipe: what you still need for it stays on the screen.", [](S s) { return s.Has("presse") > 0 || s.Has("burin_schiste") > 0; } },
+			{ "rappel", "presse", "In the Guide (G), press Keep in view on a recipe: what you still need for it stays on the screen.", [](S s) { return s.Has("presse") > 0 || s.Has("burin_ocrelle") > 0; } },
 			{ "graines", "thermelle", "Seeds grow on bare Dirt: dig off the green Moss, then right click the Dirt with the seeds in hand.", [](S s) { return s.Has("thermelle") > 0; } },
 			{ "recolte", "epi_thermelle", "Right click a ripe crop to pick it: it grows again. Keep the button held to pick a whole row.", [](S s) { return s.Has("epi_thermelle") > 0; } },
 			{ "minerai", "eclat_ferrane", "Raw Iron melts in a Furnace, with Coal. Iron Plates make better tools.", [](S s) { return s.Has("eclat_ferrane") > 0; } },
@@ -39,6 +39,8 @@ namespace Strates
 				[](S s) { return s.Has("casque_ferrane") + s.Has("casque_verdine") + s.Has("casque_cobalt") > 0; } },
 			{ "hameau", "borne", "A hamlet is near. Its people have work for you, and its Travel Stone brings you back.", [](S s) { return s.Hamlet; } },
 			{ "cloche", "cloche", "This bell calls something great. Be well armed before you ring it.", [](S s) { return s.Has("cloche") > 0; } },
+			{ "bon_outil", "burin_bois", "Press R: the best tool you carry for the block you look at comes in your hand. Facing a foe, the best weapon.",
+				[](S s) { return (s.Has("burin_bois") + s.Has("burin_ocrelle") > 0) + (s.Has("racloir_bois") + s.Has("racloir_ocrelle") > 0) + (s.Has("serpe_bois") + s.Has("serpe_ocrelle") > 0) >= 2; } },
 			{ "guide", "bibliotheque", "Press G for the Guide. In the bag, point at anything: hold Shift for what it is good for, press G for more.", [](S s) { return s.Has("planches") > 0 || s.Has("schiste") > 0; } },
 		};
 		return all;
