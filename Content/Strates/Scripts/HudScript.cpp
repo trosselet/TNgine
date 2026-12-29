@@ -124,7 +124,7 @@ public:
 		}
 		if (!session->GetPlayer().Flying && !(player && player->IsBagOpen())) Blow(ui, session->GetPlayer().Health());
 		const bool apart = !(player && (player->IsBagOpen() || player->IsMapOpen()));   // the corners are free
-		if (apart) { Drunk(ui, *session); Duties(ui, *session); Advice(ui, *session); }
+		if (apart) { Drunk(ui, *session); Duties(ui, *session); Around(ui, *session); Advice(ui, *session); }
 		Fainted(ui, session->SinceFainted());
 		Tidings(ui, *session);
 		if (apart) Place(ui, *session);
@@ -133,6 +133,8 @@ public:
 private:
 	static constexpr std::uint32_t kLostColor = 0xFF4FD8;   // where a bag was left
 	static constexpr float kSlot = 44.0f;
+	static constexpr float kAround = 136.0f;   // the small map, with its frame
+	MapPicture m_Around;
 	glm::vec2 m_MapAway{ 0.0f }, m_DragFrom{ 0.0f };   // how far from the player the middle of the map is, in blocks
 	float m_Dragged = 0.0f;
 	std::map<std::array<int, 3>, std::optional<glm::ivec3>> m_Hamlets, m_Ruins;   // by realm and square
@@ -555,6 +557,7 @@ private:
 		const Tip* tip = tips.Current();
 		if (!tip) return;
 		UI::BoxStyle card = Pinned(1.0f, 0.0f);
+		card.Offset = { 0.0f, Services()->Likes.ShowsMap ? kAround + 14.0f : 0.0f };
 		card.Dir = UI::Direction::Row;
 		card.CrossAlign = UI::Align::Center;
 		card.Gap = 10.0f;
@@ -751,6 +754,54 @@ private:
 
 	// The land already seen: runs of squares of the same colour. The wheel goes further away, the left
 	// button drags it, a click puts a mark or takes it away, the right button comes back to the player.
+	// The land around, in the corner, north at the top. The renderer draws it; here are its frame and the marks.
+	void Around(UI::Context& ui, GameSession& session)
+	{
+		if (!Services()->Likes.ShowsMap) return;
+		constexpr float kEdge = 4.0f, kInside = kAround - 2.0f * kEdge;
+		UI::BoxStyle frame = Pinned(1.0f, 0.0f);
+		frame.Width = frame.Height = UI::Size::Fixed(kAround);
+		frame.BorderWidth = kEdge;
+		frame.BorderColor = Craft::Wood();
+		ui.BeginBox("alentours", frame);
+		const glm::vec3 at = session.GetPlayer().GetBody().Position;
+		if (UI::Rect rect; ui.GetBoxRect("alentours", rect))
+		{
+			const glm::vec2 view = Services()->Platform->ViewSize();
+			session.Around().Draw(at, session.GetPlayer().Yaw, m_Around);
+			m_Around.Where = glm::vec4((rect.X + kEdge * 0.5f) / view.x, (rect.Y + kEdge * 0.5f) / view.y, (rect.X + kAround - kEdge * 0.5f) / view.x, (rect.Y + kAround - kEdge * 0.5f) / view.y);
+			Services()->Renderer->SetMap(m_Around);
+		}
+		UI::BoxStyle north = Pinned(0.5f, 0.0f);
+		north.Offset = { 0.0f, 3.0f };
+		ui.BeginBox("nord", north);
+		Say(ui, "N", 13.0f, Chalk());
+		ui.EndBox();
+		int index = 0;
+		const auto mark = [&](const glm::vec2& where, std::uint32_t color, bool always)
+		{
+			const glm::vec2 away = (where - glm::vec2(at.x, at.z)) / float(MapPicture::kShown);
+			const float most = std::max(std::abs(away.x), std::abs(away.y));
+			const bool out = most > 0.46f;
+			if (out && !always) return;                    // those one follows stay on the edge
+			const glm::vec2 on = (out ? away * (0.46f / most) : away) + 0.5f;
+			const float size = out ? 7.0f : 9.0f;
+			UI::BoxStyle dot = Craft::Block(size, size, UI::Color::Hex(color));
+			dot.Floating = true;
+			dot.Offset = { kEdge + on.x * kInside - size * 0.5f, kEdge + on.y * kInside - size * 0.5f };
+			dot.BorderWidth = 2.0f;
+			dot.BorderColor = Dark();
+			ui.PushID(3800 + index++);
+			Craft::Fill(ui, "point", dot);
+			ui.PopID();
+		};
+		for (const auto& [where, name] : session.Ways()) mark({ float(where[0]) + 0.5f, float(where[2]) + 0.5f }, 0x8FF0E0, false);
+		if (session.CampIsHere()) mark({ session.Camp().x, session.Camp().z }, 0xE9562F, true);
+		for (const Pins::Pin& pin : session.Marks().All()) mark(glm::vec2(pin.At) + 0.5f, Pins::kColors[pin.Color], true);
+		for (const LostBags::Bag& bag : session.Lost().All()) mark({ bag.At.x, bag.At.z }, kLostColor, true);
+		ui.EndBox();
+	}
+
 	void Map(UI::Context& ui, GameSession& session, int zoom)
 	{
 		constexpr int kWide = 50, kHigh = 28;

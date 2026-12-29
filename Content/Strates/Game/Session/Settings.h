@@ -17,6 +17,7 @@ namespace Strates
 		bool ShowsFps = false;
 		bool NamesBlocks = true;     // what one looks at, at the top
 		bool GivesTips = true;
+		bool ShowsMap = true;        // the small one, in the corner
 
 		static constexpr int kNearest = 3, kFarthest = 10;
 

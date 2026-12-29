@@ -233,6 +233,7 @@ namespace Strates
 			for (int section = 0; section < kSectionsHigh; ++section) m_Renderer.SetSection({ at.X, section, at.Z }, {});
 		m_World.Columns().clear();
 		m_World.ForgetAll();
+		m_Around.Forget();
 		m_Networks.clear();
 		m_Creatures->DismissKeepers();
 		m_Siege.End(*m_Creatures);
@@ -583,6 +584,7 @@ namespace Strates
 		Aim(dt);
 		Advise(dt);
 		Here().Map.Update(m_Player.GetBody().Position);
+		if ((m_SinceAround += dt) < 1.0f) m_Around.Update(m_World, m_Player.GetBody().Position, m_Here == 2);
 		m_Creatures->Update(m_World, m_Player.GetBody().Position, m_Player.Flying ? nullptr : &m_Player.Health(), Night(), dt);
 		const glm::ivec3 here = BlockAt(m_Player.GetBody().Position);
 		m_Weather->Update(float(m_Day.Day) + m_Day.Time, Falling(here.x, here.z, here.y), m_Storm, dt);

@@ -20,11 +20,13 @@ namespace Strates
 		void SetSection(const glm::ivec3& section, const SectionMesh& mesh) override;
 		void Clear() override;
 		void SetView(const FrameView& view) override { m_View = view; m_HasView = true; }
+		void SetMap(const MapPicture& map) override { m_Map = map; m_HasMap = true; }
 		std::uint32_t AddPicture(const std::vector<Pixel>& pixels, int size) override;
 		VoxelStats Stats() const override { return m_Stats; }
 
 		// Into the window, or into a texture of its format. False when the game has not given a view yet.
-		bool Render(TNgine::RHICommandList& cmd, TNgine::Extent2D size, TNgine::RHITexture* target = nullptr);
+		// `alone`: without the map, that belongs to the interface.
+		bool Render(TNgine::RHICommandList& cmd, TNgine::Extent2D size, TNgine::RHITexture* target = nullptr, bool alone = false);
 
 	private:
 		// Mirrors of Assets/Shaders/frame.glsl (std430).
@@ -66,23 +68,28 @@ namespace Strates
 		void EnsureIndices(std::uint32_t faces);
 		void Collect(const glm::mat4& viewProjection);
 		void DrawBodies(TNgine::RHICommandList& cmd, PushConstants& constants);
+		void DrawMap(TNgine::RHICommandList& cmd, PushConstants& constants);
+		// One of them for each frame in flight, written by the processor.
+		TNgine::RHIBuffer* OfFrame(std::vector<TNgine::Ref<TNgine::RHIBuffer>>& all, std::size_t size, const char* name);
 		void DrawPass(TNgine::RHICommandList& cmd, RenderPass pass, PushConstants& constants);
 
 		TNgine::RHIDevice& m_Device;
-		TNgine::Ref<TNgine::ReloadablePipeline> m_Passes[kRenderPasses], m_Sky, m_Outline, m_Creatures;
+		TNgine::Ref<TNgine::ReloadablePipeline> m_Passes[kRenderPasses], m_Sky, m_Outline, m_Creatures, m_Corner;
 		TNgine::Ref<TNgine::RHITexture> m_Atlas, m_Depth;
 		TNgine::Ref<TNgine::RHISampler> m_Sampler;
 		TNgine::Ref<TNgine::RHIBuffer> m_Indices;
 		std::uint32_t m_IndexedFaces = 0;
 		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Frames;
 		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Parts;   // one a frame in flight
+		std::vector<TNgine::Ref<TNgine::RHIBuffer>> m_Maps;
 		std::vector<TNgine::Ref<TNgine::RHITexture>> m_Pictures;
 
 		std::unordered_map<glm::ivec3, Section, PlaceHash> m_Sections;
 		struct Visible { const Section* What; glm::vec3 Origin; float Distance; };
 		std::vector<Visible> m_Visible;
 		FrameView m_View;
-		bool m_HasView = false;
+		MapPicture m_Map;
+		bool m_HasView = false, m_HasMap = false;
 		VoxelStats m_Stats;
 	};
 }

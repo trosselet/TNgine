@@ -52,6 +52,7 @@ namespace
 		void SetSection(const glm::ivec3&, const SectionMesh& mesh) override { Vertices += mesh.VertexCount(); ++Uploads; }
 		void Clear() override {}
 		void SetView(const FrameView&) override {}
+		void SetMap(const MapPicture&) override {}
 		std::uint32_t AddPicture(const std::vector<Pixel>&, int) override { return 0; }
 		VoxelStats Stats() const override { return {}; }
 		std::size_t Vertices = 0;
@@ -957,13 +958,66 @@ namespace
 	}
 
 	// ---- What one likes, and the list of the worlds ----
+	// The small map: from above, then in a cave, without the caves one is not in.
+	void TestNearMap(const Fixture& f)
+	{
+		World world(f.Blocks);
+		Flatland(world, f);
+		const BlockId rock = f.Blocks.Find("schiste"), planks = f.Blocks.Find("planches");
+		NearMap map(f.Tiles);
+		const glm::vec3 feet(16.5f, 10.0f, 16.5f);
+		const auto look = [&](const glm::vec3& at, bool closed = false) { for (int i = 0; i < 120; ++i) map.Update(world, at, closed); };
+		const auto light = [](const glm::vec3& color) { return color.x + color.y + color.z; };
+		look(feet);
+		const glm::vec3 ground = map.ColorAt(20, 20);
+		CHECK(!map.Under() && light(ground) > 0.01f && map.ColorAt(12, 25) == ground);
+		CHECK(map.ColorAt(16, -20) == glm::vec3(0.0f));                 // that is not loaded
+		world.SetBlock({ 20, 10, 20 }, planks);
+		look(feet);
+		CHECK(map.ColorAt(20, 20) != ground);                           // what is built shows
+		CHECK(light(map.ColorAt(21, 20)) < light(ground) && map.ColorAt(23, 23) == ground);   // and shades what is behind it
+		MapPicture picture;
+		map.Draw(feet, 1.0f, picture);
+		CHECK(picture.Cells.size() == std::size_t(MapPicture::kSide * MapPicture::kSide) && picture.Middle.x >= MapPicture::kShown * 0.5f && picture.Middle.x < MapPicture::kSide - MapPicture::kShown * 0.5f + 1.0f);
+		CHECK(picture.Cells[std::size_t(int(picture.Middle.y) + 4) * MapPicture::kSide + std::size_t(int(picture.Middle.x) + 4)] == MapPicture::Pack(map.ColorAt(20, 20)));
+
+		// Two rooms under the rock, and a wall between them.
+		for (int z = 8; z < 25; ++z) for (int x = 2; x < 30; ++x) world.SetBlock({ x, 3, z }, planks);
+		for (int z = 10; z < 22; ++z) for (int x = 4; x < 28; ++x) if (x != 16) for (int y = 4; y < 7; ++y) world.SetBlock({ x, y, z }, kAir);
+		{
+			ColumnNeighbourhood around;
+			CHECK(world.Neighbourhood({ 0, 0 }, &Column::Generated, around));
+			world.Find({ 0, 0 })->Data.Light = BuildLight(around, f.Blocks.TraitsTable());
+		}
+		look({ 10.5f, 4.0f, 15.5f });
+		CHECK(map.Under());
+		CHECK(light(map.ColorAt(8, 15)) > 0.01f && light(map.ColorAt(20, 15)) == 0.0f);   // its own room, not the other
+		CHECK(light(map.ColorAt(16, 15)) > 0.0f && light(map.ColorAt(16, 15)) < light(map.ColorAt(8, 15)));   // the wall, darker
+		for (int y = 4; y < 6; ++y) world.SetBlock({ 16, y, 15 }, kAir);
+		look({ 10.5f, 4.0f, 15.5f });
+		CHECK(light(map.ColorAt(20, 15)) > 0.01f);                      // through the door
+		look(feet);
+		CHECK(!map.Under() && light(map.ColorAt(12, 25)) > 0.01f);
+		look(feet, true);
+		CHECK(map.Under());                                              // where there is no sky
+		map.Forget();
+		CHECK(!map.Under() && map.ColorAt(12, 25) == glm::vec3(0.0f));
+
+		map.Update(world, feet, false);
+		const double above = Milliseconds([&] { for (int i = 0; i < 100; ++i) map.Update(world, feet, false); }) / 100.0, drawn = Milliseconds([&] { for (int i = 0; i < 100; ++i) map.Draw(feet, 0.0f, picture); }) / 100.0;
+		look(feet, true);
+		const double under = Milliseconds([&] { for (int i = 0; i < 100; ++i) map.Update(world, feet, true); }) / 100.0;
+		std::printf("small map: %.3f ms a frame above, %.3f ms under, %.3f ms to draw\n", above, under, drawn);
+		CHECK(above + drawn < 1.0 && under + drawn < 1.0);
+	}
+
 	void TestSettings()
 	{
 		Settings mine;
 		mine.ViewDistance = 7;
 		mine.MouseSpeed = 1.4f;
 		mine.TurnedMouse = mine.ShowsFps = true;
-		mine.NamesBlocks = mine.GivesTips = false;
+		mine.NamesBlocks = mine.GivesTips = mine.ShowsMap = false;
 		CHECK(Settings::Read(mine.Write()) == mine);
 		CHECK(Settings::Read("") == Settings());
 		const Settings odd = Settings::Read("view=900\nfield=abc\nvolume=-3\nunknown=1\nturned\n");
@@ -6041,6 +6095,7 @@ int main(int argc, char** argv)
 		[&] { TestSnow(f); },
 		[&] { TestOutline(f); },
 		[&] { TestSettings(); },
+		[&] { TestNearMap(f); },
 		[&] { TestWorldList(); },
 		[&] { TestSounds(); },
 		[&] { TestSling(f); },

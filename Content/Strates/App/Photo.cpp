@@ -19,7 +19,7 @@ namespace Strates
 		desc.DebugName = "Strates photo";
 		m_Image = m_Device.CreateTexture(desc);
 		if (!m_Image) return;
-		const bool alone = !world.Render(cmd, size, m_Image.get());   // the main menu
+		const bool alone = !world.Render(cmd, size, m_Image.get(), !interface_);   // the main menu
 		if (alone && !interface_) { m_Image.reset(); return; }
 		if (interface_ && !interface_->GetIndices().empty()) DrawInterface(cmd, *interface_, size, alone);
 	}

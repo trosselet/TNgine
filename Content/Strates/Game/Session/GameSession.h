@@ -11,6 +11,7 @@
 #include <Game/Player/Player.h>
 #include <Game/Creatures/Volley.h>
 #include <Game/Progress/Atlas.h>
+#include <Game/Progress/NearMap.h>
 #include <Game/Progress/Pins.h>
 #include <Game/Progress/Callings.h>
 #include <Game/Progress/Errands.h>
@@ -146,6 +147,8 @@ namespace Strates
 		float SinceHit() const { return m_SinceHit; }   // since it last struck a creature, seconds
 		bool HitFell() const { return m_HitFell; }      // and that one fell
 		const Atlas& Map() const { return Here().Map; }
+		// The land close by, for the small map. Looked at only while it is asked for.
+		const NearMap& Around() { m_SinceAround = 0.0f; return m_Around; }
 		const Pins& Marks() const { return Here().Marks; }
 		void Mark(const glm::ivec2& at, float reach) { if (!Here().Marks.Toggle(at, reach)) Tell("No more than " + std::to_string(Pins::kMost) + " marks: take one away first"); }
 		const glm::vec3& Camp() const { return m_Camp; }
@@ -229,6 +232,8 @@ namespace Strates
 		float Night() const { return m_Here == 0 ? m_Day.Night() : m_Here == 1 ? 0.35f : 0.5f; }   // always dusk up there, and never day below
 
 		TileSet m_Tiles;
+		NearMap m_Around{ m_Tiles };
+		float m_SinceAround = 10.0f;         // seconds since the small map was shown
 		BlockRegistry m_Blocks;
 		ItemRegistry m_Items;
 		RecipeBook m_Recipes{ m_Items };

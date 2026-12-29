@@ -5,6 +5,7 @@
 #include "SectionMesh.h"
 #include "BodyPart.h"
 #include "Edge.h"
+#include "MapPicture.h"
 #include "TileSet.h"
 
 namespace Strates
@@ -55,6 +56,8 @@ namespace Strates
 		virtual void SetSection(const glm::ivec3& section, const SectionMesh& mesh) = 0;
 		virtual void Clear() = 0;
 		virtual void SetView(const FrameView& view) = 0;
+		// The small map, over that view: to give again for each frame that shows it.
+		virtual void SetMap(const MapPicture& map) = 0;
 		// A picture for the interface (UI::Context::Image); kept until Clear.
 		virtual std::uint32_t AddPicture(const std::vector<Pixel>& pixels, int size) = 0;
 		virtual VoxelStats Stats() const = 0;

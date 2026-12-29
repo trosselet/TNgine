@@ -40,6 +40,11 @@ namespace Strates
 		body.Depth = { true, true, CompareOp::Less };
 		m_Creatures = shaders.CreatePipeline(body, "Strates://Shaders/body.vert", "Strates://Shaders/voxel.frag");
 
+		GraphicsPipelineDesc corner = body;
+		corner.DebugName = "Strates map";
+		corner.Depth = { false, false, CompareOp::Always };
+		m_Corner = shaders.CreatePipeline(corner, "Strates://Shaders/map.vert", "Strates://Shaders/map.frag");
+
 		desc.DebugName = "Strates sky";
 		desc.Topology = PrimitiveTopology::TriangleList;
 		desc.Blend = BlendMode::Opaque;
@@ -91,7 +96,7 @@ namespace Strates
 		m_Visible.clear();
 		m_Pictures.clear();
 		m_Stats = {};
-		m_HasView = false;
+		m_HasView = m_HasMap = false;
 	}
 
 	void VoxelRenderer::SetSection(const glm::ivec3& place, const SectionMesh& mesh)
@@ -208,23 +213,45 @@ namespace Strates
 		else std::for_each(m_Visible.begin(), m_Visible.end(), draw);
 	}
 
+	RHIBuffer* VoxelRenderer::OfFrame(std::vector<Ref<RHIBuffer>>& all, std::size_t size, const char* name)
+	{
+		all.resize(m_Device.GetFramesInFlight() + 1);
+		auto& buffer = all[m_Device.GetFrameIndex() % all.size()];
+		if (!buffer)
+		{
+			BufferDesc desc;
+			desc.Size = size;
+			desc.Usage = BufferUsage::Storage;
+			desc.Memory = MemoryUsage::CPUToGPU;
+			desc.DebugName = name;
+			buffer = m_Device.CreateBuffer(desc);
+		}
+		return buffer.get();
+	}
+
+	void VoxelRenderer::DrawMap(RHICommandList& cmd, PushConstants& constants)
+	{
+		constexpr std::size_t kCells = std::size_t(MapPicture::kSide * MapPicture::kSide);
+		if (m_Map.Cells.size() != kCells || !m_Corner || !m_Corner->IsValid()) return;
+		RHIBuffer* buffer = OfFrame(m_Maps, kCells * sizeof(std::uint32_t), "Strates map");
+		if (!buffer) return;
+		buffer->Upload(m_Map.Cells.data(), kCells * sizeof(std::uint32_t));
+		cmd.BindPipeline(m_Corner->Get());
+		constants.Origin = m_Map.Where;
+		constants.Extra = glm::vec4(m_Map.Middle, m_Map.Yaw, float(MapPicture::kShown));
+		constants.Atlas = std::uint32_t(MapPicture::kSide);
+		constants.Pass = buffer->GetBindlessIndex();
+		cmd.PushConstants(constants);
+		cmd.Draw(6);
+	}
+
 	void VoxelRenderer::DrawBodies(RHICommandList& cmd, PushConstants& constants)
 	{
 		constexpr std::size_t kMostParts = 1024;
 		const std::size_t count = std::min(m_View.Bodies.size(), kMostParts);
 		if (count == 0 || !m_Creatures || !m_Creatures->IsValid()) return;
-		m_Parts.resize(m_Frames.size());
-		auto& buffer = m_Parts[m_Device.GetFrameIndex() % m_Parts.size()];
-		if (!buffer)
-		{
-			BufferDesc desc;
-			desc.Size = kMostParts * sizeof(PartData);
-			desc.Usage = BufferUsage::Storage;
-			desc.Memory = MemoryUsage::CPUToGPU;
-			desc.DebugName = "Strates creatures";
-			buffer = m_Device.CreateBuffer(desc);
-			if (!buffer) return;
-		}
+		RHIBuffer* buffer = OfFrame(m_Parts, kMostParts * sizeof(PartData), "Strates creatures");
+		if (!buffer) return;
 		std::vector<PartData> parts(count);
 		for (std::size_t i = 0; i < count; ++i)
 		{
@@ -239,7 +266,7 @@ namespace Strates
 		cmd.Draw(36, std::uint32_t(count));
 	}
 
-	bool VoxelRenderer::Render(RHICommandList& cmd, Extent2D size, RHITexture* target)
+	bool VoxelRenderer::Render(RHICommandList& cmd, Extent2D size, RHITexture* target, bool alone)
 	{
 		if (!m_HasView || !m_Atlas || size.Width == 0 || size.Height == 0) return false;
 		EnsureDepth(size);
@@ -256,19 +283,8 @@ namespace Strates
 		frame.Zenith = glm::vec4(m_View.Zenith, m_View.Molten ? 2.0f : m_View.Underwater ? 1.0f : 0.0f);
 		frame.Horizon = glm::vec4(m_View.Horizon, m_View.Embers);
 
-		const std::size_t slots = m_Device.GetFramesInFlight() + 1;
-		if (m_Frames.size() != slots) m_Frames.assign(slots, nullptr);
-		auto& buffer = m_Frames[m_Device.GetFrameIndex() % slots];
-		if (!buffer)
-		{
-			BufferDesc desc;
-			desc.Size = sizeof(FrameData);
-			desc.Usage = BufferUsage::Storage;
-			desc.Memory = MemoryUsage::CPUToGPU;
-			desc.DebugName = "Strates frame";
-			buffer = m_Device.CreateBuffer(desc);
-			if (!buffer) return false;
-		}
+		RHIBuffer* buffer = OfFrame(m_Frames, sizeof(FrameData), "Strates frame");
+		if (!buffer) return false;
 		buffer->Upload(&frame, sizeof(frame));
 
 		Collect(frame.ViewProjection);
@@ -313,6 +329,8 @@ namespace Strates
 				cmd.Draw(2);
 			}
 		}
+		if (m_HasMap && !alone) DrawMap(cmd, constants);
+		if (!target) m_HasMap = false;   // given again with each interface
 		cmd.EndRendering();
 		return true;
 	}
