@@ -152,6 +152,8 @@ namespace Strates
 		// Goes to the other world, near the same place. `gate`: comes out of a Portal Stone or a Kiln Gate, made if need be.
 		void Travel(int realm, const glm::vec3& to, bool gate);
 		// What is kept on the shelf that stands there.
+		// Says something at the top of the view, for a moment.
+		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		// The chests close to someone who stands there, the closest first.
 		std::vector<Inventory*> ChestsBy(const glm::vec3& at);
 		// Sends what is in the bag, but not on the belt, to the chests near by that hold some already.
@@ -184,7 +186,6 @@ namespace Strates
 		Fall Falling(int x, int z, int y) const;   // out of the sky there: snow on the heights
 		float Might(float share) const;      // what multiplies its blows, or its shots
 		void WakeAtCamp();
-		void Tell(std::string notice) { m_Notice = std::move(notice); m_NoticeAge = 0.0f; }
 		void Give(const Drop& drop);
 		void AnswerBell();
 		void Haul(float dt);                 // the machines, and those they carry

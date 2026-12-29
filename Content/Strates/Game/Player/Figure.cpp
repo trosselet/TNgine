@@ -104,16 +104,28 @@ namespace Strates
 		box(root, { 0.0f, kHip + 0.06f, 0.0f }, { 0.232f, 0.035f, 0.132f }, vec3(0.42f, 0.27f, 0.22f), m_Cloth);          // a belt
 		box(root, { 0.0f, kHip + 0.06f, -0.135f }, { 0.04f, 0.03f, 0.01f }, vec3(0.95f, 0.78f, 0.42f), m_Cloth, 0.1f);
 		box(root, { 0.0f, kShoulder + 0.005f + breath, 0.0f }, { 0.15f, 0.045f, 0.135f }, vec3(0.93f, 0.48f, 0.38f), m_Cloth);   // a scarf, and its end down the back
-		if (!coat && !player.Sails()) box(Turned(Moved(root, { 0.08f, kShoulder, 0.13f }), -0.10f - 0.35f * motion.Sway, kX), { 0.0f, -0.17f, 0.012f }, { 0.055f, 0.18f, 0.012f }, vec3(0.93f, 0.48f, 0.38f), m_Cloth);
+		if (!coat && !player.Sails() && !player.Packs()) box(Turned(Moved(root, { 0.08f, kShoulder, 0.13f }), -0.10f - 0.35f * motion.Sway, kX), { 0.0f, -0.17f, 0.012f }, { 0.055f, 0.18f, 0.012f }, vec3(0.93f, 0.48f, 0.38f), m_Cloth);
 		if (coat)
 		{
 			box(root, { 0.0f, kHip + 0.33f + breath, 0.0f }, { 0.245f, 0.335f, 0.145f }, coat->Color(), m_Cloth);
 			const mat4 tail = Turned(Moved(root, { 0.0f, kShoulder - 0.03f, 0.15f }), -0.06f - 0.45f * motion.Sway - (aloft ? 0.5f : 0.0f), kX);
 			box(tail, { 0.0f, -0.42f, 0.012f }, { 0.215f, 0.43f, 0.014f }, coat->Color() * 0.82f, m_Cloth);
 		}
+		const Backpack* pack = player.Packs();
+		if (pack)
+		{
+			const bool large = pack->More() > Inventory::kBelt;
+			const float high = large ? 0.25f : 0.18f;
+			const vec3 strap(0.42f, 0.27f, 0.22f), at(0.0f, kShoulder - 0.05f - high + breath, 0.235f);
+			box(root, at, { large ? 0.19f : 0.15f, high, 0.085f }, pack->Color(), m_Cloth);
+			box(root, at + vec3(0.0f, high - 0.05f, 0.012f), { large ? 0.20f : 0.16f, 0.065f, 0.092f }, pack->Color() * 0.80f, m_Cloth);
+			box(root, at + vec3(0.0f, high - 0.13f, 0.095f), { 0.025f, 0.035f, 0.015f }, vec3(0.95f, 0.78f, 0.42f), m_Cloth, 0.1f);
+			if (large) box(root, at + vec3(0.0f, high + 0.05f, 0.0f), { 0.22f, 0.055f, 0.06f }, vec3(0.86f, 0.76f, 0.60f), m_Cloth);   // a roll on it
+			for (int side = -1; side <= 1; side += 2) box(root, { 0.13f * float(side), kHip + 0.42f + breath, -0.135f }, { 0.025f, 0.21f, 0.012f }, strap, m_Cloth);
+		}
 		if (const auto* sails = player.Sails(); sails && !player.Soaring())   // folded on its back
 			for (int side = -1; side <= 1; side += 2)
-				box(Turned(Moved(root, { 0.10f * float(side), kShoulder - 0.30f, 0.20f }), 0.10f * float(side), kZ), vec3(0.0f), { 0.075f, 0.36f, 0.018f }, sails->Color(), m_Cloth);
+				box(Turned(Moved(root, { 0.10f * float(side), kShoulder - 0.30f, pack ? 0.35f : 0.20f }), 0.10f * float(side), kZ), vec3(0.0f), { 0.075f, 0.36f, 0.018f }, sails->Color(), m_Cloth);
 
 		// ---- Head ----
 		const float turnedBy = std::clamp(std::remainder(player.Yaw - m_Yaw, 6.2831853f), -1.0f, 1.0f);

@@ -12,7 +12,7 @@ namespace Strates
 	bool Bow::Use(UseContext& context) const
 	{
 		if (!context.Bag || context.Drawn < kLeast) return false;
-		for (int slot = 0; slot < Inventory::kSlots; ++slot)
+		for (int slot = 0; slot < context.Bag->Slots(); ++slot)
 		{
 			const auto* arrow = context.Bag->At(slot).Empty() ? nullptr : dynamic_cast<const Arrow*>(context.Bag->At(slot).What);
 			if (!arrow) continue;

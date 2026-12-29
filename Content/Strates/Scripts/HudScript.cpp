@@ -561,10 +561,10 @@ private:
 		ui.EndBox();
 	}
 
-	void Contents(UI::Context& ui, const ItemStack& stack)
+	void Contents(UI::Context& ui, const ItemStack& stack, float size = 32.0f)
 	{
 		if (stack.Empty()) return;
-		ui.Image(Picture(*stack.What), { 32.0f, 32.0f });
+		ui.Image(Picture(*stack.What), { size, size });
 		if (stack.Set)
 		{
 			const glm::vec3& color = stack.Set->Color();
@@ -680,16 +680,19 @@ private:
 		Inventory& bag = session.GetPlayer().Bag();
 		Craft::BeginSheet(ui, "sac", "Bag");
 		Person(ui, session);
-		for (int row = 0; row < Inventory::kSlots / Inventory::kBelt; ++row)
+		const int rows = bag.Slots() / Inventory::kBelt;
+		const float place = rows > 5 ? 34.0f : rows > 4 ? 38.0f : kSlot;   // the sheet keeps its height
+		if (m_Carried >= bag.Slots()) m_Carried = -1;
+		for (int row = 0; row < rows; ++row)
 		{
-			if (row == Inventory::kSlots / Inventory::kBelt - 1) ui.Text("On the belt", 14.0f, Craft::Faded());
+			if (row == rows - 1) ui.Text("On the belt", 14.0f, Craft::Faded());
 			ui.BeginRow(4.0f);
 			for (int i = 0; i < Inventory::kBelt; ++i)
 			{
-				const int slot = (row + 1) % (Inventory::kSlots / Inventory::kBelt) * Inventory::kBelt + i;   // the belt last
+				const int slot = (row + 1) % rows * Inventory::kBelt + i;   // the belt last
 				ui.PushID(slot + 100);
-				const bool clicked = Craft::BeginSlot(ui, "place", kSlot, slot == m_Carried);
-				Contents(ui, bag.At(slot));
+				const bool clicked = Craft::BeginSlot(ui, "place", place, slot == m_Carried);
+				Contents(ui, bag.At(slot), place < 38.0f ? 26.0f : place < kSlot ? 29.0f : 32.0f);
 				ui.EndBox();
 				if (!bag.At(slot).Empty()) { ui.SetTooltip(TitleOf(bag.At(slot))); Point(ui, *bag.At(slot).What); }
 				ui.PopID();
@@ -1151,7 +1154,7 @@ private:
 		Pages(ui, m_KeptPage, pages);
 		if (Button(ui, "ranger", "Store the bag", true))   // the belt stays
 		{
-			for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot) if (!bag.At(slot).Empty()) network.Store(bag, slot);
+			for (int slot = Inventory::kBelt; slot < bag.Slots(); ++slot) if (!bag.At(slot).Empty()) network.Store(bag, slot);
 			m_NextList = 0.0f;
 		}
 		ui.Text("Click: a stack. Right click: one.", 13.0f, Craft::Faded());
@@ -1545,6 +1548,33 @@ private:
 		else if (worn && player.Bag().Add(*worn, 1) == 0) player.Sail = {};
 	}
 
+	// The place of the backpack, in the same way.
+	void PackPlace(UI::Context& ui, GameSession& session)
+	{
+		Player& player = session.GetPlayer();
+		UI::BoxStyle place = Craft::Hollow(38.0f, false);
+		place.Width = UI::Size::Fixed(58.0f);
+		const bool clicked = ui.BeginButtonBox("dos", place).Clicked;
+		const Backpack* worn = player.Packs();
+		if (worn) ui.Image(Picture(*worn), { 28.0f, 28.0f });
+		else ui.Text("Pack", 13.0f, Craft::Faded());
+		ui.EndBox();
+		ui.SetTooltip(worn ? worn->Name() + ": " + worn->Told() : std::string("The place of a backpack: more room in the bag"));
+		if (!clicked) return;
+		Inventory& bag = player.Bag();
+		if (m_Carried < 0)
+		{
+			if (worn && !Backpack::Change(player.Pack, nullptr, bag)) session.Tell("Empty the last rows of the bag first");
+			return;
+		}
+		const auto* carried = dynamic_cast<const Backpack*>(bag.At(m_Carried).What);
+		if (!carried || carried == worn) return;
+		const Inventory before = bag;
+		bag.TakeOne(m_Carried);
+		if (Backpack::Change(player.Pack, carried, bag)) m_Carried = -1;
+		else { bag = before; session.Tell("Empty the last rows of the bag first"); }
+	}
+
 	// The armour, a place for each part, and what it is worth.
 	void Suit(UI::Context& ui, GameSession& session, const UI::BoxStyle& peg)
 	{
@@ -1604,6 +1634,7 @@ private:
 		ui.EndBox();
 		Player& player = session.GetPlayer();
 		WingPlace(ui, player);
+		PackPlace(ui, session);
 		for (std::size_t i = 0; i < player.Trinkets.size(); ++i)   // a click takes one off
 		{
 			ItemStack& worn = player.Trinkets[i];

@@ -28,6 +28,7 @@ namespace Strates
 	{
 		Yaw = std::remainder(Yaw + intent.Turn.x, 6.2831853f);
 		Pitch = std::clamp(Pitch + intent.Turn.y, -1.55f, 1.55f);
+		m_Bag.Widen(Inventory::kSlots + (Packs() ? Packs()->More() : 0));
 		if (intent.ToggleFlight) { Flying = !Flying; m_Body.Velocity.y = 0.0f; }
 		m_Lean *= std::exp(-9.0f * dt);
 		if (m_Vitals.Hurting() <= 0.0f) m_BlowSide = glm::vec2(0.0f);
@@ -329,6 +330,7 @@ namespace Strates
 		context.Trinkets = &Trinkets;
 		context.Suit = &Suit;
 		context.Sail = &Sail;
+		context.Pack = &Pack;
 		context.Drunk = &Drunk;
 		context.Eye = Eye();
 		context.Forward = Forward();

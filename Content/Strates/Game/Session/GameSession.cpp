@@ -425,6 +425,7 @@ namespace Strates
 		}
 		if (const Item* worn = m_Items.Find(text("manteau"))) m_Player.Worn = { worn, 1, 0 };
 		if (const Item* wing = m_Items.Find(text("aile")); dynamic_cast<const Wing*>(wing)) m_Player.Sail = { wing, 1, 0 };
+		if (const Item* pack = m_Items.Find(text("dos")); dynamic_cast<const Backpack*>(pack)) m_Player.Pack = { pack, 1, 0 };
 		m_Player.Drunk.Load(text("breuvages"), m_Items);
 		m_Player.Suit = Armour::Load(text("armure"), m_Items);
 		m_Errands.Load(text("services"));
@@ -452,7 +453,7 @@ namespace Strates
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
 		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
-			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
+			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "dos", m_Player.Pack.Empty() ? std::string("-") : m_Player.Pack.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
 		for (Realm& realm : m_Realms)
 		{
 			const auto keep = [&](const char* key, std::string value) { values[realm.Suffix.empty() ? std::string(key) : std::string(key) + '_' + realm.Suffix] = std::move(value); };
@@ -1055,7 +1056,7 @@ namespace Strates
 		now.Vigour = m_Player.Health().Vigour();
 		now.Breath = m_Player.Health().Breath();
 		now.Free = 0;
-		for (int slot = 0; slot < Inventory::kSlots; ++slot) now.Free += bag.At(slot).Empty();
+		for (int slot = 0; slot < bag.Slots(); ++slot) now.Free += bag.At(slot).Empty();
 		now.Held = held.What;
 		if (!held.Empty() && held.What->Lifetime() > 0) now.Left = 1.0f - float(held.Wear) / float(held.Lifetime());
 		if (m_Player.Target().Hit && m_Player.BreakProgress() > 0.0f) now.Digging = &m_World.BlockAt(m_Player.Target().Block);
@@ -1077,7 +1078,7 @@ namespace Strates
 		if (due < 0) return;
 		// Its reward waits for a place in the bag.
 		bool room = false;
-		for (int slot = 0; slot < Inventory::kSlots; ++slot) room |= m_Player.Bag().At(slot).Empty();
+		for (int slot = 0; slot < m_Player.Bag().Slots(); ++slot) room |= m_Player.Bag().At(slot).Empty();
 		if (!room) return;
 		const Goal& goal = Journal::All()[std::size_t(due)];
 		m_Journal.Finish(due);
@@ -1512,7 +1513,7 @@ namespace Strates
 	{
 		// Half of what was in the bag is lost on the way; the belt stays.
 		Inventory& bag = m_Player.Bag();
-		for (int slot = Inventory::kBelt; slot < Inventory::kSlots; ++slot)
+		for (int slot = Inventory::kBelt; slot < bag.Slots(); ++slot)
 			for (int lost = bag.At(slot).Count / 2; lost > 0; --lost) bag.TakeOne(slot);
 		if (const CreatureKind* great = nullptr; m_Creatures->Great(&great)) m_Creatures->Dismiss(*great);   // it goes back to sleep
 		m_Creatures->DismissKeepers();

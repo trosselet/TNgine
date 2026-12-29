@@ -30,7 +30,7 @@ namespace Strates
 	{
 		std::vector<const Rune*> out;
 		if (bag.At(slot).Empty()) return out;
-		for (int i = 0; i < Inventory::kSlots; ++i)
+		for (int i = 0; i < bag.Slots(); ++i)
 			if (const auto* rune = bag.At(i).Empty() ? nullptr : dynamic_cast<const Rune*>(bag.At(i).What); rune && rune->Fits(*bag.At(slot).What) && bag.At(slot).Set != rune && std::find(out.begin(), out.end(), rune) == out.end()) out.push_back(rune);
 		return out;
 	}

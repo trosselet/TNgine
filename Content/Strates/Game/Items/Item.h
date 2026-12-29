@@ -34,6 +34,7 @@ namespace Strates
 		Inventory* Bag = nullptr;
 		ItemStack* Worn = nullptr;          // the mantle on its shoulders
 		ItemStack* Sail = nullptr;          // the wing on its back
+		ItemStack* Pack = nullptr;          // the backpack
 		std::array<ItemStack, 3>* Trinkets = nullptr;   // what else it wears (Trinket.h)
 		std::array<ItemStack, 3>* Suit = nullptr;       // its armour, by part (Armour.h)
 		std::string Told;                   // out: something to say about it

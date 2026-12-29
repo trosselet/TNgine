@@ -29,7 +29,11 @@ namespace Strates
 	class Inventory
 	{
 	public:
-		static constexpr int kBelt = 8, kBag = 24, kSlots = kBelt + kBag;
+		static constexpr int kBelt = 8, kBag = 24, kSlots = kBelt + kBag, kMost = kSlots + 16;   // kMost: with the largest Backpack
+
+		// How many slots there are, and to have that many: false, and nothing changes, when something is further.
+		int Slots() const { return m_Room; }
+		bool Widen(int slots);
 
 		// Adds to the stacks already there, then to empty slots. Returns how many did not fit.
 		int Add(const Item& item, int count);
@@ -64,7 +68,8 @@ namespace Strates
 		void Load(const std::string& text, const ItemRegistry& items);  // unknown items are left out
 
 	private:
-		std::array<ItemStack, kSlots> m_Slots;
+		std::array<ItemStack, kMost> m_Slots;   // nothing from m_Room on
+		int m_Room = kSlots;
 		int m_Selected = 0;
 	};
 }

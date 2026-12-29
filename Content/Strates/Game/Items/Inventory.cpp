@@ -3,14 +3,23 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <span>
 #include <sstream>
 
 namespace Strates
 {
+	bool Inventory::Widen(int slots)
+	{
+		slots = std::clamp(slots, kSlots, kMost);
+		for (int slot = slots; slot < m_Room; ++slot) if (!At(slot).Empty()) return false;
+		m_Room = slots;
+		return true;
+	}
+
 	int Inventory::Add(const Item& item, int count)
 	{
 		for (int pass = 0; pass < 2 && count > 0; ++pass)
-			for (ItemStack& stack : m_Slots)
+			for (ItemStack& stack : std::span(m_Slots.data(), std::size_t(m_Room)))
 			{
 				if (pass == 0 ? stack.What != &item || stack.Empty() : !stack.Empty()) continue;
 				if (pass == 1) stack = { &item, 0, 0 };
@@ -68,7 +77,7 @@ namespace Strates
 		if (stack.Empty()) return;
 		if (stack.What->Lifetime() > 0)   // keeps its wear
 		{
-			for (ItemStack& other : to.m_Slots) if (other.Empty()) { std::swap(stack, other); return; }
+			for (ItemStack& other : std::span(to.m_Slots.data(), std::size_t(to.m_Room))) if (other.Empty()) { std::swap(stack, other); return; }
 			return;
 		}
 		if ((stack.Count = to.Add(*stack.What, stack.Count)) <= 0) stack = {};
@@ -82,16 +91,16 @@ namespace Strates
 
 	void Inventory::Tidy(int from)
 	{
-		const auto first = m_Slots.begin() + from;
-		for (auto to = first; to != m_Slots.end(); ++to)
-			for (auto stack = to + 1; stack != m_Slots.end() && !to->Empty(); ++stack)
+		const auto first = m_Slots.begin() + from, last = m_Slots.begin() + m_Room;
+		for (auto to = first; to != last; ++to)
+			for (auto stack = to + 1; stack != last && !to->Empty(); ++stack)
 			{
 				if (stack->Empty() || stack->What != to->What || !Plain(*stack) || !Plain(*to)) continue;
 				const int moved = std::max(0, std::min(stack->Count, to->What->MaxStack() - to->Count));
 				to->Count += moved;
 				if ((stack->Count -= moved) <= 0) *stack = {};
 			}
-		std::stable_sort(first, m_Slots.end(), [](const ItemStack& a, const ItemStack& b)
+		std::stable_sort(first, last, [](const ItemStack& a, const ItemStack& b)
 		{
 			if (a.Empty() || b.Empty()) return !a.Empty() && b.Empty();
 			return a.What != b.What ? a.What->Id() < b.What->Id() : a.Count > b.Count;
@@ -101,7 +110,7 @@ namespace Strates
 	int Inventory::Match(Inventory& to, int from)
 	{
 		int gone = 0;
-		for (int slot = from; slot < kSlots; ++slot)
+		for (int slot = from; slot < m_Room; ++slot)
 		{
 			const ItemStack before = At(slot);
 			if (before.Empty() || !Plain(before) || to.CountOf(*before.What) == 0) continue;
@@ -125,7 +134,7 @@ namespace Strates
 		if (stack.Empty()) return true;
 		if (stack.What->Lifetime() > 0)
 		{
-			for (ItemStack& slot : m_Slots) if (slot.Empty()) { slot = stack; return true; }
+			for (ItemStack& slot : std::span(m_Slots.data(), std::size_t(m_Room))) if (slot.Empty()) { slot = stack; return true; }
 			return false;
 		}
 		Inventory after = *this;
@@ -176,7 +185,7 @@ namespace Strates
 	std::string Inventory::Save() const
 	{
 		std::string text;
-		for (const ItemStack& stack : m_Slots) text += stack.Save() + ";";
+		for (int slot = 0; slot < m_Room; ++slot) text += At(slot).Save() + ";";
 		return text;
 	}
 
@@ -186,5 +195,8 @@ namespace Strates
 		std::istringstream parts(text);
 		std::size_t slot = 0;
 		for (std::string part; slot < m_Slots.size() && std::getline(parts, part, ';'); ++slot) m_Slots[slot] = ItemStack::Load(part, items);
+		// As many rows as it takes, until what is worn says how many there are.
+		m_Room = kSlots;
+		for (int last = kSlots; last < kMost; ++last) if (!At(last).Empty()) m_Room = (last / kBelt + 1) * kBelt;
 	}
 }

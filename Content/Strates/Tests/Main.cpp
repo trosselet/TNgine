@@ -2159,6 +2159,52 @@ namespace
 		}
 	}
 
+	// More rows with a backpack, nothing lost when it goes, and older saves as they were.
+	void TestBackpacks(const Fixture& f)
+	{
+		const Item &small = *f.Items.Find("sac_dos"), &large = *f.Items.Find("grand_sac"), &stone = *f.Items.Find("schiste");
+		const float dt = 1.0f / 60.0f;
+		World world(f.Blocks);
+		Flatland(world, f);
+		Player player;
+		player.GetBody().Position = { 10.5f, 10.0f, 10.5f };
+		Inventory& bag = player.Bag();
+		PlayerIntent use;
+		use.Use = true;
+		const auto wear = [&](const Item& pack)
+		{
+			bag.Add(pack, 1);
+			for (int i = 0; i < bag.Slots(); ++i) if (bag.At(i).What == &pack) { bag.Swap(i, 0); break; }
+			bag.Select(0);
+			for (int i = 0; i < 30; ++i) player.Update(world, {}, dt);
+			player.Update(world, use, dt);
+			player.Update(world, {}, dt);
+		};
+		CHECK(bag.Slots() == Inventory::kSlots && bag.Add(stone, stone.MaxStack() * Inventory::kMost) == stone.MaxStack() * (Inventory::kMost - Inventory::kSlots));
+		bag = {};
+		wear(small);
+		CHECK(player.Packs() == &small && bag.Slots() == 40 && bag.CountOf(small) == 0);
+		wear(large);
+		CHECK(player.Packs() == &large && bag.Slots() == 48 && bag.CountOf(small) == 1 && bag.CountOf(large) == 0);
+		// Full to the last row: it cannot go.
+		bag.Take(small, 1);
+		bag.Add(stone, stone.MaxStack() * 48);
+		CHECK(bag.CountOf(stone) == stone.MaxStack() * 48);
+		CHECK(!Backpack::Change(player.Pack, nullptr, bag) && !Backpack::Change(player.Pack, dynamic_cast<const Backpack*>(&small), bag) && player.Packs() == &large && bag.CountOf(stone) == stone.MaxStack() * 48);
+		// Written down and read again.
+		Inventory again;
+		again.Load(bag.Save(), f.Items);
+		CHECK(again.Slots() == 48 && again.CountOf(stone) == stone.MaxStack() * 48);
+		Inventory old;
+		old.Load("schiste:3;-:0;planches:5;", f.Items);
+		CHECK(old.Slots() == Inventory::kSlots && old.At(0).Count == 3 && old.At(2).Count == 5);
+		// With room it goes, back to the bag.
+		bag.Take(stone, stone.MaxStack() * 17);
+		CHECK(Backpack::Change(player.Pack, nullptr, bag) && !player.Packs() && bag.Slots() == Inventory::kSlots && bag.CountOf(large) == 1);
+		bag.Add(stone, stone.MaxStack() * 5);
+		CHECK(bag.CountOf(stone) == stone.MaxStack() * 31);
+	}
+
 	void TestWays(const Fixture& f)
 	{
 		const float dt = 1.0f / 60.0f;
@@ -5625,6 +5671,7 @@ int main(int argc, char** argv)
 		[&] { TestMantlesAndBoss(f); },
 		[&] { TestCrops(f); },
 		[&] { TestShelves(f); },
+		[&] { TestBackpacks(f); },
 		[&] { TestWeather(f); },
 		[&] { TestSnow(f); },
 		[&] { TestOutline(f); },

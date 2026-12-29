@@ -17,7 +17,7 @@ namespace Strates
 		};
 		if (!context.Bag) return false;
 		for (const Shard& shard : shards)
-			for (int slot = Inventory::kSlots; slot-- > 0;)
+			for (int slot = context.Bag->Slots(); slot-- > 0;)
 			{
 				if (context.Bag->At(slot).Empty() || context.Bag->At(slot).What->Key() != shard.Key) continue;
 				context.Bag->TakeOne(slot);

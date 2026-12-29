@@ -11,6 +11,7 @@
 #include "Arms.h"
 #include "Grapple.h"
 #include "Company.h"
+#include "Backpack.h"
 #include "Wing.h"
 #include "Rune.h"
 #include "Sling.h"
@@ -150,6 +151,8 @@ namespace Strates
 		items.Add<Material>("eclat_couronne", "Crown Shard", Material::Shape::Shard, glm::vec3(0.66f, 0.76f, 1.0f));
 		items.Add<Bow>("arc_couronne", "Crown Bow", 4.2f, 0.50f, 3200, glm::vec3(0.62f, 0.76f, 1.0f));
 		items.Add<Staff>("baton_couronne", "Crown Staff", Shot{ .Harm = 38.0f, .Speed = 30.0f, .Color = { 1.0f, 0.88f, 0.55f }, .As = Shot::Look::Orb, .Weight = 0.0f, .Pierce = 2, .Burst = 0.0f, .Size = 1.6f }, 6.0f, 0.50f, 1600);
+		items.Add<Backpack>("sac_dos", "Small Backpack", 8, glm::vec3(0.80f, 0.58f, 0.40f));
+		items.Add<Backpack>("grand_sac", "Large Backpack", 16, glm::vec3(0.58f, 0.42f, 0.66f));
 		items.Add<Wing>("aile_feuille", "Leaf Wing", "hold the jump in the air to fly", 1.6f, 2.4f, glm::vec3(0.52f, 0.78f, 0.60f));
 		items.Add<Wing>("aile_pli", "Silk Wing", "hold the jump in the air to fly; dive to go faster", 3.5f, 1.0f, glm::vec3(0.98f, 0.62f, 0.74f));
 		items.Add<Wing>("aile_couronne", "Crown Wing", "flies further and faster than any other", 6.0f, 0.6f, glm::vec3(0.66f, 0.76f, 1.0f));
@@ -482,6 +485,8 @@ namespace Strates
 		book.Add(Station::Press, "masque", 1, { { "vitrail", 2 }, { "perle", 1 }, { "algue", 4 } });
 		book.Add(Station::Press, "collier_perles", 1, { { "perle", 5 }, { "hampe", 1 } });
 		book.Add(Station::Press, "baton_maree", 1, { { "perle", 3 }, { "dent_mer", 2 }, { "hampe", 2 } });
+		book.Add(Station::Press, "sac_dos", 1, { { "corde", 2 }, { "lamelles", 12 } });
+		book.Add(Station::Press, "grand_sac", 1, { { "sac_dos", 1 }, { "corde", 4 }, { "toison", 6 }, { "plaque_verdine", 2 } });
 		book.Add(Station::Press, "aile_feuille", 1, { { "lamelles", 10 }, { "hampe", 4 } });
 		book.Add(Station::Press, "aile_couronne", 1, { { "aile_pli", 1 }, { "eclat_couronne", 3 } });
 		book.Add(Station::Press, "aile_pli", 1, { { "soie_pli", 4 }, { "plume", 4 }, { "hampe", 4 } });

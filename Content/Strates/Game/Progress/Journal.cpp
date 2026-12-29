@@ -20,6 +20,7 @@ namespace Strates
 			{ "foyer", 0, "Make a Furnace", "Violet stone, and blue clay from high hills or 20 blocks down", Deed::Own, "foyer", 1, { "eclat_braisite", 8 } },
 			{ "lit", 0, "Make a Bed", "Sleep in it when it is dark", Deed::Own, "lit", 1, { "infusion", 2 } },
 			{ "coffre", 0, "Make a Chest", "Tables use what is in the chests nearby", Deed::Own, "rangement", 1, { "planches", 20 } },
+			{ "sac_dos", 0, "Make a Small Backpack", "Rope is made by hand from leaves and a stick; right click the backpack to wear it", Deed::Own, "sac_dos", 1, { "lampion", 4 } },
 			{ "graines", 0, "Find Grain Seeds", "Break Tall Grass: one in eight or so holds some", Deed::Own, "thermelle", 1, { "thermelle", 4 } },
 			{ "semer", 0, "Plant seeds", "Dig off the Moss, then right button on the Dirt below, seeds in hand", Deed::Sow, "", 1, { "epi_thermelle", 2 } },
 			{ "pain", 0, "Bake Flat Bread", "When the grain is tall and golden, break it, and bake it in a Furnace", Deed::Own, "galette", 1, { "epi_thermelle", 6 } },
