@@ -20,6 +20,7 @@
 #include <Game/Progress/Guide.h>
 #include <Game/Progress/Journal.h>
 #include <Game/Progress/Talents.h>
+#include <Game/Progress/Reminders.h>
 #include <Game/Progress/Tips.h>
 #include <Game/Vehicles/Fleet.h>
 #include <Game/Vehicles/Ziplines.h>
@@ -135,6 +136,9 @@ namespace Strates
 		Freight& Goods() { return Here().Goods; }
 		Fleet& Vehicles() { return Here().Vehicles; }
 		Tips& Advice() { return m_Tips; }
+		Reminders& Kept() { return m_Kept; }                             // the recipes kept in view
+		// What one of them takes, and what there is of it in the bag and the chests around.
+		std::vector<Reminders::Need> NeedsOf(const Recipe& recipe);
 		const Journal& Goals() const { return m_Journal; }
 		void Engraved() { m_Journal.Note(Deed::Engrave, ""); }
 		void Upgraded() { m_Journal.Note(Deed::Upgrade, ""); }
@@ -323,6 +327,7 @@ namespace Strates
 		Random m_Dice{ 1 };
 		std::string m_Notice;
 		Tips m_Tips;
+		Reminders m_Kept;
 		float m_NoticeAge = 1e6f;
 		std::string m_Facing;                // the great creature that was there last frame
 		std::optional<glm::ivec3> m_Warded;   // the reliquary whose keepers are awake

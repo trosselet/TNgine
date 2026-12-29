@@ -26,6 +26,7 @@ namespace Strates
 			{ "buches", "lamellier", "Press E: a Log makes Planks, and Planks make Sticks, tools and a Crafting Table.", [](S s) { return s.Has("lamellier") > 0; } },
 			{ "abattage", "serpe_bois", "Cut a tree at its foot with an axe: all of it comes down. Crouch (Ctrl) to take one log only.", [](S s) { return s.Has("serpe_bois") > 0; } },
 			{ "etabli", "presse", "Put the Crafting Table down, then right click it. Far more can be made there.", [](S s) { return s.Has("presse") > 0; } },
+			{ "rappel", "presse", "In the Guide (G), press Keep in view on a recipe: what you still need for it stays on the screen.", [](S s) { return s.Has("presse") > 0 || s.Has("burin_schiste") > 0; } },
 			{ "graines", "thermelle", "Seeds grow on bare Dirt: dig off the green Moss, then right click the Dirt with the seeds in hand.", [](S s) { return s.Has("thermelle") > 0; } },
 			{ "recolte", "epi_thermelle", "Right click a ripe crop to pick it: it grows again. Keep the button held to pick a whole row.", [](S s) { return s.Has("epi_thermelle") > 0; } },
 			{ "minerai", "eclat_ferrane", "Raw Iron melts in a Furnace, with Coal. Iron Plates make better tools.", [](S s) { return s.Has("eclat_ferrane") > 0; } },

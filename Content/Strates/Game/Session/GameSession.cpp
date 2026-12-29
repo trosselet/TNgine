@@ -441,6 +441,7 @@ namespace Strates
 		m_Errands.Load(text("services"));
 		m_Journal.Load(text("journal"));
 		m_Tips.Load(text("conseils"));
+		m_Kept.Load(text("rappels"), m_Recipes);
 		std::istringstream trinkets(text("parures"));
 		std::size_t place = 0;
 		for (std::string key; place < m_Player.Trinkets.size() && trinkets >> key;)
@@ -462,7 +463,7 @@ namespace Strates
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
 		camp << m_Camp.x << ' ' << m_Camp.y << ' ' << m_Camp.z << ' ' << m_CampRealm;
-		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
+		WorldStorage::Values values{ { "terres", std::to_string(m_Edition) }, { "terminal", m_Terminal ? std::to_string(m_TerminalRealm) + " " + std::to_string(m_Terminal->x) + " " + std::to_string(m_Terminal->y) + " " + std::to_string(m_Terminal->z) : std::string("-") }, { "services", m_Errands.Save() }, { "journal", m_Journal.Save() }, { "conseils", m_Tips.Save() }, { "rappels", m_Kept.Save(m_Recipes) }, { "breuvages", m_Player.Drunk.Save() }, { "parures", trinkets.str() }, { "armure", Armour::Save(m_Player.Suit) }, { "compagnons", friends.str() }, { "sante", health.str() }, { "camp", camp.str() }, { "voies", m_Callings.Save() }, { "talents", m_Talents.Save() }, { "monde", std::to_string(m_Here) },
 			 { "manteau", m_Player.Worn.Empty() ? std::string("-") : m_Player.Worn.What->Key() }, { "aile", m_Player.Sail.Empty() ? std::string("-") : m_Player.Sail.What->Key() }, { "dos", m_Player.Pack.Empty() ? std::string("-") : m_Player.Pack.What->Key() }, { "graine", std::to_string(m_Seed) }, { "joueur", player.str() }, { "heure", hour.str() }, { "sac", m_Player.Bag().Save() } };
 		for (Realm& realm : m_Realms)
 		{
@@ -1298,6 +1299,13 @@ namespace Strates
 		std::vector<Inventory*> chests;
 		for (const auto& [far, kept] : near) chests.push_back(kept);
 		return chests;
+	}
+
+	std::vector<Reminders::Need> GameSession::NeedsOf(const Recipe& recipe)
+	{
+		std::vector<const Inventory*> all{ &m_Player.Bag() };
+		for (const Inventory* chest : ChestsBy(m_Player.GetBody().Position)) all.push_back(chest);
+		return Reminders::Needs(recipe, all);
 	}
 
 	void GameSession::PutAway()

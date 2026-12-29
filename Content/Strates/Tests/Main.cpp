@@ -32,6 +32,7 @@
 #include <Game/Items/BuildingWand.h>
 #include <Game/Items/Facts.h>
 #include <Game/Progress/Guide.h>
+#include <Game/Progress/Reminders.h>
 #include <Game/Progress/Tips.h>
 #include <Game/Render/Sprites.h>
 #include <Game/Session/DangerMarks.h>
@@ -4727,6 +4728,41 @@ namespace
 		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
 	}
 
+	// The recipes kept in view.
+	void TestReminders(const Fixture& f)
+	{
+		const RecipeBook& book = f.Recipes;
+		const auto of = [&](const char* key, int number = 0) { const Recipe* out = nullptr; for (const Recipe& recipe : book.All()) if (recipe.Result->Key() == key && number-- == 0) { out = &recipe; break; } return out; };
+		const Recipe *wand = of("baguette"), *great = of("grande_baguette"), *brush = of("pinceau"), *barrel = of("tonneau");
+		CHECK(wand && great && brush && barrel);
+		Reminders kept;
+		kept.Toggle(*wand);
+		kept.Toggle(*barrel);
+		CHECK(kept.Holds(*wand) && kept.All().size() == 2);
+		Reminders again;
+		again.Load(kept.Save(book), book);
+		CHECK(again.All() == kept.All());
+		again.Load("-", book);
+		CHECK(again.All().empty() && again.Save(book) == "-");
+		again.Load("nothing 0;baguette 99;;baguette 0;baguette 0;", book);   // what is unknown is left out, nothing comes twice
+		CHECK(again.All().size() == 1 && again.Holds(*wand));
+		kept.Toggle(*great);
+		kept.Toggle(*brush);                                              // the oldest makes room
+		CHECK(kept.All().size() == Reminders::kMost && !kept.Holds(*wand) && kept.Holds(*brush));
+		kept.Toggle(*brush);
+		CHECK(!kept.Holds(*brush) && kept.All().size() == 2);
+
+		// Planks lie twice in the pile of a barrel: they are said once.
+		Inventory bag, chest;
+		const Item& planks = *f.Items.Find("planches");
+		bag.Add(planks, 3);
+		chest.Add(planks, 2);
+		const auto needs = Reminders::Needs(*barrel, { &bag, &chest });
+		CHECK(needs.size() == 2 && needs[0].What == &planks && needs[0].Has == 5 && needs[0].Wants == 8 && !needs[0].Met());
+		chest.Add(planks, 3);
+		CHECK(Reminders::Needs(*barrel, { &bag, &chest })[0].Met() && !Reminders::Needs(*barrel, { &bag, &chest })[1].Met());
+	}
+
 	// Where creatures can come is shown on the ground, by the same rules as theirs.
 	void TestDangerMarks(const Fixture& f)
 	{
@@ -6442,6 +6478,7 @@ int main(int argc, char** argv)
 		[&] { TestBarrels(f); },
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },
+		[&] { TestReminders(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },

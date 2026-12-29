@@ -43,6 +43,7 @@ public:
 		if (held.What != m_LastHeld) { m_LastHeld = held.What; m_NameTime = 1.8f; }
 		m_NameTime = std::max(0.0f, m_NameTime - dt);
 		m_NextList -= dt;
+		m_NextNeeds -= dt;
 	}
 
 	void OnGUI(UI::Context& ui) override
@@ -133,6 +134,8 @@ public:
 	}
 
 private:
+	std::vector<std::vector<Reminders::Need>> m_Needs;   // of the recipes kept in view
+	float m_NextNeeds = 0.0f;
 	static constexpr std::uint32_t kLostColor = 0xFF4FD8;   // where a bag was left
 	static constexpr float kSlot = 44.0f;
 	static constexpr float kAround = 136.0f;   // the small map, with its frame
@@ -154,6 +157,7 @@ private:
 		m_LastHeld = nullptr;
 		m_Chosen = nullptr;
 		m_Kept.clear();
+		m_Needs.clear();
 		m_Search.clear();
 		m_Carried = -1;
 		m_Writing = m_Making = false;
@@ -299,6 +303,8 @@ private:
 			ui.BeginRow(10.0f);
 			ui.Text("How to make it", 15.0f, Coral());
 			if (page.Made.size() > 1 && Craft::Button(ui, "autre", std::format("Other way {}/{}", m_Way + 1, page.Made.size()), true, 118.0f, Craft::Tone::Plain, 24.0f)) ++m_Way;
+			Reminders& kept = Session()->Kept();
+			if (Craft::Button(ui, "rappel", kept.Holds(recipe) ? "Remove from view" : "Keep in view", true, 142.0f, Craft::Tone::Plain, 24.0f)) { kept.Toggle(recipe); m_NextNeeds = 0.0f; }
 			ui.EndRow();
 			UI::BoxStyle line;
 			line.Dir = UI::Direction::Row;
@@ -1336,8 +1342,9 @@ private:
 			}
 			if (Craft::Button(ui, "assembler", station == Station::Trade || station == Station::Barter ? "Trade" : "Craft", can(*m_Chosen)))
 			{
-				if (network) network->Make(*m_Chosen, bag);
-				else if (RecipeBook::Make(*m_Chosen, bag) && station == Station::Barter) session.Traded();
+				const bool made = network ? network->Make(*m_Chosen, bag) : RecipeBook::Make(*m_Chosen, bag);
+				if (made) session.Kept().Drop(*m_Chosen);
+				if (made && !network && station == Station::Barter) session.Traded();
 			}
 		}
 		Craft::EndSheet(ui);
@@ -1497,11 +1504,57 @@ private:
 	}
 
 	// The errands under way, in a corner.
-	void Duties(UI::Context& ui, GameSession& session) const
+	// The recipes kept in view: what they take, and how much of it there is.
+	void Kept(UI::Context& ui, GameSession& session)
+	{
+		const std::vector<const Recipe*>& all = session.Kept().All();
+		if (m_NextNeeds <= 0.0f || m_Needs.size() != all.size())   // not each frame: there may be many chests
+		{
+			m_NextNeeds = 0.4f;
+			m_Needs.clear();
+			for (const Recipe* recipe : all) m_Needs.push_back(session.NeedsOf(*recipe));
+		}
+		for (std::size_t i = 0; i < all.size(); ++i)
+		{
+			const bool ready = std::all_of(m_Needs[i].begin(), m_Needs[i].end(), [](const Reminders::Need& need) { return need.Met(); });
+			UI::BoxStyle card;
+			card.Gap = 3.0f;
+			card.Pad = UI::Padding::XY(8.0f, 5.0f);
+			card.Background = Craft::Paper(0.94f);
+			card.BorderWidth = 3.0f;
+			card.BorderColor = ready ? Craft::Leaf() : Craft::Wood();
+			UI::BoxStyle row;
+			row.Dir = UI::Direction::Row;
+			row.CrossAlign = UI::Align::Center;
+			row.Gap = 6.0f;
+			ui.PushID(int(i) + 2400);
+			ui.BeginBox("rappel", card);
+			ui.BeginBox("quoi", row);
+			ui.Image(Picture(*all[i]->Result), { 24.0f, 24.0f });
+			ui.Text(all[i]->Result->Name(), 15.0f, Ink());
+			if (const Item* station = session.Help().StationItem(all[i]->Where); ready && station)
+			{
+				ui.Text("at", 13.0f, Craft::Faded());
+				ui.Image(Picture(*station), { 22.0f, 22.0f });
+			}
+			ui.EndBox();
+			ui.BeginBox("besoins", row);
+			for (const Reminders::Need& need : m_Needs[i])
+			{
+				ui.Image(Picture(*need.What), { 20.0f, 20.0f });
+				ui.Text(std::format("{}/{}", std::min(need.Has, need.Wants), need.Wants), 13.0f, need.Met() ? Craft::Leaf() : Coral());
+			}
+			ui.EndBox();
+			ui.EndBox();
+			ui.PopID();
+		}
+	}
+
+	void Duties(UI::Context& ui, GameSession& session)
 	{
 		const Errands& errands = session.Asked();
 		const int next = session.Goals().Next(), waiting = session.Gifts().Waiting(session.Learnt());
-		if (errands.All().empty() && next < 0 && waiting == 0) return;
+		if (errands.All().empty() && next < 0 && waiting == 0 && session.Kept().All().empty()) return;
 		UI::BoxStyle column = Pinned(0.0f, 0.0f);
 		column.Offset = { 0.0f, 36.0f * float(session.GetPlayer().Drunk.All().size()) };
 		column.Gap = 3.0f;
@@ -1519,6 +1572,7 @@ private:
 			const bool done = progress >= taken.What.Count;
 			Say(ui, done ? "Go back to " + Errands::NameOf(taken.From) : taken.What.Count > 1 ? std::format("{} ({})", session.Describe(taken.What), progress) : session.Describe(taken.What), 14.0f, done ? UI::Color::Hex(0xB6E88A) : Chalk());
 		}
+		Kept(ui, session);
 		ui.EndBox();
 	}
 
