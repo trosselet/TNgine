@@ -1,4 +1,5 @@
 #include "Grapple.h"
+#include "Facts.h"
 
 #include <algorithm>
 
@@ -34,4 +35,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Grapple::Picture(const TileSet&, int size) const { return Sprites::Draw("grapple", m_Color, size); }
+
+	void Grapple::Tell(const ItemStack& /*stack*/, Lines& out) const { out.push_back("Bites " + Facts::Number(m_Reach) + " blocks away"); }
 }

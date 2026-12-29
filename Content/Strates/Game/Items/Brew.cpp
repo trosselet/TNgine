@@ -1,4 +1,5 @@
 #include "Brew.h"
+#include "Facts.h"
 
 #include <algorithm>
 #include <sstream>
@@ -62,5 +63,17 @@ namespace Strates
 		std::string key;
 		for (float left; in >> key >> left;)
 			if (const auto* brew = dynamic_cast<const Brew*>(items.Find(key))) Drink(*brew, std::min(left, brew->Seconds()));
+	}
+
+	void Brew::Tell(const ItemStack& /*stack*/, Lines& out) const
+	{
+		const int seconds = int(m_Seconds);
+		out.push_back(seconds < 60 ? m_Told + ", " + std::to_string(seconds) + " s" : m_Told + ", " + std::to_string(seconds / 60) + " min" + (seconds % 60 ? " " + std::to_string(seconds % 60) : ""));
+	}
+
+	void Meal::Tell(const ItemStack& stack, Lines& out) const
+	{
+		out.push_back("+" + Facts::Number(m_Warmth) + " warmth, +" + Facts::Number(m_Vigour) + " vigour");
+		Brew::Tell(stack, out);
 	}
 }

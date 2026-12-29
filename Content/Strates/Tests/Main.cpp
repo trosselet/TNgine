@@ -27,6 +27,7 @@
 #include <Game/World/WorldStorage.h>
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
+#include <Game/Items/Facts.h>
 #include <Game/Progress/Guide.h>
 #include <Game/Progress/Tips.h>
 #include <Game/Render/Sprites.h>
@@ -860,6 +861,27 @@ namespace
 			CHECK(one.Refill(chisel) && one.Held().Wear == 2);
 			one.TakeOne(0);
 			CHECK(!one.Refill(chisel) && one.Held().Empty());
+		}
+
+		// What one reads about a thing.
+		{
+			const auto says = [&](const std::string& stack, const char* what) { return Facts::Sheet(ItemStack::Load(stack, f.Items)).find(what) != std::string::npos; };
+			CHECK(says("burin_ferrane:1", "Iron Pickaxe\n") && says("burin_ferrane:1", "times faster than by hand"));
+			const int life = f.Items.Find("burin_ferrane")->Lifetime();
+			CHECK(says("burin_ferrane:1:7", ("Uses left: " + std::to_string(life - 7) + " of " + std::to_string(life)).c_str()));
+			CHECK(says("casque_ferrane:1", "Blows hurt 5% less") && says("casque_ferrane:1", "All three: blows hurt less"));
+			CHECK(says("ragout:1", "+70 warmth, +30 vigour") && says("ragout:1", ", 4 min"));
+			CHECK(says("anneau_four:1", "Molten glass does not burn you") && Facts::Sheet(ItemStack::Load("schiste:9", f.Items)) == f.Items.Find("schiste")->Name());
+			CHECK(Facts::Number(7.0f) == "7" && Facts::Number(7.46f) == "7.5" && Facts::Sheet({}).empty());
+			std::size_t longest = 0, rows = 0;
+			for (std::size_t id = 0; id < f.Items.Count(); ++id)
+			{
+				const auto lines = Facts::Of({ &f.Items.Get(ItemId(id)), 1 });
+				rows = std::max(rows, lines.size());
+				for (const std::string& line : lines) longest = std::max(longest, line.size());
+			}
+			std::printf("facts: %zu lines at most, %zu letters\n", rows, longest);
+			CHECK(rows <= 6 && longest < 72);
 		}
 
 		// Tidied: full stacks, one kind after the other, the belt and what has its own wear left alone.

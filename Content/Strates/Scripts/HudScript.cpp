@@ -17,6 +17,8 @@
 
 #include "MenuScript.h"
 #include "PlayerScript.h"
+#include <Game/Items/Facts.h>
+
 #include "Ui/Look.h"
 #include "WorldScript.h"
 
@@ -240,7 +242,7 @@ private:
 			ui.EndBox();
 		}
 		ui.EndBox();
-		ui.SetTooltip(item.Name());
+		ui.SetTooltip(Facts::Sheet({ &item, 1 }));
 		ui.PopID();
 		return clicked;
 	}
@@ -635,7 +637,7 @@ private:
 		foot.Offset = { 0.0f, 4.0f };
 		foot.Gap = 6.0f;
 		ui.BeginBox("pied", foot);
-		if (m_NameTime > 0.0f && !bag.Held().Empty()) Say(ui, TitleOf(bag.Held()), 18.0f, Chalk(std::min(1.0f, m_NameTime * 2.0f)));
+		if (m_NameTime > 0.0f && !bag.Held().Empty()) Say(ui, Facts::TitleOf(bag.Held()), 18.0f, Chalk(std::min(1.0f, m_NameTime * 2.0f)));
 
 		UI::BoxStyle row;
 		row.Dir = UI::Direction::Row;
@@ -708,7 +710,7 @@ private:
 				Contents(ui, bag.At(slot), place < 38.0f ? 26.0f : place < kSlot ? 29.0f : 32.0f);
 				ui.EndBox();
 				if (ui.IsLastItemRightClicked()) { Tell(session, Wardrobe::PutOn(session.GetPlayer(), slot)); m_Carried = -1; }
-				if (!bag.At(slot).Empty()) { ui.SetTooltip(TitleOf(bag.At(slot))); Point(ui, *bag.At(slot).What); }
+				if (!bag.At(slot).Empty()) { ui.SetTooltip(Facts::Sheet(bag.At(slot))); Point(ui, *bag.At(slot).What); }
 				ui.PopID();
 				if (!clicked) continue;
 				if (send) { send(slot); continue; }
@@ -742,7 +744,7 @@ private:
 				const bool clicked = Craft::BeginSlot(ui, "place", kSmall);
 				Contents(ui, kept.At(slot));
 				ui.EndBox();
-				if (!kept.At(slot).Empty()) { ui.SetTooltip(TitleOf(kept.At(slot))); Point(ui, *kept.At(slot).What); }
+				if (!kept.At(slot).Empty()) { ui.SetTooltip(Facts::Sheet(kept.At(slot))); Point(ui, *kept.At(slot).What); }
 				ui.PopID();
 				if (clicked) kept.Hand(slot, session.GetPlayer().Bag());
 			}
@@ -1217,7 +1219,7 @@ private:
 				const ItemStack stack = index < m_Kept.size() ? m_Kept[index].What : ItemStack{};
 				Contents(ui, stack);
 				ui.EndBox();
-				if (!stack.Empty()) { ui.SetTooltip(std::format("{} x{}", TitleOf(stack), stack.Count)); Point(ui, *stack.What); }
+				if (!stack.Empty()) { ui.SetTooltip(Facts::Sheet(stack) + std::format("\n{} of them", stack.Count)); Point(ui, *stack.What); }
 				ui.PopID();
 				if (!stack.Empty() && (clicked || one)) { network.Withdraw(stack, one ? 1 : stack.What->MaxStack(), bag); m_NextList = 0.0f; }
 			}
@@ -1306,7 +1308,7 @@ private:
 			if (ui.BeginButtonBox("recette", style).Clicked) m_Chosen = &recipe;
 			ui.Image(Picture(*recipe.Result), { 26.0f, 26.0f });
 			ui.EndBox();
-			ui.SetTooltip(recipe.Result->Name());
+			ui.SetTooltip(Facts::Sheet({ recipe.Result, 1 }));
 			Point(ui, *recipe.Result);
 			ui.PopID();
 			if (i % kPerRow == kPerRow - 1 || i + 1 == end) ui.EndRow();
@@ -1458,7 +1460,7 @@ private:
 			Craft::EndSheet(ui);
 			return;
 		}
-		ui.Text(TitleOf(held), 15.0f, Ink());
+		ui.Text(Facts::TitleOf(held), 15.0f, Ink());
 		if (held.Temper >= Tempering::kMost) ui.Text("It cannot be upgraded any further.", 13.0f, Craft::Faded());
 		else
 		{
@@ -1482,13 +1484,6 @@ private:
 		}
 		if (runes.empty() && !held.Set && held.What->Kind() != Gear::None) ui.Text("It could hold a rune: they are made at the Crafting Table.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
-	}
-
-	static std::string TitleOf(const ItemStack& stack)
-	{
-		std::string title = stack.Temper > 0 ? std::format("{} +{}", stack.What->Name(), stack.Temper) : stack.What->Name();
-		if (stack.Set) title += std::format(", {}", stack.Set->Name());
-		return title;
 	}
 
 	// The errands under way, in a corner.

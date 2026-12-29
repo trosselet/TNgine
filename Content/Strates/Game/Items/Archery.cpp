@@ -1,4 +1,5 @@
 #include "Archery.h"
+#include "Facts.h"
 
 #include <Game/Player/Vitals.h>
 #include <Game/Render/Sprites.h>
@@ -50,4 +51,32 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Flask::Picture(const TileSet&, int size) const { return Sprites::Draw("flask", m_Shot.Color, size); }
+
+	namespace
+	{
+		// The harm of a shot, and all that comes with it.
+		void TellOf(const Shot& shot, float force, Item::Lines& out)
+		{
+			if (shot.Harm > 0.1f) out.push_back("Hits " + Facts::Number(shot.Harm * force));   // less than that: it is thrown for something else
+			if (shot.Pierce > 0) out.push_back("Goes through " + std::to_string(shot.Pierce) + (shot.Pierce > 1 ? " creatures" : " creature"));
+			if (shot.Burst > 0.0f) out.push_back("Bursts, " + Facts::Number(shot.Burst) + " blocks around");
+			if (shot.Burn > 0.0f) out.push_back("Burns for " + Facts::Number(shot.Burn) + " s");
+			if (shot.Chill > 0.0f) out.push_back("Slows for " + Facts::Number(shot.Chill) + " s");
+		}
+	}
+
+	void Arrow::Tell(const ItemStack& /*stack*/, Lines& out) const { TellOf(m_Shot, 1.0f, out); }
+	void Flask::Tell(const ItemStack& /*stack*/, Lines& out) const { TellOf(m_Shot, 1.0f, out); }
+
+	void Bow::Tell(const ItemStack& stack, Lines& out) const
+	{
+		out.push_back("Arrows hit " + Facts::Number(m_Force * stack.Power()) + " times as hard");
+		out.push_back("Drawn in " + Facts::Number(m_DrawTime) + " s");
+	}
+
+	void Staff::Tell(const ItemStack& stack, Lines& out) const
+	{
+		TellOf(m_Shot, stack.Power(), out);
+		out.push_back("Costs " + Facts::Number(m_Warmth) + " warmth");
+	}
 }

@@ -104,6 +104,9 @@ namespace Strates
 		virtual float Strength() const { return 2.0f; }
 		// How many blocks it breaks before it is worn out (0: never wears).
 		virtual int Lifetime() const { return 0; }
+		// What only its kind knows of its worth, a line each (Facts.h).
+		using Lines = std::vector<std::string>;
+		virtual void Tell(const ItemStack& /*stack*/, Lines& /*out*/) const {}
 		// Its picture in the interface.
 		virtual std::vector<Pixel> Picture(const TileSet& tiles, int size) const = 0;
 

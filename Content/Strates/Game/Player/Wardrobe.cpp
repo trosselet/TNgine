@@ -2,6 +2,7 @@
 
 #include "Player.h"
 
+#include <Game/Items/Facts.h>
 #include <Game/Items/Mantle.h>
 
 namespace Strates::Wardrobe
@@ -45,11 +46,7 @@ namespace Strates::Wardrobe
 			"Ring, bead or fang", "Ring, bead or fang", "Ring, bead or fang", "Helmet", "Leggings", "Boots" };
 		const Item* worn = At(player, place).What;
 		if (!worn) return std::string(kEmpty[std::size_t(place)]);
-		if (const auto* wing = dynamic_cast<const Wing*>(worn)) return worn->Name() + ": " + wing->Told();
-		if (const auto* pack = dynamic_cast<const Backpack*>(worn)) return worn->Name() + ": " + pack->Told();
-		if (const auto* trinket = dynamic_cast<const Trinket*>(worn)) return worn->Name() + ": " + trinket->Told();
-		if (const auto* piece = dynamic_cast<const Armour*>(worn)) return worn->Name() + ". " + piece->Of().Name + " Set: " + piece->Of().Told;
-		return worn->Name();
+		return Facts::Sheet(At(player, place));
 	}
 
 	Outcome PutOn(Player& player, Place place, int slot)

@@ -1,4 +1,5 @@
 #include "Wing.h"
+#include "Facts.h"
 
 #include "Inventory.h"
 
@@ -18,4 +19,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Wing::Picture(const TileSet&, int size) const { return Sprites::Draw("wing", m_Color, size); }
+
+	void Wing::Tell(const ItemStack& /*stack*/, Lines& out) const { out.push_back(m_Told); }
 }

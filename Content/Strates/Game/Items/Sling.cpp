@@ -1,4 +1,5 @@
 #include "Sling.h"
+#include "Facts.h"
 
 #include "Inventory.h"
 
@@ -29,4 +30,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Sling::Picture(const TileSet&, int size) const { return Sprites::Draw("sling", m_Color, size); }
+
+	void Sling::Tell(const ItemStack& stack, Lines& out) const { out.push_back("Shards hit " + Facts::Number(m_Force * stack.Power()) + " times as hard"); }
 }

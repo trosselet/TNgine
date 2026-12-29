@@ -18,6 +18,7 @@ namespace Strates
 		int MaxStack() const override { return 1; }
 		Sound UseSound() const override { return Sound::Rise; }
 		bool Use(UseContext& context) const override;   // puts it on, in the place of the other
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:

@@ -1,4 +1,5 @@
 #include "Rune.h"
+#include "Facts.h"
 
 #include <algorithm>
 
@@ -36,4 +37,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Rune::Picture(const TileSet&, int size) const { return Sprites::Draw(Key(), m_Color, size); }
+
+	void Rune::Tell(const ItemStack& /*stack*/, Lines& out) const { out.push_back(m_Told); }
 }

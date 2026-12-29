@@ -25,6 +25,7 @@ namespace Strates
 		int Lifetime() const override { return m_Grade.Lifetime; }
 		float BreakingSpeed(const Block& block) const override { return block.GetMatter() == m_Matter ? m_Grade.Speed : 1.0f; }
 		bool Harvests(const Block& block) const override { return block.Grade() == 0 || (block.GetMatter() == m_Matter && m_Grade.Grade >= block.Grade()); }
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	protected:
@@ -115,6 +116,7 @@ namespace Strates
 		float Vigour() const { return m_Vigour; }
 		float Breath() const { return m_Breath; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		Sound UseSound() const override { return Sound::Eat; }
 
 	private:

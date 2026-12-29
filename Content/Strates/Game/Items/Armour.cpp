@@ -1,4 +1,5 @@
 #include "Armour.h"
+#include "Facts.h"
 
 #include <sstream>
 
@@ -61,4 +62,13 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Armour::Picture(const TileSet&, int size) const { return Sprites::Draw(m_Part == Part::Head ? "helmet" : m_Part == Part::Legs ? "leggings" : "boots", m_Set->Color, m_Set->Edge, size); }
+
+	void Armour::Tell(const ItemStack& /*stack*/, Lines& out) const
+	{
+		if (m_Boons.Warding > 0.0f) out.push_back("Blows hurt " + Facts::Percent(m_Boons.Warding) + " less");
+		if (m_Boons.Insulation > 0.0f) out.push_back("Keeps " + Facts::Percent(m_Boons.Insulation) + " of the warmth in");
+		if (m_Boons.Dig > 0.0f) out.push_back("Digs " + Facts::Percent(m_Boons.Dig) + " faster");
+		if (m_Boons.Pace > 0.0f) out.push_back("Walks " + Facts::Percent(m_Boons.Pace) + " faster");
+		out.push_back("All three: " + m_Set->Told);
+	}
 }

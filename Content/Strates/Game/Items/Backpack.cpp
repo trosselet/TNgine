@@ -1,4 +1,5 @@
 #include "Backpack.h"
+#include "Facts.h"
 
 #include "Inventory.h"
 
@@ -28,4 +29,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Backpack::Picture(const TileSet&, int size) const { return Sprites::Draw("backpack", m_Color, size); }
+
+	void Backpack::Tell(const ItemStack& /*stack*/, Lines& out) const { out.push_back(Told()); }
 }

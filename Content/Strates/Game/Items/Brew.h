@@ -22,6 +22,7 @@ namespace Strates
 		virtual bool Fills() const { return false; }   // a meal
 		Sound UseSound() const override { return Sound::Eat; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:
@@ -39,6 +40,7 @@ namespace Strates
 			: Brew(std::move(key), std::move(name), std::move(told), boons, seconds, color), m_Warmth(warmth), m_Vigour(vigour), m_Color(color) {}
 		bool Fills() const override { return true; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:

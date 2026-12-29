@@ -33,6 +33,7 @@ namespace Strates
 		const ArmourSet& Of() const { return *m_Set; }
 		int MaxStack() const override { return 1; }
 		bool Use(UseContext& context) const override;   // puts it on, the old one goes back to the bag
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 		static const char* PartName(Part part);

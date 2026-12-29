@@ -17,6 +17,7 @@ namespace Strates
 		const glm::vec3& Color() const { return m_Color; }
 		int MaxStack() const override { return 1; }
 		bool Use(UseContext& context) const override;       // puts it on
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:

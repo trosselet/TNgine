@@ -1,4 +1,5 @@
 #include "Trinket.h"
+#include "Facts.h"
 
 #include <algorithm>
 
@@ -60,4 +61,6 @@ namespace Strates
 	}
 
 	std::vector<Pixel> Trinket::Picture(const TileSet&, int size) const { return Sprites::DrawFor(Key(), m_Shape == Shape::Bead ? "bead" : m_Shape == Shape::Ring ? "ring" : "fang", m_Color, size); }
+
+	void Trinket::Tell(const ItemStack& /*stack*/, Lines& out) const { out.push_back(m_Told); }
 }

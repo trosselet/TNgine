@@ -16,6 +16,7 @@ namespace Strates
 		bool Repeats() const override { return false; }
 		Sound UseSound() const override { return Sound::Throw; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:

@@ -29,6 +29,7 @@ namespace Strates
 		bool Fits(const Item& item) const { return (unsigned(item.Kind()) & m_Fits) != 0; }
 		bool Use(UseContext& context) const override;        // says where to set it
 		bool Repeats() const override { return false; }
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 		// From the bag into what is in that slot. False, and nothing changes, when it does not go there.

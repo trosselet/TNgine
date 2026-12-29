@@ -15,6 +15,7 @@ namespace Strates
 		std::string Told() const { return std::to_string(m_More) + " more places in the bag"; }
 		int MaxStack() const override { return 1; }
 		bool Use(UseContext& context) const override;   // puts it on, in the place of the other
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 		// Puts it on instead of what is there, which goes to the bag. `with`: null to wear none. False, and nothing

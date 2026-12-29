@@ -10,6 +10,7 @@ namespace Strates
 	public:
 		Arrow(std::string key, std::string name, Shot shot) : Item(std::move(key), std::move(name)), m_Shot(std::move(shot)) {}
 		const Shot& What() const { return m_Shot; }
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:
@@ -29,6 +30,7 @@ namespace Strates
 		float DrawTime() const override { return m_DrawTime; }
 		Sound UseSound() const override { return Sound::Throw; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:
@@ -48,6 +50,7 @@ namespace Strates
 		int Lifetime() const override { return m_Lifetime; }
 		Sound UseSound() const override { return Sound::Throw; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:
@@ -64,6 +67,7 @@ namespace Strates
 		int MaxStack() const override { return 16; }
 		Sound UseSound() const override { return Sound::Throw; }
 		bool Use(UseContext& context) const override;
+		void Tell(const ItemStack& stack, Lines& out) const override;
 		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
 
 	private:
