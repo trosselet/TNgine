@@ -15,6 +15,7 @@
 #include <Game/Progress/Errands.h>
 #include <Game/Generation/FoldGenerator.h>
 #include <Game/Generation/KilnGenerator.h>
+#include <Game/Progress/Guide.h>
 #include <Game/Progress/Journal.h>
 #include <Game/Progress/Talents.h>
 #include <Game/Vehicles/Fleet.h>
@@ -85,6 +86,7 @@ namespace Strates
 		const BlockRegistry& Blocks() const { return m_Blocks; }
 		const ItemRegistry& Items() const { return m_Items; }
 		const RecipeBook& Recipes() const { return m_Recipes; }
+		const Guide& Help() const { return *m_Guide; }
 		// What can be made at a station; with a Pedlar, what it has today.
 		std::vector<const Recipe*> Offers(Station station) const;
 		const TileSet& Tiles() const { return m_Tiles; }
@@ -205,6 +207,7 @@ namespace Strates
 		BlockRegistry m_Blocks;
 		ItemRegistry m_Items;
 		RecipeBook m_Recipes{ m_Items };
+		std::unique_ptr<const Guide> m_Guide;
 		std::uint32_t m_Seed = 0;
 		int m_Edition = TerraceGenerator::kEdition;   // of the land
 		std::array<Realm, 3> m_Realms;

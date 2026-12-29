@@ -13,6 +13,7 @@ public:
 	const Strates::PlayerIntent& Intent() const { return m_Intent; }
 	bool IsBagOpen() const { return m_BagOpen; }
 	bool IsTalentsOpen() const { return m_BagOpen && m_TalentsOpen; }   // in the place of the bag
+	bool IsGuideOpen() const { return m_BagOpen && m_GuideOpen; }       // over the bag
 	bool IsMapOpen() const { return m_MapOpen && !m_BagOpen; }
 	bool IsJournalOpen() const { return m_JournalOpen && !m_BagOpen; }
 	int Chapter() const { return m_Chapter; }   // of the journal
@@ -28,6 +29,7 @@ private:
 	Strates::Station m_Station = Strates::Station::Hand;
 	glm::ivec3 m_OpenedAt{ 0 };
 	bool m_MapOpen = false, m_JournalOpen = false, m_TalentsOpen = false;
+	bool m_GuideOpen = false, m_GuideAlone = false;   // alone: closing it goes back to the game, not to the bag
 	bool m_Typing = false;
 	bool m_BagOpen = false;
 	bool m_Released = true;   // since the mouse came back to the game: the click that closed a menu breaks nothing

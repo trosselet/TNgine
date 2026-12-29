@@ -111,6 +111,9 @@ namespace Strates
 	public:
 		Food(std::string key, std::string name, Shape shape, glm::vec3 color, float warmth, float vigour, float breath = 0.0f)
 			: Material(std::move(key), std::move(name), shape, color), m_Warmth(warmth), m_Vigour(vigour), m_Breath(breath) {}
+		float Warmth() const { return m_Warmth; }
+		float Vigour() const { return m_Vigour; }
+		float Breath() const { return m_Breath; }
 		bool Use(UseContext& context) const override;
 		Sound UseSound() const override { return Sound::Eat; }
 

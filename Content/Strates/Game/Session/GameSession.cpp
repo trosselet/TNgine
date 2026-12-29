@@ -44,6 +44,7 @@ namespace Strates
 		RegisterGameItems(m_Items);
 		RegisterGameRecipes(m_Recipes);
 		std::vector<CreatureKind> kinds = MakeBestiary(m_Tiles);
+		m_Guide = std::make_unique<const Guide>(m_Blocks, m_Items, m_Recipes, kinds);
 		m_HandView = HandView(m_Tiles);
 		m_Models = ItemModels(m_Tiles);
 		m_Figure = Figure(m_Tiles);

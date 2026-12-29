@@ -7,6 +7,7 @@
 #include <span>
 #include <unordered_map>
 
+#include <Game/Progress/Guide.h>
 #include <Game/Items/Tempering.h>
 #include <Game/Items/Rune.h>
 
@@ -53,6 +54,16 @@ public:
 		}
 
 		PlayerScript* player = GetScript<PlayerScript>(Find("Joueur"));
+		const bool guided = std::exchange(m_Guided, player && player->IsGuideOpen());
+		if (m_Guided)
+		{
+			if (!guided && m_Pointed) Open(m_Pointed);   // what the mouse was on in the bag
+			Help(ui, *session);
+			player->SetTyping(ui.WantsKeyboard());
+			Tidings(ui, *session);
+			return;
+		}
+		m_Pointed = nullptr;
 		if (player && player->IsTalentsOpen()) { player->SetTyping(false); Gifts(ui, *session); Tidings(ui, *session); return; }
 		else if (player && player->IsBagOpen())
 		{
@@ -126,6 +137,166 @@ private:
 		m_Search.clear();
 		m_Carried = -1;
 		m_Writing = m_Making = false;
+		m_Subject = m_Pointed = nullptr;
+		m_Before.clear();
+		m_Sought.clear();
+		m_SoughtPage = 0;
+	}
+
+	// What G tells about.
+	void Point(UI::Context& ui, const Item& item) { if (ui.IsLastItemHovered()) m_Pointed = &item; }
+
+	void Open(const Item* at)
+	{
+		if (m_Subject && m_Subject != at) m_Before.push_back(m_Subject);
+		m_Subject = at;
+		m_Way = m_UsedPage = 0;
+	}
+
+	// The guide: everything one can get on the left, what is known of one of them on the right.
+	void Help(UI::Context& ui, GameSession& session)
+	{
+		constexpr int kAcross = 6, kPerPage = kAcross * 7;
+		constexpr float kCell = 34.0f, kWide = kCell * kAcross + 3.0f * (kAcross - 1);
+		const Guide& guide = session.Help();
+		const glm::vec2 view = Services()->Platform->ViewSize();
+		Craft::Veil(ui, "voile", view.x, view.y, Dark(0.35f));
+		Craft::BeginSheet(ui, "guide", "Guide", 0.0f, true);
+		UI::BoxStyle row;
+		row.Dir = UI::Direction::Row;
+		row.Gap = 18.0f;
+		row.CrossAlign = UI::Align::Start;
+		ui.BeginBox("pages", row);
+
+		UI::BoxStyle left;
+		left.Width = UI::Size::Fixed(kWide);
+		left.Height = UI::Size::Fixed(352.0f);
+		left.Gap = 3.0f;
+		ui.BeginBox("liste", left);
+		UI::InputTextOptions options;
+		options.Placeholder = "Search...";
+		options.Width = UI::Size::Fixed(kWide);
+		options.MaxLength = 24;
+		if (ui.InputText("##guide", m_Sought, options)) m_SoughtPage = 0;
+		const std::vector<const Item*> found = guide.Matching(m_Sought);
+		if (!m_Subject && !found.empty()) m_Subject = found.front();
+		const int pages = std::max(1, (int(found.size()) + kPerPage - 1) / kPerPage);
+		m_SoughtPage = std::min(m_SoughtPage, pages - 1);
+		const Item* next = nullptr;
+		const std::size_t end = std::min(found.size(), std::size_t((m_SoughtPage + 1) * kPerPage));
+		for (std::size_t i = std::size_t(m_SoughtPage * kPerPage); i < end; ++i)
+		{
+			if (i % kAcross == 0) ui.BeginRow(3.0f);
+			if (Cell(ui, int(i % kPerPage) + 6000, *found[i], kCell, 0)) next = found[i];
+			if (i % kAcross == kAcross - 1 || i + 1 == end) ui.EndRow();
+		}
+		if (found.empty()) ui.Text("Nothing is called that.", 13.0f, Craft::Faded());
+		Pages(ui, m_SoughtPage, pages);
+		ui.EndBox();
+
+		UI::BoxStyle right;
+		right.Width = UI::Size::Fixed(474.0f);
+		right.Height = UI::Size::Fixed(352.0f);
+		right.Gap = 5.0f;
+		ui.BeginBox("sujet", right);
+		if (m_Subject) if (const Item* asked = About(ui, guide.Of(*m_Subject), *m_Subject)) next = asked;
+		ui.EndBox();
+		ui.EndBox();
+		ui.Text("Click any picture to read about it. G to close.", 13.0f, Craft::Faded());
+		Craft::EndSheet(ui);
+		if (next) Open(next);
+	}
+
+	// A picture one can click to read about it.
+	bool Cell(UI::Context& ui, int id, const Item& item, float size, int count)
+	{
+		ui.PushID(id);
+		const bool clicked = ui.BeginButtonBox("chose", Craft::Hollow(size, &item == m_Subject)).Clicked;
+		ui.Image(Picture(item), { size - 10.0f, size - 10.0f });
+		if (count > 1)
+		{
+			UI::BoxStyle badge = Pinned(1.0f, 1.0f);
+			badge.Offset = { -2.0f, 0.0f };
+			ui.BeginBox("compte", badge);
+			ui.Text(std::format("{}", count), 14.0f, Ink());
+			ui.EndBox();
+		}
+		ui.EndBox();
+		ui.SetTooltip(item.Name());
+		ui.PopID();
+		return clicked;
+	}
+
+	// All that is known of a thing. Returns another one, when it was clicked.
+	const Item* About(UI::Context& ui, const Guide::Page& page, const Item& item)
+	{
+		constexpr std::size_t kLetters = 74, kClues = 6;
+		const Item* next = nullptr;
+		ui.BeginRow(10.0f);
+		ui.Image(Picture(item), { 40.0f, 40.0f });
+		ui.Text(item.Name(), 21.0f, Ink());
+		if (!m_Before.empty() && Craft::Button(ui, "retour", "Back", true, 66.0f, Craft::Tone::Plain, 26.0f))
+		{
+			m_Subject = m_Before.back();
+			m_Before.pop_back();
+			m_Way = m_UsedPage = 0;
+		}
+		ui.EndRow();
+
+		for (const std::string& note : page.Notes) Paragraph(ui, note, kLetters, Ink());
+
+		if (!page.Made.empty())
+		{
+			m_Way %= int(page.Made.size());
+			const Recipe& recipe = *page.Made[std::size_t(m_Way)];
+			ui.BeginRow(10.0f);
+			ui.Text(recipe.Where == Station::Hand ? std::string("Make it by hand, in the bag") : std::format("Make it at a {}", Guide::StationName(recipe.Where)), 15.0f, Coral());
+			if (page.Made.size() > 1 && Craft::Button(ui, "autre", std::format("Other way {}/{}", m_Way + 1, page.Made.size()), true, 118.0f, Craft::Tone::Plain, 24.0f)) ++m_Way;
+			ui.EndRow();
+			ui.BeginRow(5.0f);
+			for (std::size_t i = 0; i < recipe.Pile.size(); ++i)
+			{
+				if (i > 0) ui.Text("+", 16.0f, Craft::Faded());
+				if (Cell(ui, int(i) + 6100, *recipe.Pile[i].What, 40.0f, recipe.Pile[i].Count)) next = recipe.Pile[i].What;
+			}
+			ui.Text(std::format("gives {}", recipe.Count), 15.0f, Ink());
+			ui.EndRow();
+		}
+
+		if (!page.Found.empty())
+		{
+			ui.Text(page.Made.empty() ? "How to get it" : "Or", 15.0f, Coral());
+			for (std::size_t i = 0; i < std::min(page.Found.size(), kClues); ++i) Paragraph(ui, "- " + page.Found[i].Text, kLetters, Ink());
+			if (page.Found.size() > kClues) ui.Text(std::format("and {} other ways", page.Found.size() - kClues), 13.0f, Craft::Faded());
+		}
+
+		if (!page.Used.empty())
+		{
+			constexpr int kShown = 11;
+			const int pages = (int(page.Used.size()) + kShown - 1) / kShown;
+			m_UsedPage %= pages;
+			ui.BeginRow(10.0f);
+			ui.Text("It goes into", 15.0f, Coral());
+			if (pages > 1 && Craft::Button(ui, "suite", std::format("More {}/{}", m_UsedPage + 1, pages), true, 84.0f, Craft::Tone::Plain, 24.0f)) m_UsedPage = (m_UsedPage + 1) % pages;
+			ui.EndRow();
+			ui.BeginRow(4.0f);
+			for (int i = m_UsedPage * kShown; i < std::min(int(page.Used.size()), (m_UsedPage + 1) * kShown); ++i)
+				if (const Item* made = page.Used[std::size_t(i)]->Result; Cell(ui, i % kShown + 6200, *made, 38.0f, 0)) next = made;
+			ui.EndRow();
+		}
+		return next;
+	}
+
+	// A text cut into lines of so many letters at most.
+	static void Paragraph(UI::Context& ui, std::string_view text, std::size_t letters, UI::Color color)
+	{
+		while (!text.empty())
+		{
+			std::size_t cut = text.size();
+			if (cut > letters) { cut = text.rfind(' ', letters); if (cut == std::string_view::npos) cut = letters; }
+			ui.Text(text.substr(0, cut), 14.0f, color);
+			text.remove_prefix(std::min(text.size(), cut + 1));
+		}
 	}
 
 	void Loading(UI::Context& ui) const
@@ -330,7 +501,7 @@ private:
 				const bool clicked = Craft::BeginSlot(ui, "place", kSlot, slot == m_Carried);
 				Contents(ui, bag.At(slot));
 				ui.EndBox();
-				if (!bag.At(slot).Empty()) ui.SetTooltip(TitleOf(bag.At(slot)));
+				if (!bag.At(slot).Empty()) { ui.SetTooltip(TitleOf(bag.At(slot))); Point(ui, *bag.At(slot).What); }
 				ui.PopID();
 				if (!clicked) continue;
 				if (send) { send(slot); continue; }
@@ -339,7 +510,7 @@ private:
 			}
 			ui.EndRow();
 		}
-		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click a stack to move it.", 13.0f, Craft::Faded());
+		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click a stack to move it. Point at anything and press G: all about it.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
 	}
 
@@ -358,7 +529,7 @@ private:
 				const bool clicked = Craft::BeginSlot(ui, "place", kSmall);
 				Contents(ui, kept.At(slot));
 				ui.EndBox();
-				if (!kept.At(slot).Empty()) ui.SetTooltip(TitleOf(kept.At(slot)));
+				if (!kept.At(slot).Empty()) { ui.SetTooltip(TitleOf(kept.At(slot))); Point(ui, *kept.At(slot).What); }
 				ui.PopID();
 				if (clicked) kept.Hand(slot, session.GetPlayer().Bag());
 			}
@@ -502,7 +673,7 @@ private:
 			ui.PopID();
 		}
 		ui.EndBox();
-		ui.Text("In any order. Each one gives you something. 1 to 5 or the wheel to turn the pages, J to close.", 13.0f, Craft::Faded());
+		ui.Text("In any order. Each one gives you something. 1 to 5 or the wheel to turn the pages, J to close. G: the Guide, how to get and use each thing.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
 	}
 
@@ -689,7 +860,7 @@ private:
 				const ItemStack stack = index < m_Kept.size() ? m_Kept[index].What : ItemStack{};
 				Contents(ui, stack);
 				ui.EndBox();
-				if (!stack.Empty()) ui.SetTooltip(std::format("{} x{}", TitleOf(stack), stack.Count));
+				if (!stack.Empty()) { ui.SetTooltip(std::format("{} x{}", TitleOf(stack), stack.Count)); Point(ui, *stack.What); }
 				ui.PopID();
 				if (!stack.Empty() && (clicked || one)) { network.Withdraw(stack, one ? 1 : stack.What->MaxStack(), bag); m_NextList = 0.0f; }
 			}
@@ -779,6 +950,7 @@ private:
 			ui.Image(Picture(*recipe.Result), { 26.0f, 26.0f });
 			ui.EndBox();
 			ui.SetTooltip(recipe.Result->Name());
+			Point(ui, *recipe.Result);
 			ui.PopID();
 			if (i % kPerRow == kPerRow - 1 || i + 1 == end) ui.EndRow();
 		}
@@ -1213,6 +1385,12 @@ private:
 	float m_NameTime = 0.0f;
 	int m_Carried = -1;
 	std::vector<StorageNetwork::Entry> m_Kept;   // what the network holds, as listed a moment ago
+	const Item* m_Pointed = nullptr;    // under the mouse, in the bag and beside
+	const Item* m_Subject = nullptr;    // of the guide
+	std::vector<const Item*> m_Before;  // those read before it
+	std::string m_Sought;
+	int m_SoughtPage = 0, m_Way = 0, m_UsedPage = 0;
+	bool m_Guided = false;
 	std::string m_Search, m_Note;
 	bool m_Writing = false;
 	int m_WayPage = 0;

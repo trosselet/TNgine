@@ -22,6 +22,7 @@
 #include <Game/Meshing/Outline.h>
 #include <Game/World/SnowCover.h>
 #include <Game/Meshing/SectionMesher.h>
+#include <Game/Progress/Guide.h>
 #include <Game/Render/Sprites.h>
 #include <Game/Session/GameSession.h>
 #include <Game/Session/WorldList.h>
@@ -4214,6 +4215,53 @@ namespace
 		CHECK(fleet.Aimed(boat->GetBody().Position + glm::vec3(0.0f, 3.0f, 0.0f), { 0.0f, -1.0f, 0.0f }, 4.0f) == boat);
 	}
 
+	void TestGuide(const Fixture& f)
+	{
+		TileSet tiles;
+		const std::vector<CreatureKind> kinds = MakeBestiary(tiles);
+		std::unique_ptr<Guide> guide;
+		const double time = Milliseconds([&] { guide = std::make_unique<Guide>(f.Blocks, f.Items, f.Recipes, kinds); });
+		std::printf("the guide: written in %.1f ms\n", time);
+		const auto page = [&](const char* key) -> const Guide::Page& { return guide->Of(*f.Items.Find(key)); };
+		const auto tells = [&](const char* key, const char* text)
+		{
+			for (const Guide::Clue& clue : page(key).Found) if (clue.Text.find(text) != std::string::npos) return true;
+			for (const std::string& note : page(key).Notes) if (note.find(text) != std::string::npos) return true;
+			return false;
+		};
+		CHECK(tells("thermelle", "Break Tall Grass (about 1 in"));
+		CHECK(tells("thermelle", "bare Dirt"));
+		CHECK(page("thermelle").Found.back().Text.starts_with("Some Traders"));   // last: one cannot count on them
+		CHECK(tells("epi_thermelle", "Plant Grain Seeds"));
+		CHECK(tells("eclat_ferrane", "with at least the Stone Pickaxe"));
+		CHECK(tells("eclat_verdine", "with at least the Iron Pickaxe"));
+		CHECK(tells("cloche", "The Overburden"));
+		CHECK(tells("coeur_strate", "Beat The Overburden"));
+		CHECK(tells("clochelume", "Shalecoat"));
+		CHECK(page("presse").Made.size() == 1 && !page("planches").Used.empty());
+		// Whatever one needs to make something, one is told how to get.
+		for (const Recipe& recipe : f.Recipes.All())
+			for (const Layer& layer : recipe.Pile) { const bool known = guide->Of(*layer.What).Known(); CHECK(known); if (!known) std::printf("    nobody says how to get %s\n", layer.What->Key().c_str()); }
+		// The fish it speaks of are those that bite, and all of them.
+		Random dice(3);
+		for (int i = 0; i < 600; ++i)
+		{
+			Waters where;
+			where.Above = i % 5 == 0;
+			where.Under = i % 5 == 1;
+			where.Night = i % 2 ? 1.0f : 0.0f;
+			where.Heat = i % 3 == 0 ? -0.8f : i % 3 == 1 ? 0.8f : 0.0f;
+			const char* fish = Angling::Catch(where, dice);
+			CHECK(guide->Of(*f.Items.Find(fish)).Known());
+		}
+		std::string hidden;
+		int count = 0;
+		for (std::size_t id = 0; id < f.Items.Count(); ++id) if (const Item& item = f.Items.Get(ItemId(id)); !guide->Of(item).Known()) { hidden += item.Key() + " "; ++count; }
+		std::printf("the guide: %d of %d things have no known way: %s\n", count, int(f.Items.Count()), hidden.c_str());
+		CHECK(count < 40);
+		CHECK(guide->Matching("grain se").size() == 1 && guide->Matching("GRAIN SE").size() == 1 && guide->Matching("zzz").empty());
+	}
+
 	void TestJournal(const Fixture& f)
 	{
 		Population bestiary(MakeBestiary(const_cast<TileSet&>(f.Tiles)), 1);
@@ -4887,6 +4935,7 @@ int main(int argc, char** argv)
 		[&] { TestFarLife(f); },
 		[&] { TestVehicles(f); },
 		[&] { TestJournal(f); },
+		[&] { TestGuide(f); },
 		[&] { TestLandmarks(f); },
 		[&] { TestSession(); },
 		[&] { TestArchery(f); },

@@ -29,9 +29,14 @@ void PlayerScript::OnUpdate(float dt)
 	if (const Strates::Station opened = session->GetPlayer().TakeOpened(); opened != Strates::Station::Hand) { m_Station = opened; m_OpenedAt = session->GetPlayer().OpenedAt(); m_BagOpen = true; }
 
 	// ---- Who has the mouse: the game, the bag, or the menu ----
+	if (!m_Typing && KeyDown(Key::G) && !IsTalentsOpen())
+	{
+		if (IsGuideOpen()) { m_GuideOpen = false; m_BagOpen = !m_GuideAlone; }
+		else { m_GuideAlone = !m_BagOpen; m_GuideOpen = m_BagOpen = true; }
+	}
 	if (!m_Typing && (KeyDown(Key::E) || KeyDown(Key::Tab))) { m_BagOpen = !m_BagOpen; }
-	if (!m_Typing && KeyDown(Key::K)) { m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; }
-	if (!m_BagOpen) m_TalentsOpen = false;
+	if (!m_Typing && KeyDown(Key::K)) { m_GuideOpen = false; m_TalentsOpen = !IsTalentsOpen(); m_BagOpen = m_TalentsOpen; m_Station = Strates::Station::Hand; }
+	if (!m_BagOpen) m_TalentsOpen = m_GuideOpen = false;
 	if (!m_Typing && (KeyDown(Key::M) || KeyDown(Key::Semicolon))) { m_MapOpen = !m_MapOpen; m_JournalOpen = false; }   // the M of every keyboard
 	if (!m_Typing && KeyDown(Key::J))
 	{
@@ -41,7 +46,8 @@ void PlayerScript::OnUpdate(float dt)
 	if (KeyDown(Key::Escape) && m_JournalOpen && !m_BagOpen) m_JournalOpen = false;
 	else if (KeyDown(Key::Escape))
 	{
-		if (m_BagOpen) m_BagOpen = false;
+		if (IsGuideOpen() && !m_GuideAlone) m_GuideOpen = false;
+		else if (m_BagOpen) m_BagOpen = false;
 		else if (m_MapOpen) m_MapOpen = false;
 		else if (menu) { menu->Pause(); return; }
 	}
