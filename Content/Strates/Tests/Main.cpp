@@ -34,6 +34,7 @@
 #include <Game/Progress/Guide.h>
 #include <Game/Progress/Tips.h>
 #include <Game/Render/Sprites.h>
+#include <Game/Session/DangerMarks.h>
 #include <Game/Session/GameSession.h>
 #include <Game/Session/WorldList.h>
 
@@ -4726,6 +4727,50 @@ namespace
 		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
 	}
 
+	// Where creatures can come is shown on the ground, by the same rules as theirs.
+	void TestDangerMarks(const Fixture& f)
+	{
+		using Danger = Population::Danger;
+		World world(f.Blocks);
+		Flatland(world, f);
+		for (int x = 6; x < 16; ++x) for (int z = 0; z < 16; ++z) for (int y = 10; y < 15; ++y)   // a closed room
+			if (y == 14 || x == 6 || x == 15 || z == 0 || z == 15) world.SetBlock({ x, y, z }, f.Blocks.Find("schiste"));
+		world.SetBlock({ 2, 10, 2 }, f.Blocks.Find("lampion"));
+		ColumnNeighbourhood around;
+		CHECK(world.Neighbourhood({ 0, 0 }, &Column::Generated, around));
+		world.Find({ 0, 0 })->Data.Light = BuildLight(around, f.Blocks.TraitsTable());
+		TileSet tiles;
+		Population creatures(MakeBestiary(tiles), 9);
+		CHECK(creatures.DangerAt(world, { 11, 10, 8 }, 0.0f) == Danger::Now);          // dark in the room, day or night
+		CHECK(creatures.DangerAt(world, { 1, 10, 13 }, 0.0f) == Danger::Night && creatures.DangerAt(world, { 1, 10, 13 }, 1.0f) == Danger::Now);
+		CHECK(creatures.DangerAt(world, { 11, 11, 8 }, 0.0f) == Danger::None && creatures.DangerAt(world, { 11, 9, 8 }, 0.0f) == Danger::None);   // in the air, in the rock
+		CHECK(creatures.DangerAt(world, { 200, 10, 8 }, 1.0f) == Danger::None);        // not loaded
+
+		// All those that come do so where it said they could.
+		const glm::vec3 player(8.5f, 10.0f, 38.5f);
+		int came = 0;
+		for (int i = 0; i < 4000; ++i)
+		{
+			creatures.Clear();
+			creatures.Update(world, player, nullptr, 1.0f, 0.31f);
+			creatures.EachOne([&](Creature& who, const CreatureKind& kind) { if (kind.Hostile && !kind.Swims) { ++came; CHECK(creatures.DangerAt(world, BlockAt(who.GetBody().Position + glm::vec3(0.0f, 0.2f, 0.0f)), 1.0f) == Danger::Now); } });
+		}
+		CHECK(came > 5);
+
+		DangerMarks marks;
+		marks.Update(world, creatures, { 8.5f, 10.0f, 8.5f }, 0.0f);
+		CHECK(marks.All().empty() && !marks.Shown());
+		marks.Show(true);
+		for (int i = 0; i <= 2 * DangerMarks::kAround; ++i) marks.Update(world, creatures, { 8.5f, 10.0f, 8.5f }, 0.0f);
+		CHECK(!marks.All().empty() && marks.All().size() <= DangerMarks::kMost);
+		for (const DangerMarks::Mark& mark : marks.All()) CHECK(creatures.DangerAt(world, mark.At, 0.0f) == mark.What);
+		std::vector<BodyPart> parts;
+		marks.Build(0, parts);
+		CHECK(parts.size() == marks.All().size());
+		marks.Show(false);
+		CHECK(marks.All().empty());
+	}
+
 	// A layer more on a wall or a floor, at once.
 	void TestWand(const Fixture& f)
 	{
@@ -6396,6 +6441,7 @@ int main(int argc, char** argv)
 		[&] { TestNetwork(f); },
 		[&] { TestBarrels(f); },
 		[&] { TestWand(f); },
+		[&] { TestDangerMarks(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },

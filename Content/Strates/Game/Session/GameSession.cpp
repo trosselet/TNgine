@@ -740,6 +740,7 @@ namespace Strates
 		}
 		Spray(dt);
 		m_Debris.Update(m_World, dt);
+		m_Dangers.Update(m_World, *m_Creatures, m_Player.GetBody().Position, m_Day.Night());
 	}
 
 	void GameSession::Spray(float dt)
@@ -1328,6 +1329,12 @@ namespace Strates
 		return seen.What;
 	}
 
+	void GameSession::ToggleDangers()
+	{
+		m_Dangers.Show(!m_Dangers.Shown());
+		Tell(m_Dangers.Shown() ? "Creatures can come: red now, yellow at night" : "Danger marks are off");
+	}
+
 	bool GameSession::Pick(const glm::ivec3& at)
 	{
 		const std::uint8_t meta = m_World.GetMeta(at);
@@ -1780,6 +1787,7 @@ namespace Strates
 		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
 		Barrels::Build(m_World, Here().Shelves, view.Eye, m_Models, m_LineTile, view.Bodies);
 		m_Weather->Apply(m_World, view);
+		m_Dangers.Build(m_LineTile, view.Bodies);   // last: if there is too much to draw, they go first
 		return view;
 	}
 

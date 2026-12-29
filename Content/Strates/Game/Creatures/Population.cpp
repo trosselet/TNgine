@@ -94,6 +94,33 @@ namespace Strates
 		return best;
 	}
 
+	Place Population::PlaceAt(const World& world, const glm::ivec3& at, float night) const
+	{
+		static const std::string nowhere;
+		const std::uint8_t light = world.GetLight(at);
+		return { CountryAt ? CountryAt(at.x, at.z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless, float(at.y), world.BlockAt(at - glm::ivec3(0, 1, 0)).Key() };
+	}
+
+	Population::Danger Population::DangerAt(const World& world, const glm::ivec3& at, float night) const
+	{
+		if (at.y < 2 || !world.IsLoaded(at) || world.TraitsAt(at).Solid || world.TraitsAt(at).Fluid || !world.TraitsAt(at - glm::ivec3(0, 1, 0)).Solid) return Danger::None;
+		const Place now = PlaceAt(world, at, night), dark = PlaceAt(world, at, 1.0f);
+		Danger worst = Danger::None;
+		for (const CreatureKind& kind : m_Kinds)
+		{
+			if (!kind.Hostile || kind.Swims || kind.Realm != Realm || kind.Most == 0 || !kind.Bell.empty()) continue;
+			const bool today = kind.Likes(now);
+			if (!today && (worst == Danger::Night || !kind.Likes(dark))) continue;
+			Body room;
+			room.Width = kind.Width;
+			room.Height = kind.Height;
+			if (room.Overlaps(world, glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f))) continue;
+			if (today) return Danger::Now;
+			worst = Danger::Night;
+		}
+		return worst;
+	}
+
 	void Population::TryToAppear(const World& world, const glm::vec3& player, float night)
 	{
 		const auto any = [&]() -> const CreatureKind& { return m_Kinds[std::size_t(m_Dice.Range(0, int(m_Kinds.size()) - 1))]; };
@@ -140,9 +167,7 @@ namespace Strates
 		for (const CreatureKind& own : m_Kinds) if (!own.Dwells.empty() && own.Dwells == ground && m_Dice.Chance(0.5f)) drawn = &own;
 		const CreatureKind& kind = *drawn;
 		if (!wanted(kind)) return;
-		const std::uint8_t light = world.GetLight({ x, y, z });
-		static const std::string nowhere;
-		if (!kind.Likes({ CountryAt ? CountryAt(x, z) : nowhere, night, float(light & 15) / 15.0f, float(light >> 4) / 15.0f, Restless, float(y), ground })) return;
+		if (!kind.Likes(PlaceAt(world, { x, y, z }, night))) return;
 		Body room;
 		room.Width = kind.Width;
 		room.Height = kind.Height;

@@ -26,6 +26,9 @@ namespace Strates
 		int Realm = 0;                                        // only the kinds of this world appear
 
 		void Update(const World& world, const glm::vec3& player, Vitals* prey, float night, float dt);
+		// Whether a hostile one could come there by itself: standing on the ground, with the light there is.
+		enum class Danger { None, Night, Now };               // Night: once it is dark only
+		Danger DangerAt(const World& world, const glm::ivec3& at, float night) const;
 		// The nearest creature along a ray, or null. `foes`: neither the friends nor those already down.
 		// Whoever just struck from there; null when it is not close.
 		Creature* Striker(const glm::vec3& from);
@@ -78,6 +81,7 @@ namespace Strates
 		void Fell(Creature& who);
 		void Raid(Living& living, Senses& senses, float dt);  // after the hearth, or who is near
 		void Act(Living& living, Senses& senses, float dt);   // it thinks and moves, a rare one with what it has of its own
+		Place PlaceAt(const World& world, const glm::ivec3& at, float night) const;
 		void TryToAppear(const World& world, const glm::vec3& player, float night);
 
 		// A friend left at its post in the other world.

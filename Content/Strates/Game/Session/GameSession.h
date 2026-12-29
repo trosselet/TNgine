@@ -34,6 +34,7 @@
 #include "Freight.h"
 #include "StorageNetwork.h"
 #include "GameServices.h"
+#include "DangerMarks.h"
 #include "Debris.h"
 #include "HandView.h"
 #include "Delve.h"
@@ -85,6 +86,8 @@ namespace Strates
 		Look LooksFrom() const { return m_Look; }
 		void SetViewDistance(int columns);
 		void SetLook(Look look) { m_Look = look; }
+		void ToggleDangers();                                             // of where creatures can come
+		const DangerMarks& Dangers() const { return m_Dangers; }
 		void Save();
 
 		World& GetWorld() { return m_World; }
@@ -282,6 +285,7 @@ namespace Strates
 		std::optional<Waterfall> m_Fall;            // the nearest one
 		float m_Falling = 0.0f, m_SprayWait = 0.0f, m_FallWait = 0.0f;   // m_Falling: how loud it is, 0..1
 		Debris m_Debris;
+		DangerMarks m_Dangers;
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;
 		std::unique_ptr<Volley> m_Volley;
