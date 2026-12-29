@@ -21,6 +21,7 @@
 #include <Game/Progress/Talents.h>
 #include <Game/Progress/Tips.h>
 #include <Game/Vehicles/Fleet.h>
+#include <Game/Vehicles/Ziplines.h>
 #include <Game/Meshing/Outline.h>
 #include <Game/Player/Figure.h>
 #include <Game/World/RandomTicks.h>
@@ -58,6 +59,7 @@ namespace Strates
 		Pins Marks;                          // on the map
 		Freight Goods;                       // what its machines do
 		Fleet Vehicles;
+		Ziplines Ropes;
 		Herds Kept;                          // around its troughs
 		Lodgings Homes;                      // the houses, and who came to live there
 	};
@@ -195,6 +197,8 @@ namespace Strates
 		PlayerIntent Meet(PlayerIntent intent);
 		void Dismount();
 		PlayerIntent Drive(PlayerIntent intent, float dt);   // gets in a vehicle, out of it, or takes it back
+		void TieOrRide(const glm::ivec3& post);   // a Zipline Post was used
+		void Slide(const PlayerIntent& intent, float dt);     // along a rope
 		void Roll(const PlayerIntent& intent, float dt);      // the vehicles, and who sits in one
 		void Aim(float dt);                  // the journal
 		void Advise(float dt);              // the tips
@@ -226,6 +230,9 @@ namespace Strates
 		float m_Scald = 0.0f;                // seconds before molten glass burns again
 		Siege m_Siege;
 		int m_RaidNight = -1;                // the last night it was asked whether one comes
+		std::optional<glm::ivec3> m_Tying;     // the post a rope starts from, until the other one
+		bool m_LeapReady = false;              // the jump key was up since it took a rope
+		int m_TyingRealm = 0, m_RopesBack = 0;
 		std::optional<glm::ivec3> m_Leaving;   // for that Travel Stone, at the next update
 		int m_Here = 0, m_CampRealm = 0;
 		bool m_Arriving = false, m_ByGate = false;
@@ -262,7 +269,7 @@ namespace Strates
 		bool m_HitFell = false, m_UseHeld = false, m_Fought = false;
 		std::unique_ptr<Volley> m_Volley;
 		Angling m_Angling{ 1 };
-		std::uint16_t m_LineTile = 0;
+		std::uint16_t m_LineTile = 0, m_PlankTile = 0;
 		ISounds* m_Sounds = nullptr;
 		float m_Hurting = 0.0f, m_NextPhrase = 25.0f, m_NextNote = 0.0f;
 		int m_NotesLeft = 0, m_Degree = 0;

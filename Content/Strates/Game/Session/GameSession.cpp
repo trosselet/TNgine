@@ -70,6 +70,7 @@ namespace Strates
 		m_Errands.IsHamlet = [this](glm::ivec2 square) { return HamletIn(square).has_value(); };
 		m_Volley = std::make_unique<Volley>(m_Tiles);
 		m_LineTile = m_Tiles.Index("lueur");
+		m_PlankTile = m_Tiles.Index("planches");
 		m_VehicleTiles = { m_Tiles.Index("planches"), m_Tiles.Index("machine"), m_LineTile };
 		m_Angling = Angling(FreshSeed());
 		m_Weather = std::make_unique<Weather>(m_Tiles, m_Seed);
@@ -112,7 +113,7 @@ namespace Strates
 			realm.Goods.Store = [this](const glm::ivec3& at, const ItemStack& stack) { return NetworkAt(at).Put(stack); };
 			realm.Goods.OnFreed = [this](const ItemStack& stack) { if (!m_Player.Bag().Put(stack)) Tell("The bag is full"); };
 		}
-		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); if (block.GetStation() == Station::Way) Here().Ways.erase({ at.x, at.y, at.z }); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
+		m_World.OnRemoved = [this, heard](const glm::ivec3& at, const Block& block) { if (dynamic_cast<const RailBlock*>(&block)) RailBlock::Join(m_World, at); if (block.GetStation() == Station::Note) Here().Notes.erase({ at.x, at.y, at.z }); if (block.GetStation() == Station::Way) Here().Ways.erase({ at.x, at.y, at.z }); if (block.GetStation() == Station::Zipline) m_RopesBack += Here().Ropes.Remove(at); heard(BreakOf(block.GetMatter()), glm::vec3(at) + 0.5f); };
 		m_Volley->OnHit = [this, heard](const glm::vec3& at, bool creature)
 		{
 			heard(creature ? Sound::Strike : Sound::Shatter, at);
@@ -416,6 +417,7 @@ namespace Strates
 			realm.Map.Load(of("carte"));
 			realm.Marks.Load(of("reperes"));
 			realm.Vehicles.Load(of("vehicules"));
+			realm.Ropes.Load(of("cordes"));
 		}
 		{
 			std::istringstream in(text("terminal"));
@@ -444,7 +446,7 @@ namespace Strates
 			const Bond& tie = who.Tie;
 			friends << kind.Key << '/' << int(tie.Does) << '/' << tie.Deeds << '/' << tie.Collar << '/' << tie.Realm << '/' << tie.Post.x << '/' << tie.Post.y << '/' << tie.Post.z << ' ';
 		});
-		const glm::vec3 at = m_Player.GetBody().Position;
+		const glm::vec3 at = m_Player.Carried && Here().Ropes.Riding() ? Here().Ropes.Start() : m_Player.GetBody().Position;   // never left hanging in the air
 		player << at.x << ' ' << at.y << ' ' << at.z << ' ' << m_Player.Yaw << ' ' << m_Player.Pitch << ' ' << m_Player.Flying;
 		hour << m_Day.Time << ' ' << m_Day.Day;
 		health << m_Player.Health().Vigour() << ' ' << m_Player.Health().Warmth();
@@ -463,6 +465,7 @@ namespace Strates
 			keep("carte", realm.Map.Save());
 			keep("reperes", realm.Marks.Save());
 			keep("vehicules", realm.Vehicles.Save());
+			keep("cordes", realm.Ropes.Save());
 		}
 		m_Realms[0].Storage->SaveValues(values);
 		m_Streamer->SaveAll();
@@ -518,10 +521,12 @@ namespace Strates
 		m_Digging = false;
 		FollowVein();
 		Roll(intent, dt);
+		Slide(intent, dt);
 		Accompany(dt);
 		if (m_Player.LastOpened() == Station::Network) { m_Terminal = m_Player.OpenedAt(); m_TerminalRealm = m_Here; }
 		if (m_Player.LastOpened() == Station::Way) FindWay(m_Player.OpenedAt());
 		if (m_Player.LastOpened() == Station::Lookout) { m_Player.TakeOpened(); LookOut(m_Player.OpenedAt()); }
+		if (m_Player.LastOpened() == Station::Zipline) { m_Player.TakeOpened(); TieOrRide(m_Player.OpenedAt()); }
 		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
 		if (m_Player.LastOpened() == Station::Home) { m_Player.TakeOpened(); Tell(Here().Homes.Say(m_World, m_Player.OpenedAt())); }
 		if (m_Player.LastOpened() == Station::Fold)
@@ -963,6 +968,80 @@ namespace Strates
 		m_Player.GetBody().Velocity = glm::vec3(0.0f);
 	}
 
+	void GameSession::TieOrRide(const glm::ivec3& post)
+	{
+		Ziplines& ropes = Here().Ropes;
+		if (ropes.Riding()) return;
+		const ItemStack& held = m_Player.Bag().Held();
+		if (held.Empty() || held.What->Key() != "corde")
+		{
+			if (m_Player.Riding() || m_Player.Seated) { Tell("Get down first"); return; }
+			if (!ropes.Take(post, m_Player.Forward())) { Tell("No rope here yet: use it with a Rope in hand, then use another post"); return; }
+			m_Player.Flying = false;
+			m_Player.Carried = true;
+			m_LeapReady = false;
+			m_Player.LetGo();
+			m_Player.GetBody().Position = ropes.Start();
+			m_Journal.Note(Deed::Ride, "poteau_corde");
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Throw, 0.6f, 0.8f);
+			Tell("Jump to let go");
+			return;
+		}
+		if (!m_Tying || m_TyingRealm != m_Here || m_World.BlockAt(*m_Tying).GetStation() != Station::Zipline)
+		{
+			m_Tying = post;
+			m_TyingRealm = m_Here;
+			Tell("Now use the other post, up to " + std::to_string(int(Ziplines::kLongest)) + " blocks away: a Rope for every " + std::to_string(Ziplines::kBlocksARope) + " blocks");
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.5f, 1.2f);
+			return;
+		}
+		const glm::ivec3 from = *m_Tying;
+		switch (ropes.Allows(m_World, from, post, Body()))
+		{
+		case Ziplines::Refusal::Same: m_Tying.reset(); Tell("The rope is untied"); return;
+		case Ziplines::Refusal::Short: Tell("The two posts are too close"); return;
+		case Ziplines::Refusal::Long: m_Tying = post; Tell("The first post is too far: the rope starts from here now"); return;
+		case Ziplines::Refusal::Already: m_Tying.reset(); Tell("There is a rope between these two already"); return;
+		case Ziplines::Refusal::Many: Tell("No more ropes can be tied here"); return;
+		case Ziplines::Refusal::Blocked: Tell("Something is in the way. Put the posts higher, or closer to the edge"); return;
+		case Ziplines::Refusal::None: break;
+		}
+		const int ropesFor = Ziplines::RopesFor(from, post);
+		const Item& rope = *held.What;
+		if (const int own = m_Player.Bag().CountOf(rope); own < ropesFor) { Tell("It takes " + std::to_string(ropesFor) + " Rope, you have " + std::to_string(own)); return; }
+		m_Player.Bag().Take(rope, ropesFor);
+		ropes.Tie(from, post);
+		m_Tying.reset();
+		if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.7f, 0.9f);
+		Tell("The zipline is ready: use a post with anything else in hand");
+	}
+
+	void GameSession::Slide(const PlayerIntent& intent, float dt)
+	{
+		if (m_RopesBack > 0) Give({ "corde", std::exchange(m_RopesBack, 0) });
+		Ziplines& ropes = Here().Ropes;
+		if (!ropes.Riding()) { m_Player.Carried = false; return; }
+		Body& body = m_Player.GetBody();
+		// Its legs may be over an edge: it gets off on it, not in it.
+		const auto off = [&] { m_Player.Carried = false; for (int i = 0; i < 8 && body.Overlaps(m_World, body.Position); ++i) body.Position.y += 0.1f; };
+		// Flown away, fainted, or gone elsewhere since.
+		if (!m_Player.Carried || m_Player.Flying) { ropes.LetGo(); m_Player.Carried = false; return; }
+		if (!intent.Jump) m_LeapReady = true;
+		if ((intent.Jump && m_LeapReady) || intent.Dive)
+		{
+			ropes.LetGo();
+			off();
+			if (intent.Jump) body.Velocity.y = std::max(body.Velocity.y, 0.0f) + 7.0f;
+			return;
+		}
+		switch (ropes.Update(m_World, body, dt))
+		{
+		case Ziplines::Going::Arrived: if (m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.6f, 0.8f); off(); break;
+		case Ziplines::Going::Blocked: Tell("Something is in the way"); off(); break;
+		default: break;
+		}
+	}
+
 	void GameSession::Advise(float dt)
 	{
 		constexpr float kEvery = 0.5f;
@@ -1011,6 +1090,8 @@ namespace Strates
 
 	void GameSession::Dismount()
 	{
+		Here().Ropes.LetGo();
+		m_Player.Carried = false;
 		if (Fleet& fleet = Here().Vehicles; fleet.Driven)
 		{
 			// Beside it where one can stand, else above it.
@@ -1386,7 +1467,8 @@ namespace Strates
 		const float fall = m_Weather->Strength(), height = glm::clamp((m_Player.Eye().y - float(kSeaLevel)) / 60.0f, 0.0f, 1.0f);
 		const bool rain = m_Weather->Kind() == Fall::Rain;
 		const float wind = (0.05f + 0.12f * height + (rain ? 0.05f : m_Weather->Kind() == Fall::Spores ? 0.0f : 0.22f) * fall) * (0.15f + 0.85f * open);
-		m_Sounds->Around(under ? 0.02f : wind, under ? 0.0f : (rain ? 0.30f * fall * (0.25f + 0.75f * open) : 0.0f) + 0.34f * m_Falling * m_Falling, under ? 1.0f : 0.75f * (1.0f - open));
+		const float rush = Here().Ropes.Pace() / 26.0f;   // along a rope
+		m_Sounds->Around(under ? 0.02f : wind + 0.45f * rush * rush, under ? 0.0f : (rain ? 0.30f * fall * (0.25f + 0.75f * open) : 0.0f) + 0.34f * m_Falling * m_Falling, under ? 1.0f : 0.75f * (1.0f - open));
 
 		// Now and then a few notes, never the same: a walk on five degrees, lower at night.
 		if (m_NotesLeft == 0 && (m_NextPhrase -= dt) <= 0.0f) { m_NotesLeft = m_Dice.Range(5, 11); m_NextNote = 0.0f; m_NextPhrase = 35.0f + 50.0f * m_Dice.Unit(); }
@@ -1547,6 +1629,7 @@ namespace Strates
 		m_Creatures->Build(m_World, view.Eye, std::min(view.ViewDistance, 80.0f), view.Bodies);
 		m_Volley->Build(view.Bodies);
 		Here().Goods.Build(m_World, view.Eye, m_Tiles, m_LineTile, m_Time, view.Bodies);
+		Here().Ropes.Build(m_World, view.Eye, m_LineTile, m_PlankTile, view.Bodies);
 		Here().Vehicles.Build(m_World, view.Eye, m_VehicleTiles, view.Bodies);
 		m_Angling.Build(m_World, Hand(), m_LineTile, view.Bodies);
 		m_Debris.Build(view.Bodies);

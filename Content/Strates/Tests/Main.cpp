@@ -4809,7 +4809,7 @@ namespace
 			if (goal.What == Deed::Own) CHECK(f.Items.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Fell) CHECK(goal.Of == "elite" || goal.Of == "raid" || bestiary.Find(goal.Of) != nullptr);
 			if (goal.What == Deed::Open) CHECK(f.Blocks.Find(goal.Of) != kAir);
-			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr || bestiary.Find(goal.Of) != nullptr);
+			if (goal.What == Deed::Ride && *goal.Of) CHECK(Vehicle::Make(goal.Of) != nullptr || bestiary.Find(goal.Of) != nullptr || f.Items.Find(goal.Of) != nullptr);
 		}
 		Journal journal;
 		CHECK(journal.Next() == 0 && journal.Due() < 0);
@@ -5060,6 +5060,118 @@ namespace
 		std::size_t i = 0;
 		while (i + 1 < Journal::All().size() && key != Journal::All()[i].Key) ++i;
 		return i;
+	}
+
+	void TestZiplines()
+	{
+		const std::filesystem::path folder = std::filesystem::temp_directory_path() / "strates_tests_ziplines";
+		std::filesystem::remove_all(folder);
+		GameOptions options;
+		options.World = "Ropes";
+		options.Seed = 42;
+		options.ViewDistance = 2;
+		NoRenderer renderer;
+		const auto wait = [](GameSession& session) { for (int i = 0; i < 6000 && !session.Update({}, 1.0f / 60.0f); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+		glm::ivec3 high, low;
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			session.Creatures().Appearing = false;
+			Player& player = session.GetPlayer();
+			World& world = session.GetWorld();
+			const auto tick = [&](int frames, const PlayerIntent& intent = {}) { for (int i = 0; i < frames; ++i) session.Update(intent, 1.0f / 60.0f); };
+			// A lane in the air, a ledge at each end, one 10 blocks over the other.
+			const glm::ivec3 at = BlockAt(player.GetBody().Position) + glm::ivec3(0, 30, 0);
+			const auto ledge = [&](const glm::ivec3& middle) { for (int z = -1; z <= 1; ++z) for (int x = -1; x <= 1; ++x) world.SetBlock(middle + glm::ivec3(x, -1, z), session.Blocks().Find("schiste")); world.SetBlock(middle, session.Blocks().Find("poteau_corde")); };
+			for (int y = -2; y < 18; ++y) for (int z = -3; z <= 28; ++z) for (int x = -3; x <= 3; ++x) world.SetBlock(at + glm::ivec3(x, y, z), kAir);
+			low = at;
+			high = at + glm::ivec3(0, 10, 25);
+			ledge(low);
+			ledge(high);
+			CHECK(world.GetBlock(low) == session.Blocks().Find("poteau_corde") && world.GetBlock(high) == session.Blocks().Find("poteau_corde"));
+			const Item& rope = *session.Items().Find("corde");
+			const auto stand = [&](const glm::ivec3& post) { player.GetBody().Position = glm::vec3(post) + glm::vec3(1.4f, 0.0f, 0.5f); player.GetBody().Velocity = glm::vec3(0.0f); };
+			const auto use = [&](const glm::ivec3& post) { player.Open(Station::Zipline, post); tick(1); };
+			player.Bag() = {};
+			player.Bag().Add(rope, 1);
+			stand(low);
+			use(low);
+			use(high);
+			if (!session.Notice().starts_with("It takes")) std::printf("  told: %s\n", session.Notice().c_str());
+			CHECK(player.Bag().CountOf(rope) == 1 && session.Notice().starts_with("It takes 2 Rope"));   // 27 blocks: two of them
+			player.Bag().Add(rope, 4);
+			use(high);
+			CHECK(player.Bag().CountOf(rope) == 3 && !player.Carried);
+			use(low);
+			use(high);
+			CHECK(player.Bag().CountOf(rope) == 3);   // there is one already
+			const auto grab = [&](const glm::ivec3& post) { stand(post); player.Bag() = {}; use(post); };   // the goal reached gives ropes
+
+			// Down: fast, and unhurt.
+			grab(high);
+			CHECK(player.Carried && !player.GetBody().Overlaps(world, player.GetBody().Position));
+			const float vigour = player.Health().Vigour();
+			float fastest = 0.0f;
+			int down = 0, up = 0;
+			for (; down < 900 && player.Carried; ++down) { tick(1); fastest = std::max(fastest, glm::length(player.GetBody().Velocity)); }
+			CHECK(!player.Carried && fastest > 9.0f && glm::length(player.GetBody().Position - glm::vec3(low)) < 3.0f);
+			tick(40);
+			CHECK(player.GetBody().OnGround() && player.Health().Vigour() >= vigour - 0.5f);
+			// Up: slower.
+			grab(low);
+			for (; up < 900 && player.Carried; ++up) tick(1);
+			CHECK(up < 900 && up > down * 3 / 2 && glm::length(player.GetBody().Position - glm::vec3(high)) < 3.0f);
+			std::printf("a zipline of 27 blocks, 10 down: %.1f s down, %.1f s up\n", float(down) / 60.0f, float(up) / 60.0f);
+			// The jump lets go, but not the one still held from before.
+			PlayerIntent jump;
+			jump.Jump = true;
+			stand(high);
+			player.Bag() = {};
+			player.Open(Station::Zipline, high);
+			tick(5, jump);
+			CHECK(player.Carried);
+			tick(5);
+			tick(1, jump);
+			CHECK(!player.Carried && player.GetBody().Velocity.y > 3.0f);
+			// Something built across stops it, and no rope goes through it.
+			world.SetBlock(at + glm::ivec3(0, 5, 12), session.Blocks().Find("schiste"));
+			world.SetBlock(at + glm::ivec3(0, 6, 12), session.Blocks().Find("schiste"));
+			grab(high);
+			tick(400);
+			CHECK(!player.Carried);
+			Ziplines none;
+			CHECK(none.Allows(world, high, low, Body()) == Ziplines::Refusal::Blocked);
+			CHECK(none.Allows(world, high, high + glm::ivec3(2, 0, 0), Body()) == Ziplines::Refusal::Short);
+			CHECK(none.Allows(world, high, high + glm::ivec3(97, 0, 0), Body()) == Ziplines::Refusal::Long);
+			world.SetBlock(at + glm::ivec3(0, 5, 12), kAir);
+			world.SetBlock(at + glm::ivec3(0, 6, 12), kAir);
+			// Put away while someone hangs from it: they are found by the post again.
+			grab(high);
+			tick(40);
+			CHECK(player.Carried);
+			session.Save();
+		}
+		{
+			GameSession session(renderer, options, folder.string());
+			wait(session);
+			session.Creatures().Appearing = false;
+			Player& player = session.GetPlayer();
+			CHECK(glm::length(player.GetBody().Position - glm::vec3(high)) < 4.0f);
+			player.Bag() = {};
+			player.Open(Station::Zipline, high);
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(player.Carried);
+			// A post that goes gives its ropes back, and lets go of who was there.
+			player.Bag() = {};
+			session.GetWorld().Break(low);
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(!player.Carried && player.Bag().CountOf(*session.Items().Find("corde")) == 2);
+			player.Bag() = {};
+			player.Open(Station::Zipline, high);
+			session.Update({}, 1.0f / 60.0f);
+			CHECK(!player.Carried);
+		}
+		std::filesystem::remove_all(folder);
 	}
 
 	void TestCragfleece()
@@ -5539,6 +5651,7 @@ int main(int argc, char** argv)
 		[&] { TestOldGeode(f); },
 		[&] { TestWaningCrown(f); },
 		[&] { TestCragfleece(); },
+		[&] { TestZiplines(); },
 		[&] { TestPins(); },
 	};
 	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();

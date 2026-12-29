@@ -90,6 +90,7 @@ namespace Strates
 			mat4 leg = Moved(root, { 0.115f * s, kHip, 0.0f });
 			if (sits) leg = Turned(Turned(leg, 1.35f, kX), -0.22f * s, kZ);
 			else if (m_Stretched > 0.3f) leg = Turned(leg, std::sin(time * 7.0f + s * 1.57f) * 0.18f * (body.InFluid() ? 1.6f : 0.4f), kX);
+			else if (player.Carried) leg = Turned(leg, -0.30f + 0.08f * s + 0.06f * std::sin(time * 2.3f), kX);
 			else leg = Turned(leg, aloft ? 0.30f * s : stride * s, kX);
 			box(leg, { 0.0f, -0.29f, 0.0f }, { 0.105f, 0.29f, 0.11f }, kTrousers, m_Cloth);
 			if (greaves) box(leg, { 0.0f, -0.25f, 0.0f }, { 0.122f, 0.235f, 0.127f }, greaves->Color, m_Cloth);
@@ -146,6 +147,7 @@ namespace Strates
 			mat4 arm = Moved(root, { 0.295f * s, kShoulder - 0.06f + breath, 0.0f });
 			float reach = sits ? 0.7f : -stride * s * 0.9f;
 			if (m_Stretched > 0.3f) reach = body.InFluid() ? 2.6f + 0.5f * std::sin(time * 5.0f + s * 1.57f) : 2.5f;
+			else if (player.Carried) reach = 3.05f;   // hung by the hands
 			else if (aloft) reach = 0.35f;
 			if (right)
 			{

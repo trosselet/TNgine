@@ -81,6 +81,8 @@ namespace Strates
 			{ "cruche", "Right click on water to fill it." },
 			{ "cruche_pleine", "Right click to pour the water out." },
 			{ "longue_vue", "Right click it: all the land around goes on your map. The higher it stands, the further it sees." },
+			{ "corde", "Use it on a Zipline Post, then on another one up to 96 blocks away. It takes a Rope for every 16 blocks." },
+			{ "poteau_corde", "Tie a Rope from one post to another, then right click a post with anything else in hand: down is fast, up is slow. Jump to let go." },
 			{ "fleur_cime", "A Cragfleece will do anything for it." },
 			{ "tambour", "It calls a raid on a hamlet." },
 		};

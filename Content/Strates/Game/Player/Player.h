@@ -64,6 +64,7 @@ namespace Strates
 		void Open(Station station, const glm::ivec3& at) { m_Opened = station; m_OpenedAt = at; }
 		bool Flying = false;
 		bool Seated = false;                  // in something that moves it (Vehicles/Fleet)
+		bool Carried = false;                 // hung from something that moves it (Vehicles/Ziplines)
 		bool Glides = false;                  // holding the jump, it falls slowly (a mantle)
 		float DigSpeed = 1.0f, Pace = 1.0f;   // what it has learnt (Callings)
 		ItemStack Worn;                       // a mantle

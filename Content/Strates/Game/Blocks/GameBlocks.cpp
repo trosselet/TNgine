@@ -184,6 +184,9 @@ namespace Strates
 		blocks.Add<FurnitureBlock>("longue_vue", "Lookout Lens", std::vector<CellBox>{ { { 0.3125f, 0.0f, 0.3125f }, { 0.6875f, 0.125f, 0.6875f } }, { { 0.4375f, 0.125f, 0.4375f }, { 0.5625f, 0.625f, 0.5625f } }, { { 0.3125f, 0.625f, 0.0f }, { 0.6875f, 0.9375f, 1.0f } } }, Station::Lookout)
 			.Tiles("longue_vue", "longue_vue", "machine").Hard(1.0f).Of(Matter::Rock);
 
+		blocks.Add<FurnitureBlock>("poteau_corde", "Zipline Post", std::vector<CellBox>{ { { 0.25f, 0.0f, 0.25f }, { 0.75f, 0.1875f, 0.75f } }, { { 0.375f, 0.1875f, 0.375f }, { 0.625f, 1.0f, 0.625f } } }, Station::Zipline)
+			.Tile("planches").Hard(0.8f).Of(Matter::Fibre);
+
 		// ---- The hum ----
 		blocks.Add<HumstoneBlock>("chantepierre", "Signal Stone").Tiles("chantepierre_vive", "chantepierre", "chantepierre").Hard(1.4f).Of(Matter::Rock);
 		blocks.Add<KnockerBlock>("heurtoir", "Button").Tiles("lueur_verte", "appareil", "appareil").Hard(0.4f).Of(Matter::Rock);

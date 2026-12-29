@@ -61,6 +61,7 @@ namespace Strates
 			{ "viaduc", 2, "Find a Viaduct", "Its rails still work", Deed::Reach, "Viaduct", 1, { "rail_vif", 8 } },
 			{ "guet", 2, "Climb to a Lookout", "On the highest mountains; its lens shows the land around", Deed::Reach, "Lookout", 1, { "plume", 2 } },
 			{ "toison", 2, "Ride a Cragfleece", "It lives on the summits and likes Peak Flowers; no fall hurts you on its back", Deed::Ride, "toison_cime", 1, { "fleur_cime", 3 } },
+			{ "corde", 2, "Ride a zipline", "Two Zipline Posts, one higher than the other, and Rope: use one post with it, then the other", Deed::Ride, "poteau_corde", 1, { "corde", 6 } },
 			{ "cendres", 2, "Walk the Cinder Barrens", "A hot and dark country", Deed::Reach, "Cinder Barrens", 1, { "ecaille_braise", 2 } },
 			{ "glaces", 2, "Walk the Shiver Fields", "Bring a warm coat", Deed::Reach, "Shiver Fields", 1, { "fourrure_givre", 2 } },
 			{ "pli", 2, "Go to the Upper Fold", "A Fold Stone leads there", Deed::Reach, "Upper Fold", 1, { "plume", 1 } },

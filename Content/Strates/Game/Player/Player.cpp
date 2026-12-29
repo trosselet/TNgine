@@ -32,7 +32,7 @@ namespace Strates
 		m_Lean *= std::exp(-9.0f * dt);
 		if (m_Vitals.Hurting() <= 0.0f) m_BlowSide = glm::vec2(0.0f);
 		m_Stagger = std::max(0.0f, m_Stagger - dt);
-		if (!Seated) Walk(world, intent, dt);
+		if (!Seated && !Carried) Walk(world, intent, dt);
 		Work(world, intent, dt);
 	}
 
@@ -159,7 +159,7 @@ namespace Strates
 		m_BlowSide = { -glm::dot(away, right), -glm::dot(away, ahead) };
 		const float hard = glm::clamp(harm / 20.0f, 0.15f, 1.0f);
 		Shake({ -m_BlowSide.x * (0.03f + 0.07f * hard), m_BlowSide.y * (0.02f + 0.06f * hard) });
-		if (Seated || m_Hook.On) return;
+		if (Seated || Carried || m_Hook.On) return;
 		m_Stagger = 0.12f + 0.16f * hard;
 		const float push = 3.5f + 5.0f * hard;
 		m_Body.Velocity.x = away.x * push;
