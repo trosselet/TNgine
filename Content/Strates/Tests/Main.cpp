@@ -6244,6 +6244,55 @@ namespace
 				player.Bag() = before;
 			}
 
+			// A Sleeping Bag: the night goes by at once, but not in daylight nor beside a creature, and the camp stays where it was.
+			{
+				const Inventory before = player.Bag();
+				const float hour = session.Day().Time;
+				const int day = session.Day().Day;
+				player.Bag() = {};
+				player.Bag().Add(*session.Items().Find("couchage"), 1);
+				player.Bag().Select(0);
+				PlayerIntent lie;
+				lie.Use = true;
+				const auto night = [&](float time)
+				{
+					session.Day().Time = time;
+					for (int i = 0; i < 90; ++i) session.Update({}, 1.0f / 60.0f);
+					session.Update(lie, 1.0f / 60.0f);
+					session.Update({}, 1.0f / 60.0f);
+				};
+				session.Creatures().Appearing = false;
+				session.Creatures().Clear();
+				night(0.5f);
+				CHECK(session.Day().Day == day && session.Notice() == "It is not dark yet");
+				night(0.95f);
+				CHECK(session.Day().Day == day && session.Notice() == "Lie down on firm ground");   // it flies
+				std::vector<std::pair<glm::ivec3, BlockId>> under;               // a floor for both of them
+				for (int x = -5; x <= 5; ++x) for (int z = -5; z <= 5; ++z)
+				{
+					const glm::ivec3 there = at + glm::ivec3(x, -1, z);
+					under.emplace_back(there, world.GetBlock(there));
+					world.SetBlock(there, session.Blocks().Find("schiste"));
+				}
+				player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f);
+				player.Flying = false;
+				session.Creatures().Add(*session.Creatures().Find("grisou"), player.GetBody().Position + glm::vec3(3.0f, 0.5f, 0.0f));
+				night(0.95f);
+				CHECK(session.Day().Day == day && session.Notice() == "Creatures are too close to sleep");
+				session.Creatures().Clear();
+				night(0.95f);
+				CHECK(session.Day().Day == day + 1 && session.Day().Night() < 0.2f && player.Bag().Held().Count == 1);
+				session.Day().Time = hour;
+				session.Day().Day = day;
+				session.Creatures().Appearing = true;
+				for (int i = 0; i < 70; ++i) session.Update({}, 1.0f / 60.0f);   // the hand is free again
+				for (const auto& [there, block] : under) world.SetBlock(there, block);
+				player.Flying = true;
+				player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f);
+				player.GetBody().Velocity = glm::vec3(0.0f);
+				player.Bag() = before;
+			}
+
 			// A flask digs the rock, and leaves a chest alone.
 			for (int x = -2; x <= 2; ++x) for (int y = 0; y < 4; ++y) world.SetBlock(at + glm::ivec3(x, y, -8), session.Blocks().Find("schiste"));
 			world.SetBlock(at + glm::ivec3(1, 1, -7), session.Blocks().Find("rangement"));

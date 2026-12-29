@@ -73,6 +73,7 @@ namespace Strates
 			{ "fleche", "A bow shoots them from the bag." },
 			{ "grappin", "Aim at a wall and hold the right button." },
 			{ "sifflet", "It calls your friends back from anywhere." },
+			{ "couchage", "Right click at night, away from creatures: you sleep until the morning. A Bed is where you wake up if you faint, not this." },
 			{ "baguette", "Right click a wall or a floor with it: one more layer of the same block, up to 9 at once, from your bag." },
 			{ "grande_baguette", "Right click a wall or a floor with it: one more layer of the same block, up to 25 at once, from your bag." },
 			{ "pinceau", "It paints plaster, glass and wool: right click them." },

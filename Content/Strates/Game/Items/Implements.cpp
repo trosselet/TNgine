@@ -98,6 +98,8 @@ namespace Strates
 
 	std::vector<Pixel> Needle::Picture(const TileSet&, int size) const { return Sprites::Draw("needle", glm::vec3(0.96f, 0.80f, 0.46f), glm::vec3(0.98f, 0.62f, 0.76f), size); }
 
+	std::vector<Pixel> SleepingBag::Picture(const TileSet&, int size) const { return Sprites::Draw("bedroll", glm::vec3(0.36f, 0.62f, 0.80f), glm::vec3(0.94f, 0.80f, 0.54f), size); }
+
 	std::vector<Pixel> DriftLine::Picture(const TileSet&, int size) const { return Sprites::Draw("rod", glm::vec3(1.0f), size); }
 
 	bool Carriage::Use(UseContext& context) const

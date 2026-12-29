@@ -232,6 +232,7 @@ namespace Strates
 		static void LoadNotes(Realm::Written& notes, const std::string& text);
 		void FindWay(const glm::ivec3& stone);   // it knows that one from now on
 		void Sleep();
+		void Bivouac();                                                    // for a night, in a Sleeping Bag
 		void Morning();   // if it is night, the next one
 		void LoadShelves(Realm& realm, const std::string& text);
 		Realm& Here() { return m_Realms[std::size_t(m_Here)]; }

@@ -89,6 +89,7 @@ namespace Strates
 		Shot TakeThrown() { return std::exchange(m_Thrown, {}); }
 		// The vehicle it just put somewhere, once; its key is empty when there is none.
 		std::pair<std::string, glm::vec3> TakeLaunched() { return { std::exchange(m_Launched, {}), m_LaunchedAt }; }
+		bool TakeSleep() { return std::exchange(m_Sleeps, false); }
 		bool TakeWhistle() { return std::exchange(m_Whistles, false); }
 		UseContext::Ring TakeWave() { return std::exchange(m_Wave, {}); }
 		bool TakeLine() { return std::exchange(m_Line, false); }   // its line was thrown or pulled, once
@@ -133,6 +134,7 @@ namespace Strates
 		std::string m_Called, m_Given, m_Told, m_Launched;
 		glm::vec3 m_LaunchedAt{ 0.0f };
 		Shot m_Thrown;
+		bool m_Sleeps = false;
 		bool m_Whistles = false;
 		UseContext::Ring m_Wave;
 		bool m_Line = false;

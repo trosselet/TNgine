@@ -546,6 +546,7 @@ namespace Strates
 		if (m_Player.LastOpened() == Station::Lookout) { m_Player.TakeOpened(); LookOut(m_Player.OpenedAt()); }
 		if (m_Player.LastOpened() == Station::Zipline) { m_Player.TakeOpened(); TieOrRide(m_Player.OpenedAt()); }
 		if (m_Player.LastOpened() == Station::Rest) { m_Player.TakeOpened(); Sleep(); }
+		if (m_Player.TakeSleep()) Bivouac();
 		if (m_Player.LastOpened() == Station::Home) { m_Player.TakeOpened(); Tell(Here().Homes.Say(m_World, m_Player.OpenedAt())); }
 		if (m_Player.LastOpened() == Station::Fold)
 		{
@@ -1666,6 +1667,25 @@ namespace Strates
 		{
 			Morning();
 			m_Player.Health().Feed(30.0f, 60.0f);
+			Tell("Good morning");
+			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.4f);
+		}
+	}
+
+	void GameSession::Bivouac()
+	{
+		bool watched = false;
+		m_Creatures->EachOne([&](Creature& who, const CreatureKind& kind) { watched |= kind.Hostile && who.Alive() && !who.IsFriend() && glm::length(who.GetBody().Position - m_Player.GetBody().Position) < 12.0f; });
+		if (m_Creatures->Great()) Tell("Not with that thing awake");
+		else if (m_Siege.On()) Tell("Not during a raid");
+		else if (m_Here != 0) Tell("Night never comes here");
+		else if (m_Day.Night() <= 0.2f) Tell("It is not dark yet");
+		else if (m_Player.Flying || !m_Player.GetBody().OnGround()) Tell("Lie down on firm ground");
+		else if (watched) Tell("Creatures are too close to sleep");
+		else
+		{
+			Morning();
+			m_Player.Health().Feed(15.0f, 30.0f);   // less than in a bed
 			Tell("Good morning");
 			if (m_Sounds) m_Sounds->PlayHere(Sound::Rise, 0.4f);
 		}

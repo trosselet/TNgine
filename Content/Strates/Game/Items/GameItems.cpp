@@ -208,6 +208,7 @@ namespace Strates
 		items.Add<Material>("eclat_cobalt", "Raw Cobalt", Material::Shape::Shard, glm::vec3(0.30f, 0.48f, 0.98f));
 		items.Add<Material>("plaque_cobalt", "Cobalt Plate", Material::Shape::Plate, glm::vec3(0.36f, 0.54f, 1.0f));
 		items.Add<Brush>("pinceau", "Paint Brush");
+		items.Add<SleepingBag>("couchage", "Sleeping Bag");
 		items.Add<BuildingWand>("baguette", "Building Wand", 9, glm::vec3(0.80f, 0.72f, 0.70f));
 		items.Add<BuildingWand>("grande_baguette", "Great Building Wand", 25, glm::vec3(0.36f, 0.82f, 0.62f));
 		items.Add<Bell>("cloche_four", "Kiln Bell", "cru");
@@ -378,6 +379,7 @@ namespace Strates
 		book.Add(Station::Press, "table", 1, { { "hampe", 2 }, { "planches", 2 } });
 		book.Add(Station::Press, "chaise", 1, { { "hampe", 2 }, { "planches", 1 } });
 		book.Add(Station::Press, "ratelier", 1, { { "planches", 4 }, { "hampe", 2 }, { "plaque_ferrane", 1 } });
+		book.Add(Station::Press, "couchage", 1, { { "feuillet", 6 }, { "lamelles", 6 } });
 		book.Add(Station::Press, "enseigne", 1, { { "hampe", 1 }, { "planches", 3 }, { "feuillet", 1 } });
 		book.Add(Station::Press, "panneau", 2, { { "hampe", 1 }, { "planches", 2 } });
 		book.Add(Station::Press, "bibliotheque", 1, { { "planches", 4 }, { "lamelles", 3 } });

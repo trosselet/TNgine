@@ -354,6 +354,7 @@ namespace Strates
 			if (Heard) Heard(noise, m_Hook.At);
 		}
 		m_Whistles |= context.Whistles;
+		m_Sleeps |= context.Sleeps;
 		if (context.Wave.Harm > 0.0f) m_Wave = context.Wave;
 		if (!context.Told.empty()) m_Told = context.Told;
 		if (context.Pause > 0.0f) { m_UseWait = context.Pause; m_Drawing = true; }

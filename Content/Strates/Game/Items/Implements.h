@@ -66,6 +66,18 @@ namespace Strates
 		bool m_Rails;
 	};
 
+	// A bed for one night, wherever one is: one wakes up there in the morning, but does not come back there after a faint.
+	class SleepingBag final : public Item
+	{
+	public:
+		using Item::Item;
+		int MaxStack() const override { return 1; }
+		bool Repeats() const override { return false; }
+		bool Use(UseContext& context) const override { context.Sleeps = true; context.Pause = 1.0f; return false; }
+		void Tell(const ItemStack& /*stack*/, Lines& out) const override { out.push_back("Sleeps until the morning, anywhere"); out.push_back("You do not wake up there if you faint"); }
+		std::vector<Pixel> Picture(const TileSet& tiles, int size) const override;
+	};
+
 	// One note from below, that throws back all there is around.
 	class Horn final : public Item
 	{
