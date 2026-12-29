@@ -4787,6 +4787,23 @@ namespace
 		CHECK(Reminders::Needs(*barrel, { &bag, &chest })[0].Met() && !Reminders::Needs(*barrel, { &bag, &chest })[1].Met());
 	}
 
+	// What is thrown away can be taken back as it was, until something else is.
+	void TestTrash(const Fixture& f)
+	{
+		const Item &dirt = *f.Items.Find("terreau"), &sword = *f.Items.Find("lame_ferrane");
+		Trash trash;
+		Inventory bag;
+		CHECK(trash.Last().Empty() && !trash.Throw(bag, 0) && !trash.Throw(bag, -1) && !trash.TakeBack(bag));
+		bag.Put({ &sword, 1, 7, 2 });
+		bag.Add(dirt, 12);
+		CHECK(trash.Throw(bag, 0) && bag.CountOf(sword) == 0 && bag.CountOf(dirt) == 12 && trash.Last().What == &sword);
+		CHECK(!trash.Throw(bag, 0) && trash.Last().What == &sword);        // an empty slot changes nothing
+		CHECK(trash.TakeBack(bag) && trash.Last().Empty() && bag.At(0).Wear == 7 && bag.At(0).Temper == 2);
+		CHECK(trash.Throw(bag, 0) && trash.Throw(bag, 1) && trash.Last().What == &dirt && trash.Last().Count == 12 && bag.IsEmpty());
+		bag.Add(dirt, dirt.MaxStack() * bag.Slots() - 5);
+		CHECK(!trash.TakeBack(bag) && trash.Last().Count == 7);            // what does not fit stays there
+	}
+
 	// Where creatures can come is shown on the ground, by the same rules as theirs.
 	void TestDangerMarks(const Fixture& f)
 	{
@@ -6691,6 +6708,7 @@ int main(int argc, char** argv)
 		[&] { TestFreight(f); },
 		[&] { TestNetwork(f); },
 		[&] { TestBarrels(f); },
+		[&] { TestTrash(f); },
 		[&] { TestWand(f); },
 		[&] { TestDangerMarks(f); },
 		[&] { TestReminders(f); },
@@ -6728,7 +6746,12 @@ int main(int argc, char** argv)
 		[&] { TestZiplines(); },
 		[&] { TestPins(); },
 	};
-	for (int i = 0; i < int(std::size(tests)); ++i) if (i % parts == part) tests[i]();
+	for (int i = 0; i < int(std::size(tests)); ++i)
+	{
+		if (i % parts != part) continue;
+		try { tests[i](); }
+		catch (const std::exception& error) { ++g_Checks; ++g_Failed; std::printf("  FAILED test %d stopped: %s\n", i, error.what()); }
+	}
 	if (!parted) Timings(f);
 	std::printf("%d checks, %d failed\n", g_Checks, g_Failed);
 	return g_Failed ? 1 : 0;

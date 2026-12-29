@@ -35,6 +35,7 @@
 #include "Freight.h"
 #include "StorageNetwork.h"
 #include "GameServices.h"
+#include <Game/Items/Trash.h>
 #include "Burden.h"
 #include "DangerMarks.h"
 #include "Debris.h"
@@ -91,6 +92,7 @@ namespace Strates
 		Look LooksFrom() const { return m_Look; }
 		void SetViewDistance(int columns);
 		void SetLook(Look look) { m_Look = look; }
+		Trash& Rubbish() { return m_Trash; }
 		const Practice& Drills() const { return m_Practice; }
 		const Burden& Carried() const { return m_Burden; }
 		void ToggleDangers();                                             // of where creatures can come
@@ -298,6 +300,7 @@ namespace Strates
 		Debris m_Debris;
 		DangerMarks m_Dangers;
 		Burden m_Burden;
+		Trash m_Trash;                                                  // not saved: leaving the world empties it
 		Practice m_Practice;
 		bool m_Bearing = false, m_BearUse = false;                      // the press that lifted or put it down lasts
 		float m_SinceHit = 10.0f, m_Chips = 0.0f;

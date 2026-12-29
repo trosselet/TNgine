@@ -740,9 +740,26 @@ private:
 		ui.SetTooltip("Sorts the bag. The belt stays as it is");
 		if (Craft::Button(ui, "renvoyer", "To the chests", !session.ChestsBy(session.GetPlayer().GetBody().Position).empty(), 140.0f)) { session.PutAway(); m_Carried = -1; }
 		ui.SetTooltip("Sends to the chests near by what they hold some of already. The belt stays as it is");
+		Bin(ui, session);
 		ui.EndRow();
 		ui.Text(send ? "Click a stack to put it away." : m_Carried >= 0 ? "Now click where it goes." : "Click: move a stack. Right click: wear it. Shift: what it is good for. G: more.", 13.0f, Craft::Faded());
 		Craft::EndSheet(ui);
+	}
+
+	// A click with something in hand throws it away, a click without takes the last thing back.
+	void Bin(UI::Context& ui, GameSession& session)
+	{
+		Trash& trash = session.Rubbish();
+		Inventory& bag = session.GetPlayer().Bag();
+		const ItemStack& last = trash.Last();
+		const bool clicked = ui.BeginButtonBox("corbeille", Craft::Hollow(34.0f, m_Carried >= 0)).Clicked;
+		if (last.Empty()) Worn(ui, nullptr, "trash", 24.0f);
+		else Contents(ui, last, 26.0f);
+		ui.EndBox();
+		ui.SetTooltip(m_Carried >= 0 ? "Trash: click to throw it away" : last.Empty() ? "Trash: click a stack, then here" : "Trash: click to take back the " + last.What->Name());
+		if (!clicked) return;
+		if (m_Carried >= 0) { trash.Throw(bag, m_Carried); m_Carried = -1; }
+		else if (!last.Empty() && !trash.TakeBack(bag)) session.Tell("The bag is full");
 	}
 
 	// What is kept on a shelf. A click sends a stack to the other side.
