@@ -7,6 +7,19 @@ namespace Strates
 	// What makes a house more than its walls. All from the tiles of other blocks.
 	void RegisterHomeBlocks(BlockRegistry& blocks);
 
+	// Keeps a lot of one thing, and shows it on its front, which looks at who put it there.
+	class BarrelBlock final : public SolidBlock
+	{
+	public:
+		using SolidBlock::SolidBlock;
+		static glm::ivec3 Front(std::uint8_t meta) { return -WayOf(meta); }
+		std::uint8_t PlacedMeta(Face, const glm::vec3& looks) const override { return FacingOf(looks); }
+		// Its table: the front, the sides, the ends.
+		std::uint16_t FaceTile(int face, std::uint8_t meta) const override { return m_Traits.Tiles[face / 2 == 1 ? 2u : FaceNormal(face) == Front(meta) ? 0u : 1u]; }
+		Station GetStation() const override { return Station::Barrel; }
+		bool Links() const override { return true; }
+	};
+
 	// A lid in a floor or under a ceiling, opened like a door.
 	class HatchBlock final : public OpeningBlock
 	{

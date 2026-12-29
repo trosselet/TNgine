@@ -129,6 +129,7 @@ namespace Strates
 		blocks.Add<StationBlock>("borne", "Travel Stone", Station::Way).Tiles("borne_dessus", "borne", "appareil").Hard(1.8f).Glow(9).Of(Matter::Rock);
 		blocks.Add<StationBlock>("infusoir", "Brewing Pot", Station::Still).Tiles("infusoir_dessus", "infusoir", "appareil").Hard(1.6f).Glow(5).Of(Matter::Rock);
 		blocks.Add<StationBlock>("trempoir", "Upgrade Stone", Station::Temper).Tiles("trempoir_dessus", "trempoir", "appareil").Hard(1.8f).Of(Matter::Rock);
+		blocks.Add<BarrelBlock>("tonneau", "Barrel").Faces({ "tonneau_face", "tonneau_cote", "tonneau_bout", "tonneau_bout", "tonneau_cote", "tonneau_cote" }).Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("rangement", "Chest", Station::Shelf).Tiles("planches", "rangement_cote", "planches").Hard(1.2f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("mangeoire", "Trough", Station::Trough).Tiles("mangeoire_dessus", "mangeoire", "planches").Hard(1.0f).Of(Matter::Fibre);
 		blocks.Add<StationBlock>("pli", "Portal Stone", Station::Fold).Tiles("pli_dessus", "pli_cote", "pli_cote").Hard(1.6f).Glow(11).Of(Matter::Rock);

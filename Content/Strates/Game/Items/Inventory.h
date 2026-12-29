@@ -34,6 +34,12 @@ namespace Strates
 		// How many slots there are, and to have that many: false, and nothing changes, when something is further.
 		int Slots() const { return m_Room; }
 		bool Widen(int slots);
+		// From now on it takes one kind of thing at a time, and `bulk` stacks of it in each slot; 0: anything, as a bag
+		// does. Nothing changes while it holds something.
+		void Dedicate(int bulk) { if (bulk != m_Bulk && IsEmpty()) m_Bulk = bulk; }
+		bool OneKind() const { return m_Bulk > 0; }
+		bool Takes(const Item& item) const;   // were there room
+		int Most(const Item& item) const { return item.MaxStack() * (m_Bulk > 0 ? m_Bulk : 1); }   // in a slot
 
 		// Adds to the stacks already there, then to empty slots. Returns how many did not fit.
 		int Add(const Item& item, int count);
@@ -74,6 +80,7 @@ namespace Strates
 	private:
 		std::array<ItemStack, kMost> m_Slots;   // nothing from m_Room on
 		int m_Room = kSlots;
+		int m_Bulk = 0;                         // of a barrel
 		int m_Selected = 0;
 	};
 }

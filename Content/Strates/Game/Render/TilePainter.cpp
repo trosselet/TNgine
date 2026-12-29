@@ -363,6 +363,14 @@ namespace Strates
 			};
 		}
 
+		// Planks held by two hoops of iron.
+		void Staves(Canvas& c)
+		{
+			Planks()(c);
+			for (const float y : { 0.10f, 0.90f })
+				for (float x = 0.02f; x < 1.0f; x += 0.04f) { c.Dab(vec2(x, y), vec2(0.04f, 0.055f), vec4(Rgb(0x5A5168), 1.0f)); c.Dab(vec2(x, y - 0.03f), vec2(0.04f, 0.014f), vec4(Rgb(0x8E86A0), 1.0f)); }
+		}
+
 		// Cut stones of uneven widths, bedded like the rock they come from: each lit above, in shadow below.
 		Painter Masonry(vec3 dark, vec3 light)
 		{
@@ -748,6 +756,18 @@ namespace Strates
 				{ "perlune_mure", Crop(Rgb(0x3A3560), Rgb(0xA79FE6), 4, 0.75f, Rgb(0xC9BFFF), 3, vec2(0.115f, 0.115f)) },
 				{ "rangement_cote", [](Canvas& c) { Planks()(c); for (int shelf = 0; shelf < 3; ++shelf) { const float y = 0.20f + 0.30f * float(shelf); c.Dab(vec2(0.5f, y), vec2(0.40f, 0.10f), vec4(Rgb(0x3A2436), 1.0f)); for (int i = 0; i < 4; ++i) c.Dab(vec2(0.24f + 0.17f * float(i), y + 0.02f), vec2(0.06f, 0.07f), vec4(Rgb((i + shelf) % 3 == 0 ? 0xE9A85F : (i + shelf) % 3 == 1 ? 0x7F9FC0 : 0xB58AA8), 1.0f)); } } },
 				{ "planches", Planks() },
+				{ "tonneau_cote", [](Canvas& c) { Staves(c); } },
+				{ "tonneau_face", [](Canvas& c)   // room for what it holds, in a frame
+					{
+						Staves(c);
+						for (float y = 0.22f; y < 0.80f; y += 0.04f) for (float x = 0.22f; x < 0.80f; x += 0.04f) c.Dab(vec2(x, y), vec2(0.04f), vec4(Rgb(0x4A2E34), 1.0f));
+						for (float y = 0.27f; y < 0.75f; y += 0.04f) for (float x = 0.27f; x < 0.75f; x += 0.04f) c.Dab(vec2(x, y), vec2(0.04f), vec4(Rgb(0xE4CFA4), 1.0f));
+					} },
+				{ "tonneau_bout", [](Canvas& c)
+					{
+						Planks()(c);
+						for (float t = 0.03f; t < 1.0f; t += 0.04f) for (const vec2 at : { vec2(t, 0.05f), vec2(t, 0.95f), vec2(0.05f, t), vec2(0.95f, t) }) c.Dab(at, vec2(0.05f), vec4(Rgb(0x5A5168), 1.0f));
+					} },
 				{ "mangeoire", [](Canvas& c) { Planks()(c); for (const float x : { 0.16f, 0.84f }) for (float y = 0.0f; y < 1.0f; y += 0.04f) c.Dab(vec2(x, y), vec2(0.07f, 0.05f), vec4(Rgb(0x6B4440), 1.0f)); c.Dab(vec2(0.5f, 0.5f), vec2(0.17f, 0.17f), vec4(Rgb(0xF6C46A), 1.0f)); c.Dab(vec2(0.5f, 0.5f), vec2(0.09f, 0.09f), vec4(Rgb(0x6B4440), 1.0f)); } },
 				{ "mangeoire_dessus", [](Canvas& c)
 					{

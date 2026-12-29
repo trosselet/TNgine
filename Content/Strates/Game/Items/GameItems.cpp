@@ -357,6 +357,7 @@ namespace Strates
 		book.Add(Station::Press, "fronde_coeur", 1, { { "fronde", 1 }, { "coeur_strate", 2 } });
 		book.Add(Station::Press, "cloche", 1, { { "plaque_ferrane", 2 }, { "echo", 1 }, { "eclat_luminelle", 3 } });
 		book.Add(Station::Press, "rangement", 1, { { "planches", 3 }, { "hampe", 2 }, { "planches", 3 } });
+		book.Add(Station::Press, "tonneau", 1, { { "planches", 4 }, { "plaque_ferrane", 1 }, { "planches", 4 } });
 		book.Add(Station::Press, "foyer", 1, { { "bleuargile", 2 }, { "schiste", 6 }, { "bleuargile", 2 } });
 		book.Add(Station::Press, "appareil", 4, { { "schiste", 2 }, { "poudrelle", 1 }, { "schiste", 2 } });
 		book.Add(Station::Press, "lampion", 2, { { "hampe", 1 }, { "bulbe", 1 }, { "lamelles", 1 } });

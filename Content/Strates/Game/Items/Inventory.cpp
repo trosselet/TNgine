@@ -16,14 +16,23 @@ namespace Strates
 		return true;
 	}
 
+	bool Inventory::Takes(const Item& item) const
+	{
+		if (m_Bulk == 0) return true;
+		if (item.MaxStack() <= 1) return false;
+		for (const ItemStack& stack : m_Slots) if (!stack.Empty()) return stack.What == &item;
+		return true;
+	}
+
 	int Inventory::Add(const Item& item, int count)
 	{
+		if (!Takes(item)) return count;
 		for (int pass = 0; pass < 2 && count > 0; ++pass)
 			for (ItemStack& stack : std::span(m_Slots.data(), std::size_t(m_Room)))
 			{
 				if (pass == 0 ? stack.What != &item || stack.Empty() : !stack.Empty()) continue;
 				if (pass == 1) stack = { &item, 0, 0 };
-				const int moved = std::min(count, item.MaxStack() - stack.Count);
+				const int moved = std::min(count, Most(item) - stack.Count);
 				stack.Count += moved;
 				count -= moved;
 				if (count == 0) break;
@@ -64,7 +73,7 @@ namespace Strates
 		ItemStack& to = m_Slots[std::size_t(b)];
 		if (a != b && !from.Empty() && from.What == to.What)
 		{
-			const int moved = std::min(from.Count, to.What->MaxStack() - to.Count);
+			const int moved = std::max(0, std::min(from.Count, Most(*to.What) - to.Count));
 			to.Count += moved;
 			if ((from.Count -= moved) <= 0) from = {};
 		}
@@ -74,7 +83,7 @@ namespace Strates
 	void Inventory::Hand(int slot, Inventory& to)
 	{
 		ItemStack& stack = m_Slots[std::size_t(slot)];
-		if (stack.Empty()) return;
+		if (stack.Empty() || !to.Takes(*stack.What)) return;
 		if (stack.What->Lifetime() > 0)   // keeps its wear
 		{
 			for (ItemStack& other : std::span(to.m_Slots.data(), std::size_t(to.m_Room))) if (other.Empty()) { std::swap(stack, other); return; }
@@ -96,7 +105,7 @@ namespace Strates
 			for (auto stack = to + 1; stack != last && !to->Empty(); ++stack)
 			{
 				if (stack->Empty() || stack->What != to->What || !Plain(*stack) || !Plain(*to)) continue;
-				const int moved = std::max(0, std::min(stack->Count, to->What->MaxStack() - to->Count));
+				const int moved = std::max(0, std::min(stack->Count, Most(*to->What) - to->Count));
 				to->Count += moved;
 				if ((stack->Count -= moved) <= 0) *stack = {};
 			}
@@ -159,6 +168,7 @@ namespace Strates
 	bool Inventory::Put(const ItemStack& stack)
 	{
 		if (stack.Empty()) return true;
+		if (!Takes(*stack.What)) return false;
 		if (stack.What->Lifetime() > 0)
 		{
 			for (ItemStack& slot : std::span(m_Slots.data(), std::size_t(m_Room))) if (slot.Empty()) { slot = stack; return true; }
@@ -211,6 +221,11 @@ namespace Strates
 
 	std::string Inventory::Save() const
 	{
+		if (m_Bulk > 0)   // "=bulk;key:count", however many there are
+		{
+			const auto first = std::find_if(m_Slots.begin(), m_Slots.end(), [](const ItemStack& stack) { return !stack.Empty(); });
+			return "=" + std::to_string(m_Bulk) + ";" + (first == m_Slots.end() ? std::string() : first->What->Key() + ":" + std::to_string(CountOf(*first->What)));
+		}
 		std::string text;
 		for (int slot = 0; slot < m_Room; ++slot) text += At(slot).Save() + ";";
 		return text;
@@ -219,7 +234,19 @@ namespace Strates
 	void Inventory::Load(const std::string& text, const ItemRegistry& items)
 	{
 		m_Slots = {};
+		m_Bulk = 0;
 		std::istringstream parts(text);
+		if (!text.empty() && text[0] == '=')
+		{
+			std::string bulk, key, count;
+			std::getline(parts, bulk, ';');
+			std::getline(parts, key, ':');
+			std::getline(parts, count);
+			m_Bulk = std::clamp(std::atoi(bulk.c_str() + 1), 1, 64);
+			m_Room = kSlots;
+			if (const Item* item = items.Find(key)) Add(*item, std::max(0, std::atoi(count.c_str())));
+			return;
+		}
 		std::size_t slot = 0;
 		for (std::string part; slot < m_Slots.size() && std::getline(parts, part, ';'); ++slot) m_Slots[slot] = ItemStack::Load(part, items);
 		// As many rows as it takes, until what is worn says how many there are.

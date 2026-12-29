@@ -26,7 +26,7 @@ namespace Strates
 				const Block& block = world.BlockAt(next);
 				if (!block.Links() || int(seen.size()) >= kMostCells || !seen.insert(next).second) continue;
 				if (block.Conducts()) { cells.push_back(next); continue; }
-				if (block.GetStation() == Station::Shelf)
+				if (KeepsThings(block.GetStation()))
 				{
 					if (Inventory* chest = int(m_Chests.size()) < kMostChests ? chestAt(next) : nullptr) m_Chests.push_back(chest);
 				}
@@ -38,7 +38,7 @@ namespace Strates
 	int StorageNetwork::Used() const
 	{
 		int used = 0;
-		for (const Inventory* chest : m_Chests) for (int slot = 0; slot < Inventory::kSlots; ++slot) used += !chest->At(slot).Empty();
+		for (const Inventory* chest : m_Chests) if (!chest->OneKind()) for (int slot = 0; slot < Inventory::kSlots; ++slot) used += !chest->At(slot).Empty();
 		return used;
 	}
 
@@ -75,13 +75,26 @@ namespace Strates
 		return count;
 	}
 
+	int StorageNetwork::Slots() const
+	{
+		int slots = 0;
+		for (const Inventory* chest : m_Chests) if (!chest->OneKind()) slots += Inventory::kSlots;
+		return slots;
+	}
+
+	namespace
+	{
+		// What an empty barrel is for is chosen by hand, not by the first thing that comes along.
+		bool Welcomes(const Inventory& chest, bool alike) { return alike || !chest.OneKind(); }
+	}
+
 	bool StorageNetwork::Put(const ItemStack& stack)
 	{
 		if (!m_Core) return false;
 		// With its like first, so that chests stay sorted if they were.
 		for (const bool alike : { true, false })
 			for (Inventory* chest : m_Chests)
-				if ((chest->CountOf(*stack.What) > 0) == alike && chest->Put(stack)) return true;
+				if ((chest->CountOf(*stack.What) > 0) == alike && Welcomes(*chest, alike) && chest->Put(stack)) return true;
 		return false;
 	}
 
@@ -93,7 +106,7 @@ namespace Strates
 			for (Inventory* chest : m_Chests)
 			{
 				if (from.At(slot).Empty()) return;
-				if ((chest->CountOf(*item) > 0) == alike) from.Hand(slot, *chest);
+				if ((chest->CountOf(*item) > 0) == alike && Welcomes(*chest, alike)) from.Hand(slot, *chest);
 			}
 	}
 

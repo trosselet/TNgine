@@ -9,6 +9,8 @@
 #include <thread>
 
 #include <Game/Player/Wardrobe.h>
+#include <Game/Blocks/HomeBlocks.h>
+#include <Game/Session/Barrels.h>
 #include <Game/Session/LostBags.h>
 #include <Game/World/Felling.h>
 #include <Game/Blocks/FluidBlock.h>
@@ -4717,6 +4719,77 @@ namespace
 		CHECK(belt.FaceTile(int(Face::Up), 2) != belt.FaceTile(int(Face::Up), 3) && belt.FaceTile(int(Face::East), 2) == belt.FaceTile(int(Face::North), 0));
 	}
 
+	// A lot of one thing, by hand, by the cables, and across a save.
+	void TestBarrels(const Fixture& f)
+	{
+		const Item& dirt = *f.Items.Find("terreau");
+		const Item& ore = *f.Items.Find("eclat_ferrane");
+		const Item& tool = *f.Items.Find("burin_ferrane");
+		const int stack = dirt.MaxStack();
+		Inventory barrel, bag;
+		barrel.Dedicate(Barrels::kBulk);
+		CHECK(barrel.OneKind() && barrel.Takes(dirt) && barrel.Takes(ore) && !barrel.Takes(tool) && !Barrels::Kind(barrel));
+
+		bag.Add(dirt, 3 * stack);
+		bag.Add(ore, 5);
+		CHECK(Barrels::Use(barrel, bag, false).Moved && barrel.CountOf(dirt) == stack && bag.CountOf(dirt) == 2 * stack);
+		CHECK(barrel.Takes(dirt) && !barrel.Takes(ore) && !barrel.Put({ &ore, 1 }) && Barrels::Kind(barrel) == &dirt);
+		bag.Select(1);
+		CHECK(Barrels::Use(barrel, bag, true).Moved && barrel.CountOf(dirt) == 3 * stack && bag.CountOf(dirt) == 0);
+		CHECK(Barrels::Told(barrel) == "Holds " + std::to_string(3 * stack) + " " + dirt.Name());
+		// Empty handed, or with something else: out, a stack or one.
+		CHECK(Barrels::Use(barrel, bag, true).Moved && bag.CountOf(dirt) == 1);
+		for (int slot = 0; slot < Inventory::kBelt; ++slot) if (bag.At(slot).Empty()) { bag.Select(slot); break; }
+		CHECK(Barrels::Use(barrel, bag, false).Moved && bag.CountOf(dirt) == 1 + stack && barrel.CountOf(dirt) == 2 * stack - 1);
+		// Into a full bag, nothing is lost.
+		Inventory full;
+		for (int slot = 0; slot < Inventory::kSlots; ++slot) full.Put({ &tool, 1 });
+		CHECK(!Barrels::Use(barrel, full, false).Moved && barrel.CountOf(dirt) == 2 * stack - 1);
+
+		// It holds far more than a chest, and no more than that.
+		const int most = Inventory::kSlots * Barrels::kBulk * stack;
+		Inventory large;
+		large.Dedicate(Barrels::kBulk);
+		CHECK(large.Add(dirt, most + 7) == 7 && large.CountOf(dirt) == most && !large.Put({ &dirt, 1 }));
+		large.Dedicate(0);
+		CHECK(large.OneKind());                       // not while it holds something
+		Inventory again;
+		again.Load(large.Save(), f.Items);
+		CHECK(again.OneKind() && again.CountOf(dirt) == most && again.Save() == large.Save() && large.Save().size() < 40);
+		again.Load(bag.Save(), f.Items);
+		CHECK(!again.OneKind() && again.Save() == bag.Save());
+		again.Load("=4;nothing_known:12", f.Items);
+		CHECK(again.OneKind() && again.IsEmpty());
+		CHECK(large.Take(dirt, most) == 0 && large.IsEmpty() && large.Takes(ore));
+
+		// With cables: counted and drawn from as a chest is; an empty one is left to be chosen by hand.
+		Inventory chest, empty;
+		empty.Dedicate(Barrels::kBulk);
+		StorageNetwork network({ &empty, &barrel, &chest });
+		CHECK(network.Put({ &ore, 2 }) && chest.CountOf(ore) == 2 && empty.IsEmpty() && network.Slots() == Inventory::kSlots && network.Used() == 1);
+		const int before = barrel.CountOf(dirt);
+		CHECK(network.Put({ &dirt, 5 }) && barrel.CountOf(dirt) == before + 5 && chest.CountOf(dirt) == 0);
+		Inventory out;
+		CHECK(network.Withdraw({ &dirt, 1 }, stack, out) == stack && out.CountOf(dirt) == stack && barrel.CountOf(dirt) == before + 5 - stack);
+
+		// Its front looks at who puts it, and shows what it holds to who stands before it.
+		World world(f.Blocks);
+		Flatland(world, f);
+		const Block& block = f.Blocks.Get(f.Blocks.Find("tonneau"));
+		const std::uint8_t meta = block.PlacedMeta(Face::Up, { 0.0f, 0.0f, 1.0f });
+		CHECK(BarrelBlock::Front(meta) == glm::ivec3(0, 0, -1) && block.FaceTile(int(Face::North), meta) != block.FaceTile(int(Face::South), meta) && block.FaceTile(int(Face::East), meta) == block.FaceTile(int(Face::South), meta));
+		CHECK(world.SetBlock({ 6, 10, 6 }, block.Id(), meta));
+		Barrels::Stores stores;
+		stores[{ 6, 10, 6 }] = barrel;
+		const ItemModels models(const_cast<TileSet&>(f.Tiles));
+		const auto shown = [&](const glm::vec3& eye) { std::vector<BodyPart> parts; Barrels::Build(world, stores, eye, models, 0, parts); return parts; };
+		const auto parts = shown({ 6.5f, 11.0f, 2.0f });
+		CHECK(!parts.empty() && parts.size() <= Barrels::kPieces && shown({ 6.5f, 11.0f, 12.0f }).empty() && shown({ 6.5f, 11.0f, -40.0f }).empty());
+		for (const BodyPart& part : parts) CHECK(std::abs(part.Center.z - 6.0f) < 0.1f);
+		for (int x = 0; x < 14; ++x) if (x != 6) { world.SetBlock({ x, 10, 6 }, block.Id(), meta); Inventory& kept = stores[{ x, 10, 6 }]; kept.Dedicate(Barrels::kBulk); kept.Add(ore, 9); }
+		CHECK(shown({ 6.5f, 11.0f, 2.0f }).size() <= Barrels::kPieces + stores.size());
+	}
+
 	// StratesTests --workshop=folder: a world called Workshop, with machines at work, to go and look at them.
 	void TestNetwork(const Fixture& f)
 	{
@@ -5970,6 +6043,30 @@ namespace
 				CHECK(player.Bag().Held().What && player.Bag().Held().What->Key() == world.Blocks().Get(iron).Key());
 				CHECK(player.Bag().Selected() > 0 && player.Bag().CountOf(pick) == 1);
 				world.SetBlock(at + glm::ivec3(0, 1, -3), kAir);
+
+				// A barrel: one press, one stack. The press that has just put it there does not count.
+				const glm::ivec3 stands = at + glm::ivec3(0, 1, -3);
+				const Item& dirt = *session.Items().Find("terreau");
+				player.Bag() = {};
+				player.Bag().Add(dirt, dirt.MaxStack() + 3);
+				player.Bag().Select(0);
+				PlayerIntent use;
+				const auto press = [&](bool holds) { use.Use = holds; for (int i = 0; i < 6; ++i) { player.GetBody().Position = glm::vec3(at) + glm::vec3(0.5f, 0.0f, 0.5f); player.GetBody().Velocity = glm::vec3(0.0f); session.Update(use, 1.0f / 60.0f); } };
+				use.Use = true;
+				session.Update(use, 1.0f / 60.0f);
+				world.SetBlock(stands, world.Blocks().Find("tonneau"));
+				player.Bag() = {};
+				player.Bag().Add(dirt, dirt.MaxStack() + 3);
+				press(true);
+				CHECK(session.ShelfAt(stands).IsEmpty() && player.Bag().CountOf(dirt) == dirt.MaxStack() + 3 && session.NoteAt(stands).find("Empty") == 0);
+				press(false);
+				press(true);
+				CHECK(session.ShelfAt(stands).CountOf(dirt) == dirt.MaxStack() && player.Bag().CountOf(dirt) == 3 && session.NoteAt(stands).find("Holds") == 0);
+				press(false);
+				press(true);                                      // the hand is empty now
+				CHECK(session.ShelfAt(stands).IsEmpty() && player.Bag().CountOf(dirt) == dirt.MaxStack() + 3);
+				press(false);
+				world.SetBlock(stands, kAir);
 				player.Bag() = before;
 			}
 
@@ -6203,6 +6300,7 @@ int main(int argc, char** argv)
 		[&] { TestTierfolk(); },
 		[&] { TestFreight(f); },
 		[&] { TestNetwork(f); },
+		[&] { TestBarrels(f); },
 		[&] { TestBuilding(f); },
 		[&] { TestCountries(f); },
 		[&] { TestAutomation(f); },

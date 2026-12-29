@@ -1,5 +1,6 @@
 #include "GameSession.h"
 
+#include "Barrels.h"
 #include "Rigging.h"
 
 #include <Game/World/Felling.h>
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <sstream>
+#include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -101,14 +103,14 @@ namespace Strates
 		m_World.OnPut = [this](const glm::ivec3& at, const Block& block) { if (m_Snowing) return; if (dynamic_cast<const CropBlock*>(&block) && m_World.GetMeta(at) == 0) m_Journal.Note(Deed::Sow, block.Key()); if (block.GetStation() == Station::Trough) Here().Kept.Notice(at); if (block.GetStation() == Station::Home) Here().Homes.Notice(at); Here().Goods.Notice(at, block); m_Networks.clear(); };
 		for (Realm& realm : m_Realms)
 		{
-			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &realm.Shelves[{ at.x, at.y, at.z }] : nullptr; };
+			const auto inside = [this, &realm](Station station, const glm::ivec3& at) { return m_World.BlockAt(at).GetStation() == station ? &KeptAt(realm, at) : nullptr; };
 			realm.Kept.TroughAt = [inside](const glm::ivec3& at) { return inside(Station::Trough, at); };
 			realm.Kept.ChestAt = [inside](const glm::ivec3& at) { return inside(Station::Shelf, at); };
 			realm.Homes.ChestAt = realm.Kept.ChestAt;
 			realm.Homes.Tells = [this](const std::string& what) { Tell(what); };
 			realm.Homes.OnMovedIn = [this] { m_Journal.Note(Deed::Host, ""); if (m_Sounds) m_Sounds->PlayHere(Sound::Bell, 0.4f, 1.3f); };
 			realm.Kept.OnBorn = [this](const std::string& key) { m_Journal.Note(Deed::Breed, key); if (const CreatureKind* kind = m_Creatures->Find(key)) Tell("A young " + kind->Name + " is born"); m_Callings.Learn(Calling::Keeper, 6.0f); };
-			realm.Goods.ChestAt = [inside](const glm::ivec3& at) { Inventory* chest = inside(Station::Shelf, at); return chest ? chest : inside(Station::Trough, at); };
+			realm.Goods.ChestAt = [inside](const glm::ivec3& at) { for (const Station keeps : { Station::Shelf, Station::Barrel, Station::Trough }) if (Inventory* chest = inside(keeps, at)) return chest; return static_cast<Inventory*>(nullptr); };
 			realm.Goods.Known = [this](const std::string& key) { return m_Items.Find(key); };
 			realm.Goods.Book = &m_Recipes;
 			realm.Goods.IsStore = [this](const glm::ivec3& at) { return dynamic_cast<const StorageCore*>(&m_World.BlockAt(at)) != nullptr; };
@@ -1288,7 +1290,7 @@ namespace Strates
 		{
 			const glm::ivec3 there(where[0], where[1], where[2]);
 			const float far = glm::length(glm::vec3(there) + 0.5f - at);
-			if (far <= kNearChests && m_World.BlockAt(there).GetStation() == Station::Shelf) near.emplace_back(far, &kept);
+			if (far <= kNearChests && KeepsThings(m_World.BlockAt(there).GetStation())) near.emplace_back(far, &kept);
 		}
 		std::sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 		std::vector<Inventory*> chests;
@@ -1317,7 +1319,7 @@ namespace Strates
 			for (auto& [where, kept] : Here().Shelves)
 			{
 				const glm::ivec3 there(where[0], where[1], where[2]);
-				if (glm::length(glm::vec3(there - at)) <= kNearChests && m_World.BlockAt(there).GetStation() == Station::Shelf) near.push_back(&kept);
+				if (glm::length(glm::vec3(there - at)) <= kNearChests && KeepsThings(m_World.BlockAt(there).GetStation())) near.push_back(&kept);
 			}
 			seen.What = StorageNetwork(std::move(near));
 		}
@@ -1327,7 +1329,8 @@ namespace Strates
 
 	PlayerIntent GameSession::Collect(PlayerIntent intent)
 	{
-		if (!intent.Use) { m_Collecting = false; return intent; }
+		if (!intent.Use) { m_Collecting = m_Using = false; return intent; }
+		const bool pressed = !std::exchange(m_Using, true);   // else it is the press that has just put the block there
 		if (const ItemStack& held = m_Player.Bag().Held(); !m_Collecting && !held.Empty() && held.What->Key() == "terminal_poche")
 		{
 			m_Collecting = true;
@@ -1337,12 +1340,19 @@ namespace Strates
 			else m_Player.Open(Station::Network, *m_Terminal);
 		}
 		const BlockHit& target = m_Player.Target();
-		if (!m_Collecting && target.Hit && !intent.Dive && dynamic_cast<const CrafterBlock*>(&m_World.BlockAt(target.Block)))
+		if (pressed && !m_Collecting && target.Hit && !intent.Dive && dynamic_cast<const CrafterBlock*>(&m_World.BlockAt(target.Block)))
 		{
 			m_Collecting = true;
 			if (const ItemStack& held = m_Player.Bag().Held(); held.Empty()) Tell("Use it with a thing in hand, to choose what it makes");
 			else if (Here().Goods.Order(target.Block, *held.What)) Tell("It makes " + held.What->Name() + " now");
 			else Tell("Nobody knows how to make that");
+		}
+		if (pressed && !m_Collecting && target.Hit && !intent.Dive && m_World.BlockAt(target.Block).GetStation() == Station::Barrel)
+		{
+			m_Collecting = true;
+			const Barrels::Outcome done = Barrels::Use(ShelfAt(target.Block), m_Player.Bag(), intent.Run);
+			if (done.Moved && m_Sounds) m_Sounds->PlayHere(Sound::Build, 0.4f, 1.2f);
+			if (!done.Moved) Tell(done.Told);   // else one reads it on the barrel
 		}
 		if (!m_Collecting && target.Hit)
 			if (const ItemStack what = Here().Goods.TakeAt(target.Block); !what.Empty())
@@ -1537,6 +1547,13 @@ namespace Strates
 		return text;
 	}
 
+	Inventory& GameSession::KeptAt(Realm& realm, const glm::ivec3& at)
+	{
+		Inventory& kept = realm.Shelves[{ at.x, at.y, at.z }];
+		kept.Dedicate(m_World.BlockAt(at).GetStation() == Station::Barrel ? Barrels::kBulk : 0);
+		return kept;
+	}
+
 	void GameSession::LoadShelves(Realm& realm, const std::string& text)
 	{
 		std::istringstream shelves(text);
@@ -1626,6 +1643,11 @@ namespace Strates
 		{
 			const Item* what = Here().Goods.OrderAt(at);
 			return what ? "Makes " + what->Name() : "Show it what to make: use it with that in hand";
+		}
+		if (m_World.BlockAt(at).GetStation() == Station::Barrel)
+		{
+			const auto kept = Here().Shelves.find({ at.x, at.y, at.z });
+			return Barrels::Told(kept == Here().Shelves.end() ? Inventory() : kept->second);
 		}
 		const auto note = Here().Notes.find({ at.x, at.y, at.z });
 		return note != Here().Notes.end() && m_World.BlockAt(at).GetStation() == Station::Note ? note->second : std::string();
@@ -1731,6 +1753,7 @@ namespace Strates
 		else if (m_Look == Look::Eyes) m_HandView.Build(m_World, m_Player, m_Motion, m_Models, view.Bodies);
 		else m_Figure.Build(m_World, m_Player, m_Motion, m_Models, m_Time, view.Bodies);
 		Rigging::Build(m_World, m_Player, Hand(), m_LineTile, m_Time, view.Bodies);
+		Barrels::Build(m_World, Here().Shelves, view.Eye, m_Models, m_LineTile, view.Bodies);
 		m_Weather->Apply(m_World, view);
 		return view;
 	}

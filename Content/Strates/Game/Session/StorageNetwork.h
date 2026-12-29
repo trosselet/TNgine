@@ -27,9 +27,9 @@ namespace Strates
 
 		bool HasCore() const { return m_Core; }
 		std::size_t Chests() const { return m_Chests.size(); }
-		// Slots taken, out of all of them.
+		// Slots taken, out of all of them. The barrels are not counted.
 		int Used() const;
-		int Slots() const { return int(m_Chests.size()) * Inventory::kSlots; }
+		int Slots() const;
 		const std::vector<Station>& Stations() const { return m_Stations; }   // the work stations linked to it
 
 		// What it holds, in the order of the names; only those whose name has `search` in it.

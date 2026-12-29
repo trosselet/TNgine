@@ -164,7 +164,7 @@ namespace Strates
 		std::vector<Inventory*> ChestsBy(const glm::vec3& at);
 		// Sends what is in the bag, but not on the belt, to the chests near by that hold some already.
 		void PutAway();
-		Inventory& ShelfAt(const glm::ivec3& at) { return Here().Shelves[{ at.x, at.y, at.z }]; }
+		Inventory& ShelfAt(const glm::ivec3& at) { return KeptAt(Here(), at); }
 		const Callings& Learnt() const { return m_Callings; }
 		const Talents& Gifts() const { return m_Talents; }
 		// Takes a talent. In the place of the other of its pair, that costs an Upgrade Salt.
@@ -220,6 +220,7 @@ namespace Strates
 		void Listen(float dt);               // blows felt, wind, rain, music
 
 		static std::string SaveShelves(const Realm& realm);
+		Inventory& KeptAt(Realm& realm, const glm::ivec3& at);   // in the chest, the trough or the barrel that stands there
 		static std::string SaveNotes(const Realm::Written& notes);
 		static void LoadNotes(Realm::Written& notes, const std::string& text);
 		void FindWay(const glm::ivec3& stone);   // it knows that one from now on
@@ -310,7 +311,7 @@ namespace Strates
 		std::map<std::array<int, 3>, Seen> m_Networks;
 		std::optional<glm::ivec3> m_Terminal;   // the last one used: the pocket one opens the same
 		int m_TerminalRealm = 0;
-		bool m_Collecting = false, m_Sinks = false;
+		bool m_Collecting = false, m_Using = false, m_Sinks = false;   // m_Using: the use button was held already
 		float m_NextSettle = 0.0f;
 		Random m_Dice{ 1 };
 		std::string m_Notice;

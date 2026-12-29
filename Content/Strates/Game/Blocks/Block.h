@@ -70,7 +70,10 @@ namespace Strates
 	enum class Matter : std::uint8_t { Other, Rock, Fibre, Earth };
 
 	// Where layers are assembled (Items/Recipe.h).
-	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note, Trough, Lock, Pot, Way, Kiln, Home, Barter, Lookout, Zipline };   // Home invites someone to live there and Barter is with them (Session/Lodgings.h), Trough feeds those kept around it (Session/Herds.h), Shelf keeps things, Fold and Kiln lead to other worlds, Lookout shows the land around, Zipline holds ropes (Vehicles/Ziplines.h), Trade is with a Pedlar, Ward wakes those who keep a reliquary
+	enum class Station : std::uint8_t { Hand, Press, Hearth, Shelf, Fold, Trade, Ward, Still, Errand, Temper, Network, Rest, Note, Trough, Lock, Pot, Way, Kiln, Home, Barter, Lookout, Zipline, Barrel };   // Home invites someone to live there and Barter is with them (Session/Lodgings.h), Trough feeds those kept around it (Session/Herds.h), Shelf keeps things, Fold and Kiln lead to other worlds, Lookout shows the land around, Zipline holds ropes (Vehicles/Ziplines.h), Barrel keeps a lot of one thing (Session/Barrels.h), Trade is with a Pedlar, Ward wakes those who keep a reliquary
+
+	// Those that keep things, for whatever takes some or brings some.
+	inline bool KeepsThings(Station station) { return station == Station::Shelf || station == Station::Barrel; }
 
 	// What a broken block leaves.
 	struct Drop
