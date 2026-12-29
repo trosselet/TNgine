@@ -58,9 +58,9 @@ namespace Strates
 			{
 				const vec3 low = box.Box.Low - 0.5f, high = box.Box.High - 0.5f;
 				const std::uint16_t top = box.Tiles[std::size_t(Face::Up)], side = box.Tiles[std::size_t(Face::East)];
-				const vec3 tint = traits.Tinted ? plants : vec3(1.0f), body = traits.Tinted && traits.Pass == RenderPass::Opaque ? vec3(1.0f) : tint;
-				out.push_back({ low, high, body, side, true, glow });
-				if (top != side || body != tint) out.push_back({ { low.x - 0.004f, high.y - 0.004f, low.z - 0.004f }, high + 0.006f, tint, top, true, glow });
+				const vec3 tint = traits.Tinted ? plants : vec3(1.0f);
+				out.push_back({ low, high, tint, side, true, glow });
+				if (top != side) out.push_back({ { low.x - 0.004f, high.y - 0.004f, low.z - 0.004f }, high + 0.006f, tint, top, true, glow });
 			}
 			return out;
 		}

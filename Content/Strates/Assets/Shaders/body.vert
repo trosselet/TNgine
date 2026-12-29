@@ -9,6 +9,8 @@ layout(location = 0) out vec2 outUV;
 layout(location = 1) out vec3 outLight;
 layout(location = 2) out vec4 outFog;
 layout(location = 3) out vec3 outView;
+layout(location = 4) out vec3 outShine;
+layout(location = 5) flat out vec3 outTint;
 
 void main()
 {
@@ -31,7 +33,9 @@ void main()
     vec3 light = frame.skyLight.rgb * sky * (0.80 + 0.20 * normal.y - 0.07 * abs(normal.x));
     light += frame.sunLight.rgb * max(dot(normal, frame.sunDirection.xyz), 0.0) * smoothstep(0.55, 1.0, sky);
     light += vec3(1.35, 0.82, 0.46) * lamp * lamp + vec3(0.010, 0.011, 0.018) + vec3(0.62, 0.34, 0.30) * (0.80 + 0.20 * normal.y) * frame.horizon.w;
-    outLight = mix(light, vec3(1.15), glow) * part.color.rgb * part.color.rgb;
+    outLight = mix(light, vec3(1.15), glow);
+    outShine = vec3(0.0);
+    outTint = part.color.rgb * part.color.rgb;
 
     // The tile keeps its grain: a small box shows a small piece of it.
     vec2 uv = clamp((corner * min(size * (part.color.w > 0.0 ? part.color.w : 1.6), vec2(0.49))) + 0.5, 0.01, 0.99);

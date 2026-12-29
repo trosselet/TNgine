@@ -145,6 +145,28 @@ namespace
 		world.Neighbourhood({ 0, 0 }, &Column::Generated, around);
 		mesh = BuildSectionMesh(around, 0, f.Blocks);
 		CHECK(mesh.Of(RenderPass::Opaque).size() == (32u * 32u + 6u) * 4u);
+
+		// Grass has the colour of its country on the top and on the sides; the soil under it keeps its own.
+		const std::uint16_t dry = PackColor(0.95f, 0.70f, 0.30f);
+		for (const char* cover : { "tapis", "mue" })
+		{
+			ColumnBuilder country({ 0, 0 });
+			country.Tint().fill(dry);
+			World meadow(f.Blocks);
+			Flatland(meadow, f);
+			meadow.SetBlock({ 10, 20, 10 }, f.Blocks.Find(cover));
+			meadow.Neighbourhood({ 0, 0 }, &Column::Generated, around);
+			around[4].Tint = country.Finish().Tint;
+			int dressed = 0, white = 0;
+			mesh = BuildSectionMesh(around, 0, f.Blocks);
+			for (const VoxelVertex& corner : mesh.Of(RenderPass::Opaque)) if ((corner.Place >> 10 & 1023) >= 20 * 16) (corner.Light >> 16 == dry ? dressed : white) += 1;
+			CHECK(dressed == 20 && white == 4);   // all but what is under it
+			const TilePixels& side = f.Tiles.Pixels(f.Blocks.Get(f.Blocks.Find(cover)).FaceTile(int(Face::East), 0));
+			int covered = 0, bare = 0;
+			for (const Pixel& pixel : side) (pixel.A == 255 ? covered : bare) += 1;
+			CHECK(covered > 150 && bare > 400);
+			CHECK(side[0].A == 255 && side[(kTileSize - 1) * kTileSize].A == 250);
+		}
 	}
 
 	void TestWorldRules(const Fixture& f)
@@ -920,6 +942,16 @@ namespace
 		std::printf("\n  lookouts:");
 		for (int z = -3; z < 3; ++z) for (int x = -3; x < 3; ++x) if (const auto site = land.SiteIn(x, z); site && std::string(site->What->Name()) == "Lookout") std::printf("  %d %d %d;", site->Foot.x, site->Foot.y, site->Foot.z);
 		std::printf("\n");
+		// The nearest place of each country.
+		std::map<std::string, glm::ivec3> countries;
+		for (int i = 0; i < kSize * kSize; i += 7)
+		{
+			const int x = (i % kSize - kSize / 2) * 2, z = (i / kSize - kSize / 2) * 2, ground = heights[std::size_t(i)];
+			if (ground < kSeaLevel + 4 || ground > 100) continue;
+			const auto [found, fresh] = countries.try_emplace(land.BiomeAt(x, z).Name, x, ground, z);
+			if (!fresh && x * x + z * z < found->second.x * found->second.x + found->second.z * found->second.z) found->second = { x, ground, z };
+		}
+		for (const auto& [name, at] : countries) std::printf("  %s: %d %d %d\n", name.c_str(), at.x, at.y, at.z);
 		// Where the plants of the heights stand the thickest.
 		int most = 0;
 		glm::ivec3 meadow(0);

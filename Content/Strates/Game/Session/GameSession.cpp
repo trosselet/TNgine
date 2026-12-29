@@ -651,7 +651,7 @@ namespace Strates
 	{
 		const BlockTraits& traits = block.Traits();
 		Debris::Look look = Debris::Of(m_Tiles, traits.FullCube ? block.FaceTile(0, meta) : traits.Tiles[0], m_LineTile, size);
-		if (traits.Tinted && traits.Pass != RenderPass::Opaque) look.Color *= m_World.PlantsAt(at.x, at.z);
+		if (traits.Tinted) look.Color *= m_World.PlantsAt(at.x, at.z);
 		return look;
 	}
 

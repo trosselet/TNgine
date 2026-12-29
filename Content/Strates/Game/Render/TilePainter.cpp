@@ -272,12 +272,13 @@ namespace Strates
 			};
 		}
 
-		// The side of a covered block: the cover hangs over the ground in uneven fringes.
-		Painter Hanging(vec3 coverDark, vec3 coverLight, bool tinted)
+		// The side of a covered block: the cover hangs over the ground in uneven fringes. Only the cover takes
+		// the colour of the plants, as on top.
+		Painter Hanging(vec3 coverDark, vec3 coverLight, Painter under)
 		{
 			return [=](Canvas& c)
 			{
-				Scattered(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 5)(c);
+				under(c);
 				const TilePixels ground = c.Pixels();
 				c.Fill([&](vec2 p)
 				{
@@ -286,14 +287,12 @@ namespace Strates
 					const vec3 soil = vec3(g.R, g.G, g.B) / 255.0f;
 					const auto reach = [&](int at) { at = (at + kTileSize) % kTileSize; return 5 + int(4.0f * c.Clouds(vec2((float(at) + 0.5f) / float(kTileSize), 0.0f), 6, 1, 4)) + (Chance(at / 2, 3, 4, 5) < 0.45f ? 2 : 0) + (Chance(at, 7, 4, 5) < 0.30f ? 1 : 0); };
 					const int end = reach(x);
-					if (y > end + 2) return vec4(soil, 1.0f);
-					if (y > end) return vec4(soil * (y == end + 1 ? 0.52f : 0.76f), 1.0f);   // its shadow
+					if (y > end + 2) return vec4(soil, kDull);
+					if (y > end) return vec4(soil * (y == end + 1 ? 0.52f : 0.76f), kDull);   // its shadow
 					float shade = 0.34f + 0.40f * Chance(x, y / 4, 5, 9) + 0.18f * c.Clouds(p, 5, 5, 3);
 					if (y == 0) shade += 0.25f;
 					if (y == end) shade -= 0.30f;
-					vec3 cover = Ramp(coverDark, coverLight, shade);
-					if (tinted) cover = cover * vec3(0.45f, 0.80f, 0.68f);   // sides keep one colour: their ground is not tinted
-					return vec4(cover, 1.0f);
+					return vec4(Ramp(coverDark, coverLight, shade), 1.0f);
 				});
 			};
 		}
@@ -636,6 +635,7 @@ namespace Strates
 
 		const std::unordered_map<std::string, Painter>& Painters()
 		{
+			static const Painter soil = Scattered(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 5);
 			static const Painter schist = Beds(Rgb(0x57506F), Rgb(0x8E86A8), 6, 0.20f, 0.55f);
 			static const std::unordered_map<std::string, Painter> painters = {
 				{ "fondement", Beds(Rgb(0x15131F), Rgb(0x3A3350), 3, 0.5f, 1.0f) },
@@ -646,10 +646,10 @@ namespace Strates
 				{ "bleuargile", Beds(Rgb(0x5B86A3), Rgb(0x9CC4D3), 4, 0.10f, 0.4f) },
 				{ "terreau", Scattered(Rgb(0x4A3144), Rgb(0x6E4A5E), Rgb(0x9A7886), 3) },
 				{ "tapis_dessus", Turf(vec3(0.60f), vec3(0.92f), 150) },
-				{ "tapis_cote", Hanging(vec3(0.62f), vec3(0.98f), true) },
+				{ "tapis_cote", Hanging(vec3(0.62f), vec3(0.94f), soil) },
 				{ "poudrelle", Scattered(Rgb(0xF0B595), Rgb(0xFBD6B8), Rgb(0xFCE4CC), 0) },
 				{ "givrine", Scattered(Rgb(0xD6DEF4), Rgb(0xF9FBFF), Rgb(0xFFFFFF), 0) },
-				{ "givrine_cote", Hanging(Rgb(0xC3CCEA), Rgb(0xF6F8FF), false) },
+				{ "givrine_cote", Hanging(Rgb(0xC3CCEA), Rgb(0xF6F8FF), soil) },
 				{ "lamellier_ecorce", Bark(Rgb(0xA98C86), Rgb(0xF0DCCB), 4, true) },
 				{ "lamellier_coupe", Rings(Rgb(0xC08C70), Rgb(0xF1CCA4)) },
 				{ "lamelles", Leaves() },
@@ -681,7 +681,7 @@ namespace Strates
 				{ "four_dessus", Rings(Rgb(0x7E2F1E), Rgb(0xFFB347)) },
 				{ "four_cote", [](Canvas& c) { Beds(Rgb(0x2C2029), Rgb(0x6A4E58), 6, 0.05f, 0.5f)(c); for (int i = 0; i < 20; ++i) { const float a = 3.14159f * float(i) / 19.0f; c.Dab(vec2(0.5f - 0.30f * std::cos(a), 0.72f - 0.44f * std::sin(a)), vec2(0.06f), vec4(Rgb(0xFFB347), 1.0f)); } for (int i = 0; i < 5; ++i) c.Dab(vec2(0.5f, 0.72f - 0.07f * float(i)), vec2(0.20f - 0.03f * float(i), 0.06f), vec4(glm::mix(Rgb(0xFFE9A8), Rgb(0xE8502A), float(i) / 4.0f), 1.0f)); } },
 				{ "nacre", Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f) },
-				{ "mue_cote", [](Canvas& c) { Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f)(c); for (int i = 0; i < 12; ++i) c.Dab(vec2((float(i) + 0.5f) / 12.0f, 0.02f), vec2(0.07f, 0.08f + 0.12f * c.Dice().Unit()), vec4(Rgb(0xA99AD0), 1.0f)); } },
+				{ "mue_cote", Hanging(vec3(0.62f), vec3(0.94f), Beds(Rgb(0xB9AEC9), Rgb(0xF3E9EE), 5, 0.20f, 0.5f)) },
 				{ "brique_donjon", Masonry(Rgb(0x2C3347), Rgb(0x5B6A80)) },
 				{ "porte_scellee", [](Canvas& c) { Masonry(Rgb(0x4A2F3E), Rgb(0x8C5A5E))(c); c.Dab(vec2(0.5f), vec2(0.30f), vec4(Rgb(0xD9A24A), 1.0f)); c.Dab(vec2(0.5f), vec2(0.21f), vec4(Rgb(0x4A2F3E), 1.0f)); c.Dab(vec2(0.5f, 0.45f), vec2(0.08f), vec4(Rgb(0xFFE2A0), 1.0f)); c.Dab(vec2(0.5f, 0.58f), vec2(0.04f, 0.10f), vec4(Rgb(0xFFE2A0), 1.0f)); } },
 				{ "pointes", Beds(Rgb(0x3C4256), Rgb(0x7C869C), 4, 0.10f, 0.5f) },

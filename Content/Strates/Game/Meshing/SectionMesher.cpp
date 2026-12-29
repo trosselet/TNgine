@@ -180,8 +180,8 @@ namespace Strates
 						const CornerSteps& step = steps[std::size_t(face)];
 						const int front = at + step.Front;
 						const std::uint16_t tile = block.FaceTile(face, meta);
-						// Covers (moss) are only tinted on top; leaves everywhere.
-						const std::uint16_t faceColor = own.Pass == RenderPass::Opaque && face != int(Face::Up) ? kWhite : color;
+						// The soil under a cover keeps its own colour: its tile says where it is.
+						const std::uint16_t faceColor = own.Pass == RenderPass::Opaque && face == int(Face::Down) ? kWhite : color;
 						const std::uint32_t flags = own.LightEmitted ? VoxelGlows : 0u;
 
 						const std::uint32_t turn = own.Turned >> face & 1 ? HashCell(x, y + section * kSectionSize, z, 90u + std::uint32_t(face)) : 0u;

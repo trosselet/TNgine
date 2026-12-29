@@ -5,6 +5,7 @@ layout(location = 1) in vec3 inLight;
 layout(location = 2) in vec4 inFog;
 layout(location = 3) in vec3 inView;
 layout(location = 4) in vec3 inShine;
+layout(location = 5) flat in vec3 inTint;
 layout(location = 0) out vec4 outColor;
 
 void main()
@@ -14,10 +15,12 @@ void main()
     if (texel.a < 0.45) discard;
 #endif
 #if defined(STRATES_CUTOUT) || defined(STRATES_WATER)
-    vec3 light = max(inLight, inShine);
+    vec3 light = max(inLight * inTint, inShine);
 #else
-    // A little less than opaque: the rock around the crystals of a mineral, that does not shine (TilePainter, kDull).
-    vec3 light = max(inLight, inShine * clamp((texel.a - 0.982) / 0.018, 0.0, 1.0));
+    // A little less than opaque: what neither shines nor takes the colour of the plants, as the rock around the
+    // crystals of a mineral and the soil under the grass (TilePainter, kDull).
+    float own = clamp((texel.a - 0.982) / 0.018, 0.0, 1.0);
+    vec3 light = max(inLight * mix(vec3(1.0), inTint, own), inShine * own);
 #endif
     vec3 color = texel.rgb * light;
     float alpha = 1.0;

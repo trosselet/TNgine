@@ -46,7 +46,7 @@ namespace Strates
 			const int x = std::clamp(int(u * kTileSize), 0, kTileSize - 1), y = std::clamp(int(v * kTileSize), 0, kTileSize - 1);
 			Pixel p = pixels[std::size_t(y) * kTileSize + x];
 			// The colour of the plants in the first country.
-			const glm::vec3 tint = traits.Tinted && (traits.Pass != RenderPass::Opaque || face == Face::Up) ? glm::vec3(0.42f, 0.82f, 0.68f) : glm::vec3(1.0f);
+			const glm::vec3 tint = traits.Tinted && (traits.Pass != RenderPass::Opaque || p.A == 255) ? glm::vec3(0.42f, 0.82f, 0.68f) : glm::vec3(1.0f);
 			p.R = std::uint8_t(float(p.R) * shade * tint.r); p.G = std::uint8_t(float(p.G) * shade * tint.g); p.B = std::uint8_t(float(p.B) * shade * tint.b);
 			return p;
 		};
